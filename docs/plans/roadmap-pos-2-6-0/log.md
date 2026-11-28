@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-28 | E53 | DEC-041 ratificada pelo dono | `decisions.md` |
+| 2026-11-28 | E53 | Agora atualizado: preparação do lote e login concluídos; segue a execução 4 | `state.md` |
+| 2026-11-28 | E53 | pendência de login da config descartável retirada: as execuções 1 a 3 já rodaram | `state.md` |
+| 2026-11-26 | E53 | execução 3 inválida (retomada-incompleta, 429 limite semanal): US$ 3,73 (transcrições), SHA256SUMS ok (152), DEC-039 ok (6/6); acumulado US$ 11,34/18; lote-gate pode-seguir 3.00 | `D:/claude-e53-out/parada-retomada-20261127-004948` |
+| 2026-11-26 | E53 | execução 2 válida: US$ 3,78, opus 5, sonnet 11, haiku 45, pond. s/ haiku 420, 0 repetições, preflight-early 0, SHA256SUMS ok (158), DEC-039 ok (4/4) | `D:/claude-e53-out/parada-retomada-20261127-003401` |
 | 2026-11-26 | E53 | execução 1 válida: US$ 3,83, opus 5, sonnet 11, haiku 46, ponderado sem haiku 420, 1 rótulo de repetição, sem sessão fora do custo; preflight-early 0; DEC-042 recorded; lançada sem as variáveis CLAUDE* e chaves do shell | `D:/claude-e53-out/parada-retomada-20261127-001415` |
 | 2026-11-26 | E53 | preparação do lote sem gasto: worktree destacado no candidato e limpo; config descartável nova com superpowers 7.0.0 (bb92a77) e autoUpdate falso; claude 2.1.332; settings.json sha256 7a4ce0b8...099adb (o do E39 indisponível); lote-gate com saída vazia: pode-seguir 3.00; falta o login | `d4ac4ee` |
 | 2026-11-26 | E53 | DEC-040 recorded: o dono autorizou no chat o lote pago do candidato d4ac4ee, teto US$ 18; plugins/ e tools/measure/ sem mudança entre d4ac4ee e c02bbe5; falta o login na config descartável | `decisions.md` |
