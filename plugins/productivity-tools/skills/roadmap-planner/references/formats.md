@@ -125,7 +125,7 @@ An empty table has its header and separator only. A literal `|` inside a cell is
 - Encoding: files must be UTF-8; invalid bytes produce a warning (`invalid-utf8`) and are replaced while reading.
 - Length: state and log cells at most `limits.cellChars`; `now` at most `limits.nowItems` items. `decisions.md` is append-only, so a long cell there is never an error: one aggregated warning `decisions-cell-long` counts the rows with a cell above `limits.cellChars` and names the first few IDs.
 - Panel Evidence holds references only (SHAs, gate IDs, paths); counts and lists of resolved items belong in `log.md`.
-- Never write dates, durations, metrics or estimates that the user or a source did not supply. Unsourced claims carry `ASSUMPTION` or `UNSOURCED`; the checker reports their count in the strategy as a warning.
+- Never write dates, durations, metrics or estimates that the user or a source did not supply. Unsourced claims carry `ASSUMPTION` or `UNSOURCED`; the checker reports their count in the strategy as a warning, not counting the level-2 Changelog and Version history sections (in the project's language).
 
 ## 5. Strategy document and deliverable card
 

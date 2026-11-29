@@ -435,6 +435,25 @@ function blankCommandText(text, isStrategy) {
   }).join('\n');
 }
 
+// Level-2 history sections of the strategy, lowercased; the titles follow the project language.
+export const HISTORY_HEADINGS = new Set(['changelog', 'version history', 'histórico de versões']);
+
+// History records the past, not open claims: drop those sections before counting markers.
+// Headings are read from the fence-blanked lines; the lines kept come from the original text.
+function stripHistorySections(text) {
+  const scan = scanFences(text, false);
+  // An open fence blanks every later heading, so a history section would swallow real markers.
+  if (scan.unclosed) return text;
+  const scanned = scan.text.split('\n');
+  let inHistory = false;
+  return text.split('\n').filter((_, i) => {
+    const line = scanned[i].replace(/\r$/, '');
+    // An indented heading closes a section but never opens one: when in doubt, keep counting.
+    if (/^ {0,3}#{1,2}\s/.test(line)) inHistory = /^##\s/.test(line) && HISTORY_HEADINGS.has(line.slice(2).trim().toLowerCase());
+    return !inHistory;
+  }).join('\n');
+}
+
 // ---------- loading ----------
 
 const isNonEmptyString = (x) => typeof x === 'string' && x.trim() !== '';
@@ -923,8 +942,9 @@ export function checkRoadmap(r, git, opts = {}) {
 
   // ---- markers ----
   {
+    const claims = stripHistorySections(r.strategy);
     let count = 0;
-    for (const m of v.markers) count += (r.strategy.match(new RegExp(`\\b${escapeRe(m)}\\b`, 'g')) || []).length;
+    for (const m of v.markers) count += (claims.match(new RegExp(`\\b${escapeRe(m)}\\b`, 'g')) || []).length;
     if (count > 0) add('warning', 'markers', strategyName, `${count} ASSUMPTION/UNSOURCED marker(s) in the strategy`);
   }
 
