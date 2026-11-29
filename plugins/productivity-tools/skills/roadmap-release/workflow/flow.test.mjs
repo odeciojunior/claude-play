@@ -2225,6 +2225,27 @@ test('ledger: a finished code segment counts with mergeFound false', async () =>
   assert.ok(!r.selection.order.includes('E3'));
 });
 
+test('ledger: a held first task is told that nothing is committed yet', async () => {
+  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan([tk(1, true), tk(2, false)]) });
+  const a = ext(r);
+  assert.equal(a.length, 1);
+  assert.doesNotMatch(a[0].doNow, /already committed/);
+  assert.match(a[0].doNow, /no task of E1 is committed yet/);
+  assert.doesNotMatch(a[0].doNow, /before it on resume|also awaits/);
+});
+
+test('ledger: a held task names the tasks this run committed before it', async () => {
+  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan([tk(1, false), tk(2, true)]) });
+  assert.match(ext(r)[0].doNow, /tasks already committed on [^;:]*: T1/);
+});
+
+test('ledger: a held task marked by a stopped run is not told that nothing is committed', async () => {
+  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan(ext1, pendingProgress) });
+  const a = ext(r).find((o) => o.item === 'E1:T1@' + fpOf(ext1));
+  assert.doesNotMatch(a.doNow, /no task of E1 is committed yet/);
+  assert.match(a.doNow, /no task of E1 is complete yet on [^;]*; marked by a stopped run, to rerun: T1/);
+});
+
 // ---- bloco A, fix round 1
 test('fix 2: a fix on a committed external task is told not to perform the effect', async () => {
   const tasks = [tk(1, true), tk(2, false)];
@@ -2671,6 +2692,15 @@ test('B5: a local task with no files passes with an empty range; a task with fil
   assert.ok(!none.labels.some((l) => /^E1:t1:.*fix/.test(l)));
   const some = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan([tk(1, false, { files: ['src/a.js'] })], (l) => (/^E1:t1:(spec|quality)\d$/.test(l) ? rev(0) : l === 'E1:t1:spec-fix1' ? { status: 'BLOCKED', summary: 'x', checks: [] } : undefined)) });
   assert.ok(some.labels.includes('E1:t1:spec-fix1'));
+});
+
+test('ledger: a local task with no files that ran leaves no commit to name', async () => {
+  const { r, labels } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan([tk(1, false, { files: [], noCommit: true }), tk(2, true)], (l) => (/^E1:t1:(spec|quality)\d$/.test(l) ? rev(0) : undefined)) });
+  assert.ok(labels.includes('E1:t1:impl'));
+  const a = ext(r)[0];
+  assert.equal(a.item.split('@')[0], 'E1:T2');
+  assert.match(a.doNow, /no task of E1 is committed yet/);
+  assert.doesNotMatch(a.doNow, /already committed/);
 });
 
 test('B5: the count finding says what was expected, marks included, and a task fix may not edit the spec or the plan', async () => {
