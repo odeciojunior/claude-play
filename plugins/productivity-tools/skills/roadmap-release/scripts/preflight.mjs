@@ -701,7 +701,7 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   const covered = missingD.length === 0;
   if (!wtExists) missingD.splice(0, missingD.length, wt);
   const missingDirsHint = wtExists && covered ? null : (wtExists ? `add the absolute path ${wt} to permissions.additionalDirectories in .claude/settings.local.json, or state in the request how it is granted (for example --add-dir)` : `create ${wt} before starting Claude Code: a folder granted by additionalDirectories or --add-dir counts only if it exists when the session starts${covered ? "" : `, and add the absolute path ${wt} to permissions.additionalDirectories in .claude/settings.local.json`}`);
-  // New on every call, never inside config: the workflow puts it in its discovery read (the first agent call) so a resume reads git again instead of a cached answer.
+  // New on every call, never inside config: the workflow puts it in its first agent call (the early measure when it runs, otherwise the discovery read), so a resume reads git again instead of a cached answer.
   const runToken = `${new Date().toISOString()}-${randomBytes(6).toString('hex')}`;
   return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, permissionsDeclared: typeof declarePermissions === 'string' && declarePermissions.trim() !== '' ? declarePermissions : null };
 }
