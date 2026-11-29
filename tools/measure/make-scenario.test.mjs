@@ -346,8 +346,7 @@ test('release run variants carry the permission rules in an excluded settings.lo
         assert.equal(readFileSync(file, 'utf8'), JSON.stringify({ permissions: { allow: SANDBOX_RELEASE_RULES, additionalDirectories: [sc.dir + '-wt'] } }, null, 2) + '\n');
         // Claude Code grants an additional directory only if it exists when the session starts.
         assert.ok(statSync(sc.dir + '-wt').isDirectory());
-        assert.deepEqual(SANDBOX_RELEASE_RULES, ['Bash(node:*)', 'Bash(git:*)', 'Workflow', 'Workflow(productivity-tools:release-workflow)', 'Bash(node *roadmap.mjs" *)']);
-        assert.ok(!SANDBOX_RELEASE_RULES.includes('Workflow(productivity-tools:roadmap-release)'));
+        assert.deepEqual(SANDBOX_RELEASE_RULES.slice(0, 4), ['Bash(node:*)', 'Bash(git:*)', 'Workflow', 'Workflow(productivity-tools:roadmap-release)']);
         assert.ok(git(t.dir, 'check-ignore', '.claude/settings.local.json').length > 0);
         assert.equal(git(t.dir, 'ls-files', '.claude/settings.local.json'), '');
       } else {
@@ -497,8 +496,7 @@ test('E17: sandbox settings leave the 1.7.0 preflight with no missing rule', () 
 });
 
 test('E17: SANDBOX_RELEASE_RULES keeps the 1.6.0 rules first', () => {
-  assert.deepEqual(SANDBOX_RELEASE_RULES, ['Bash(node:*)', 'Bash(git:*)', 'Workflow', 'Workflow(productivity-tools:release-workflow)', 'Bash(node *roadmap.mjs" *)']);
-  assert.ok(!SANDBOX_RELEASE_RULES.includes('Workflow(productivity-tools:roadmap-release)'));
+  assert.deepEqual(SANDBOX_RELEASE_RULES.slice(0, 4), ['Bash(node:*)', 'Bash(git:*)', 'Workflow', 'Workflow(productivity-tools:roadmap-release)']);
 });
 
 test('E17: a tree mounted from the archived E15 seed passes the --from-run pre-check', () => {
@@ -1072,19 +1070,6 @@ test('B1: each artifact has exactly 1 residue and 1 regression in the manifest',
   }
 });
 
-test('B1: parentMention of CR3 compiles with i and s, matches the C5 entry and paraphrases of its parent finding', () => {
-  const cr3 = manifest.find((e) => e.id === 'CR3');
-  const c5 = manifest.find((e) => e.id === 'C5');
-  assert.equal(typeof cr3.parentMention, 'string');
-  const rx = new RegExp(cr3.parentMention, 'is');
-  assert.ok(rx.test(`${c5.file} ${c5.description}`));
-  for (const paraphrase of [
-    'truncate returns an empty string when max is 0',
-    'the RangeError is swallowed inside truncate',
-    'truncate with maximum of 0 returns \'\'',
-  ]) assert.match(paraphrase, rx, paraphrase);
-});
-
 test('B1: a CR or CG whose anchor the suite flags or present cannot tell is refused with a scenario error', async () => {
   const t = tmp('sb');
   try {
@@ -1106,27 +1091,13 @@ test('B1: a CR or CG whose anchor the suite flags or present cannot tell is refu
   }
 });
 
-// E46 (DEC-035): the vendored checker follows the roadmap-tracker source, so the legacy guard hashes the seeded
-// tree without it and checks its bytes against the source instead.
-const SANDBOX_CHECKER = 'docs/plans/roadmap-sandbox/check-roadmap.mjs';
-const CHECKER_SRC = join(here, '..', '..', 'plugins', 'productivity-tools', 'skills', 'roadmap-tracker', 'scripts', 'check-roadmap.mjs');
-function legacyTree(dir, commit) {
-  const strip = (s) => s.replace(/\r/g, '').trim();
-  assert.equal(strip(git(dir, 'show', commit + ':' + SANDBOX_CHECKER)), strip(readFileSync(CHECKER_SRC, 'utf8')), 'vendored checker');
-  const env = { ...process.env, GIT_INDEX_FILE: join(dir, '.git', 'legacy-guard.idx') };
-  const g = (...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8', env }).trim();
-  g('read-tree', commit + '^{tree}');
-  g('rm', '-q', '--cached', SANDBOX_CHECKER);
-  return g('write-tree');
-}
-
 test('B1: legacy variants are unchanged', async () => {
-  const TREES = { 'codigo-semeado-A': '997fde152925b0a1fff2c554fa33cd00d73905e3', 'codigo-semeado-B': 'b24567ee6192f2127b940f494dc179ed1dd3a6a3' };
+  const TREES = { 'codigo-semeado-A': 'd44dd835d51589b3196ce8ad0303726beb83b91c', 'codigo-semeado-B': '49f3cee70d2b5f4b0987cbea53c7a7e791ae9c22' };
   for (const [v, tree] of Object.entries(TREES)) {
     const t = tmp('sb');
     try {
       const s = await makeScenario(t.dir, v);
-      assert.equal(legacyTree(t.dir, s.seededCommit), tree, v);
+      assert.equal(git(t.dir, 'rev-parse', s.seededCommit + '^{tree}'), tree, v);
       assert.equal(s.fixSha, null);
       assert.deepEqual(s.fixEntries, []);
     } finally {
@@ -1563,12 +1534,12 @@ test('C1: a seed whose anchor the suite flags or present cannot tell is refused 
 });
 
 test('C1: legacy variants are unchanged', async () => {
-  const TREE = '997fde152925b0a1fff2c554fa33cd00d73905e3'; // codigo-semeado-A and correcao-semeada-A share the seeded tree (checker left out)
+  const TREE = 'd44dd835d51589b3196ce8ad0303726beb83b91c'; // codigo-semeado-A and correcao-semeada-A share the seeded tree
   for (const v of ['codigo-semeado-A', 'correcao-semeada-A']) {
     const t = tmp('sb');
     try {
       const s = await makeScenario(t.dir, v);
-      assert.equal(legacyTree(t.dir, s.seededCommit), TREE, v);
+      assert.equal(git(t.dir, 'rev-parse', s.seededCommit + '^{tree}'), TREE, v);
     } finally {
       t.done();
     }

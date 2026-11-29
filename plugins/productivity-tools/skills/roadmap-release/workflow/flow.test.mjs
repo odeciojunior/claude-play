@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 import { loadPure } from './load-pure.mjs';
 import { canon, fnv1a, sliceEnvelopes, MAX_COPY_BYTES, utf8Length, commandDigest } from '../../../lib/plan-digest.mjs';
 import { truthDivergences, buildRead } from '../scripts/verify-run.mjs';
-import { gitBash } from '../../../scripts/git-bash.mjs';
 
 const SRC = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'roadmap-release.js'), 'utf8').replace('export const meta', 'const meta');
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -97,10 +96,6 @@ const ruling = (o) => ({ id: 'R1', decision: 'Use X.', alternative: 'Y', costIfW
 const specWith = (o, E = 'E1', acceptance = [{ id: 'AC1', text: 'works' }]) => (l) => (/:spec-load\d$/.test(l) ? specLoadOk(E, { acceptance, ...o }) : undefined);
 // What the tracker CLI answers to an add-decision it has already seen (same text, same deliverable): the same id, existing: true.
 const seenDecisions = new Map();
-// E46: a value as shq writes it, quoted (with the '\'' idiom) or one token without spaces. SHQ_VALUE keeps it in the group that matched (1 quoted, 2 bare); SHQ_SKIP only passes over it.
-const SHQ_VALUE = String.raw`(?:'((?:[^']|'\\'')*)'|([^\s']+))`;
-const SHQ_SKIP = String.raw`(?:'(?:[^']|'\\'')*'|[^\s']+)`;
-const shqValue = (text, flag) => { const m = new RegExp(`${flag} ${SHQ_VALUE}`).exec(text); return m ? m[1] ?? m[2] : undefined; };
 // Decisions the owner ratified between runs: pending-decisions no longer lists them, add-decision still answers existing: true.
 const ratifiedDecisions = new Set();
 // Answers of the record stage as the CLI would give them: the commands come from the numbered lines of the prompt.
@@ -154,7 +149,7 @@ function makeRecordMock(cardsOf) {
       const runs = promptCommands(prompt).map((command) => {
         const verb = /^node "[^"]*" (\S+)/.exec(command)[1];
         let over = {};
-        if (verb === 'set-status') x.word = shqValue(command, `set-status ${SHQ_SKIP} ${SHQ_SKIP}`);
+        if (verb === 'set-status') x.word = /set-status '[^']*' '[^']*' '([^']*)'/.exec(command)[1];
         if (verb === 'block-open') { x.word = 'blocked'; x.note = 'BLQ-9'; over = { result: { id: 'BLQ-9' }, changed: ['state.md'] }; }
         if (verb === 'add-decision') {
           const key = E + '|' + command;
@@ -180,14 +175,14 @@ function makeRecordMock(cardsOf) {
 
 // E10 T5: the discovery is the stdout of `preflight.mjs discover`, signed the way the script signs it (canon/fnv1a of lib/plan-digest.mjs) over { nonce, data }.
 const discStdout = (nonce, data) => JSON.stringify({ tool: 'release-discovery', nonce, digest: fnv1a(JSON.stringify(canon({ nonce, data }))), data });
-const nonceOf = (prompt) => shqValue(prompt, '--nonce');
+const nonceOf = (prompt) => (/--nonce '([^']*)'/.exec(prompt) || [])[1];
 // E41 B2: the discovery is read in signed slices (discover --slice k); discSlices is the stdout of the slice the prompt asks for.
 const discSlices = (prompt, data) => sliceStdout({ tool: 'release-discovery', command: 'discover', nonce: nonceOf(prompt) }, JSON.stringify(canon(data)), sliceNo(prompt));
 const isDisc = (l) => /^discovery(-redo)?(-slice\d+)?(-retry\d)?$/.test(l);
 
 // E41 B2 T2: a measure answered without capture gets, per gate, the JSON line capture.mjs would print: the nonce (by index), the task and the command (shq undone) are read in the capture lines of the prompt.
-const CAP_LINE = /^\s*node "[^"]*\/capture\.mjs" run --nonce (\S+) --task (\S+)( --tests)? --cwd .* --bash ('(?:[^']|'\\'')*'|[^\s']+)\s*$/gm;
-const unshq = (q) => (q.startsWith("'") ? q.slice(1, -1).split("'\\''").join("'") : q);
+const CAP_LINE = /^\s*node "[^"]*\/capture\.mjs" run --nonce (\S+) --task (\S+)( --tests)? --cwd .* --bash ('(?:[^']|'\\'')*')\s*$/gm;
+const unshq = (q) => q.slice(1, -1).split("'\\''").join("'");
 function captureLine(l, def, g) {
   const base = { tool: 'capture', nonce: l.nonce, task: l.task, cmdDigest: commandDigest({ bash: l.bash }), exit: g.exit, bytes: 0, sha256: '0', lines: 0, path: 'p', stderrBytes: 0, stderrSha256: '0', stderrPath: 'q', tail: '', tailCut: 0 };
   const extract = l.tests ? { format: Number.isInteger(g.total) ? 'node-tap' : 'unknown', exit: g.exit, total: Number.isInteger(g.total) ? g.total : null, pass: null, fail: null, skipped: Number.isInteger(g.skipped) ? g.skipped : 0, failedNames: g.failedNames || [], failedNamesCut: 0 } : undefined;
@@ -204,12 +199,6 @@ function withCapture(prompt, m, gatesCfg) {
   }
   return { ...m, gates };
 }
-// E43: a read-back prompt hands the script-runner `capture.mjs line`; by default the script refuses it with the nonce and the task asked.
-const LINE_CMD = /capture\.mjs" line --nonce (\S+) --task (\S+) --cwd /;
-function lineRefusal(prompt) {
-  const [, nonce, task] = LINE_CMD.exec(prompt);
-  return { exit: 1, stdout: JSON.stringify({ tool: 'capture', command: 'line', nonce, task, error: `no signed line with this nonce in pt-evidence/${task}` }) };
-}
 // E41 B2 T4: the spec and plan loads run each command by capture.mjs run (and read a cut output by capture.mjs slice). A test still answers the first label
 // (spec-load<k>, plan-load<k>) with the old load answer { checkExit, checkStdout, emitExit, emitStdout, blob, head, clean }; the answers of the labels
 // that follow (-emit, -blob, -head, -porcelain, -<name>-slice<j>) are made from it: the JSON line capture.mjs prints and the slice envelopes of its text.
@@ -219,7 +208,7 @@ function loadAnswer(prompt, name, t) {
   const [exit, raw] = loadTexts(t)[name];
   const text = raw == null ? '' : String(raw);
   const m = /capture\.mjs" run --nonce (\S+) --task (\S+) --cwd (?:'[^']*'|\S+) -- (.*)$/m.exec(prompt);
-  const argv = [...m[3].matchAll(new RegExp(SHQ_VALUE, 'g'))].map((x) => (x[1] ?? x[2]).split("'\\''").join("'"));
+  const argv = [...m[3].matchAll(/'((?:[^']|'\\'')*)'/g)].map((x) => x[1].split("'\\''").join("'"));
   const lines = text === '' ? 0 : text.split('\n').length;
   const base = { tool: 'capture', nonce: m[1], task: m[2], cmdDigest: commandDigest({ argv }), exit, bytes: utf8Length(text), sha256: createHash('sha256').update(text, 'utf8').digest('hex'), lines, path: `/wt/pt-evidence/${m[2]}/${name}.txt`, stderrBytes: 0, stderrSha256: '0', stderrPath: 'q' };
   const whole = signedOut({ ...base, tail: text, tailCut: 0 });
@@ -269,7 +258,6 @@ async function exec({ cards, over, deliverables, config = {}, args = {}, discOve
     const E = (/^(E\d+):/.exec(l) || [])[1];
     if (isDisc(l)) return { exit: 0, stdout: discSlices(prompt, { repo: '/r', today: '2026-11-09', roadmapDir: 'docs/plans/roadmap-x/', strategy: 'docs/plans/roadmap-x/s.md', checker: 'docs/plans/roadmap-x/check.mjs', integrationBranch: 'main', target: 'integracao/x', checkerExists: true, roadmapSlug: 'x', deliverableStatuses: ['a', 'b', 'c', 'd', 'e'], integratedStatuses: ['integrada', 'publicada', 'medida'], language: '', cards: typeof cards === 'function' ? cards() : cards, pendingDecisions: [], ...discOver }) };
     if (l === 'discovery-donot') return { donotHolds: [] };
-    if (l === 'preflight-early') return { skipped: true };
     if (l === 'preflight') return { ok: true, integrationWorktree: '/wt/_integracao', targetHead: FULL('abc1234'), clean: true, envFacts: 'x', baseline: gm('abc1234') };
     if (/:setup$/.test(l)) return { ok: true, worktree: `/wt/${E}`, baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 0, committedTasks: [], nativeSpec: false, nativePlan: false };
     if (/:spec$/.test(l)) return 'spec written';
@@ -290,7 +278,6 @@ async function exec({ cards, over, deliverables, config = {}, args = {}, discOve
     if (/:sync$/.test(l)) return { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'abc1234', deltaFiles: [] };
     if (/:resync$/.test(l)) return { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'def5678', deltaFiles: ['src/x.js'] };
     if (/test-integrity$/.test(l)) return { deletedTests: [], removedAsserts: 0, skipsAdded: 0, prodChanged: 1, assertsAdded: 1 };
-    if (/:reread-g\d+(-retry\d)?$/.test(l)) return lineRefusal(prompt);
     if (/merge-gates/.test(l)) return gm('e1');
     if (/gates\d/.test(l) && !/fix/.test(l)) return gm(/:regates/.test(l) ? 'a3' : 'a2');
     if (/:evidence/.test(l)) return { headSha: /:evidence1/.test(l) ? 'a2' : 'a3', clean: true, results: [{ ac: 'AC1', command: 'npm test -- a', exit: 0 }] };
@@ -302,8 +289,6 @@ async function exec({ cards, over, deliverables, config = {}, args = {}, discOve
     if (/:merge-fix-probe$/.test(l)) return { commits: [], rangeOk: true };
     if (/:merge-locate$/.test(l)) return { mergeSha: 'e0', rangeOk: true, secondParent: 'b9', branchTip: 'b9' };
     if (/:resume-fix-review$/.test(l)) return { issues: [], headSha: 'e9', clean: true, commitsInRange: 1 };
-    // E47: by default the verification of the declared removed tests is unavailable.
-    if (/:resume-removed(-retry[23])?$/.test(l)) return null;
     if (/:merge-risks$/.test(l)) return { head: 'e1', commit: 'e1' };
     if (/:cleanup$/.test(l)) return { ok: true };
     if (/:prune-evidence$/.test(l)) return { exit: 0, stdout: JSON.stringify({ tool: 'capture', command: 'prune', removed: [] }) }; // what the script-runner returns for capture.mjs prune
@@ -343,10 +328,6 @@ test('E41 B2 T2: a gate with a space in the name and a single quote in the comma
     assert.equal(quoted, PURE_X.shq(def.cmd));
     assert.equal(unshq(quoted), def.cmd);
     assert.ok(!c.prompt.includes('capture.mjs" run --nonce unit'), 'the nonce never holds the raw gate name');
-    assert.match(lines[0][0], / --cwd (?:'[^']*'|"[^"]*"|[^\s'"]+) --brief --bash /, c.label);
-    assert.ok(c.prompt.includes(`- unit tests (exit): ${def.cmd} (no test counts; the capture line is still required, copied literally)\n`), c.label);
-    assert.ok(!c.prompt.includes('only name, ran and exit matter'), c.label);
-    assert.ok(c.prompt.includes('The capture line has no output: take them from the file at its path (Read, offset/limit).'), c.label);
   }
   assert.match(calls.find((c) => c.label === 'preflight').prompt, /--task preflight-gates /);
   assert.match(calls.find((c) => c.label === 'preflight').prompt, /with "<integration worktree>" replaced by the integration worktree path of step 2 \(keep the double quotes\) and nothing else changed/);
@@ -357,153 +338,13 @@ test('E41 B2 T2: a gate with a space in the name and a single quote in the comma
 test('E41 B2 T2: a tests gate runs capture with --tests and a measure whose gate has no valid capture line is retried once and then an infra failure', async () => {
   let n = 0;
   const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'],
-    over: (l) => (/^E1:gates1-2(-retry)?$/.test(l) ? (n++, { ...gm('a2'), gates: gm('a2').gates.map((g) => ({ ...g, capture: 'nothing' })) }) : undefined) });
+    over: (l) => (/^E1:gates1-2/.test(l) ? (n++, { ...gm('a2'), gates: gm('a2').gates.map((g) => ({ ...g, capture: 'nothing' })) }) : undefined) });
   assert.equal(r.results[0].merged, false);
   assert.ok(labels.includes('E1:gates1-2-retry'), labels.join(','));
   assert.equal(n, 2);
   const unit = calls.find((c) => c.label === 'E1:gates1-2').prompt;
   assert.match(unit, / --tests --cwd /);
   assert.doesNotMatch(calls.find((c) => c.label === 'E1:gates1-1').prompt, / --tests /);
-});
-
-// E43 AC2: a capture line the workflow refuses, or an omitted gate, is read back with capture.mjs line without measuring the gates again.
-// What line prints for the gate def: the signed line with the nonce and the task of the prompt; over changes them (a line of another run or command).
-const reread = (prompt, def, g = { exit: 0 }, over = {}) => {
-  const [, nonce, task] = LINE_CMD.exec(prompt);
-  return { exit: 0, stdout: captureLine({ nonce, task, bash: def.cmd, tests: def.kind === 'tests', ...over }, def, g) };
-};
-const UNIT_COUNTS = { exit: 0, total: 10, skipped: 0, failedNames: [] };
-const preflightOf = (baseline) => ({ ok: true, integrationWorktree: '/wt/_integracao', targetHead: FULL('abc1234'), clean: true, envFacts: 'x', baseline });
-// A measure whose capture lines were miscopied: digest and cmdDigest changed.
-const miscopied = (prompt, m) => {
-  const x = withCapture(prompt, m, GATES);
-  return { ...x, gates: x.gates.map((g) => ({ ...g, capture: JSON.stringify({ ...JSON.parse(g.capture), cmdDigest: 'ffffffff', digest: 'ffffffff' }) })) };
-};
-const unreadable = (m) => ({ ...m, gates: m.gates.map((g) => ({ ...g, capture: 'nothing' })) });
-const rereads = (calls) => calls.filter((c) => c.label.includes(':reread-'));
-const invalidBaseline = (r) => r.operatorActions.find((o) => o.kind === 'preflight:baseline-invalid');
-
-test('E43 AC2: a tampered preflight capture is read back and the baseline is accepted without a second measure', async () => {
-  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l, p) => {
-    if (l === 'preflight') return preflightOf(miscopied(p, gm('abc1234')));
-    const m = /^preflight:reread-g(\d)$/.exec(l);
-    return m ? reread(p, GATES[m[1]], UNIT_COUNTS) : undefined;
-  } });
-  assert.equal(invalidBaseline(r), undefined, JSON.stringify(r.operatorActions));
-  assert.equal(r.results[0].merged, true);
-  assert.equal(calls.filter((c) => c.label === 'preflight').length, 1);
-  const back = rereads(calls);
-  assert.deepEqual(back.map((c) => c.label), ['preflight:reread-g0', 'preflight:reread-g1']);
-  for (const [i, c] of back.entries()) {
-    assert.ok(c.prompt.includes(`node "/p/productivity-tools/scripts/capture.mjs" line --nonce ${LINE_CMD.exec(c.prompt)[1]} --task preflight-gates --cwd /wt/_integracao\n`), c.prompt);
-    assert.match(LINE_CMD.exec(c.prompt)[1], new RegExp(`:preflight:g${i}$`));
-    assert.doesNotMatch(c.prompt, /capture\.mjs" run /);
-    assert.deepEqual({ agentType: c.opts.agentType, phase: c.opts.phase, model: c.opts.model, effort: c.opts.effort }, { agentType: 'productivity-tools:script-runner', phase: 'Preflight', model: 'haiku', effort: 'low' });
-  }
-});
-
-test('E43 AC2: a wrong copy on a branch gate is read back and no retry measure runs', async () => {
-  const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l, p) => {
-    if (l === 'E1:gates1-2') return miscopied(p, gm('a2'));
-    return l === 'E1:gates1-2:reread-g0' ? reread(p, GATES[1], UNIT_COUNTS) : undefined;
-  } });
-  assert.ok(!labels.includes('E1:gates1-2-retry'), labels.join(','));
-  assert.equal(r.results[0].merged, true);
-  const back = rereads(calls);
-  assert.deepEqual(back.map((c) => c.label), ['E1:gates1-2:reread-g0']);
-  assert.ok(back[0].prompt.includes(` --task E1-gates --cwd /wt/E1\n`), back[0].prompt);
-});
-
-test('E43 AC2: a read-back of another nonce or cmdDigest is refused with both reasons', async () => {
-  const cases = [
-    [{ nonce: 'other:nonce' }, /gate lint missing from the measure: the output is not JSON; reread: the nonce of the output is not the one of this run, expected \S+:preflight:g0, got other:nonce/],
-    [{ bash: 'npm run other' }, /gate lint missing from the measure: the output is not JSON; reread: the output is not from the expected command, expected \w+, got \w+/],
-  ];
-  for (const [over, why] of cases) {
-    const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l, p) => {
-      if (l === 'preflight') return preflightOf(unreadable(gm('abc1234')));
-      const m = /^preflight:reread-g(\d)(-retry\d)?$/.exec(l);
-      return m ? reread(p, GATES[m[1]], UNIT_COUNTS, over) : undefined;
-    } });
-    assert.equal(r.status, 'needs-operator');
-    assert.match(invalidBaseline(r).what, why);
-  }
-  // on a branch gate the refused read-back leaves today's path: the retry measure runs and is read back too
-  const { r, labels } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l, p) => {
-    if (/^E1:gates1-2(-retry)?$/.test(l)) return unreadable(gm('a2'));
-    return /^E1:gates1-2(-retry)?:reread-g0(-retry\d)?$/.test(l) ? reread(p, GATES[1], UNIT_COUNTS, { nonce: 'other:nonce' }) : undefined;
-  } });
-  assert.equal(r.results[0].merged, false);
-  assert.ok(labels.includes('E1:gates1-2-retry'), labels.join(','));
-  assert.ok(labels.includes('E1:gates1-2-retry:reread-g0'), labels.join(','));
-});
-
-test('E43 AC2: an omitted gate is accepted only when it needs no agent counts', async () => {
-  const [lint, unit] = gm('abc1234').gates;
-  const ok = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l, p) => {
-    if (l === 'preflight') return preflightOf({ ...gm('abc1234'), gates: [unit] });
-    return l === 'preflight:reread-g0' ? reread(p, GATES[0]) : undefined;
-  } });
-  assert.equal(invalidBaseline(ok.r), undefined, JSON.stringify(ok.r.operatorActions));
-  assert.equal(ok.r.results[0].merged, true);
-  assert.deepEqual(rereads(ok.calls).map((c) => c.label), ['preflight:reread-g0']);
-  const out = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l, p) => {
-    if (l === 'preflight') return preflightOf({ ...gm('abc1234'), gates: [lint] });
-    return /^preflight:reread-g1(-retry\d)?$/.test(l) ? reread(p, GATES[1]) : undefined; // no total: the extract format is unknown
-  } });
-  assert.ok(invalidBaseline(out.r), JSON.stringify(out.r.operatorActions));
-  assert.ok(!out.r.operatorActions.some((o) => o.kind === 'preflight:red-baseline'));
-  assert.match(invalidBaseline(out.r).what, /gate unit missing from the measure: no capture line; reread: the gate needs the agent's counts/);
-  assert.deepEqual(rereads(out.calls).map((c) => c.label), ['preflight:reread-g1']);
-});
-
-test('E43 AC2: the read-back stops on a refusal with its nonce and otherwise tries 5 times', async () => {
-  const bases = ['preflight', 'E1:gates1-2', 'E1:gates1-2-retry'];
-  const run = (answer, badPre) => exec({ cards: [card('E1')], deliverables: ['E1'], over: (l, p) => {
-    if (badPre && l === 'preflight') return preflightOf(unreadable(gm('abc1234')));
-    if (!badPre && /^E1:gates1-2(-retry)?$/.test(l)) return unreadable(gm('a2'));
-    return answer && l.includes(':reread-') ? answer : undefined;
-  } });
-  // a refusal with the nonce asked (the default answer): one call per gate in each measure
-  const pre = await run(null, true);
-  assert.deepEqual(rereads(pre.calls).map((c) => c.label), ['preflight:reread-g0', 'preflight:reread-g1']);
-  assert.match(invalidBaseline(pre.r).what, /the output is not JSON; reread: capture refused: no signed line with this nonce in pt-evidence\/preflight-gates/);
-  const branch = await run(null, false);
-  assert.deepEqual(rereads(branch.calls).map((c) => c.label), bases.slice(1).map((b) => `${b}:reread-g0`));
-  // a usage error has no nonce, and a stdout that is not JSON says nothing: 5 tries per gate in each measure
-  const usage = { exit: 2, stdout: JSON.stringify({ tool: 'capture', error: 'bad usage' }) };
-  for (const [answer, why] of [[usage, /reread: capture refused: bad usage/], [{ exit: 1, stdout: 'boom' }, /reread: the output is not JSON/], [{ exit: 1, stdout: '' }, /reread: no capture line/]]) {
-    for (const badPre of [true, false]) {
-      const x = await run(answer, badPre);
-      const gates = badPre ? ['preflight:reread-g0', 'preflight:reread-g1'] : bases.slice(1).map((b) => `${b}:reread-g0`);
-      const back = rereads(x.calls);
-      assert.deepEqual(back.map((c) => c.label), gates.flatMap((g) => [g, ...[2, 3, 4, 5].map((t) => `${g}-retry${t}`)]));
-      assert.deepEqual(back.map((c) => `${c.opts.model}/${c.opts.effort}`), gates.flatMap(() => ['haiku/low', 'haiku/low', 'sonnet/medium', 'sonnet/medium', 'sonnet/medium']));
-      if (badPre) assert.match(invalidBaseline(x.r).what, why);
-    }
-  }
-});
-
-test('E43 AC2: nothing is read back without a rejected capture', async () => {
-  const none = (x, name) => assert.deepEqual(rereads(x.calls).map((c) => c.label), [], name);
-  const happy = await exec({ cards: [card('E1')], deliverables: ['E1'] });
-  assert.equal(happy.r.results[0].merged, true);
-  none(happy, 'happy path');
-  // a recorded baseline is never read back, whatever copy the preflight returns with it
-  const prep = { targetHead: FULL('abc1234'), gatesKey: PURE_X.fnv1a(JSON.stringify(PURE_X.canon(GATES))), baseline: gm('abc1234') };
-  const recorded = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'preflight' ? { ...preflightOf(unreadable(gm('abc1234'))), recorded: JSON.stringify(prep) } : undefined) });
-  assert.equal(recorded.r.results[0].merged, true);
-  none(recorded, 'recorded');
-  const foreign = await exec({ cards: [card('E1')], deliverables: ['E1'], over: foreignNoBase });
-  assert.equal(foreign.r.status, 'needs-operator');
-  none(foreign, 'unauthorized foreign checkout');
-  const notRun = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l, p) => {
-    if (l !== 'preflight') return undefined;
-    const m = withCapture(p, gm('abc1234'), GATES);
-    return preflightOf({ ...m, gates: [{ name: 'lint', ran: false, exit: -1 }, m.gates.find((g) => g.name === 'unit')] });
-  } });
-  assert.ok(notRun.r.operatorActions.some((o) => o.kind === 'preflight:red-baseline'), JSON.stringify(notRun.r.operatorActions)); // lint stays as reported: not run, exit -1
-  none(notRun, 'ran false');
 });
 
 test('happy path merges, persists the log before the re-sync gates, and cleanup is scoped', async () => {
@@ -708,7 +549,7 @@ test('E41 T1 F1: a validated finish-merge prunes the capture evidence of the del
   assert.ok(!e1.broken);
   const prune = calls.filter((c) => c.label === 'E1:prune-evidence');
   assert.equal(prune.length, 1, 'the prune call runs once on the finish-merge path');
-  assert.match(prune[0].prompt, /scripts\/capture\.mjs" prune --task-prefix E1- --cwd /);
+  assert.match(prune[0].prompt, /scripts\/capture\.mjs" prune --task-prefix 'E1-' --cwd /);
   assert.ok(!e1.concerns.some((c) => /capture evidence not pruned/.test(c)), e1.concerns.join('; '));
 });
 
@@ -1037,17 +878,17 @@ test('E10 AC1: discovery dispatches the script-runner with preflight.mjs" discov
   assert.deepEqual(d.opts.schema.required, ['exit', 'stdout']);
   assert.equal(d.opts.model, 'haiku');
   assert.match(d.prompt, /node "\/p\/productivity-tools\/skills\/roadmap-release\/scripts\/preflight\.mjs" discover /);
-  assert.match(d.prompt, /--prefix feat\/(?!\S)/);  // the plan wrote --prefix pf-test: the run token goes in --nonce, the prefix is the branch prefix
-  assert.match(d.prompt, /--nonce pf-test(?!\S)/);
-  assert.match(d.prompt, /--ref integracao\/x(?!\S)/);
-  assert.match(d.prompt, /--today 2026-11-09(?!\S)/);
+  assert.match(d.prompt, /--prefix 'feat\/'/);  // the plan wrote --prefix pf-test: the run token goes in --nonce, the prefix is the branch prefix
+  assert.match(d.prompt, /--nonce 'pf-test'/);
+  assert.match(d.prompt, /--ref 'integracao\/x'/);
+  assert.match(d.prompt, /--today '2026-11-09'/);
   assert.doesNotMatch(d.prompt, /\/wt|_integracao/);
   assert.ok(d.prompt.includes('SHELL: run each command exactly as written'));
   const p = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { mode: 'dry-run', branchPrefix: 'pf-test', targetBranch: undefined, today: undefined } });
-  assert.match(p.calls[0].prompt, /--prefix pf-test(?!\S)/);
+  assert.match(p.calls[0].prompt, /--prefix 'pf-test'/);
   assert.doesNotMatch(p.calls[0].prompt, /--ref|--today/);  // --ref only with PRE_TARGET, --today only with args.today
   const withCfg = await exec({ cards: [card('E1')], deliverables: ['E1'], config: { releaseBranch: 'rel/x' }, args: { mode: 'dry-run', targetBranch: undefined } });
-  assert.match(withCfg.calls[0].prompt, /--ref rel\/x(?!\S)/);
+  assert.match(withCfg.calls[0].prompt, /--ref 'rel\/x'/);
 });
 
 test('a wrong digest retries up to 5 times and stops with discovery failed', async () => {
@@ -1061,22 +902,15 @@ test('a wrong digest retries up to 5 times and stops with discovery failed', asy
   assert.deepEqual(x.labels, ds.map((c) => c.label));
   // another nonce, another tool and a script error are not confirmed either; the fourth attempt is the first that can be confirmed
   let n = 0;
-  const swaps = []; // checked after the run: an assertion inside the agent callback can be swallowed by the workflow
   const flaky = (l, p) => {
     if (l !== 'discovery' && !/^discovery-retry/.test(l)) return undefined;
     n++;
-    if (n === 1) {
-      const other = p.replace(new RegExp(`--nonce ${SHQ_SKIP}`), "--nonce 'other'");
-      swaps.push([p, other]);
-      return { exit: 0, stdout: discSlices(other, { cards: [] }) };
-    }
+    if (n === 1) return { exit: 0, stdout: discSlices(p.replace(/--nonce '[^']*'/, "--nonce 'other'"), { cards: [] }) };
     if (n === 2) return { exit: 1, stdout: JSON.stringify({ tool: 'capture', error: 'no roadmap folder' }) };  // E37 T7: a refusal of the right tool stops; another tool's copy repeats
     if (n === 3) return { exit: 0, stdout: 'not json' };
     return undefined;
   };
   const y = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { mode: 'dry-run' }, over: flaky });
-  assert.ok(swaps.length >= 1, 'the nonce of the first answer was swapped');
-  for (const [before, after] of swaps) assert.notEqual(after, before);
   assert.equal(y.r.status, 'done');
   assert.equal(y.calls.filter((c) => /^discovery/.test(c.label)).length, 4);
   assert.ok(y.calls.every((c) => nonceOf(c.prompt) === undefined || nonceOf(c.prompt) === 'pf-test'));
@@ -1246,7 +1080,7 @@ test('m7: reportPath is null when no report file was written', async () => {
 test('m8: the inflight row is added by the CLI inflight-add command', async () => {
   const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   const p = plain(calls.find((c) => c.label === 'E1:status-d').prompt);
-  assert.match(p, /inflight-add (?:'[^']*'|[^\s']+) feat\/E1 --note '/);
+  assert.match(p, /inflight-add '[^']*' 'feat\/E1' --note '/);
   assert.doesNotMatch(p, /type: deliverable/);
 });
 
@@ -1581,7 +1415,7 @@ test('item 2: the discovery prompt restricts the ancestor rule', async () => {
   const { calls } = await exec({ cards: [card('E1')], args: { mode: 'dry-run' }, deliverables: 'next' });
   // E10: the ancestor rule (only a finished code segment counts, the delivery branch never does) is code in preflight.mjs, tested in preflight.test.mjs; the prompt is the command.
   assert.match(calls[0].prompt, /preflight\.mjs" discover/);
-  assert.match(calls[0].prompt, /--prefix feat\/(?!\S)/);
+  assert.match(calls[0].prompt, /--prefix 'feat\/'/);
 });
 
 test('item 14: a closed BLQ yields a decision action and no correction round', async () => {
@@ -3020,7 +2854,7 @@ test('B4: the runToken never comes back in resume args, so a resume must take a 
   assert.equal(!!x.r.resumeArgs && 'runToken' in x.r.resumeArgs, false);
   for (const o of x.r.operatorActions) assert.equal(!!o.resumeWith && 'runToken' in o.resumeWith, false, o.kind);
   assert.equal(x.labels[0], 'discovery');
-  assert.match(x.calls[0].prompt, /--nonce pf-test(?!\S)/);  // E10: the token is the nonce of the discover command
+  assert.match(x.calls[0].prompt, /--nonce 'pf-test'/);  // E10: the token is the nonce of the discover command
   assert.ok(x.calls.slice(1).every((c) => !c.prompt.includes('pf-test')), 'the token is only in the discovery read (the first agent call)');
 });
 
@@ -3240,28 +3074,32 @@ test('assembled prompts: every task runs in the deliverable worktree before the 
 
 // ---------------------------------------------------------------- E18 T3: registro pela CLI (funções puras)
 
+const gitBashPath = () => {
+  try {
+    const ep = execFileSync('git', ['--exec-path']).toString().trim();
+    for (const up of [['..', '..', '..'], ['..', '..']]) {
+      const p = join(ep, ...up, 'bin', 'bash.exe');
+      if (existsSync(p)) return p;
+    }
+  } catch { /* sem git */ }
+  return null;
+};
+
 test('shq: aspas simples POSIX, quebra de linha vira espaço', () => {
   assert.equal(PU.shq("a'b"), "'a'\\''b'");
   assert.equal(PU.shq('a$b`c"d'), "'a$b`c\"d'");
   assert.equal(PU.shq('a\nb'), "'a b'");
   assert.equal(PU.shq('a\r\nb'), "'a b'");
-  // E46: only a value outside the safe set is quoted
-  for (const x of ['abc', 'E1', 'docs/plans/r/', 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_%+=:./-', '-x', '--flag', '=x']) assert.equal(PU.shq(x), x, x);
-  for (const x of ['a b', 'C:\\x', 'a@b', '@x', 'a,b', 'a(b)', '~x', 'a*', 'é']) assert.equal(PU.shq(x), "'" + x + "'", x);
-  for (const x of ['', null, undefined]) assert.equal(PU.shq(x), "''", String(x));
 });
 
 test('shq: o Git Bash entrega o texto literal', (t) => {
-  const bash = gitBash();
+  const bash = gitBashPath();
   const ok = bash && !/system32|windowsapps/i.test(bash) && spawnSync(bash, ['-c', 'true']).status === 0;
   if (!ok) { t.skip('Git Bash não resolvido por git --exec-path'); return; }
-  for (const x of ["it's", 'cost $HOME `id` "q"', "a'b'c", 'x\\y', 'C:\\x', 'l1\nl2', 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_%+=:./-', '-x', '--flag', '-', '=x', '@x', 'a,b']) {
+  for (const x of ["it's", 'cost $HOME `id` "q"', "a'b'c", 'x\\y', 'l1\nl2']) {
     const r = spawnSync(bash, ['-c', 'printf %s ' + PU.shq(x)]);
     assert.equal(r.stdout.toString(), x.replace(/\r?\n/g, ' '), JSON.stringify(x));
   }
-  // The empty value stays an argument: printf delimits each one it receives.
-  const r = spawnSync(bash, ['-c', `printf '[%s]' a ${PU.shq('')} b`]);
-  assert.equal(r.stdout.toString(), '[a][][b]');
 });
 
 test('fitCell: cabe -> igual com espaços juntados; longo -> corta em palavra com o sufixo da origem', () => {
@@ -3291,8 +3129,8 @@ test('fitEvidence: mantém o prefixo cuja junção com crases cabe', () => {
 });
 
 test('cliCmd: caminho entre aspas duplas, pasta por shq, --json no fim', () => {
-  assert.equal(PU.cliCmd('D:/x/roadmap.mjs', 'status', 'docs/plans/r/', []), `node "D:/x/roadmap.mjs" status docs/plans/r/ --json`);
-  assert.equal(PU.cliCmd('D:/x/roadmap.mjs', 'set-status', 'docs/plans/r/', ["'E1'", "'plano'"]), `node "D:/x/roadmap.mjs" set-status docs/plans/r/ 'E1' 'plano' --json`);
+  assert.equal(PU.cliCmd('D:/x/roadmap.mjs', 'status', 'docs/plans/r/', []), `node "D:/x/roadmap.mjs" status 'docs/plans/r/' --json`);
+  assert.equal(PU.cliCmd('D:/x/roadmap.mjs', 'set-status', 'docs/plans/r/', ["'E1'", "'plano'"]), `node "D:/x/roadmap.mjs" set-status 'docs/plans/r/' 'E1' 'plano' --json`);
 });
 
 test('phrases: pt e en, curtas e citam entregável e status', () => {
@@ -3320,18 +3158,18 @@ test('recordCommands: sem rótulo não há --piece; com piece, set-status e bloc
   assert.ok(!a.error);
   assert.deepEqual(verbs(a.commands), ['set-status', 'log']);
   assert.ok(a.commands.every((c) => !/--piece/.test(c)));
-  assert.match(a.commands[0], /^node "D:\/x\/roadmap\.mjs" set-status docs\/plans\/r\/ E1 plano .*--json$/);
-  assert.match(a.commands[0], /--evidence docs\/s\.md --evidence docs\/p\.md(?!\S)/);
+  assert.match(a.commands[0], /^node "D:\/x\/roadmap\.mjs" set-status 'docs\/plans\/r\/' 'E1' 'plano' .*--json$/);
+  assert.match(a.commands[0], /--evidence 'docs\/s\.md' --evidence 'docs\/p\.md'/);
   const b = PU.recordCommands({ ...RC, piece: 'code' });
-  assert.match(b.commands[0], /--piece code(?!\S)/);
-  assert.match(b.commands[1], /^node "D:\/x\/roadmap\.mjs" log docs\/plans\/r\/ --deliverable E1 --what '/);
+  assert.match(b.commands[0], /--piece 'code'/);
+  assert.match(b.commands[1], /^node "D:\/x\/roadmap\.mjs" log 'docs\/plans\/r\/' --deliverable 'E1' --what '/);
   const c = PU.recordCommands({ ...RC, piece: 'code', word: 'bloqueado', logWhat: 'falta credencial' });
   assert.deepEqual(verbs(c.commands), ['block-open']);
-  assert.match(c.commands[0], /--piece code(?!\S)/);
-  assert.match(c.commands[0], /--affects E1(?!\S)/);
+  assert.match(c.commands[0], /--piece 'code'/);
+  assert.match(c.commands[0], /--affects 'E1'/);
   assert.match(c.commands[0], /--what '[^']*falta credencial/);
   assert.match(c.commands[0], /--unblocks '/);
-  assert.match(c.commands[0], /--evidence docs\/s\.md(?!\S)/);
+  assert.match(c.commands[0], /--evidence 'docs\/s\.md'/);
   assert.ok(!c.commands.some((x) => / set-status /.test(x)));
 });
 
@@ -3343,30 +3181,29 @@ test('recordCommands: skipStatus omite set-status e log; a ordem é a do registr
     decisions: [{ text: 'Usar X.', scope: 'local' }, { text: 'Usar Y.', scope: 'contrato' }], pending: ['p1', 'p2'], inflight: { remove: 'feat/E1' },
   });
   assert.deepEqual(verbs(y.commands), ['block-close', 'set-status', 'log', 'add-decision', 'add-decision', 'add-pending', 'add-pending', 'inflight-remove']);
-  assert.match(y.commands[0], /block-close docs\/plans\/r\/ BLQ-3 --how '/);
-  assert.match(y.commands[3], /--deliverable E1 --decision 'Usar X\.' --scope local(?!\S)/);
-  assert.match(y.commands[4], /--scope contrato(?!\S)/);
-  assert.match(y.commands[5], /--owner dono --text p1(?!\S)/);
-  assert.match(y.commands[7], /inflight-remove docs\/plans\/r\/ feat\/E1 --json$/);
+  assert.match(y.commands[0], /block-close 'docs\/plans\/r\/' 'BLQ-3' --how '/);
+  assert.match(y.commands[3], /--deliverable 'E1' --decision 'Usar X\.' --scope 'local'/);
+  assert.match(y.commands[4], /--scope 'contrato'/);
+  assert.match(y.commands[5], /--owner 'dono' --text 'p1'/);
+  assert.match(y.commands[7], /inflight-remove 'docs\/plans\/r\/' 'feat\/E1' --json$/);
   const z = PU.recordCommands({ ...RC, lang: 'en', skipStatus: true, inflight: { add: 'feat/E1', note: 'running' }, pending: ['p'] });
-  assert.match(z.commands.find((c) => / add-pending /.test(c)), /--owner owner(?!\S)/);
-  assert.match(z.commands.find((c) => / inflight-add /.test(c)), /inflight-add docs\/plans\/r\/ feat\/E1 --note running --json$/);
+  assert.match(z.commands.find((c) => / add-pending /.test(c)), /--owner 'owner'/);
+  assert.match(z.commands.find((c) => / inflight-add /.test(c)), /inflight-add 'docs\/plans\/r\/' 'feat\/E1' --note 'running' --json$/);
 });
 
 test('recordCommands: decisão de 600 caracteres cabe com a frase de alcance e o texto inteiro vai em cuts', () => {
   const long = Array.from({ length: 100 }, (_, i) => 'termo' + i).join(' ');
   assert.ok(long.length > 600);
   const r = PU.recordCommands({ ...RC, skipStatus: true, decisions: [{ text: long, scope: 'contrato' }] });
-  const decision = shqValue(r.commands[0], '--decision');
-  assert.ok(decision);
-  assert.ok(decision.length + 1 + 'Alcance: contrato.'.length <= 300);
+  const m = /--decision '([^']*)'/.exec(r.commands[0]);
+  assert.ok(m);
+  assert.ok(m[1].length + 1 + 'Alcance: contrato.'.length <= 300);
   assert.equal(r.cuts.length, 1);
   assert.equal(r.cuts[0].full, long);
   assert.equal(r.cuts[0].source, 'docs/s.md');
   assert.ok(r.cuts[0].where);
   const p = PU.recordCommands({ ...RC, skipStatus: true, pending: [long] });
-  const t = shqValue(p.commands[0], '--text');
-  assert.ok(t);
+  const t = /--text '([^']*)'/.exec(p.commands[0])[1];
   assert.ok(('(dono) ' + t).length <= 300);
   assert.equal(p.cuts[0].full, long);
 });
@@ -3512,16 +3349,11 @@ test('status --deliverable: a releitura e o docs-measure pedem só a linha do E;
     assert.equal(p.deliverable, 'E1', l);
     assert.match(p.cli, /roadmap\.mjs$/, l);
   }
-  // The control line proves that the pattern still finds a status command: without it the loop could pass by matching nothing.
-  const control = { label: 'control', prompt: PU.cliCmd(TOOL_PATH, 'status', 'docs/plans/roadmap-x/', ['--deliverable E1']) };
-  let seen = 0;
-  for (const c of [...calls.filter((x) => x.label !== 'discovery'), control]) {
-    for (const m of plain(c.prompt).matchAll(new RegExp(`roadmap\\.mjs" status ${SHQ_SKIP}([^\\n;]*)`, 'g'))) {
-      seen++;
+  for (const c of calls.filter((x) => x.label !== 'discovery')) {
+    for (const m of plain(c.prompt).matchAll(/roadmap\.mjs" status '[^']*'([^\n;]*)/g)) {
       assert.match(m[1], /--deliverable E\d+ --json/, c.label);
     }
   }
-  assert.ok(seen >= 1);
 });
 
 test('recordVerdict: segmento rotulado, bloqueado com a nota BLQ e id de decisão ausente', () => {
@@ -3602,14 +3434,14 @@ test('AC2 registro de plano e executando pela CLI', async () => {
   const plan = plain(po.calls.find((c) => c.label === 'E1:status-c').prompt);
   const exe = plain(full.calls.find((c) => c.label === 'E1:status-d').prompt);
   for (const p of [plan, exe]) {
-    assert.match(p, /node "\/p\/productivity-tools\/skills\/roadmap-tracker\/scripts\/roadmap\.mjs" set-status (?:'[^']*'|[^\s']+) /);
+    assert.match(p, /node "\/p\/productivity-tools\/skills\/roadmap-tracker\/scripts\/roadmap\.mjs" set-status '[^']*' /);
     assert.match(p, /node "\/p\/productivity-tools\/skills\/roadmap-tracker\/scripts\/roadmap\.mjs" log /);
-    assert.match(p, /--deliverable E1(?!\S)/);
-    assert.match(p, /add-decision (?:'[^']*'|[^\s']+) --deliverable E1 --decision 'escolha A\.' --scope local(?!\S)/);
-    assert.match(p, /add-decision (?:'[^']*'|[^\s']+) --deliverable E1 --decision 'escolha B' --scope contrato(?!\S)/);
-    assert.match(p, /add-pending (?:'[^']*'|[^\s']+) --owner owner --text 'precisa de credencial'/);
+    assert.match(p, /--deliverable 'E1'/);
+    assert.match(p, /add-decision '[^']*' --deliverable 'E1' --decision 'escolha A\.' --scope 'local'/);
+    assert.match(p, /add-decision '[^']*' --deliverable 'E1' --decision 'escolha B' --scope 'contrato'/);
+    assert.match(p, /add-pending '[^']*' --owner 'owner' --text 'precisa de credencial'/);
   }
-  assert.match(exe, /inflight-add (?:'[^']*'|[^\s']+) feat\/E1(?!\S)/);
+  assert.match(exe, /inflight-add '[^']*' 'feat\/E1'/);
   assert.doesNotMatch(plan, /inflight-add/);
   for (const c of [...statusPrompts(po.calls), ...statusPrompts(full.calls)]) assert.doesNotMatch(plain(c.prompt), /roadmap-tracker(?!\/scripts\/roadmap\.mjs)/, c.label);
   assert.equal(full.r.results[0].merged, true);
@@ -3839,7 +3671,7 @@ test('textos longos não viram concern', async () => {
   const p = plain(calls.find((c) => c.label === 'E1:status-d').prompt);
   let seen = 0;
   for (const cmd of promptCommands(p)) {
-    for (const m of cmd.matchAll(new RegExp(`--(?:decision|text|what|note|next) ${SHQ_VALUE}`, 'g'))) { const v = m[1] ?? m[2]; seen++; assert.ok(v.length <= 300, `${cmd.slice(0, 60)} (${v.length})`); }
+    for (const m of cmd.matchAll(/--(?:decision|text|what|note|next) '((?:[^']|'\\'')*)'/g)) { seen++; assert.ok(m[1].length <= 300, `${cmd.slice(0, 60)} (${m[1].length})`); }
   }
   assert.ok(seen >= 4);
   assert.ok(!r.results[0].concerns.some((x) => /record/.test(x)));
@@ -3864,7 +3696,7 @@ test('retomada não repete log: a palavra já gravada tira set-status e log, e o
 
 test('célula com rótulos usa --piece code', async () => {
   const { calls } = await exec({ cards: [card('E1', { status: 'code: c; acceptance: blocked (BLQ-2)' })], deliverables: ['E1'] });
-  assert.match(plain(calls.find((c) => c.label === 'E1:status-d').prompt), /set-status (?:'[^']*'|[^\s']+) E1 d --piece code(?!\S)/);
+  assert.match(plain(calls.find((c) => c.label === 'E1:status-d').prompt), /set-status '[^']*' 'E1' 'd' --piece 'code'/);
 });
 
 test('falta de trackerCli: erro antes de qualquer agente', async () => {
@@ -3902,8 +3734,8 @@ test('na retomada o trackerCli sai dos argumentos mostrados ao relatório', asyn
 test('bloqueado: o registro vira block-open com o motivo, no melhor esforço', async () => {
   const { calls, r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: badPlan });
   const p = plain(calls.find((c) => c.label === 'E1:status-blocked').prompt);
-  assert.match(p, /block-open (?:'[^']*'|[^\s']+) --what 'E1 blocked: automatic execution stopped \(conteudo\)/);
-  assert.match(p, /--affects E1(?!\S)/);
+  assert.match(p, /block-open '[^']*' --what 'E1 blocked: automatic execution stopped \(conteudo\)/);
+  assert.match(p, /--affects 'E1'/);
   assert.doesNotMatch(p, / set-status /);
   assert.ok(r.results[0].error);
 });
@@ -3932,9 +3764,9 @@ test('AC2 documentação pela CLI', async () => {
   const humanSpec = specWith({ needsPerson: [np({ id: 'H1', what: 'precisa de credencial' })] });
   const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(humanSpec, planRows([{ ac: 'AC1', kind: 'human' }])) });
   const p = calls.find((c) => c.label === 'E1:docs1').prompt;
-  assert.match(p, /node "\/p\/productivity-tools\/skills\/roadmap-tracker\/scripts\/roadmap\.mjs" set-status (?:'[^']*'|[^\s']+) E1 e /);
-  assert.match(p, /node "\/p\/productivity-tools\/skills\/roadmap-tracker\/scripts\/roadmap\.mjs" log (?:'[^']*'|[^\s']+) --deliverable E1(?!\S)/);
-  assert.match(p, /inflight-remove (?:'[^']*'|[^\s']+) feat\/E1(?!\S)/);
+  assert.match(p, /node "\/p\/productivity-tools\/skills\/roadmap-tracker\/scripts\/roadmap\.mjs" set-status '[^']*' 'E1' 'e' /);
+  assert.match(p, /node "\/p\/productivity-tools\/skills\/roadmap-tracker\/scripts\/roadmap\.mjs" log '[^']*' --deliverable 'E1'/);
+  assert.match(p, /inflight-remove '[^']*' 'feat\/E1'/);
   const pend = promptCommands(p).filter((c) => /add-pending/.test(c));
   assert.ok(pend.some((c) => c.includes('precisa de credencial')), 'entrada humana');
   assert.ok(pend.some((c) => /E1: criterion AC1 has no automatic evidence \(human\)/.test(c)), 'critério sem evidência automática');
@@ -4081,7 +3913,7 @@ test('E25 AC3: plugin.json registers the release workflow file', () => {
   assert.ok(Array.isArray(p.workflows));
   assert.ok(p.workflows.includes('./skills/roadmap-release/workflow/roadmap-release.js'));
   assert.ok(existsSync(join(PLUGIN_ROOT3, 'skills/roadmap-release/workflow/roadmap-release.js')));
-  assert.equal(p.version, '2.7.0');
+  assert.equal(p.version, '2.7.1');
 });
 
 test('E25 AC3: the workflow name is release-workflow and is no skill\'s name', async () => {
@@ -4467,7 +4299,7 @@ test('AC6: a common ruling is recorded as pending ratification and the run goes 
   const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: specWith({ rulings: [ruling({ id: 'R1', decision: 'Use the cache.', alternative: 'No cache', scope: 'local' })] }) });
   assert.ok(labels.includes('E1:t1:impl'));
   const rec = plain(calls.find((c) => /^E1:status-/.test(c.label) && /add-decision/.test(plain(c.prompt))).prompt);
-  assert.match(rec, /add-decision (?:'[^']*'|[^\s']+) --deliverable E1 --decision 'Use the cache\.' --scope local --discarded 'No cache'/);
+  assert.match(rec, /add-decision '[^']*' --deliverable 'E1' --decision 'Use the cache\.' --scope 'local' --discarded 'No cache'/);
   assert.equal(r.results[0].decisions, 1);
 });
 
@@ -4801,12 +4633,9 @@ test('frozen tasks: the previous plan is loaded with --no-spec, the new plan wit
     over: both(planSetup({ taskCommits: 1, committedTasks: [1], nativeSpec: true, nativePlan: true }), (l) => (l === 'E1:plan-load1' ? planLoadOf(P0, 'E1') : undefined)) });
   const loads = calls.filter((c) => c.label === 'E1:plan-load1')
   assert.ok(loads.length >= 2)
-  const check = (flag) => new RegExp(`plan-tool\\.mjs'? '?check'? ${SHQ_SKIP} '?${flag}'?(?!\\S)`)
-  assert.match(loads[0].prompt, check('--no-spec'))
-  const runLine = /^.*capture\.mjs" run .*$/m.exec(loads[0].prompt)
-  assert.ok(runLine, 'the load prompt has its capture run line')
-  assert.doesNotMatch(runLine[0], /(?<!\S)'?--spec'?(?!\S)/)
-  assert.match(loads[1].prompt, check('--spec'))
+  assert.match(loads[0].prompt, /plan-tool\.mjs' 'check' '[^']*' '--no-spec'/)
+  assert.doesNotMatch(loads[0].prompt, /'--spec'/)
+  assert.match(loads[1].prompt, /plan-tool\.mjs' 'check' '[^']*' '--spec'/)
 })
 
 test('a native plan reused without owner note calls no author and makes no commit', async () => {
@@ -5756,7 +5585,7 @@ test('E29 C5: taskReview.single given straight to the workflow runs only spec1 a
 
 // ---- E36 T5: a tests gate whose only failure is a lower total stops without gates-fix; removedTests checked by test-extract lift the floor ----
 const RM_ENT = [{ file: 'src/a.test.js', name: 'old test', why: 'obsolete' }];
-const removedLine = (prompt, o = {}) => signedOut({ tool: 'test-extract', command: 'removed', nonce: nonceOf(prompt), gate: 'unit', base: shqValue(prompt, '--base'), outputSha: '0', verified: 2, unverified: [], unverifiedCut: 0, ...o });
+const removedLine = (prompt, o = {}) => signedOut({ tool: 'test-extract', command: 'removed', nonce: nonceOf(prompt), gate: 'unit', base: (/--base '([^']*)'/.exec(prompt) || [])[1], outputSha: '0', verified: 2, unverified: [], unverifiedCut: 0, ...o });
 const removedOver = ({ total = 8, answer = (p) => ({ exit: 0, stdout: removedLine(p) }), extra } = {}) => (l, p, o) => {
   if (/^E1:(re)?gates1-2$/.test(l)) return gm(/regates/.test(l) ? 'a3' : 'a2', { total });
   if (/^E1:(re)?removed-unit/.test(l)) return answer(p, l);
@@ -5784,8 +5613,8 @@ test('E36 T5 AC1: a spec declaration confirmed by the signed line lets the deliv
   assert.equal(c[0].opts.agentType, 'productivity-tools:script-runner');
   assert.equal(c[0].opts.model, 'haiku');
   const p = c[0].prompt;
-  assert.match(p, /test-extract\.mjs" removed --nonce (?:'[^']*'|[^\s']+) --spec \/wt\/E1\/docs\/plans\/x-E1\/spec\.md --plan \/wt\/E1\/docs\/plans\/x-E1\/plan\.md --base (?:'[^']*'|[^\s']+) --cwd \/wt\/E1 --output p --sha 0 --gate unit --single-tests-gate/);
-  assert.ok(p.includes(` --base abc1234 `), 'the base is the target tip of the baseline (syncAt), a SHA, not the branch name that can move');
+  assert.match(p, /test-extract\.mjs" removed --nonce '[^']*' --spec '\/wt\/E1\/docs\/plans\/x-E1\/spec\.md' --plan '\/wt\/E1\/docs\/plans\/x-E1\/plan\.md' --base '[^']*' --cwd '\/wt\/E1' --output 'p' --sha '0' --gate 'unit' --single-tests-gate/);
+  assert.ok(p.includes(` --base 'abc1234' `), 'the base is the target tip of the baseline (syncAt), a SHA, not the branch name that can move');
   assert.ok(!/old test/.test(p), 'names are never passed by argv');
   const concern = r.results[0].concerns.find((x) => /removed/.test(x));
   assert.ok(concern && /10/.test(concern) && /8/.test(concern) && /2/.test(concern), String(concern));
@@ -5872,7 +5701,7 @@ test('E36 T5: the checker nonce is distinct for the first measurement and the on
   assert.match(a, /:E1:removed:unit:\d+$/);
   assert.match(b, /:E1:removed:reunit:\d+$/);
   assert.notEqual(a, b);
-  const baseOf = (l) => shqValue(calls.find((c) => c.label === l).prompt, '--base');
+  const baseOf = (l) => /--base '([^']*)'/.exec(calls.find((c) => c.label === l).prompt)[1];
   assert.equal(baseOf('E1:removed-unit'), 'abc1234');
   assert.equal(baseOf('E1:reremoved-unit'), 'def5678', 'after the re-sync the base is the new target tip');
 });
@@ -5894,7 +5723,7 @@ test('E36 T5: the merge gates floor drops by the verified n only and the next ba
 test('E36 R8: a re-sync targetTip with a newline is normalized and the declared removal still passes', async () => {
   const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withSpecRemoved(removedOver({ extra: (l) => (/:resync$/.test(l) ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'def5678\n', deltaFiles: ['src/x.js'] } : undefined) })) });
   assert.equal(r.results[0].merged, true, r.results[0].error);
-  assert.equal(shqValue(calls.find((c) => c.label === 'E1:reremoved-unit').prompt, '--base'), 'def5678');
+  assert.equal(/--base '([^']*)'/.exec(calls.find((c) => c.label === 'E1:reremoved-unit').prompt)[1], 'def5678');
 });
 
 test('E36 R12: a refusal without this call nonce is an invalid copy and is repeated', async () => {
@@ -5927,7 +5756,7 @@ test('E39 DEC-056: prose checks of a red/green pair and a pairs line with pair t
   assert.equal(pc.length, 1);
   assert.equal(pc[0].label, 'E1:t1:pairs');
   assert.equal(pc[0].opts.agentType, 'productivity-tools:script-runner');
-  assert.match(pc[0].prompt, new RegExp(`capture\.mjs" pairs --nonce [^ ]+ --task E1-T1 --prefix ${TF_PRE} --cwd `));
+  assert.match(pc[0].prompt, new RegExp(`capture\.mjs" pairs --nonce [^ ]+ --task E1-T1 --prefix '${TF_PRE}' --cwd `));
   assert.ok(calls.some((c) => /^E1:t1:spec1$/.test(c.label)));
 });
 
@@ -5959,430 +5788,4 @@ test('E39 DEC-056: a good copy of capture lines dispatches no pairs agent', asyn
   const { r, calls } = await tfExec([{ command: 'node --test x', output: tfLine(1, 1), exit: 1 }, { command: 'node --test x', output: tfLine(2, 0), exit: 0 }], () => { throw new Error('pairs dispatched'); });
   assert.equal(r.results[0].merged, true, r.results[0].error);
   assert.equal(pairCalls(calls).length, 0);
-});
-
-// E46 AC1: with explain, the selection names why each dependency is missing.
-const E46_ST = { integrated: ['integrada', 'publicada', 'medida'], plan: 'c', executing: 'executando', onBranch: 'no branch', discarded: 'discarded', blocked: 'blocked' };
-const E46_PIECES = 'status without a code segment (several pieces)';
-const E46_SKIP = 'dependencies not met on the target and outside the selection: ';
-const e46Pieces = () => card('E1', { status: PURE_X.cardStatus('piece 1: done; piece 2: plan', E46_ST), onTargetEvidence: E46_PIECES });
-const e46Select = (cards, o) => PURE_X.selectDeliverables({ cards, statuses: E46_ST, ...o });
-// The phase filter keeps the dependencies out of the pool, so "ready" lists them as pending.
-const e46Ready = (cards, o = {}) => e46Select(cards, { selector: 'ready', filters: { phase: 'F1' }, ...o });
-
-test('E46 AC1: with explain the skip reason and the outside note name why each dependency is missing', () => {
-  const one = [e46Pieces(), card('E2', { deps: ['E1'], phase: 'F1' })];
-  assert.deepEqual(e46Select(one, { selector: ['E2'], explain: true }).skipped, [{ id: 'E2', reason: E46_SKIP + 'E1: ' + E46_PIECES }]);
-  assert.deepEqual(e46Ready(one, { explain: true }).notes, ['E2: outside the selection (pending dependencies: E1: ' + E46_PIECES + ')']);
-  const two = [e46Pieces(), card('E4', { status: 'spec' }), card('E3', { deps: ['E1', 'E4'], phase: 'F1' })];
-  const both2 = 'E1: ' + E46_PIECES + '; E4: spec';
-  assert.deepEqual(e46Select(two, { selector: ['E3'], explain: true }).skipped, [{ id: 'E3', reason: E46_SKIP + both2 }]);
-  assert.deepEqual(e46Ready(two, { explain: true }).notes, ['E3: outside the selection (pending dependencies: ' + both2 + ')']);
-});
-
-test('E46 AC1: a dependency without a card does not break and reads no card', () => {
-  const cards = [card('E2', { deps: ['E9'], phase: 'F1' })];
-  for (const autoDeps of [false, true]) {
-    const r = e46Select(cards, { selector: ['E2'], autoDeps, explain: true });
-    assert.equal(r.error, undefined);
-    assert.deepEqual(r.skipped, [{ id: 'E2', reason: E46_SKIP + 'E9: no card' }]);
-  }
-  assert.deepEqual(e46Ready(cards, { explain: true }).notes, ['E2: outside the selection (pending dependencies: E9: no card)']);
-});
-
-test('E46 AC1: an interrupted merge reads interrupted merge, not the evidence of the merge', () => {
-  const cards = [card('E1', { status: 'executando', onTarget: true, mergeFound: true, mergeSha: 'e0', onTargetEvidence: 'merge commit e0 on integracao/x' }), card('E2', { deps: ['E1'], phase: 'F1' })];
-  assert.deepEqual(e46Select(cards, { selector: ['E2'], explain: true }).skipped, [{ id: 'E2', reason: E46_SKIP + 'E1: interrupted merge' }]);
-  assert.deepEqual(e46Ready(cards, { explain: true }).notes, ['E2: outside the selection (pending dependencies: E1: interrupted merge)']);
-});
-
-test('E46 AC1: without explain the reason and the note keep the old text', () => {
-  const cards = [e46Pieces(), card('E3', { deps: ['E1', 'E9'], phase: 'F1' })];
-  assert.deepEqual(e46Select(cards, { selector: ['E3'] }).skipped, [{ id: 'E3', reason: E46_SKIP + 'E1, E9' }]);
-  assert.deepEqual(e46Ready(cards).notes, ['E3: outside the selection (pending dependencies: E1, E9)']);
-});
-
-test('E46 AC1: a dry-run carries the reason of each dependency to the selection', async () => {
-  const cards = [card('E1', { status: 'piece 1: done; piece 2: plan', onTargetEvidence: E46_PIECES }), card('E2', { deps: ['E1', 'E9'] })];
-  const { r } = await exec({ cards, args: { mode: 'dry-run' }, deliverables: ['E2'] });
-  assert.deepEqual(r.selection.skippedUpfront, [{ id: 'E2', reason: E46_SKIP + 'E1: ' + E46_PIECES + '; E9: no card' }]);
-});
-
-// ---- E47 T2: a resumed merge discounts the deleted test files that test-extract removed --merge verifies against removedTests ----
-// The line the new mode signs, for the nonce and the merge of the command asked.
-const mergeLine = (prompt, o = {}) => signedOut({ tool: 'test-extract', command: 'removed', nonce: nonceOf(prompt), merge: shqValue(prompt, '--merge'), verified: 1, deletedCovered: ['t/a.test.js'], unverified: [], unverifiedCut: 0, ...o });
-const asLine = (o) => (p) => ({ exit: 0, stdout: mergeLine(p, o) });
-const removedResume = ({ integ = {}, answer = asLine(), args = {} } = {}) => resumeArgs(args, (l, p) => {
-  if (/:resume-test-integrity$/.test(l)) return { deletedTests: ['t/a.test.js'], removedAsserts: 0, skipsAdded: 0, prodChanged: 0, assertsAdded: 1, ...integ };
-  return /^E1:resume-removed/.test(l) ? answer(p) : undefined;
-});
-const removedMergeCalls = (calls) => calls.filter((c) => /:resume-removed/.test(c.label));
-const rejectedWhat = (r) => {
-  assert.equal(e1Of(r).broken, true);
-  return r.operatorActions.find((x) => x.deliverable === 'E1' && x.kind === 'merge-rejected').what;
-};
-const declaredConcern = (r) => e1Of(r).concerns.filter((c) => /declared in removedTests and verified/.test(c));
-const has = (text, ...parts) => { for (const s of parts) assert.ok(text.includes(s), `missing "${s}" in: ${text}`); };
-
-test('E47 AC1: deleted test files covered by the signed removed --merge line do not break the resumed merge', async () => {
-  const { r, calls } = await removedResume();
-  assert.equal(e1Of(r).merged, true, e1Of(r).error);
-  assert.ok(!e1Of(r).broken && !e1Of(r).error);
-  assert.deepEqual(declaredConcern(r), ['resume: deleted test files declared in removedTests and verified at the merge e0: t/a.test.js']);
-  const c = removedMergeCalls(calls);
-  assert.deepEqual(c.map((x) => x.label), ['E1:resume-removed']);
-  assert.equal(c[0].opts.agentType, 'productivity-tools:script-runner');
-  assert.equal(c[0].opts.model, 'haiku');
-  assert.equal(c[0].opts.phase, 'Merge');
-  const p = c[0].prompt;
-  assert.match(p, /node "\/p\/productivity-tools\/scripts\/test-extract\.mjs" removed --merge \S+ --nonce \S+ --spec \S+ --plan \S+ --cwd \S+\n/);
-  assert.equal(shqValue(p, '--merge'), 'e0');
-  assert.equal(nonceOf(p), `${fnv1a('pf-test')}:E1:removed-merge`);
-  assert.equal(shqValue(p, '--spec'), 'docs/plans/x-E1/spec.md');
-  assert.equal(shqValue(p, '--plan'), 'docs/plans/x-E1/plan.md');
-  assert.equal(shqValue(p, '--cwd'), '/wt/_integracao');
-});
-
-test('E47 AC1: integrityNetOfDeclared removes only exact entries and keeps every other field', () => {
-  const pure = loadPure();
-  const integ = { deletedTests: ['t/a.test.js', 'x/t/a.test.js'], removedAsserts: 2, skipsAdded: 1, prodChanged: 3, assertsAdded: 4 };
-  assert.deepEqual(pure.integrityNetOfDeclared(integ, ['t/a.test.js']), { ...integ, deletedTests: ['x/t/a.test.js'] });
-  assert.deepEqual(pure.integrityNetOfDeclared(integ, ['a.test.js', './t/a.test.js']), integ);
-  assert.deepEqual(integ.deletedTests, ['t/a.test.js', 'x/t/a.test.js'], 'the measure is not changed');
-  assert.equal(pure.integrityNetOfDeclared(null, []), null);
-});
-
-test('E47 AC2: a line that covers no file keeps the merge broken and lists what was not verified', async () => {
-  const { r, calls } = await removedResume({ answer: asLine({ verified: 0, deletedCovered: [], unverified: [{ file: 't/a.test.js', name: 'old test', reason: 'the name is still at the merge' }], unverifiedCut: 2 }) });
-  has(rejectedWhat(r), 'deleted test files: t/a.test.js', '; removed --merge verified deletedCovered: none; t/a.test.js::old test (the name is still at the merge); 2 more');
-  assert.deepEqual(declaredConcern(r), []);
-  assert.equal(removedMergeCalls(calls).length, 1);
-});
-
-test('E47 AC2: a line of another merge is refused as a wrong line and discounts nothing', async () => {
-  const { r, calls } = await removedResume({ answer: asLine({ merge: 'f9' }) });
-  has(rejectedWhat(r), 'deleted test files: t/a.test.js', '; removed --merge not verified: wrong line');
-  assert.deepEqual(declaredConcern(r), []);
-  assert.equal(removedMergeCalls(calls).length, 1);
-});
-
-test('E47 AC2: a deletedCovered that is not a list of strings is a wrong line', async () => {
-  for (const deletedCovered of ['t/a.test.js', ['t/a.test.js', 1], null]) {
-    const { r, calls } = await removedResume({ answer: asLine({ deletedCovered }) });
-    has(rejectedWhat(r), 'deleted test files: t/a.test.js', '; removed --merge not verified: wrong line');
-    assert.equal(removedMergeCalls(calls).length, 1, JSON.stringify(deletedCovered));
-  }
-});
-
-test('E47 AC2: a valid line of another nonce is a bad copy, tried three times', async () => {
-  const { r, calls } = await removedResume({ answer: asLine({ nonce: 'other:E1:removed-merge' }) });
-  has(rejectedWhat(r), 'deleted test files: t/a.test.js', '; removed --merge not verified: bad copy');
-  assert.deepEqual(declaredConcern(r), []);
-  assert.equal(removedMergeCalls(calls).length, 3);
-});
-
-test('E47 AC2: with two deleted files and one covered, only the other breaks the merge', async () => {
-  const { r, calls } = await removedResume({ integ: { deletedTests: ['t/a.test.js', 't/b.test.js'] } });
-  const what = rejectedWhat(r);
-  has(what, 'deleted test files: t/b.test.js', '; removed --merge verified deletedCovered: t/a.test.js');
-  assert.ok(!what.includes('deleted test files: t/a.test.js'), what);
-  assert.deepEqual(declaredConcern(r), ['resume: deleted test files declared in removedTests and verified at the merge e0: t/a.test.js']);
-  assert.equal(removedMergeCalls(calls).length, 1);
-});
-
-test('E47 AC2: a wrong digest in the three tries is a bad copy (haiku, haiku, sonnet)', async () => {
-  const { r, calls } = await removedResume({ answer: (p) => ({ exit: 0, stdout: mergeLine(p, { deletedCovered: [] }).replace('"deletedCovered":[]', '"deletedCovered":["t/a.test.js"]') }) });
-  has(rejectedWhat(r), 'deleted test files: t/a.test.js', '; removed --merge not verified: bad copy');
-  const c = removedMergeCalls(calls);
-  assert.deepEqual(c.map((x) => x.label), ['E1:resume-removed', 'E1:resume-removed-retry2', 'E1:resume-removed-retry3']);
-  assert.deepEqual(c.map((x) => x.opts.model), ['haiku', 'haiku', 'sonnet']);
-  assert.equal(new Set(c.map((x) => x.prompt)).size, 1, 'the same command each time');
-});
-
-test('E47 AC2: a null runner in the three tries is a bad copy', async () => {
-  const { r, calls } = await removedResume({ answer: () => null });
-  has(rejectedWhat(r), 'deleted test files: t/a.test.js', '; removed --merge not verified: bad copy');
-  assert.equal(removedMergeCalls(calls).length, 3);
-});
-
-test('E47 AC2: a refusal of the script with this nonce is not repeated and its reason is shown', async () => {
-  const answer = (p) => ({ exit: 2, stdout: JSON.stringify({ tool: 'test-extract', command: 'removed', nonce: nonceOf(p), error: 'spec ausente no merge' }) });
-  const { r, calls } = await removedResume({ answer });
-  has(rejectedWhat(r), 'deleted test files: t/a.test.js', '; removed --merge not verified: test-extract refused: spec ausente no merge');
-  assert.equal(removedMergeCalls(calls).length, 1);
-});
-
-test('E47 AC2: a covered file is discounted but removed assertions still break the merge', async () => {
-  const { r, calls } = await removedResume({ integ: { removedAsserts: 1 } });
-  const what = rejectedWhat(r);
-  has(what, '1 assertions removed', '; removed --merge verified deletedCovered: t/a.test.js');
-  assert.ok(!what.includes('deleted test files'), what);
-  assert.equal(declaredConcern(r).length, 1, 'the discount is recorded even when another alert breaks');
-  assert.equal(removedMergeCalls(calls).length, 1);
-});
-
-test('E47 AC2: without a plugin root there is no call and the reason says so', async () => {
-  const { r, calls } = await removedResume({ args: { trackerCli: '/p/elsewhere/roadmap.mjs' } });
-  has(rejectedWhat(r), 'deleted test files: t/a.test.js', '; removed --merge not verified: the plugin root cannot be derived from trackerCli');
-  assert.equal(removedMergeCalls(calls).length, 0);
-});
-
-test('E47 AC2: an acknowledged merge and a merge without deleted test files never call the runner', async () => {
-  const ack = await removedResume({ args: { acceptIntegrityAlerts: { E1: 'e0' } } });
-  assert.equal(e1Of(ack.r).merged, true);
-  assert.ok(!e1Of(ack.r).broken && !e1Of(ack.r).error);
-  assert.ok(e1Of(ack.r).concerns.some((c) => /operator/i.test(c) && /acceptIntegrityAlerts/.test(c) && /t\/a\.test\.js/.test(c)));
-  assert.deepEqual(declaredConcern(ack.r), []);
-  assert.equal(removedMergeCalls(ack.calls).length, 0);
-  const none = await removedResume({ integ: { deletedTests: [] } });
-  assert.equal(e1Of(none.r).merged, true);
-  assert.equal(removedMergeCalls(none.calls).length, 0);
-  const unmeasured = await removedResume({ integ: { removedAsserts: -1 } });
-  assert.equal(removedMergeCalls(unmeasured.calls).length, 0);
-});
-
-// E48: peak of concurrent spec authors. The author runs outside withLocks and mergeLock, so the peak is the parallelism of the deliverables.
-function specPeak() {
-  let running = 0, top = 0;
-  const over = (l) => {
-    if (!/^E\d+:spec$/.test(l)) return undefined;
-    top = Math.max(top, ++running);
-    return new Promise((done) => setImmediate(() => { running--; done('spec written'); }));
-  };
-  return { over, peak: () => top };
-}
-const THREE = ['E1', 'E2', 'E3'];
-const peakRun = async ({ config = {}, args = {}, also } = {}) => {
-  const p = specPeak();
-  const out = await exec({ cards: THREE.map((id) => card(id)), deliverables: THREE, config, args: { mode: 'plan-only', ...args }, over: also ? both(also, p.over) : p.over });
-  for (const id of THREE) assert.ok(out.labels.includes(`${id}:spec`), `${id}:spec was not called`);
-  return { ...out, peak: p.peak() };
-};
-const reportPrompt = (calls) => calls.find((c) => c.label === 'report').prompt;
-
-test('E48 AC1: a generated config without parallelOk in the args runs one deliverable at a time', async () => {
-  const bare = await peakRun();
-  assert.equal(bare.peak, 1, 'no parallelOk and no maxParallel');
-  assert.ok(reportPrompt(bare.calls).includes('maxParallel was forced to 1'));
-  assert.ok(reportPrompt(bare.calls).includes('pass parallelOk: true with maxParallel in the run args, never in the config'));
-  assert.equal((await peakRun({ config: { parallelOk: true, maxParallel: 3 } })).peak, 1, 'parallelOk and maxParallel only in the config');
-  assert.equal((await peakRun({ args: { maxParallel: 3 } })).peak, 1, 'maxParallel in the args without parallelOk');
-  assert.equal((await peakRun({ args: { parallelOk: 'true', maxParallel: 3 } })).peak, 1, 'parallelOk as a string');
-});
-
-test('E48 AC2: parallelOk in the args releases maxParallel and never comes back in the resume args', async () => {
-  const boom = (l) => (l === 'E3:spec-commit' ? { ok: false, error: 'boom' } : undefined);
-  const { r, calls, peak } = await peakRun({ args: { parallelOk: true, maxParallel: 2 }, also: boom });
-  assert.equal(peak, 2);
-  assert.ok(!('parallelOk' in r.resumeArgs));
-  assert.equal(r.resumeArgs.maxParallel, 2);
-  const infra = r.operatorActions.find((o) => o.kind === 'infra' && o.deliverable === 'E3');
-  assert.ok(infra && infra.resumeWith, 'the infra action of E3 has resume args');
-  assert.equal(infra.resumeWith.maxParallel, 2);
-  assert.ok(r.operatorActions.every((o) => !o.resumeWith || !('parallelOk' in o.resumeWith)));
-  const prompt = reportPrompt(calls);
-  const shown = JSON.parse(/^Resume args: (.*)$/m.exec(prompt)[1]);
-  assert.ok(!('parallelOk' in shown));
-  assert.equal(shown.maxParallel, 2);
-  assert.ok(prompt.includes('the run argument parallelOk released maxParallel 2 in this run'));
-});
-
-test('E48 AC2: parallelOk without maxParallel releases the default of 3', async () => {
-  assert.equal((await peakRun({ args: { parallelOk: true } })).peak, 3);
-});
-
-test('E48 AC2: without generated the behaviour is unchanged and the report has no generated item', async () => {
-  const { calls, peak } = await peakRun({ config: { generated: false }, args: { parallelOk: true, maxParallel: 2 } });
-  assert.equal(peak, 2);
-  assert.ok(!reportPrompt(calls).includes('GENERATED release.config.json'));
-});
-
-// E49: with an explicit target and args.repo, a run measures the gates (preflight-early) before the discovery.
-// The answer of preflight-early: the fields of the measure at the top level, so withCapture builds the capture lines.
-const earlyOf = (measure, dir = '/wt/_integracao') => ({ skipped: false, integrationWorktree: dir, ...measure });
-// Runs E1 with args.repo (the target is the one of exec()); early is the preflight-early answer, or a function of its prompt.
-const earlyRun = ({ early = earlyOf(gm('abc1234')), also, args = {}, cards = [card('E1')], ...rest } = {}) => exec({ cards, deliverables: ['E1'], args: { repo: '/r', ...args },
-  over: (l, p, o) => (l === 'preflight-early' ? (typeof early === 'function' ? early(p) : early) : also ? also(l, p, o) : undefined), ...rest });
-const callOf = (calls, label) => calls.find((c) => c.label === label);
-const capLines = (prompt) => [...prompt.matchAll(CAP_LINE)];
-const noEarly = (x) => assert.ok(!x.labels.includes('preflight-early'), x.labels.join(' '));
-const stoppedEarly = (x, why) => {
-  assert.equal(x.r.status, 'needs-operator');
-  assert.ok(invalidBaseline(x.r), JSON.stringify(x.r.operatorActions));
-  assert.ok(invalidBaseline(x.r).what.includes(why), invalidBaseline(x.r).what);
-  assert.equal(x.labels[0], 'preflight-early');
-  assert.ok(!x.labels.some((l) => isDisc(l) || l === 'discovery-donot' || l === 'preflight'), x.labels.join(' '));
-  assert.equal(x.r.selection, null);
-};
-const redLint = () => { const m = gm('abc1234'); m.gates[0].exit = 1; return m; };
-
-test('E49 AC1: an unreadable early measure stops with baseline-invalid before any discovery agent', async () => {
-  const x = await earlyRun({ early: earlyOf(unreadable(gm('abc1234'))), discOver: { donot: ['do not migrate X'] } });
-  stoppedEarly(x, 'gate lint missing from the measure');
-  const c = callOf(x.calls, 'preflight-early');
-  assert.doesNotMatch(c.prompt, /merge --abort|branch integracao\/x|commit/);
-  assert.ok(c.prompt.includes('/wt/_tmp/preflight-early/'));
-  assert.ok(c.prompt.includes('Never remove, move or recreate a worktree'));
-  assert.match(c.prompt, /rev-parse --verify --quiet '?refs\/heads\/integracao\/x'?/);
-  const lines = capLines(c.prompt);
-  assert.deepEqual(lines.map((l) => unshq(l[4])), GATES.map((g) => g.cmd));
-  assert.deepEqual(lines.map((l) => l[2]), GATES.map(() => 'preflight-gates'));
-  assert.deepEqual({ model: c.opts.model, effort: c.opts.effort, phase: c.opts.phase }, { model: 'sonnet', effort: 'medium', phase: 'Preflight' });
-  assert.deepEqual(c.opts.schema.required, ['skipped']);
-});
-
-test('E49 AC1: an incoherent early tests gate stops before the discovery', async () => {
-  stoppedEarly(await earlyRun({ early: earlyOf(gm('abc1234', { exit: 1, failedNames: [] })) }), 'gate unit: exit 1 disagrees with its failing names');
-});
-
-test('E49 AC1: a miscopied early measure is read back before the discovery and the preflight does not read it again', async () => {
-  const x = await earlyRun({ early: (p) => earlyOf(miscopied(p, gm('abc1234'))), also: (l, p) => {
-    const m = /^preflight:reread-g(\d)$/.exec(l);
-    return m ? reread(p, GATES[m[1]], UNIT_COUNTS) : undefined;
-  } });
-  assert.equal(invalidBaseline(x.r), undefined, JSON.stringify(x.r.operatorActions));
-  assert.equal(x.r.results[0].merged, true);
-  assert.deepEqual(rereads(x.calls).map((c) => c.label), ['preflight:reread-g0', 'preflight:reread-g1']);
-  assert.deepEqual(x.labels.slice(0, 4), ['preflight-early', 'preflight:reread-g0', 'preflight:reread-g1', 'discovery']);
-});
-
-test('E49 AC1: with a valid early measure the preflight measures nothing and its record and baseline are ignored', async () => {
-  const back = { ...preflightOf({ ...unreadable(gm('fff9999')), clean: false }), recorded: 'rejected' };
-  const x = await earlyRun({ also: (l) => (l === 'preflight' ? back : undefined) });
-  assert.equal(invalidBaseline(x.r), undefined, JSON.stringify(x.r.operatorActions));
-  assert.equal(x.r.results[0].merged, true);
-  assert.deepEqual(rereads(x.calls), []);
-  const p = callOf(x.calls, 'preflight').prompt;
-  assert.deepEqual(capLines(p), []);
-  assert.ok(!p.includes('run-record.mjs" baseline'));
-  assert.ok(p.includes('(skip: the gates were measured before the discovery)'));
-  assert.doesNotMatch(/^Return ok.*$/m.exec(p)[0], /recorded|baseline/);
-  assert.deepEqual(x.labels.slice(0, 3), ['preflight-early', 'discovery', 'preflight']);
-  const prep = payloadOf(callOf(x.calls, 'E1:progress').prompt).prep;
-  assert.equal(prep.baseline.headSha, FULL('abc1234'));
-  assert.ok(!('skipped' in prep.baseline) && !('integrationWorktree' in prep.baseline), JSON.stringify(prep.baseline));
-});
-
-test('E49 AC1: a target that moved after the early measure stops after the discovery', async () => {
-  const x = await earlyRun({ early: earlyOf(gm('fff0001')) });
-  assert.equal(x.r.status, 'needs-operator');
-  assert.match(invalidBaseline(x.r).what, /measured at commit/);
-  assert.ok(x.labels.includes('discovery') && x.labels.includes('preflight'), x.labels.join(' '));
-});
-
-test('E49 AC1: a target given only by config.releaseBranch is measured early', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], config: { releaseBranch: 'rel/x' }, args: { targetBranch: undefined, repo: '/r' } });
-  assert.equal(x.labels[0], 'preflight-early');
-  assert.match(x.calls[0].prompt, /refs\/heads\/rel\/x/);
-});
-
-test('E49 AC1: a red early baseline does not stop before the discovery', async () => {
-  const x = await earlyRun({ early: earlyOf(redLint()) });
-  assert.ok(x.labels.includes('discovery') && x.labels.includes('preflight'), x.labels.join(' '));
-  assert.ok(x.r.operatorActions.some((o) => o.kind === 'preflight:red-baseline'), JSON.stringify(x.r.operatorActions));
-  assert.equal(invalidBaseline(x.r), undefined);
-});
-
-test('E49 AC1: the early prompt carries the setup commands', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], config: { setup: ['make env'] }, args: { repo: '/r' } });
-  const p = callOf(x.calls, 'preflight-early').prompt;
-  assert.ok(p.includes('environment setup, in order: "make env"; if one fails, skipped=true. Then record clean'), p);
-  assert.ok(p.includes('install (npm ci)'));
-});
-
-test('E49 AC1: an empty selection after a valid early measure is the partial result without preflight', async () => {
-  const done = card('E1', { status: 'integrada', onTarget: true, mergeFound: true, mergeSha: 'a'.repeat(40) });
-  const x = await earlyRun({ cards: [done] });
-  assert.equal(x.labels[0], 'preflight-early');
-  assert.equal(x.r.status, 'partial');
-  assert.deepEqual(x.r.selection.order, []);
-  assert.ok(!x.labels.includes('preflight'), x.labels.join(' '));
-});
-
-test('E49 AC1: the integrationBranch as target errors after a valid early measure and an invalid one stops first', async () => {
-  const ok = await earlyRun({ args: { targetBranch: 'main' } });
-  assert.equal(ok.labels[0], 'preflight-early');
-  assert.equal(ok.r.status, 'error');
-  assert.match(ok.r.error, /integrationBranch/);
-  assert.ok(ok.labels.includes('discovery') && !ok.labels.includes('preflight'), ok.labels.join(' '));
-  const bad = await earlyRun({ args: { targetBranch: 'main' }, early: earlyOf(unreadable(gm('abc1234'))) });
-  assert.equal(bad.r.status, 'needs-operator');
-  assert.ok(invalidBaseline(bad.r), JSON.stringify(bad.r.operatorActions));
-  assert.ok(!bad.labels.some(isDisc), bad.labels.join(' '));
-});
-
-test('E49 AC2: dry-run measures nothing early', async () => {
-  const x = await earlyRun({ args: { mode: 'dry-run', targetBranch: 'integracao/x' } });
-  noEarly(x);
-  assert.match(x.calls[0].prompt, /preflight\.mjs" discover/);
-  assert.ok(!x.calls.some((c) => c.prompt.includes('capture.mjs" run')));
-});
-
-test('E49 AC2: a target derived from the discovery keeps the measure in the preflight', async () => {
-  const x = await earlyRun({ args: { targetBranch: undefined } });
-  noEarly(x);
-  assert.equal(capLines(callOf(x.calls, 'preflight').prompt).length, GATES.length);
-});
-
-test('E49 AC2: plan-only measures nothing early', async () => {
-  noEarly(await earlyRun({ args: { mode: 'plan-only' } }));
-});
-
-test('E49 AC2: a budget below the minimum measures nothing early', async () => {
-  const x = await earlyRun({ budget: { total: 1e9, remaining: () => 0 } });
-  noEarly(x);
-  assert.ok(x.labels.includes('discovery'), x.labels.join(' '));
-  assert.equal(x.r.status, 'partial');
-  assert.match(x.r.error, /remaining budget/);
-});
-
-test('E49 AC2: a skipped, null, empty or outside-worktree early answer keeps the current order', async () => {
-  const cases = [{ skipped: true }, null, {}, earlyOf(gm('abc1234'), '/r'), earlyOf(unreadable(gm('abc1234')), '/r')];
-  for (const [i, early] of cases.entries()) {
-    const x = await earlyRun({ early });
-    assert.equal(x.labels[0], 'preflight-early', `case ${i}`);
-    assert.equal(x.r.results[0].merged, true, `case ${i}: ${JSON.stringify(x.r.operatorActions)}`);
-    assert.equal(capLines(callOf(x.calls, 'preflight').prompt).length, GATES.length, `case ${i}`);
-    assert.deepEqual(rereads(x.calls), [], `case ${i}`);
-  }
-});
-
-test('E49 AC2: without args.repo nothing is measured early', async () => {
-  noEarly(await exec({ cards: [card('E1')], deliverables: ['E1'] }));
-});
-
-const earlyValid = (l) => (l === 'preflight-early' ? earlyOf(gm('abc1234')) : undefined);
-
-test('E49 retomada: a resume with a new run token measures again live', async () => {
-  const j = makeJournal();
-  const base = { cards: [card('E1')], deliverables: ['E1'], over: earlyValid };
-  await exec({ ...base, args: { repo: '/r', runToken: 'pf-1' }, journal: j.start('discovery') }).catch(() => null);
-  const s2 = j.start();
-  const x = await exec({ ...base, args: { repo: '/r', runToken: 'pf-2' }, journal: s2 });
-  assert.deepEqual(s2.cached, []);
-  const p = callOf(x.calls, 'preflight-early').prompt;
-  assert.ok(p.includes('pf-2') && !p.includes('pf-1'), p);
-});
-
-test('E49 retomada: the run token is in the early measure and in the first discovery read only', async () => {
-  const x = await earlyRun();
-  assert.equal(x.labels[0], 'preflight-early');
-  assert.ok(x.calls[0].prompt.includes('pf-test'));
-  const at = x.labels.findIndex(isDisc);
-  assert.equal(nonceOf(x.calls[at].prompt), 'pf-test');
-  assert.deepEqual(x.calls.slice(at + 1).filter((c) => c.prompt.includes('pf-test')).map((c) => c.label), []);
-});
-
-test('E49 retomada: the early stop resumes without the run token and measures again live', async () => {
-  const j = makeJournal();
-  const over = (l) => (l === 'preflight-early' ? earlyOf(unreadable(gm('abc1234'))) : undefined);
-  const first = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { repo: '/r' }, over, journal: j.start() });
-  const stop = invalidBaseline(first.r);
-  assert.ok(stop, JSON.stringify(first.r.operatorActions));
-  assert.ok(!('runToken' in first.r.resumeArgs) && !('runToken' in stop.resumeWith));
-  assert.equal(stop.resumeWith.repo, '/r');
-  const s2 = j.start();
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { ...stop.resumeWith, runToken: 'pf-2' }, over, journal: s2 });
-  assert.deepEqual(s2.cached, []);
-  assert.equal(x.labels[0], 'preflight-early');
 });

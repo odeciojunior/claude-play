@@ -7,12 +7,10 @@ import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runCapture } from './capture.mjs';
-import { gitBash } from './git-bash.mjs';
 import { MAX_COPY_BYTES, SLICE_BYTES, utf8Length, commandDigest, checkCapture, checkSlice, joinSlices, canon, fnv1a } from '../lib/plan-digest.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CAPTURE = path.join(HERE, 'capture.mjs');
-const BASH = gitBash();
 const fwd = (p) => p.replace(/\\/g, '/');
 
 function cleanEnv() {
@@ -214,37 +212,8 @@ test('tail: linha unica gigante e cortada pelo comeco e cabe na linha JSON', () 
   });
 });
 
-// Roda fn com PT_BASH trocada (undefined apaga) e devolve a variável ao estado anterior.
-function withPtBash(value, fn) {
-  const old = process.env.PT_BASH;
-  const set = (v) => { if (v === undefined) delete process.env.PT_BASH; else process.env.PT_BASH = v; };
-  set(value);
-  try {
-    return fn();
-  } finally {
-    set(old);
-  }
-}
-
-test('gitBash: PT_BASH definida volta como está, mesmo sem o arquivo existir', () => {
-  const missing = path.join(os.tmpdir(), 'nao-existe-pt-bash', 'bash.exe');
-  assert.equal(fs.existsSync(missing), false);
-  withPtBash(missing, () => assert.equal(gitBash(), missing));
-});
-
-test('gitBash: sem PT_BASH devolve o bash do Git no win32 (ou null) e bash fora dele', () => {
-  const found = withPtBash(undefined, () => gitBash());
-  if (process.platform !== 'win32') {
-    assert.equal(found, 'bash');
-  } else if (found !== null) {
-    assert.ok(fs.existsSync(found), found);
-    assert.match(found, /bash\.exe$/i);
-    assert.doesNotMatch(found, /system32/i);
-  }
-});
-
-function shellTest(name, spawnShell, options = {}) {
-  test(name, options, (t) => {
+function shellTest(name, spawnShell) {
+  test(name, (t) => {
     withRepo((repo) => {
       const probe = spawnShell(repo, ['node', '-e', 'process.exit(0)'], true);
       if (probe === null) {
@@ -266,11 +235,10 @@ function captureArgsText(repo, prog) {
 
 shellTest('AC8: Git Bash com --cwd C:/... preserva o exit 3', (repo, prog, probe) => {
   const cmd = `node '${fwd(CAPTURE)}' ${captureArgsText(repo, prog.slice(0, 2))} '${prog[2]}'`;
-  if (probe && BASH === null) return null;
-  const r = spawnSync(BASH, ['-c', probe ? 'exit 0' : cmd], { encoding: 'utf8', env: cleanEnv() });
+  const r = spawnSync('bash', ['-c', probe ? 'exit 0' : cmd], { encoding: 'utf8', env: cleanEnv() });
   if (probe) return r.error ? null : r;
   return r;
-}, { skip: BASH ? false : 'Git Bash não encontrado; instale o Git ou defina PT_BASH' });
+});
 
 shellTest('AC8: PowerShell com --cwd C:/... preserva o exit 3', (repo, prog, probe) => {
   const cmd = `node '${fwd(CAPTURE)}' ${captureArgsText(repo, prog.slice(0, 2))} '${prog[2]}'; exit $LASTEXITCODE`;
@@ -817,24 +785,6 @@ function taskDirOf(repo, task) {
   return path.join(repo, '.git', 'pt-evidence', task);
 }
 
-test('E42 checkCapture: a wrong nonce and a wrong cmdDigest return expected and got', () => {
-  withRepo((repo) => {
-    const r = runCli(['run', '--nonce', 'E42N', '--task', 'E42-T3', '--cwd', fwd(repo), '--bash', 'echo oi']);
-    assert.equal(r.code, 0, r.stderr);
-    const o = JSON.parse(r.stdout);
-    const cmdDigest = commandDigest({ bash: 'echo oi' });
-    assert.equal(o.cmdDigest, cmdDigest);
-    assert.deepEqual(checkCapture(r.stdout, { nonce: 'OUTRO', cmdDigest }), {
-      ok: false, why: 'the nonce of the output is not the one of this run', expected: 'OUTRO', got: o.nonce,
-    });
-    const other = commandDigest({ bash: 'echo outro' });
-    assert.notEqual(other, o.cmdDigest);
-    assert.deepEqual(checkCapture(r.stdout, { nonce: 'E42N', cmdDigest: other }), {
-      ok: false, why: 'the output is not from the expected command', expected: other, got: o.cmdDigest,
-    });
-  });
-});
-
 test('run grava <seq>-line.json igual a linha impressa, com e sem --brief', () => {
   withRepo((repo) => {
     const a = runCli(['run', '--nonce', 'L1', '--task', 'E39-L', '--cwd', fwd(repo), '--bash', 'echo oi']);
@@ -843,102 +793,6 @@ test('run grava <seq>-line.json igual a linha impressa, com e sem --brief', () =
     assert.deepEqual(fs.readdirSync(dir).sort(), ['0001-line.json', '0001-stderr.txt', '0001-stdout.txt', '0002-line.json', '0002-stderr.txt', '0002-stdout.txt']);
     assert.equal(fs.readFileSync(path.join(dir, '0001-line.json'), 'utf8').replace(/\n$/, ''), a.stdout.replace(/\n$/, ''));
     assert.equal(fs.readFileSync(path.join(dir, '0002-line.json'), 'utf8').replace(/\n$/, ''), b.stdout.replace(/\n$/, ''));
-  });
-});
-
-const lineCli = (repo, nonce, task = 'E43-L') => runCli(['line', '--nonce', nonce, '--task', task, '--cwd', fwd(repo)]);
-const refusal = (nonce, task) => ({ tool: 'capture', command: 'line', nonce, task, error: `no signed line with this nonce in pt-evidence/${task}` });
-
-test('E43 AC1: line reimprime em forma brief a linha gravada, com e sem --brief', () => {
-  withRepo((repo) => {
-    const file = path.join(repo, 'big.test.js');
-    fs.writeFileSync(file, SUITE_63);
-    const brief = runCli(['run', '--nonce', 'LB', '--task', 'E43-L', '--cwd', fwd(repo), '--brief', '--bash', 'echo oi; exit 4']);
-    const full = runCli(['run', '--nonce', 'LF', '--task', 'E43-L', '--cwd', fwd(repo), '--tests', '--', 'node', '--test', file]);
-    assert.equal(brief.code, 4, brief.stderr + brief.stdout);
-    assert.equal(full.code, 1, full.stderr + full.stdout);
-    const dir = taskDirOf(repo, 'E43-L');
-    const reread = (nonce, cmdDigest) => {
-      const r = lineCli(repo, nonce);
-      assert.equal(r.code, 0, r.stderr + r.stdout);
-      const chk = checkCapture(r.stdout, { nonce, cmdDigest });
-      assert.equal(chk.ok, true, chk.why);
-      const o = JSON.parse(r.stdout);
-      assert.ok(!('tail' in o) && !('tailCut' in o), r.stdout);
-      return r.stdout.replace(/\n$/, '');
-    };
-    const b = reread('LB', commandDigest({ bash: 'echo oi; exit 4' }));
-    assert.equal(b, brief.stdout.replace(/\n$/, ''));
-    assert.equal(b, fs.readFileSync(path.join(dir, '0001-line.json'), 'utf8'));
-    const f = reread('LF', commandDigest({ argv: ['node', '--test', file] }));
-    const saved = JSON.parse(fs.readFileSync(path.join(dir, '0002-line.json'), 'utf8'));
-    assert.ok('tail' in saved && 'tailCut' in saved);
-    const { digest, tail, tailCut, ...rest } = saved;
-    assert.equal(f, JSON.stringify({ ...rest, digest: fnv1a(JSON.stringify(canon(rest))) }));
-    assert.deepEqual(JSON.parse(f).extract.failedNames, ['FAIL_A', 'FAIL_B', 'FAIL_C']);
-  });
-});
-
-test('E43 AC1: com o mesmo nonce vale a maior seq e o arquivo de digest errado é ignorado', () => {
-  withRepo((repo) => {
-    const run = (bash) => runCli(['run', '--nonce', 'LS', '--task', 'E43-L', '--cwd', fwd(repo), '--brief', '--bash', bash]);
-    const first = run('echo um');
-    const second = run('echo dois; exit 2');
-    const dir = taskDirOf(repo, 'E43-L');
-    const tamper = (name) => {
-      const p = path.join(dir, name);
-      const o = JSON.parse(fs.readFileSync(p, 'utf8'));
-      fs.writeFileSync(p, JSON.stringify({ ...o, exit: o.exit + 1 }));
-    };
-    let r = lineCli(repo, 'LS');
-    assert.equal(r.code, 0, r.stderr + r.stdout);
-    assert.equal(r.stdout, second.stdout);
-    tamper('0002-line.json');
-    r = lineCli(repo, 'LS');
-    assert.equal(r.code, 0, r.stderr + r.stdout);
-    assert.equal(r.stdout, first.stdout);
-    fs.writeFileSync(path.join(dir, '0003-line.json'), 'nao e json');
-    fs.writeFileSync(path.join(dir, '0004-line.json'), 'null');
-    assert.equal(lineCli(repo, 'LS').stdout, first.stdout);
-    tamper('0001-line.json');
-    r = lineCli(repo, 'LS');
-    assert.equal(r.code, 1, r.stderr + r.stdout);
-    assert.deepEqual(JSON.parse(r.stdout), refusal('LS', 'E43-L'));
-  });
-});
-
-test('E43 AC1: nonce sem linha e task sem pasta saem 1 com o nonce do pedido', () => {
-  withRepo((repo) => {
-    runCli(['run', '--nonce', 'LA', '--task', 'E43-L', '--cwd', fwd(repo), '--brief', '--bash', 'echo oi']);
-    for (const [nonce, task] of [['OUTRO', 'E43-L'], ['LA', 'sem-pasta']]) {
-      const r = lineCli(repo, nonce, task);
-      assert.equal(r.code, 1, r.stderr + r.stdout);
-      assert.equal(r.stdout, `${JSON.stringify(refusal(nonce, task))}\n`);
-    }
-    assert.equal(fs.existsSync(taskDirOf(repo, 'sem-pasta')), false);
-  });
-});
-
-test('E43 AC1: uso errado de line sai 2 sem nonce', () => {
-  withRepo((repo) => {
-    const cwd = ['--cwd', fwd(repo)];
-    const cases = [
-      [['line', '--nonce', 'bad nonce', '--task', 't', ...cwd], /--nonce/],
-      [['line', '--task', 't', ...cwd], /--nonce/],
-      [['line', '--nonce', 'n', '--task', 'a/b', ...cwd], /--task/],
-      [['line', '--nonce', 'n', ...cwd], /--task/],
-      [['line', '--nonce', 'n', '--task', 't', '--prefix', 'p', ...cwd], /argumento desconhecido/],
-      [['line', '--nonce', 'n', '--task', 't', '--cwd', '/tmp/x'], /msys/],
-      [['outro'], /line/],
-    ];
-    for (const [args, re] of cases) {
-      const res = runCapture(args, { platform: 'win32', env: cleanEnv() });
-      assert.equal(res.code, 2, args.join(' '));
-      const o = JSON.parse(res.line);
-      assert.deepEqual(Object.keys(o), ['tool', 'error']);
-      assert.equal(o.tool, 'capture');
-      assert.match(o.error, re);
-    }
   });
 });
 
@@ -1044,67 +898,6 @@ test('pairs: flags faltando saem 2 com {tool, error}', () => {
       const o = JSON.parse(r.stdout);
       assert.equal(o.tool, 'capture');
       assert.ok(typeof o.error === 'string');
-    }
-  });
-});
-
-test('E44 AC2: tail sem ANSI e stdout.txt intacto', () => {
-  withRepo((repo) => {
-    const script = path.join(repo, 'color.js');
-    fs.writeFileSync(script, "for (let i = 0; i < 3; i++) console.log('\x1b[32m✔ ok ' + i + '\x1b[39m');\n");
-    const direct = spawnSync(process.execPath, [script], { cwd: repo });
-    assert.equal(direct.status, 0);
-    const r = runCli(['run', '--nonce', 'E44A', '--task', 'E44-T2', '--cwd', fwd(repo), '--', 'node', script]);
-    assert.equal(r.code, 0, r.stderr);
-    const o = JSON.parse(r.stdout);
-    assert.ok(!o.tail.includes('\x1b'), JSON.stringify(o.tail));
-    assert.equal(o.tail, '✔ ok 0\n✔ ok 1\n✔ ok 2');
-    const saved = fs.readFileSync(o.path);
-    assert.ok(saved.includes(0x1b));
-    assert.equal(sha256Of(saved), o.sha256);
-    assert.equal(o.sha256, sha256Of(direct.stdout));
-    assert.equal(o.bytes, direct.stdout.length);
-    assert.equal(o.lines, countLines(direct.stdout));
-    const chk = checkCapture(r.stdout, { nonce: 'E44A' });
-    assert.equal(chk.ok, true, chk.why);
-  });
-});
-
-test('E44 C5: o filho recebe NO_COLOR=1 e FORCE_COLOR=0', () => {
-  withRepo((repo) => {
-    const script = path.join(repo, 'env.js');
-    fs.writeFileSync(script, "console.log(process.env.NO_COLOR + ' ' + process.env.FORCE_COLOR);\n");
-    const env = { ...cleanEnv(), FORCE_COLOR: '1' };
-    const r = runCapture(['run', '--nonce', 'E44B', '--task', 'E44-T2', '--cwd', fwd(repo), '--', 'node', script], { env });
-    assert.equal(r.code, 0, r.line);
-    assert.equal(JSON.parse(r.line).tail, '1 0');
-  });
-});
-
-test('E44 C4: portao vitest vermelho com --tests, com e sem --brief', () => {
-  withRepo((repo) => {
-    const script = path.join(repo, 'vitest-red.js');
-    const summary = '      \x1b[2mTests \x1b[22m \x1b[1m\x1b[31m1 failed\x1b[39m\x1b[22m\x1b[2m | \x1b[22m\x1b[1m\x1b[32m2 passed\x1b[39m\x1b[22m'
-      + '\x1b[2m | \x1b[22m\x1b[33m1 skipped\x1b[39m\x1b[2m | \x1b[22m\x1b[90m1 todo\x1b[39m\x1b[90m (5)\x1b[39m';
-    fs.writeFileSync(script, `console.log(${JSON.stringify(summary)}); process.exitCode = 1;\n`);
-    const direct = spawnSync(process.execPath, [script], { cwd: repo });
-    assert.equal(direct.status, 1);
-    for (const [nonce, extra] of [['E44C', []], ['E44D', ['--brief']]]) {
-      const r = runCli(['run', '--nonce', nonce, '--task', 'E44-T2', '--cwd', fwd(repo), '--tests', ...extra, '--', 'node', script]);
-      assert.equal(r.code, 1, r.stderr);
-      const o = JSON.parse(r.stdout);
-      assert.equal(o.exit, 1);
-      assert.deepEqual(o.extract, { format: 'vitest', exit: 1, total: 5, pass: 2, fail: 1, skipped: 1, failedNames: null, failedNamesCut: 0 });
-      assert.equal(o.bytes, direct.stdout.length);
-      assert.equal(o.sha256, sha256Of(direct.stdout));
-      assert.equal(o.lines, countLines(direct.stdout));
-      const chk = checkCapture(r.stdout, { nonce });
-      assert.equal(chk.ok, true, chk.why);
-      if (extra.length) assert.ok(!('tail' in o));
-      else {
-        assert.ok(!o.tail.includes('\x1b'), JSON.stringify(o.tail));
-        assert.match(o.tail, /Tests {2}1 failed \| 2 passed \| 1 skipped \| 1 todo \(5\)/);
-      }
     }
   });
 });

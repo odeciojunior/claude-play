@@ -6,7 +6,6 @@ What to do with the actions a `roadmap-release` run returns.
 
 - Action kinds
 - Authorizing external effects
-- Launch and discovery
 - Resuming a run
 - Without the interface (claude -p)
 - Integrity alerts
@@ -20,7 +19,7 @@ Each entry of `operatorActions` has `kind`, `deliverable`, `what`, `doNow` and `
 | Kind | Meaning | What to do |
 |---|---|---|
 | `preflight:<errorKind>` | The preflight agent failed (`dirty`, `setup`, `target`, `other`). No deliverable ran. | Clean the integration worktree, fix the setup command or the environment, run again. |
-| `preflight:baseline-invalid` | The baseline measure was unusable. With an explicit target and `repo`, a `run` measures the gates before the discovery, so this stop can come before any discovery agent. | Fix the environment and run again. |
+| `preflight:baseline-invalid` | The baseline measure was unusable. | Fix the environment and run again. |
 | `preflight:red-baseline` | The baseline of the target is red. | Fix the target, or pass `acceptRedBaseline: true` if a person accepts it. A `tests` gate that measured no tests is not offered this: fix its command or set `kind: exit`. |
 | `unfinished-merge` | A merge on the target has no post-merge status and is outside the selection. No deliverable ran. | Run with `resumeWith`, which validates it first, or revert the merge. That exit replaces the panel row with the post-merge status, so an open blocker note or per-piece status on that row is lost. For a merge already validated, keep the row: write its Status cell as `code: <post-merge status>; <the existing segments>`, which the workflow reads as finished, then run again. |
 | `infra` | Environment or tooling failure in a deliverable (null agent, unexpected error). | Run again with `resumeWith`; spec, plan and commits are reused. |
@@ -53,12 +52,6 @@ An external effect is production, a deploy, a push, an e-mail or message, a writ
 5. The authorization lasts until the deliverable ends, across every resume; it stays in `resumeArgs`, and the workflow drops it when the deliverable merges. A fix round never runs the effect again: it stops for a person. An answer in `notes` that changes the spec or the plan is a replan: the bound item is dropped and the question comes back.
 6. A replanned deliverable invalidates its `E<n>:T<m>@<fingerprint>` and `E<n>:AC<k>@<fingerprint>` items, even with the same number, and the question comes back. A person may give the short form `E18:T4` or `E18:AC1` in their own message before or during the run; it binds to the plan on first use, and they never need to type the fingerprint.
 
-## Launch and discovery
-
-Launching by name loads the cache copy of `workflow/roadmap-release.js` (in the plugin's version folder), not the marketplace clone; this was measured in one headless session (CLI 2.1.332, productivity-tools 2.6.0 installed from git). Preflight measures both copies and warns when they differ. A clone over 524.288 bytes (512 KiB) then adds a second warning, not an error; the cache copy over that limit is an error.
-
-Do not commit to the base branch (nor the target) while roadmap-release runs. The discovery reads them in several slices, each one a new read of git, so a commit in between loses it, and a lost discovery costs about 23 agents and 250 thousand tokens. When a slice is asked past the new count, the error says that the discovery changed and, unless it was read from the working tree, names the branch and its SHA. Run again.
-
 ## Resuming a run
 
 The result carries `resumeArgs`, the args to pass back. Run the Workflow again with them:
@@ -67,7 +60,7 @@ The result carries `resumeArgs`, the args to pass back. Run the Workflow again w
 - `notes` is `{ "E19": "owner instruction or answer" }`. Put the real answer there. Leaving the template text in place is rejected. Never put a secret (credential, token, key) in `notes`: set an environment variable and name it in `notes`. The workflow does not copy `notes` into the roadmap record, the docs stage, the review log or the committed report, but the spec and plan agents merge the answer into the committed spec and plan, so anything in `notes` can end up in the repository. It tells every agent that receives it not to write or quote a secret.
 - `overrideDonot`, `acceptRisks` and `acceptRedBaseline` are decisions of the person. Add them only when the person asked for them.
 
-A resume skips the spec, plan and final reviews whose values are those of `run.json`, and reuses the gate measurements when the target is unchanged, except in a run that measures before the discovery (explicit target and `repo`), which measures every gate again.
+A resume skips the spec, plan and final reviews whose values are those of `run.json`, and reuses the gate measurements when the target is unchanged.
 
 ## Without the interface (claude -p)
 
@@ -79,7 +72,7 @@ The default permission mode is the supported one; `bypassPermissions` is not the
 
 ## Integrity alerts
 
-Before the merge, test integrity is measured on the branch and shown to the final reviewers. A hard alert stops a run only when it finishes a merge already on the target (an interrupted run). The merge stays on the target, later merges stop, and the action is `merge-rejected`; nothing is rolled back. A later fix does not clear the alert. `doNow` carries the full merge SHA. Test files deleted by a resumed merge, declared in `removedTests` in the spec or the plan of that merge and verified by `test-extract.mjs removed --merge`, are not an alert when the whole file is covered; removed assertions and added skips still are.
+Before the merge, test integrity is measured on the branch and shown to the final reviewers. A hard alert stops a run only when it finishes a merge already on the target (an interrupted run). The merge stays on the target, later merges stop, and the action is `merge-rejected`; nothing is rolled back. A later fix does not clear the alert. `doNow` carries the full merge SHA.
 
 - Accept: the person adds `acceptIntegrityAlerts: { "E18": "<SHA from doNow>" }` and runs with `deliverables: ["E18"]`. It applies only to exactly that merge of that deliverable; another SHA is ignored, and the alerts then become a concern in the report.
 - Undo: `git revert -m 1 <SHA>` on the target, delete the deliverable's branch and worktree, run again (it restarts from scratch). Reverting without deleting the branch misbehaves: the branch is still an ancestor of the target.
@@ -95,15 +88,13 @@ A config derived by the preflight carries `generated: true`, and the run uses `m
 3. Remove `"generated": true` and commit the file on the target branch.
 4. Run again. `maxParallel` now applies (default 3, or the value in the config or args).
 
-Without a commit, pass `parallelOk: true` and `maxParallel` in the args of the run. In that release the `maxParallel` of the config is ignored: only the one in the args counts, and without it the default is 3. Step 4, which reads the value in the config or args, applies only to a reviewed config. The review of `locks` and `needsLock` in step 2 is still the responsibility of whoever releases it. `parallelOk` never comes back in `resumeArgs` or `resumeWith`: type it again on each resume, or the generated config goes back to 1.
-
 ## Evidence folder, cleanup and resume
 
-Every command run through `capture.mjs run` keeps its output in `<absolute git-dir>/pt-evidence/<E>-T<n>/`, `<E>-gates/` or `<E>-load/`, outside the working tree and outside `docs/` (DEC-026). `capture.mjs run` deletes files older than 14 days. The CLEANUP of each deliverable runs `capture.mjs prune --task-prefix '<E>-'`, which also sweeps what is older than 14 days; `capture.mjs list` shows what is there. The review diffs of this skill live in `${WT}/_tmp/`, not in `review/`. A worktree's folder disappears with the worktree. Reports cite only the path, the sha256 and the exit code, never the output. Runs started on 2.4.0 cannot be resumed with `resumeFromRunId` (DEC-028): launch again with a new `runToken`. A capture line the workflow refuses, or a gate left out of the measure, is read back by a script-runner with `capture.mjs line --nonce <n> --task <id>` without measuring the gates again; when the read-back fails too, its reason follows `; reread: ` in the reason of that gate.
+Every command run through `capture.mjs run` keeps its output in `<absolute git-dir>/pt-evidence/<E>-T<n>/`, `<E>-gates/` or `<E>-load/`, outside the working tree and outside `docs/` (DEC-026). `capture.mjs run` deletes files older than 14 days. The CLEANUP of each deliverable runs `capture.mjs prune --task-prefix '<E>-'`, which also sweeps what is older than 14 days; `capture.mjs list` shows what is there. The review diffs of this skill live in `${WT}/_tmp/`, not in `review/`. A worktree's folder disappears with the worktree. Reports cite only the path, the sha256 and the exit code, never the output. Runs started on 2.4.0 cannot be resumed with `resumeFromRunId` (DEC-028): launch again with a new `runToken`.
 
 ## Known limits
 
-A resume never uses the Workflow cache: the `runToken` of each preflight sits in the first agent call, so even with `resumeFromRunId` every stage runs again. Each stop for a person therefore costs, on the resume, the discovery, the preflight (reusing the gate baseline from `run.json` when the target and gates are unchanged, or re-measuring every gate otherwise), the setup and the reading of the spec and the plan, before the work goes on where it stopped. With an explicit target (`args.targetBranch`, or `releaseBranch` in `release.config.json`) and `repo`, a `run` measures the gates before the discovery, and that measure does not reuse the baseline in `run.json`: such a resume measures every gate again. The `releaseBranch` of `roadmap.config.json` arrives through the discovery, so pass `targetBranch` to measure before it. Nothing is measured early, and the run works as described above, when the target branch does not exist, its worktree is not the run's own `_integracao`, a git or setup command fails, a merge is in progress, the tree is dirty or the token budget is below the minimum.
+A resume never uses the Workflow cache: the `runToken` of each preflight sits in the first agent call, so even with `resumeFromRunId` every stage runs again. Each stop for a person therefore costs, on the resume, the discovery, the preflight (reusing the gate baseline from `run.json` when the target and gates are unchanged, or re-measuring every gate otherwise), the setup and the reading of the spec and the plan, before the work goes on where it stopped.
 
 An external task runs in the deliverable worktree, before the merge, and leaves empty commits on the deliverable branch; the newest one decides what a resume does:
 

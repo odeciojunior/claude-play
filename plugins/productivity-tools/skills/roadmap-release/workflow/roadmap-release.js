@@ -22,15 +22,14 @@ export const meta = {
 //
 // ARGS (all optional except config)
 //   config: release config validated by preflight.mjs (gates, install, setup, locks, projectContext, conflictRules...)
-//   runToken: new on each preflight; in the first agent call (the early measure when it runs, then the discovery read), so a resume
-//     with resumeFromRunId reruns everything live; never returned in resumeArgs/resumeWith. Without it no authorized external task is launched
+//   runToken: new on each preflight; only in the discovery read (the first agent call), so a resume with resumeFromRunId reruns
+//     everything live; never returned in resumeArgs/resumeWith. Without it no authorized external task is launched
 //   deliverables: string[] | "next" | "ready" | "all" (default "next")   phase, priority, track: filters on card attributes
-//   targetBranch: where deliverables merge (default: config.releaseBranch, else the roadmap releaseBranch, else "integracao/<slug>"); with it or config.releaseBranch, plus repo, a run measures the gates before the discovery
+//   targetBranch: where deliverables merge (default: config.releaseBranch, else the roadmap releaseBranch, else "integracao/<slug>")
 //   baseBranch: where the target is created from when missing (default: the roadmap integrationBranch)
 //   allowIntegrationBranch (false): allows targetBranch == integrationBranch
 //   mode: "run" | "plan-only" | "dry-run"   autoDeps (false)   force (false)
-//   maxParallel (3, 1 while config.generated unless parallelOk)   maxFixRounds (2)   keepBranches (false)   maxDeliverables (12)
-//   parallelOk (false): with a generated config, true lets maxParallel apply; only from args, never from the config; never returned in resumeArgs/resumeWith
+//   maxParallel (3, forced to 1 while config.generated)   maxFixRounds (2)   keepBranches (false)   maxDeliverables (12)
 //   minBudgetPerDeliverable (700000; 150000 in plan-only): only with a token goal; checked before the preflight
 //   overrideDonot: ["E19"] releases a deliverable vetoed by the roadmap "do not" block
 //   acceptRisks: ["E18"] accepts a critical risk on a direct merge into the integrationBranch
@@ -100,16 +99,13 @@ function onTargetEffective(c, statuses) {
   return !!c.mergeFound || (!!c.onTarget && ((statuses.integrated || []).includes(c.status) || c.status === statuses.onBranch))
 }
 
-function selectDeliverables({ cards, statuses, selector, filters, heldBy, overrideDonot, autoDeps, force, maxDeliverables, explain }) {
+function selectDeliverables({ cards, statuses, selector, filters, heldBy, overrideDonot, autoDeps, force, maxDeliverables }) {
   const byId = Object.fromEntries(cards.map(c => [c.id, c]))
   const notes = []
   const skipped = []
   const fail = error => ({ order: [], skipped, notes, error })
   const done = c => !!c && ((c.onTarget && !isUnfinished(c, statuses)) || c.status === statuses.discarded)
   const satisfied = id => done(byId[id])
-  // With explain, each missing dependency carries why it is missing.
-  const why = d => !byId[d] ? 'no card' : isUnfinished(byId[d], statuses) ? 'interrupted merge' : byId[d].onTargetEvidence || byId[d].status
-  const listDeps = ids => explain ? ids.map(d => d + ': ' + why(d)).join('; ') : ids.join(', ')
   const f = filters || {}
   const pool = cards.filter(c => (!f.phase || c.phase === f.phase) && (!f.priority || c.priority === f.priority) && (!f.track || c.track === f.track))
   const held = heldBy instanceof Map ? heldBy : new Map(Object.entries(heldBy || {}))
@@ -154,7 +150,7 @@ function selectDeliverables({ cards, statuses, selector, filters, heldBy, overri
           if (c.deps.every(d => satisfied(d) || (sel === 'next' && want.has(d)))) { want.add(c.id); changed = true }
         }
       }
-      for (const c of open.filter(c => !want.has(c.id))) notes.push(c.id + ': outside the selection (pending dependencies: ' + listDeps(c.deps.filter(d => !satisfied(d) && !want.has(d))) + ')')
+      for (const c of open.filter(c => !want.has(c.id))) notes.push(c.id + ': outside the selection (pending dependencies: ' + c.deps.filter(d => !satisfied(d) && !want.has(d)).join(', ') + ')')
     }
   } else return fail('invalid deliverables: ' + JSON.stringify(sel))
   for (const id of [...want]) {
@@ -168,7 +164,7 @@ function selectDeliverables({ cards, statuses, selector, filters, heldBy, overri
     for (const id of [...pending]) {
       const deps = byId[id].deps
       const missing = deps.filter(d => !satisfied(d) && !want.has(d))
-      if (missing.length) { pending.delete(id); want.delete(id); skipped.push({ id, reason: 'dependencies not met on the target and outside the selection: ' + listDeps(missing) }); progress = true; continue }
+      if (missing.length) { pending.delete(id); want.delete(id); skipped.push({ id, reason: 'dependencies not met on the target and outside the selection: ' + missing.join(', ') }); progress = true; continue }
       if (deps.every(d => satisfied(d) || order.includes(d))) { order.push(id); pending.delete(id); progress = true }
     }
   }
@@ -205,28 +201,10 @@ function gateFromCapture(def, g, expect) {
   }
   return { ...r, total: g.total, skipped: g.skipped, failedNames: g.failedNames || [], fallback: true }
 }
-// Why gateFromCapture gives no result (null when it gives one): the same checks over the same data.
-function captureRejection(g, expect) {
-  if (g && g.ran === false) return null
-  const raw = g && typeof g.capture === 'string' ? g.capture : null
-  if (raw === null) return 'no capture line'
-  const v = checkCapture(raw, expect)
-  let o = null
-  try { o = JSON.parse(raw.replace(/\s+$/, '')) } catch {}
-  if (v.ok) return Number.isInteger(o.exit) ? null : 'the capture exit is not an integer'
-  return v.why + ('expected' in v ? `, expected ${v.expected}, got ${v.got}` : '') + (o && o.tool === 'capture' && typeof o.path === 'string' ? `, path ${o.path}` : '')
-}
-// gateWhy (gate name -> why it stayed out of gates) is always the script's, never the agent's.
 function capturedMeasure(defs, m, nonceOf) {
   if (!m || typeof m !== 'object') return m
-  const gates = [], why = []
-  for (const [i, d] of (defs || []).entries()) {
-    const g = gateResult(m, d.name), expect = { nonce: nonceOf(i), cmdDigest: commandDigest({ bash: oneLine(d.cmd) }) }
-    const r = gateFromCapture(d, g, expect)
-    if (r) gates.push(r)
-    else why.push([d.name, captureRejection(g, expect)])
-  }
-  return { ...m, gates, gateWhy: Object.fromEntries(why) }
+  const gates = (defs || []).map((d, i) => gateFromCapture(d, gateResult(m, d.name), { nonce: nonceOf(i), cmdDigest: commandDigest({ bash: oneLine(d.cmd) }) })).filter(Boolean)
+  return { ...m, gates }
 }
 function gateShaMatch(x, y) {
   return !!x && !!y && (x.startsWith(y) || y.startsWith(x))
@@ -691,7 +669,7 @@ function measureProblems(m, expectedSha, gateDefs) {
   if (expectedSha && !gateShaMatch(normSha(m.headSha), normSha(expectedSha))) out.push('measured at commit ' + m.headSha + ', expected ' + expectedSha)
   for (const def of gateDefs || []) {
     const r = gateResult(m, def.name)
-    if (!r) out.push('gate ' + def.name + ' missing from the measure' + (m.gateWhy && Object.hasOwn(m.gateWhy, def.name) ? ': ' + m.gateWhy[def.name] : ''))
+    if (!r) out.push('gate ' + def.name + ' missing from the measure')
     else if (!gateCoherent(def, r)) out.push('gate ' + def.name + ': exit ' + r.exit + ' disagrees with its failing names')
   }
   return out
@@ -726,10 +704,6 @@ function integrityHardAlerts(integ) {
     ...(integ.skipsAdded > 0 ? [integ.skipsAdded + ' tests skipped, focused or commented out'] : []),
   ]
 }
-// The measure without the deleted test files in covered (exact strings only); every other figure stays.
-function integrityNetOfDeclared(integ, covered) {
-  return integ && { ...integ, deletedTests: (integ.deletedTests || []).filter(f => !covered.includes(f)) }
-}
 function integrityHeuristicAlerts(integ) {
   if (!integ || integ.removedAsserts < 0) return []
   return integ.prodChanged > 0 && integ.assertsAdded === 0 ? [integ.prodChanged + ' code files changed with no new assertion'] : []
@@ -751,10 +725,10 @@ function mergeParentsOk(mg, preSha, validatedSha) {
   return !!mg && !!mg.mergeCommit && gateShaMatch(mg.firstParent, preSha) && gateShaMatch(mg.secondParent, validatedSha)
 }
 // Resume args as shown to the report agent: the config is long and already known to the caller.
-// approveRulings and parallelOk are typed by the person: they never go back in resume args.
+// approveRulings is typed by the person (it names the exact text of each costly ruling): it never goes back in resume args.
 function withoutApprove(args) {
   if (!args || typeof args !== 'object') return args
-  const { approveRulings, parallelOk, ...rest } = args
+  const { approveRulings, ...rest } = args
   return rest
 }
 function withoutConfig(resumeWith) {
@@ -919,11 +893,10 @@ function dropConsumedNotes(args, consumed) {
   return Object.keys(kept).length ? { ...rest, notes: kept } : rest
 }
 // ---- Roadmap record through the tracker CLI (E18): pure assembly of the exact commands and verdict over the CLI JSON.
-// Safe values go bare, others in POSIX single quotes; line breaks become spaces first (the CLI collapses them anyway). Only valid in the Bash tool shell.
+// POSIX single quotes; line breaks become spaces first (the CLI collapses them anyway). Only valid in the Bash tool shell.
 function oneLine(s) { return String(s == null ? '' : s).replace(/\s*[\r\n]+\s*/g, ' ') }
 function shq(s) {
-  const v = oneLine(s)
-  return /^[A-Za-z0-9_%+=:./-]+$/.test(v) ? v : "'" + v.replace(/'/g, "'\\''") + "'"
+  return "'" + oneLine(s).replace(/'/g, "'\\''") + "'"
 }
 const isPt = lang => /^pt/i.test(String(lang || ''))
 const collapseWs = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim()
@@ -1568,9 +1541,9 @@ function checkCapture(stdout, { nonce, noncePrefix, cmdDigest } = {}) {
   try { o = JSON.parse(raw); } catch { return { ok: false, why: 'the output is not JSON' }; }
   if (!o || typeof o !== 'object' || Array.isArray(o) || o.tool !== 'capture') return { ok: false, why: 'the output is not from capture' };
   if (o.error !== undefined) return { ok: false, why: `capture refused: ${o.error}` };
-  if (nonce !== undefined && o.nonce !== nonce) return { ok: false, why: 'the nonce of the output is not the one of this run', expected: nonce, got: o.nonce };
+  if (nonce !== undefined && o.nonce !== nonce) return { ok: false, why: 'the nonce of the output is not the one of this run' };
   if (noncePrefix !== undefined && !(typeof o.nonce === 'string' && o.nonce.startsWith(noncePrefix))) return { ok: false, why: 'the nonce of the output is outside the expected prefix' };
-  if (cmdDigest !== undefined && o.cmdDigest !== cmdDigest) return { ok: false, why: 'the output is not from the expected command', expected: cmdDigest, got: o.cmdDigest };
+  if (cmdDigest !== undefined && o.cmdDigest !== cmdDigest) return { ok: false, why: 'the output is not from the expected command' };
   const { digest, ...rest } = o;
   if (digest !== fnv1a(JSON.stringify(canon(rest)))) return { ok: false, why: 'the digest of the output does not match: the copy is not literal' };
   return { ok: true, data: o.data };
@@ -1608,7 +1581,7 @@ function encArg(obj) {
 
 // ---------------------------------------------------------------- args and config
 // runToken comes fresh from each preflight. On a resume the runtime returns cached results for the unchanged prefix of agent() calls: the token, in the
-// first agent call (the early measure when it runs, then the discovery read), makes every call differ on every invocation. It never goes back into resume args.
+// discovery read (the first agent call), makes every call differ on every invocation. It never goes back into resume args.
 const { runToken: RUN_TOKEN_ARG, ...A } = args || {}
 const RUN_TOKEN = typeof RUN_TOKEN_ARG === 'string' ? RUN_TOKEN_ARG.trim() : ''
 const intArg = (v, d, min) => (Number.isInteger(v) && v >= min ? v : d)
@@ -1637,7 +1610,7 @@ if (!A.wtRoot) return { status: 'error', error: 'args.wtRoot is missing: the ski
 // An authorized task is never launched without a run token: fail before paying for discovery, preflight and the plan.
 if (MODE === 'run' && !RUN_TOKEN && AUTH.items.some(i => /^(?!gate:|checkout:)[^:]+:T[1-9]\d*/.test(i))) return { status: 'error', error: 'runToken is missing: run preflight again and pass its runToken (an authorized external task is never launched without it)' }
 const MAXFIX = intArg(A.maxFixRounds, 2, 0)
-const MAXPAR = CFG.generated ? (A.parallelOk === true ? intArg(A.maxParallel, 3, 1) : 1) : intArg(A.maxParallel ?? CFG.maxParallel, 3, 1)  // generated: may hide a shared resource
+const MAXPAR = CFG.generated ? 1 : intArg(A.maxParallel ?? CFG.maxParallel, 3, 1)  // a generated config may hide a shared resource
 const PREFIX = A.branchPrefix || 'feat/'
 const TRAILER = A.trailer || 'Co-Authored-By: Claude <noreply@anthropic.com>'
 const PROJECT = CFG.projectContext || ''
@@ -1723,7 +1696,6 @@ const STR = { type: 'string' }, INT = { type: 'integer' }, BOOL = { type: 'boole
 const STRS = { type: 'array', items: STR }
 const S_GATE = { type: 'object', properties: { name: STR, ran: BOOL, exit: INT, total: INT, skipped: INT, failedNames: STRS, capture: STR }, required: ['name', 'ran', 'exit'] }
 const S_MEASURE = { type: 'object', properties: { headSha: STR, clean: BOOL, gates: { type: 'array', items: S_GATE }, log: STR, changedFiles: STRS }, required: ['headSha', 'clean', 'gates'] }
-const S_EARLY = { ...S_MEASURE, properties: { ...S_MEASURE.properties, skipped: BOOL, integrationWorktree: STR }, required: ['skipped'] }
 const S_PRE = { type: 'object', properties: {
   ok: BOOL, errorKind: { type: 'string', enum: ['dirty', 'setup', 'target', 'other'] }, error: STR,
   integrationWorktree: STR, targetHead: STR, clean: BOOL, envFacts: STR, baseline: S_MEASURE, recorded: STR,
@@ -1770,16 +1742,6 @@ const ONE_CMD = 'One command per call; never append `; echo exit=$?`.'
 const S_RUN = { type: 'object', properties: { exit: INT, stdout: STR }, required: ['exit', 'stdout'] }
 // The prompt of a script-runner call: one command, run once, its exit and stdout back literal.
 const runPrompt = (cmd, extra = '') => `Run this command once and return its exit code and its full stdout, literal (change no file). Answer only after the Bash result has arrived, never in the same message as the Bash call, never a placeholder:\n${cmd}\n${extra}${ONE_CMD} ${BASH_RUN}`
-// A `test-extract removed` line: up to three tries of the same command; the first valid line, or a refusal carrying the nonce, ends it.
-const askRemoved = async (cmd, nonce, label, phase) => {
-  for (let t = 1; t <= 3; t++) {
-    const m = t < 3 ? 'haiku' : 'sonnet', o = await agent(runPrompt(cmd), { agentType: 'productivity-tools:script-runner', label: t === 1 ? label : `${label}-retry${t}`, phase, schema: S_RUN, model: m, effort: effortFor(m) })
-    const v = checkRun(o && o.stdout, 'test-extract', nonce)
-    if (v.ok || (/ refused:/.test(v.why) && String(o.stdout).includes(nonce))) return v
-  }
-  return { ok: false, why: 'bad copy' }
-}
-const unvTxt = d => (d.unverified || []).map(x => `; ${x.file}::${x.name} (${x.reason})`).join('') + (d.unverifiedCut > 0 ? `; ${d.unverifiedCut} more` : '')
 const RUN_TAG = fnv1a(RUN_TOKEN)
 const VERIFY_RUN =`${pluginRootOf(A.trackerCli) || ''}/skills/roadmap-release/scripts/verify-run.mjs`
 // A copy above the limit never reaches the agent whole: refused before any JSON.parse.
@@ -1827,77 +1789,8 @@ const readBack = async (E, label, phase, cwd, folder, piece) => {
   const r = await readSlices({ label, phase, cmdOf: readCmd, tool: 'verify-run', command: 'read', nonceOf: () => `${RUN_TAG}:${E}:read${++readSeq}`, tries: 5 })
   try { return r.text === undefined ? null : JSON.parse(r.text) } catch { return null }
 }
-// ---- early baseline: with an explicit target and args.repo, a run measures the gates before paying for the discovery
-const MIN_BUDGET = intArg(A.minBudgetPerDeliverable, MODE === 'plan-only' ? 150000 : 700000, 0)
-const lowBudget = () => typeof budget !== 'undefined' && budget.total && budget.remaining() < MIN_BUDGET
-const WT = String(A.wtRoot).replace(/\/+$/, '')
-const gateDesc = def => `${def.name} (${def.kind}${def.invariant ? ', invariant' : ''}${lockList(def).length ? `, needs lock ${lockList(def).join('+')}` : ''}): ${def.cmd}`
-// The nonce of the capture line of gate i (a gate name may hold spaces: capture takes only ^[A-Za-z0-9:._@-]{1,160}$) and its task.
-const gateNonce = (label, i) => `${RUN_TAG}:${label}:g${i}`.replace(/[^A-Za-z0-9:._@-]/g, '_')
-const gateTask = label => String(label).replace(/:.*/, '').replace(/[^A-Za-z0-9._-]/g, '_') + '-gates'
-const measureTxt = (defs, nonceOf, dir, task) => `${BEFORE_EVIDENCE.length && defs.some(d => lockList(d).length) ? `Before measuring the gates that need a lock, bring the state they depend on up, running in order: ${BEFORE_EVIDENCE.map(c => `"${c}"`).join('; ')}. If one fails, report ran=false for those gates.
-` : ''}For each gate run the line under it${String(dir).startsWith('"<') ? `, with ${dir} replaced by the integration worktree path of step 2 (keep the double quotes) and nothing else changed` : ', unchanged'} (its exit is the gate's), and report { name, ran, exit, capture }, capture being the JSON line it prints, copied literally:\n${defs.map((d, i) => `- ${gateDesc(d)}${d.kind === 'tests' ? '' : ' (no test counts; the capture line is still required, copied literally)'}\n  node "${pluginRootOf(A.trackerCli)}/scripts/capture.mjs" run --nonce ${nonceOf(i)} --task ${task}${d.kind === 'tests' ? ' --tests' : ''} --cwd ${dir} --brief --bash ${shq(d.cmd)}`).join('\n')}\nFor "tests" gates also report total = tests executed, skipped = tests skipped, failedNames = each failing test as path/of/file::test name (a file that does not even load counts as path/of/file::(collect)); they only count when the output is not node:test or the gate ignores failures when files change. The capture line has no output: take them from the file at its path (Read, offset/limit). A non-zero exit requires failedNames and failedNames require a non-zero exit. ran=false only when the command cannot run at all. Real numbers, never estimates.`
-// A refused capture line, or a gate left out of the measure, is read back with capture.mjs line (no new measure, no lock); only capturedMeasure
-// accepts it. A refusal of line carrying the nonce asked ends the tries of that gate.
-const rereadMeasure = async (defs, m, nonceOf, dir, task, label, ph) => {
-  const first = capturedMeasure(defs, m, nonceOf)
-  if (!first || typeof first !== 'object' || !Object.keys(first.gateWhy).length || !dir) return first
-  let work = m
-  const after = {}
-  for (const [i, d] of defs.entries()) {
-    if (!Object.hasOwn(first.gateWhy, d.name)) continue
-    const cmd = `node "${pluginRootOf(A.trackerCli)}/scripts/capture.mjs" line --nonce ${nonceOf(i)} --task ${task} --cwd ${shq(dir)}`
-    const base = `${label}:reread-g${i}`
-    for (let t = 1; t <= 5; t++) {
-      const out = await agent(runPrompt(cmd),
-        { agentType: 'productivity-tools:script-runner', label: t === 1 ? base : `${base}-retry${t}`, phase: ph, schema: S_RUN, model: t < 3 ? 'haiku' : 'sonnet', effort: t < 3 ? 'low' : 'medium' })
-      const raw = String(out && out.stdout != null ? out.stdout : '')
-      const old = gateResult(work, d.name), item = { ...(old || { name: d.name, ran: true }), capture: raw || undefined }
-      const copy = { ...work, gates: old ? work.gates.map(g => (g === old ? item : g)) : [...(work.gates || []), item] }
-      const seen = capturedMeasure(defs, copy, nonceOf)
-      if (!Object.hasOwn(seen.gateWhy, d.name)) {
-        // An omitted gate has no counts of the agent to fall back on.
-        if (!old && gateResult(seen, d.name).fallback) after[d.name] = "the gate needs the agent's counts"
-        else work = copy
-        break
-      }
-      after[d.name] = seen.gateWhy[d.name]
-      let o = null
-      try { o = JSON.parse(raw) } catch {}
-      if (o && o.tool === 'capture' && o.command === 'line' && o.error !== undefined && o.nonce === nonceOf(i)) break
-    }
-  }
-  const last = capturedMeasure(defs, work, nonceOf)
-  return { ...last, gateWhy: Object.fromEntries(Object.keys(last.gateWhy).map(n => [n, `${first.gateWhy[n]}; reread: ${after[n]}`])) }
-}
-const rereadPreflight = (m, dir) => rereadMeasure(GATES, m, i => gateNonce('preflight', i), dir, 'preflight-gates', 'preflight', 'Preflight')
-const opInvalidBaseline = (m, expectedSha) => op('preflight:baseline-invalid', null, `the baseline measure is invalid: ${measureProblems(m, expectedSha, GATES).join('; ')}`,
-  'Check the integration worktree and the gate commands, then run again', { ...A })
-const EARLY_ON = MODE === 'run' && !!PRE_TARGET && !!A.repo && !lowBudget()
-let EARLY = null  // the accepted early measure
-if (EARLY_ON) {
-  const r = await agent(`EARLY BASELINE (once per run, before the discovery; run token ${RUN_TOKEN}). You HOLD every lock.
-Rules: fix nothing; git history is read-only (nothing is recorded, merged or pushed, and no branch is created, moved or switched; the only git write allowed is the worktree add of step 2); never perform an external effect; asking the user is FORBIDDEN (do not use AskUserQuestion); temporary files only in ${WT}/_tmp/preflight-early/; stop every process you started before returning.
-When a step says skipped=true, return only that and do nothing else.
-1. If git -C "${A.repo}" rev-parse --verify --quiet ${shq('refs/heads/' + PRE_TARGET)} fails: skipped=true.
-2. Integration worktree: if git -C "${A.repo}" worktree list already shows ${PRE_TARGET}, that is its path; otherwise git -C "${A.repo}" worktree add "${WT}/_integracao" ${shq(PRE_TARGET)}. skipped=true if the path is not ${WT}/_integracao (the person's own checkout, authorized or not: touch nothing in it), if a command of this step fails, if a merge is in progress (git rev-parse -q --verify MERGE_HEAD succeeds there) or if git status --porcelain is not empty there (do not abort or clean anything). Never remove, move or recreate a worktree.
-3. In the integration worktree (the path of step 2), in this order: ${SETUP_CMDS.length ? `environment setup, in order: ${SETUP_CMDS.map(c => `"${c}"`).join('; ')}; if one fails, skipped=true. Then ` : ''}record clean (git status --porcelain empty) and headSha (the full output of git rev-parse HEAD, 40 hex); install${INSTALL ? ` (${INSTALL})` : ' (nothing to install)'}; measure every gate. ${measureTxt(GATES, i => gateNonce('preflight', i), '"<integration worktree>"', 'preflight-gates')}
-Return skipped=false, integrationWorktree, headSha, clean, gates.
-PROJECT:
-${PROJECT}`,
-    { label: 'preflight-early', phase: 'Preflight', schema: S_EARLY, model: 'sonnet', effort: 'medium' })
-  // Anything but a measure of the own worktree counts as not measured: the preflight measures as usual.
-  if (r && r.skipped === false && isOwnWorktree(r.integrationWorktree, WT)) {
-    const { skipped, integrationWorktree, ...measure } = r
-    EARLY = await rereadPreflight(measure, integrationWorktree)
-    if (!validMeasure(EARLY, null, GATES)) {
-      opInvalidBaseline(EARLY, null)
-      return mkResult('needs-operator')
-    }
-  }
-}
 // The discovery is code: preflight.mjs discover; a script-runner agent only copies its stdout, one signed slice per call (--slice k).
-// The run token is in the first agent call (the early measure when it runs, then the discovery read) and is the nonce of slice 0, so on a resume nothing comes from the cache.
+// The run token is the nonce of slice 0, in the FIRST agent() call, so on a resume nothing comes from the cache.
 const discCmd = nonce => [`node "${pluginRootOf(A.trackerCli) || ''}/skills/roadmap-release/scripts/preflight.mjs" discover --repo ${shq(A.repo || '.')}`, A.roadmap && `--roadmap ${shq(A.roadmap)}`, PRE_TARGET && `--ref ${shq(PRE_TARGET)}`, A.baseBranch && `--base ${shq(A.baseBranch)}`, A.today && `--today ${shq(A.today)}`, `--prefix ${shq(PREFIX)}`, `--nonce ${shq(nonce)}`].filter(Boolean).join(' ')
 let disc = null
 let discWhy = ''
@@ -1935,6 +1828,7 @@ ${disc.cards.map(c => `  * ${c.id}: ${c.title || ''}${(c.acceptance || []).lengt
 
 const TODAY = A.today || disc.today
 const REPO = A.repo || disc.repo
+const WT = String(A.wtRoot).replace(/\/+$/, '')
 const RM = disc.roadmapDir
 const STRAT = disc.strategy
 const INTEG = disc.integrationBranch
@@ -1960,7 +1854,7 @@ const picked = selectDeliverables({
   cards: disc.cards, statuses: STATUSES, selector: A.deliverables,
   filters: { phase: A.phase, priority: A.priority, track: A.track },
   heldBy: MODE === 'plan-only' ? new Map() : heldMap,
-  overrideDonot: A.overrideDonot, autoDeps: !!A.autoDeps, force: !!A.force, maxDeliverables: A.maxDeliverables, explain: true,
+  overrideDonot: A.overrideDonot, autoDeps: !!A.autoDeps, force: !!A.force, maxDeliverables: A.maxDeliverables,
 })
 if (picked.error) return { status: 'error', error: picked.error }
 const order = picked.order
@@ -1998,7 +1892,8 @@ if (MODE === 'run' && order.length && interrupted.length) {
   return mkResult('needs-operator', { selection, resumeArgs: resumeWith })
 }
 if (MODE === 'dry-run' || !order.length) return mkResult(order.length ? 'done' : 'partial', { selection })
-if (lowBudget()) {
+const MIN_BUDGET = intArg(A.minBudgetPerDeliverable, MODE === 'plan-only' ? 150000 : 700000, 0)
+if (typeof budget !== 'undefined' && budget.total && budget.remaining() < MIN_BUDGET) {
   return mkResult('partial', { error: `remaining budget (${budget.remaining()}) is below the minimum per deliverable (${MIN_BUDGET})`, selection })
 }
 
@@ -2006,6 +1901,7 @@ if (lowBudget()) {
 blqIds = new Set((disc.blockers || []).map(b => b.id))
 const donotTxt = (disc.donot || []).map(d => `  * ${d}`).join('\n') || '  (none)'
 const blockersTxt = (disc.blockers || []).map(b => `${b.id}: ${b.text}`).join('\n') || '(none)'
+const gateDesc = def => `${def.name} (${def.kind}${def.invariant ? ', invariant' : ''}${lockList(def).length ? `, needs lock ${lockList(def).join('+')}` : ''}): ${def.cmd}`
 const gatesTxt = GATES.map(gateDesc).join('; ')
 // Rule lines shared by the full briefing (COMMON_BASE) and the slim one (COMMON_SLIM_BASE).
 const RULE_GIT = `- Git: commits only on your deliverable branch (or on the target ${TARGET}, only in the record, merge and docs stages). NEVER push, except the effect of a task you were told is external and AUTHORIZED. NEVER touch the branch ${INTEG}${TARGET === INTEG ? ' outside the merge/docs stages' : ''} or the worktree ${REPO}, except the integration worktree of the target when the operator authorized checkout:${TARGET}. NEVER use git stash or git add -A: add only your task's files. Commit messages end with the line "${TRAILER}".`
@@ -2057,29 +1953,31 @@ ${PROJECT}`
 
 // ---------------------------------------------------------------- preflight
 phase('Preflight')
+// The nonce of the capture line of gate i (a gate name may hold spaces: capture takes only ^[A-Za-z0-9:._@-]{1,160}$) and its task.
+const gateNonce = (label, i) => `${RUN_TAG}:${label}:g${i}`.replace(/[^A-Za-z0-9:._@-]/g, '_')
+const gateTask = label => String(label).replace(/:.*/, '').replace(/[^A-Za-z0-9._-]/g, '_') + '-gates'
+const measureTxt = (defs, nonceOf, dir, task) => `${BEFORE_EVIDENCE.length && defs.some(d => lockList(d).length) ? `Before measuring the gates that need a lock, bring the state they depend on up, running in order: ${BEFORE_EVIDENCE.map(c => `"${c}"`).join('; ')}. If one fails, report ran=false for those gates.
+` : ''}For each gate run the line under it${String(dir).startsWith('"<') ? `, with ${dir} replaced by the integration worktree path of step 2 (keep the double quotes) and nothing else changed` : ', unchanged'} (its exit is the gate's), and report { name, ran, exit, capture }, capture being the JSON line it prints, copied literally:\n${defs.map((d, i) => `- ${gateDesc(d)}${d.kind === 'tests' ? '' : ' (only name, ran and exit matter)'}\n  node "${pluginRootOf(A.trackerCli)}/scripts/capture.mjs" run --nonce ${nonceOf(i)} --task ${task}${d.kind === 'tests' ? ' --tests' : ''} --cwd ${dir} --bash ${shq(d.cmd)}`).join('\n')}\nFor "tests" gates also report total = tests executed, skipped = tests skipped, failedNames = each failing test as path/of/file::test name (a file that does not even load counts as path/of/file::(collect)); they only count when the output is not node:test or the gate ignores failures when files change. A non-zero exit requires failedNames and failedNames require a non-zero exit. ran=false only when the command cannot run at all. Real numbers, never estimates.`
 const FOREIGN_ITEM = 'checkout:' + TARGET
 const foreignOk = authorized(FOREIGN_ITEM)
 const foreignRule = foreignOk
   ? `If that path is not ${WT}/_integracao it is the person's own checkout, and the operator AUTHORIZED ${FOREIGN_ITEM}: use it for the steps below.`
   : `If that path is not ${WT}/_integracao it is the person's own checkout and ${FOREIGN_ITEM} is NOT authorized: STOP here and touch nothing in it (no setup, no install, no beforeEvidence and no gates; do not abort a merge or clean anything). Do only step 5 and return ok=true with integrationWorktree = that path, targetHead and envFacts, without a baseline.`
-// Steps 3 and 4 are skipped in plan-only and after an early measure.
-const SKIP = EARLY ? '(skip: the gates were measured before the discovery)' : MODE === 'plan-only' ? '(skip)' : ''
 const pre = await agent(`${COMMON_BASE}
 
 PREFLIGHT (once per run). ${MODE === 'plan-only' ? 'plan-only mode: do only steps 1, 2 and 5.' : 'You HOLD every lock.'}
 1. If the branch ${TARGET} does not exist, create it from ${BASEBR}: git -C "${REPO}" branch ${TARGET} ${BASEBR}. git -C "${REPO}" config rerere.enabled true.
 2. Integration worktree: if git worktree list already shows ${TARGET}, use that path; otherwise git -C "${REPO}" worktree add "${WT}/_integracao" ${TARGET}. ${foreignRule} If a merge is in progress whose message (file of git rev-parse --git-path MERGE_MSG) starts with "merge: E", it is an interrupted previous run: run git merge --abort only in ${WT}/_integracao, never elsewhere. A merge from another origin counts as dirty. It must be clean; if not, do NOT clean it: ok=false, errorKind="dirty", list the files in error.
-3. ${SKIP || (SETUP_CMDS.length ? `Only if step 2 did not stop. Environment setup, in the integration worktree, in order: ${SETUP_CMDS.map(c => `"${c}"`).join('; ')}. If one fails, ok=false, errorKind="setup", with the output in error.` : 'No setup commands.')}
-4. ${SKIP || `Only if step 2 did not stop. BASELINE in the integration worktree. First run: node "${pluginRootOf(A.trackerCli)}/scripts/run-record.mjs" baseline "${REPO}" ${TARGET} ${GATES_KEY} ${order.map(id => `${PREFIX}${id}:${artifactPaths(disc.roadmapSlug, id).dir}`).join(' ')}. If it prints JSON, that is recorded: skip only the gate measurement. Always, BEFORE any command: clean (git status --porcelain empty) and headSha (the full output of git rev-parse HEAD, 40 hex). Install first in both cases${INSTALL ? ` (${INSTALL})` : ' (nothing to install)'}. Then, unless recorded, measure every gate. ${measureTxt(GATES, i => gateNonce('preflight', i), '"<integration worktree>"', 'preflight-gates')}`}
+3. ${MODE === 'plan-only' ? '(skip)' : SETUP_CMDS.length ? `Only if step 2 did not stop. Environment setup, in the integration worktree, in order: ${SETUP_CMDS.map(c => `"${c}"`).join('; ')}. If one fails, ok=false, errorKind="setup", with the output in error.` : 'No setup commands.'}
+4. ${MODE === 'plan-only' ? '(skip)' : `Only if step 2 did not stop. BASELINE in the integration worktree. First run: node "${pluginRootOf(A.trackerCli)}/scripts/run-record.mjs" baseline "${REPO}" ${TARGET} ${GATES_KEY} ${order.map(id => `${PREFIX}${id}:${artifactPaths(disc.roadmapSlug, id).dir}`).join(' ')}. If it prints JSON, that is recorded: skip only the gate measurement. Always, BEFORE any command: clean (git status --porcelain empty) and headSha (the full output of git rev-parse HEAD, 40 hex). Install first in both cases${INSTALL ? ` (${INSTALL})` : ' (nothing to install)'}. Then, unless recorded, measure every gate. ${measureTxt(GATES, i => gateNonce('preflight', i), '"<integration worktree>"', 'preflight-gates')}`}
 5. envFacts (short, factual): available shells, presence and version of the tools the gates need, measured peculiarities (e.g. CRLF, scripts that require bash).
-Return ok, errorKind, error, integrationWorktree, targetHead (git rev-parse HEAD of the integration worktree), clean, envFacts${SKIP ? '' : `, recorded (raw stdout of step 4's first command, verbatim, as a string; then no baseline) or baseline { headSha, clean, gates } (none when step 2 stopped)`}.`,
+Return ok, errorKind, error, integrationWorktree, targetHead (git rev-parse HEAD of the integration worktree), clean, envFacts${MODE === 'plan-only' ? '' : `, recorded (raw stdout of step 4's first command, verbatim, as a string; then no baseline) or baseline { headSha, clean, gates } (none when step 2 stopped)`}.`,
   { label: 'preflight', phase: 'Preflight', schema: S_PRE, model: 'sonnet', effort: 'medium' })
 const rawHead = pre && pre.targetHead
 if (pre) pre.targetHead = fullRef(pre.targetHead)
-// The early measure wins over whatever the preflight returns. Rejected record: no baseline (stop).
-if (pre && EARLY) pre.baseline = EARLY
-else if (pre && MODE === 'run' && pre.recorded) pre.baseline = recordedBaseline(pre.recorded, pre.targetHead, GATES_KEY, GATES)
-else if (pre && MODE === 'run' && pre.baseline) pre.baseline = await rereadPreflight(pre.baseline, pre.integrationWorktree)
+// Rejected record: no baseline (stop).
+if (pre && MODE === 'run' && pre.recorded) pre.baseline = recordedBaseline(pre.recorded, pre.targetHead, GATES_KEY, GATES)
+else if (pre && MODE === 'run' && pre.baseline) pre.baseline = capturedMeasure(GATES, pre.baseline, i => gateNonce('preflight', i))
 const FOREIGN = !!pre && !!pre.integrationWorktree && !isOwnWorktree(pre.integrationWorktree, WT)
 // Unauthorized foreign checkout: no baseline.
 const foreignHold = FOREIGN && !foreignOk
@@ -2096,7 +1994,8 @@ for (const g of (pre.baseline && pre.baseline.gates) || []) if (g && g.name) BAS
 let lastGood = pre.targetHead || TARGET  // target tip already validated; only changes inside the merge lock
 if (MODE === 'run' && !foreignHold) {
   if (!validMeasure(pre.baseline, pre.targetHead, GATES)) {
-    opInvalidBaseline(pre.baseline, pre.targetHead)
+    op('preflight:baseline-invalid', null, `the baseline measure is invalid: ${measureProblems(pre.baseline, pre.targetHead, GATES).join('; ')}`,
+      'Check the integration worktree and the gate commands, then run again', { ...A })
     return mkResult('needs-operator', { selection })
   }
   const red = isRedBaseline(GATES, BASE)
@@ -2125,7 +2024,7 @@ Also return changedFiles = git diff --name-only ${range}, and in log the relevan
 // An invalid measure (null agent, dirty tree, wrong commit, exit and names disagreeing) is retried once and then counts as an infra failure, never as green.
 const measuredGroup = async (g, dir, label, ph, exp, range) => {
   for (const suffix of ['', '-retry']) {
-    const r = await rereadMeasure(g.defs, await gateOnce(g, dir, label + suffix, ph, range), i => gateNonce(label + suffix, i), dir, gateTask(label), label + suffix, ph)
+    const r = capturedMeasure(g.defs, await gateOnce(g, dir, label + suffix, ph, range), i => gateNonce(label + suffix, i))
     if (validMeasure(r, exp, g.defs)) return { ...r, headSha: normSha(r.headSha) }
   }
   return null
@@ -2482,7 +2381,6 @@ Review (read-only) the commits that sit on ${TARGET} after the merge ${mergeSha}
     return null
   }
 
-  const pluginRoot = pluginRootOf(A.trackerCli)
   // A merge already on the target without a post-merge status: validate and document, do not redo the deliverable.
   if (resumeAction(card, STATUSES) === 'finish-merge' && MODE === 'run') {
     log(`${E}: merge ${card.mergeSha || '?'} already on the target without a record; validating and documenting`)
@@ -2503,26 +2401,13 @@ Review (read-only) the commits that sit on ${TARGET} after the merge ${mergeSha}
       const integ = TEST_INTEGRITY ? await agent(`Measurement; changes no branch. First, ignoring errors: git -C "${REPO}" worktree remove --force "${integWt}". Then git -C "${REPO}" worktree add --detach "${integWt}" ${card.mergeSha}. Write this Node program to ${WT}/_tmp/${E}-integrity.cjs, run exactly: cd "${integWt}" && node "${WT}/_tmp/${E}-integrity.cjs" "${card.mergeSha}^1" (with HEAD at the merge it measures ${card.mergeSha}^1..${card.mergeSha}). Always, even if the program fails: delete the file and run git -C "${REPO}" worktree remove --force "${integWt}". Return the fields of the printed JSON. If the program fails, do not invent numbers: return removedAsserts=-1 and zero for the others:\n${TEST_INTEGRITY}\n`,
         { label: `${E}:resume-test-integrity`, phase: 'Merge', schema: S_INTEG, model: 'haiku', effort: 'low' }) : null
       if (!integ || integ.removedAsserts < 0) out.concerns.push(`resume: the test-count floor was not verified for the merge ${card.mergeSha} (test integrity ${TEST_INTEGRITY ? 'not measured' : 'disabled'})`)
-      // Deleted test files are discounted only through the line test-extract signs for this exact merge (declared in removedTests and verified).
-      let covered = [], declNote = ''
-      if (integ && integ.removedAsserts >= 0 && (integ.deletedTests || []).length && !integrityAckMatches(A.acceptIntegrityAlerts, E, card.mergeSha)) {
-        const nonce = `${RUN_TAG}:${E}:removed-merge`.replace(/[^A-Za-z0-9:._@-]/g, '_')
-        const cmd = `node "${pluginRoot}/scripts/test-extract.mjs" removed ${Object.entries({ merge: card.mergeSha, nonce, spec: AP.spec, plan: AP.plan, cwd: INTWT }).map(([a, v]) => `--${a} ${shq(v)}`).join(' ')}`
-        const v = pluginRoot ? await askRemoved(cmd, nonce, `${E}:resume-removed`, 'Merge') : { why: 'the plugin root cannot be derived from trackerCli' }, d = v.data
-        const why = !v.ok ? v.why : d.merge === card.mergeSha && Array.isArray(d.deletedCovered) && d.deletedCovered.every(f => typeof f === 'string') ? '' : 'wrong line'
-        if (!why) covered = d.deletedCovered
-        declNote = why ? `; removed --merge not verified: ${why}` : `; removed --merge verified deletedCovered: ${covered.join(', ') || 'none'}${unvTxt(d)}`
-      }
-      const net = integrityNetOfDeclared(integ, covered)
-      const off = covered.length ? integ.deletedTests.filter(f => covered.includes(f)) : []
-      if (off.length) out.concerns.push(`resume: deleted test files declared in removedTests and verified at the merge ${card.mergeSha}: ${off.join(', ')}`)
-      for (const a of integrityHeuristicAlerts(net)) out.concerns.push(`resume: test integrity of the merge ${card.mergeSha}: ${a}`)
-      const hardAlerts = integrityHardAlerts(net)
+      for (const a of integrityHeuristicAlerts(integ)) out.concerns.push(`resume: test integrity of the merge ${card.mergeSha}: ${a}`)
+      const hardAlerts = integrityHardAlerts(integ)
       if (hardAlerts.length) {
         if (integrityAckMatches(A.acceptIntegrityAlerts, E, card.mergeSha)) out.concerns.push(`the operator accepted (acceptIntegrityAlerts) the test integrity alerts of the merge ${card.mergeSha}: ${hardAlerts.join('; ')}`)
         else {
           const ack = { ...(A.acceptIntegrityAlerts || {}), [E]: card.mergeSha }
-          return markBroken(`the merge ${card.mergeSha} weakened the tests: ${hardAlerts.join('; ')}${declNote}`, 'conteudo', `These alerts come from the merge itself, so a later fix does not clear them on a re-run. Check each one, then either undo it: git -C "${INTWT}" revert -m 1 ${card.mergeSha}, delete the branch ${br} and the worktree ${wt}, and run again (the deliverable restarts from scratch); or, only if you decide to accept the merge as it is, add acceptIntegrityAlerts:${JSON.stringify(ack)} yourself to the args and run again with deliverables:["${E}"] (the resume args below leave it out on purpose, so they re-measure and stay broken)`)
+          return markBroken(`the merge ${card.mergeSha} weakened the tests: ${hardAlerts.join('; ')}`, 'conteudo', `These alerts come from the merge itself, so a later fix does not clear them on a re-run. Check each one, then either undo it: git -C "${INTWT}" revert -m 1 ${card.mergeSha}, delete the branch ${br} and the worktree ${wt}, and run again (the deliverable restarts from scratch); or, only if you decide to accept the merge as it is, add acceptIntegrityAlerts:${JSON.stringify(ack)} yourself to the args and run again with deliverables:["${E}"] (the resume args below leave it out on purpose, so they re-measure and stay broken)`)
         }
       }
       return postMerge(card.mergeSha, 0, markBroken, null)  // commits may exist after the merge
@@ -2537,6 +2422,7 @@ Review (read-only) the commits that sit on ${TARGET} after the merge ${mergeSha}
   }
 
   // ---------- Setup
+  const pluginRoot = pluginRootOf(A.trackerCli)
   const RR = `${pluginRoot}/scripts/run-record.mjs`
   const recAt = (stages, tip) => recordCmd(RR, wt, AP.dir, E, stages, tip, { trailer: TRAILER, ...(MODE !== 'plan-only' && pre.baseline ? { prep: { targetHead: pre.targetHead, gatesKey: GATES_KEY, baseline: pre.baseline } } : {}) }, n => { if (!out.concerns.some(c => c.startsWith('run record: prep left out'))) out.concerns.push(`run record: prep left out of run.json, the approve command had ${n} characters, above CMD_CAP; the next run measures the baseline again`) })
   const setup = await setupLock(() => agent(`${C()}
@@ -3189,10 +3075,17 @@ ${rows.map(p => `${p.ac}: ${p.command}`).join('\n') || '(none)'}${rows.some(p =>
       const r = gateResult(g.m, name), can = declared().some(e => e.gate === undefined || e.gate === name)
       const nonce = `${RUN_TAG}:${E}:removed:${tag}${name}:${k + 1}`.replace(/[^A-Za-z0-9:._@-]/g, '_')
       const cmd = `node "${pluginRoot}/scripts/test-extract.mjs" removed ${Object.entries({ nonce, spec: specAbs, plan: planAbs, base: syncAt, cwd: wt, output: r.outPath, sha: r.outSha, gate: name }).map(([a, v]) => `--${a} ${shq(v)}`).join(' ')}${one ? ' --single-tests-gate' : ''}`
-      const v = can ? await askRemoved(cmd, nonce, `${E}:${tag}removed-${name}`, 'Gates') : { why: 'none' }, d = v.data
-      const why = !v.ok ? v.why : d.outputSha === r.outSha && d.gate === name && d.base === syncAt && Number.isInteger(d.verified) ? '' : 'wrong line'
-      n[name] = why ? 0 : d.verified
-      notes.push(`${name}: baseline ${myBase[name].total}, branch ${r.total}, verified ${n[name]}${why ? ` (${why})` : unvTxt(d)}`)
+      let why = can ? 'bad copy' : 'none', unv = ''
+      n[name] = 0
+      for (let t = 1; can && t <= 3; t++) {
+        const m = t < 3 ? 'haiku' : 'sonnet', o = await agent(runPrompt(cmd), { agentType: 'productivity-tools:script-runner', label: `${E}:${tag}removed-${name}${t > 1 ? '-retry' + t : ''}`, phase: 'Gates', schema: S_RUN, model: m, effort: effortFor(m) })
+        const v = checkRun(o && o.stdout, 'test-extract', nonce), d = v.data
+        if (!v.ok) { if (/ refused:/.test(v.why) && String(o.stdout).includes(nonce)) { why = v.why; break } continue }
+        why = d.outputSha === r.outSha && d.gate === name && d.base === syncAt && Number.isInteger(d.verified) ? '' : 'wrong line'
+        if (!why) { n[name] = d.verified; unv = (d.unverified || []).map(x => `; ${x.file}::${x.name} (${x.reason})`).join('') + (d.unverifiedCut > 0 ? `; ${d.unverifiedCut} more` : '') }
+        break
+      }
+      notes.push(`${name}: baseline ${myBase[name].total}, branch ${r.total}, verified ${n[name]}${why && ` (${why})`}${unv}`)
     }
     const msg = `only the total fell: ${notes.join(' | ')}`
     return allPass(GATES, g.m, myBase, g.m.changedFiles, n).ok ? { ok: true, n, msg } : { ok: false, msg: `${msg}. Declare them in removedTests and resume, or restore them` }
@@ -3360,7 +3253,7 @@ order.forEach((id, idx) => {
       const why = holdOf(id)
       if (why) return { id, merged: false, ok: false, skipped: true, error: why }
       if (integBroken) return { id, merged: false, ok: false, skipped: true, error: `integration worktree compromised: ${integBroken}` }
-      if (lowBudget()) return { id, merged: false, ok: false, skipped: true, error: 'token budget too low' }
+      if (typeof budget !== 'undefined' && budget.total && budget.remaining() < MIN_BUDGET) return { id, merged: false, ok: false, skipped: true, error: 'token budget too low' }
       let r
       begun.add(id)
       try { r = await runDeliverable(id, idx) } catch (e) { r = { id, merged: false, ok: false, error: `unexpected error: ${e && e.message ? e.message : e}`, failKind: 'infra' } }
@@ -3445,7 +3338,7 @@ Resume args: ${JSON.stringify(withoutConfig(resumeFinal))}
 Owner review: ${JSON.stringify(ownerReview)}
 Authorizations given for this run: ${JSON.stringify(AUTH.items)}
 External effects authorized and run: ${JSON.stringify(RESULTS.flatMap(r => r.externalRun || []))}${RESULTS.some(r => (r.externalRun || []).some(e => e.reviewed === false)) ? '\nAn entry with reviewed=false ran, or its implementer reported it done, but its task has not passed review in this run (it may not have been reviewed yet): say so, and still never ask for that effect again.' : ''}
-Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs; the merge of ${TARGET} into ${INTEG} and the push are only for the owner to decide; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
+Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs; the merge of ${TARGET} into ${INTEG} and the push are only for the owner to decide; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated ? `\n(6) This run used a GENERATED release.config.json (generated: true), so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3).` : ''}
 Be factual. List an action to take only from Operator actions and the open human items of the results (human, criteria left open): never invent an action or resume args. An effect listed as authorized and run already happened: never ask for it again. A human item marked "[${RAN_MARK}: ...]" names such an effect: report it as already done and never offer that authorization as an action; any other need the item states stays open. Never state where an external effect came from (this run, an earlier run, a given task) unless the data above or a file you read proves it; otherwise say the origin of an external effect is unknown. Return the report text.`,
   { label: 'report', phase: 'Report', schema: { type: 'object', properties: { report: STR, truthStdout: STR }, required: checkCmd ? ['report', 'truthStdout'] : ['report'] }, model: 'sonnet', effort: 'medium' })))
 const report = rep && typeof rep === 'object' ? rep.report : rep

@@ -150,9 +150,9 @@ function keepOneLogRow(files) {
 
 test('script header and constants', () => {
   const first = fs.readFileSync(SCRIPT, 'utf8').split(/\r?\n/)[0];
-  assert.equal(first, '// check-roadmap 2.7.0 format 1');
+  assert.equal(first, '// check-roadmap 1.7.0 format 1');
   assert.equal(FORMAT_VERSION, 1);
-  assert.equal(CHECKER_VERSION, '2.7.0');
+  assert.equal(CHECKER_VERSION, '1.7.0');
 });
 
 test('script imports only node: modules', () => {
@@ -211,17 +211,10 @@ test('duplicate-id', () =>
 test('bad-status', () =>
   expectCode(run(fixture((f) => rep(f, 'state.md', '| E3 | not-started |', '| E3 | bogus |'))), 'bad-status', 'error'));
 
-// The only problem of a several-pieces cell without a code segment is the status-no-code warning.
-function expectOnlyNoCode(problems, id) {
-  assert.deepEqual(codes(problems), ['status-no-code']);
-  assert.equal(problems[0].severity, 'warning');
-  assert.match(problems[0].message, new RegExp(`\\b${id}\\b`));
-}
-
 test('multi-segment status with labels and notes is accepted', () =>
-  expectOnlyNoCode(
+  assert.deepEqual(
     run(fixture((f) => rep(f, 'state.md', '| E2 | not-started |', '| E2 | piece 1: spec (draft); piece 2: not-started |'))),
-    'E2',
+    [],
   ));
 
 test('now-limit', () =>
@@ -425,7 +418,7 @@ test('git: neither local nor origin branch gives one warning, no false error', (
 test('cli --version', () => {
   const r = cli(['--version']);
   assert.equal(r.status, 0);
-  assert.equal(r.stdout.trim(), '2.7.0 format 1');
+  assert.equal(r.stdout.trim(), '1.7.0 format 1');
 });
 
 test('cli exit 0 on the valid fixture, with summary', () => {
@@ -471,10 +464,10 @@ function cacheWith(version) {
 }
 
 test('cli warns checker-stale when a newer plugin copy exists, still exit 0', () => {
-  const r = cli([VALID], { env: { ROADMAP_CHECK_PLUGIN_CACHE: cacheWith('2.9.0') } });
+  const r = cli([VALID], { env: { ROADMAP_CHECK_PLUGIN_CACHE: cacheWith('1.9.0') } });
   assert.equal(r.status, 0, r.stdout);
   assert.equal(r.stdout.split('checker-stale').length - 1, 1);
-  assert.match(r.stdout, /2\.9\.0/);
+  assert.match(r.stdout, /1\.9\.0/);
 });
 
 test('cli: no stale warning for an older copy or an empty cache', () => {
@@ -535,7 +528,7 @@ test('fix2: CRLF fixture and CRLF script run through the CLI; CRLF header is rea
   const r = spawnScript(path.join(dir, 'check-roadmap.mjs'), os.tmpdir());
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /check-roadmap: 0 error\(s\)/);
-  assert.equal(spawnSync(process.execPath, [path.join(dir, 'check-roadmap.mjs'), '--version'], { encoding: 'utf8' }).stdout.trim(), '2.7.0 format 1');
+  assert.equal(spawnSync(process.execPath, [path.join(dir, 'check-roadmap.mjs'), '--version'], { encoding: 'utf8' }).stdout.trim(), '1.7.0 format 1');
   const cache = tmp('roadmap-cache-');
   const scripts = path.join(cache, 'mkt', 'productivity-tools', '1.3.0', 'skills', 'roadmap-tracker', 'scripts');
   fs.mkdirSync(scripts, { recursive: true });
@@ -639,7 +632,7 @@ test('fix9: no-git and integration-branch-missing name the config file', () => {
 });
 
 test('fix9: balanced nested parentheses in a status note are accepted', () =>
-  expectOnlyNoCode(run(fixture((f) => rep(f, 'state.md', '| E2 | not-started |', '| E2 | piece 1: spec (see (a) and (b)); piece 2: not-started |'))), 'E2'));
+  assert.deepEqual(run(fixture((f) => rep(f, 'state.md', '| E2 | not-started |', '| E2 | piece 1: spec (see (a) and (b)); piece 2: not-started |'))), []));
 
 // ---------- fix-up round 2 ----------
 
@@ -717,7 +710,7 @@ test('final1: per-piece status needs only one integrated SHA; siblings only need
   const dir = repoFixture();
   const { a, b } = withFeatCommit(dir);
   setE1(dir, 'piece 1: integrated; piece 2: on-branch', `\`${a}\` \`${b}\``);
-  expectOnlyNoCode(run(dir, createGitAdapter(dir)), 'E1');
+  assert.deepEqual(run(dir, createGitAdapter(dir)), []);
   setE1(dir, 'piece 1: integrated; piece 2: on-branch', `\`${b}\` \`deadbeef1234\``);
   const codesNow = codes(run(dir, createGitAdapter(dir)));
   assert.ok(codesNow.includes('not-integrated') || codesNow.includes('sha-missing'));
@@ -1537,30 +1530,6 @@ test('blocked-no-blq', () => {
   assert.ok(!t5HasCode(clean, 'blocked-no-blq'));
 });
 
-const e46E2Status = (cell) => (f) => rep(f, 'state.md', '| E2 | not-started |', `| E2 | ${cell} |`);
-
-test('E46 AC1: status-no-code warns on several pieces and on a single labelled segment that is not code', () => {
-  for (const cell of ['piece 1: spec (draft); piece 2: not-started', 'spec: spec']) {
-    const dir = fixture(e46E2Status(cell));
-    const hits = run(dir).filter((p) => p.code === 'status-no-code');
-    assert.equal(hits.length, 1, cell);
-    assert.equal(hits[0].severity, 'warning', cell);
-    assert.equal(hits[0].file, 'state.md', cell);
-    assert.match(hits[0].message, /\bE2\b/, cell);
-    assert.match(hits[0].message, /roadmap-release cannot tell whether the code is on the target/, cell);
-    assert.ok(!hits[0].message.includes(cell), `the message repeats the cell: ${hits[0].message}`);
-    const r = cli([dir]);
-    assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /\[status-no-code\]/);
-  }
-});
-
-test('E46 AC1: status-no-code is silent on an empty cell, an unlabelled status and a code segment', () => {
-  for (const cell of ['', 'not-started', 'code: spec; acceptance: not-started']) {
-    assert.ok(!t5HasCode(fixture(e46E2Status(cell)), 'status-no-code'), `cell "${cell}"`);
-  }
-});
-
 test('blocker-no-restore', () => {
   expectCode(run(fixture((f) => t5BlockE3(f, { blq: true, unblock: 'the owner picks a vendor' }))), 'blocker-no-restore', 'warning');
   assert.ok(!t5HasCode(fixture((f) => t5BlockE3(f, { blq: true, unblock: 'the owner picks a vendor; restores E3 to not-started' })), 'blocker-no-restore'));
@@ -1753,7 +1722,7 @@ test('AC3: --json matches text mode counts and exit code', async (t) => {
     const r = cli([VALID, '--json']);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     const o = JSON.parse(r.stdout);
-    assert.equal(o.checker, '2.7.0');
+    assert.equal(o.checker, '1.7.0');
     assert.equal(o.format, 1);
     assert.deepEqual(o.summary, { errors: 0, warnings: 0, exitCode: 0 });
   });
@@ -1811,7 +1780,7 @@ test('AC3: --json matches text mode counts and exit code', async (t) => {
   await t.test('--version --json stays text', () => {
     const r = cli(['--version', '--json']);
     assert.equal(r.status, 0);
-    assert.equal(r.stdout.trim(), '2.7.0 format 1');
+    assert.equal(r.stdout.trim(), '1.7.0 format 1');
   });
 });
 
