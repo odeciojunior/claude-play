@@ -76,27 +76,32 @@ function vitestSummary(line) {
   return counts;
 }
 
-// Bloco do resumo do node que comeca em lines[at]: "<prefixo> tests N" em coluna 0 e as linhas contiguas do mesmo prefixo.
+// Blocos do resumo do node, na ordem das linhas: "<prefixo> tests N" em coluna 0 e as linhas contiguas do mesmo prefixo.
 // Vale a 1a ocorrencia de cada chave; sem pass nao e resumo.
-function nodeBlock(lines, at) {
-  const head = /^(#|ℹ) tests (\d+)\s*$/.exec(lines[at]);
-  if (!head) return null;
-  const [, prefix, total] = head;
-  const entry = new RegExp(String.raw`^${prefix} (\w+) ([\d.]+)\s*$`);
-  const found = new Map([['tests', Number(total)]]);
-  for (let i = at + 1; i < lines.length; i++) {
-    const m = entry.exec(lines[i]);
-    if (!m) break;
-    if (!found.has(m[1])) found.set(m[1], Number(m[2]));
+// Uma so passada de tras para a frente (custo linear): a ocorrencia mais proxima do cabecalho e a ultima gravada.
+function nodeBlocks(lines) {
+  const blocks = [];
+  const found = new Map(); // keys of the contiguous run below the current line
+  let run = null; // prefix of that run
+  for (let at = lines.length - 1; at >= 0; at--) {
+    const m = /^(#|ℹ) (\w+) ([\d.]+)\s*$/.exec(lines[at]);
+    const prefix = m?.[1] ?? null;
+    if (prefix !== run) found.clear();
+    run = prefix;
+    if (!m) continue;
+    const [, , key, value] = m;
+    if (key === 'tests' && /^\d+$/.test(value) && found.has('pass')) {
+      const counts = { total: Number(value), pass: found.get('pass'), fail: found.get('fail') ?? null, skipped: found.get('skipped') ?? null };
+      blocks.push({ at, format: prefix === '#' ? 'node-tap' : 'node-spec', counts });
+    }
+    found.set(key, Number(value));
   }
-  if (!found.has('pass')) return null;
-  const counts = { total: found.get('tests'), pass: found.get('pass'), fail: found.get('fail') ?? null, skipped: found.get('skipped') ?? null };
-  return { at, format: prefix === '#' ? 'node-tap' : 'node-spec', counts };
+  return blocks.reverse();
 }
 
 // Resumo do runner que rodou, ou null: vence a ultima linha de resumo valida, porque o runner o imprime depois do que os testes imprimem.
 function runnerSummary(lines) {
-  const blocks = lines.map((_, i) => nodeBlock(lines, i)).filter(Boolean);
+  const blocks = nodeBlocks(lines);
   // A secao "failing tests" do spec reimprime as mensagens de erro depois do resumo: dali em diante nada disputa.
   const spec = blocks.findLast((b) => b.format === 'node-spec');
   const cut = spec ? lines.findIndex((l, i) => i > spec.at && /^✖ failing tests:\s*$/.test(l)) : -1;

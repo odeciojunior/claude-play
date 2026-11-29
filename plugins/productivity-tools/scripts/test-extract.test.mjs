@@ -959,3 +959,36 @@ for (const [format, block] of [['node-spec', SPEC_BLOCK_2], ['node-tap', TAP_BLO
     assert.deepEqual(extractTests(text, 0), { format, ...GREEN_2 });
   });
 }
+
+// Spec R2: the block goes on until the first line that does not match, and the first occurrence of each key counts.
+for (const [format, p, other] of [['node-spec', 'ℹ', '#'], ['node-tap', '#', 'ℹ']]) {
+  test(`E60 F1 ${format}: o bloco passa por outro tests e vale a 1a ocorrencia de cada chave`, () => {
+    const text = ['tests 2', 'pass 2', 'tests 800', 'fail 1', 'skipped 3', 'fail 9', 'skipped 9'].map((l) => `${p} ${l}`).join('\n');
+    assert.deepEqual(extractTests(text, 0), { format, ...GREEN_2, fail: 1, skipped: 3 });
+    // The header 800 has no pass of its own: a blank line or the other prefix ends its block.
+    for (const end of ['', `${other} suites 0`]) {
+      const cut = [`${p} tests 2`, `${p} pass 2`, '', `${p} tests 800`, end, `${p} pass 800`].join('\n');
+      assert.deepEqual(extractTests(cut, 0), { format, ...GREEN_2, fail: null, skipped: null }, JSON.stringify(end));
+    }
+  });
+}
+
+// Quadratic cost takes tens of seconds here; linear takes milliseconds, so the limit has slack for a loaded machine.
+test('E60 F1: 40 mil cabecalhos sem pass saem em tempo linear', () => {
+  const text = Array.from({ length: 40000 }, (_, i) => `# tests ${i}`).join('\n');
+  const start = performance.now();
+  const r = extractTests(text, 1);
+  const ms = performance.now() - start;
+  assert.equal(r.format, 'unknown');
+  assert.ok(ms < 5000, `${ms.toFixed(0)} ms`);
+});
+
+for (const [format, p, block] of [['node-spec', 'ℹ', SPEC_BLOCK_2], ['node-tap', '#', TAP_BLOCK_2]]) {
+  test(`E60 R3 ${format}: linha recuada depois do resumo nao e cabecalho nem entrada`, () => {
+    for (const [headIndent, entryIndent] of [['    ', '    '], ['    ', ''], ['', '    ']]) {
+      const fake = [`${headIndent}${p} tests 800`, `${entryIndent}${p} pass 800`, `${entryIndent}${p} fail 0`];
+      const text = [...block, '', ...fake].join('\n');
+      assert.deepEqual(extractTests(text, 0), { format, ...GREEN_2 }, JSON.stringify(fake));
+    }
+  });
+}
