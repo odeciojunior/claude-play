@@ -1,19 +1,19 @@
 Estratégia v1.3 -- 2026-11-29
 
 <!-- roadmap:now -->
-1. Integrar o E55 no release: sincronizar o branch, rodar os gates e o tamanho do workflow, merge e G1 de novo. Runs: executor. Approves: opus por delegação. Depends on: -.
-2. Fechar o E60 (revisão final, gates, merge) e executar as 3 tarefas do E61. Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Terminar o E61 (revisão final, gates, merge). Runs: executor. Approves: opus por delegação. Depends on: -.
+2. Revisar o plano do E56 e executar as 3 tarefas. Runs: executor. Approves: opus por delegação. Depends on: -.
 3. Escrever spec e plano do E68 depois do merge do E61, por mexerem no mesmo checker. Runs: executor. Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E55 | executando | `docs/plans/pos-2-7-0-E55/plan.md`, `e/pos-2.7.0-E55` | Executar as 2 tarefas do plano; integrar depois do E62 |
+| E55 | na-branch | `docs/plans/pos-2-7-0-E55/plan.md`, `20ce418` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E56 | nao-iniciado | - | - |
 | E57 | nao-iniciado | - | - |
 | E58 | nao-iniciado | - | - |
 | E59 | nao-iniciado | - | - |
-| E60 | executando | `e/pos-2.7.0-E60` | Executar as 2 tarefas do plano (docs/plans/pos-2-7-0-E60/plan.md); integrar depois do E62 |
+| E60 | na-branch | `docs/plans/pos-2-7-0-E60/plan.md`, `dbf0604` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E61 | executando | `docs/plans/pos-2-7-0-E61/plan.md`, `e/pos-2.7.0-E61` | Executar as 3 tarefas do plano (docs/plans/pos-2-7-0-E61/plan.md); o E68 só depois do merge |
 | E62 | na-branch | `239a079` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E63 | nao-iniciado | - | - |
@@ -32,12 +32,13 @@ Estratégia v1.3 -- 2026-11-29
 - (owner) E62 fora do escopo: plugins/productivity-tools/skills/roadmap-release/references/config.md:54 usa 'cache copy' de forma imprecisa no ciclo de desenvolvimento
 - (owner) E62 fora do escopo: roadmap-release.js:3022 diz 'run token is in the discovery read', incompleto com a medida antecipada (DEC-011)
 - (owner) E62 fora do escopo (pré-existente, opcional): os testes Windows de procs não cancelam o setTimeout de 10 s da espera pela porta (verify-run.test.mjs)
+- (owner) E55 canto raro: plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js:2979 e :3014, a ação pode dizer 'to run before it on resume' para tarefa local sem arquivos já fechada por pessoa
+- (owner) E60 fora do escopo: CLI de plugins/productivity-tools/scripts/test-extract.mjs sem --exit descarta o argumento 0
+- (owner) E60 canto raro: em saída concatenada com vitest depois do node, allTestNames de plugins/productivity-tools/scripts/test-extract.mjs devolve lista vazia
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
-| e/pos-2.7.0-E55 | viva | - |
-| e/pos-2.7.0-E60 | viva | - |
 | e/pos-2.7.0-E61 | viva | - |
 <!-- /roadmap:inflight -->
