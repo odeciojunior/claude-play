@@ -1402,6 +1402,16 @@ class Deliverable(object):
                 ('T%d: the launch was not closed, so a later resume will stop and ask about this task: before running again, add an empty commit on %s with the subject "%s"' % (n, self.br, done)))
         return ok
 
+    def captured_pair(self, n, prefix):
+        """True when the capture files of task `n` hold the test-first pair (a failing run, then the same command passing) under `prefix`:
+        capture.mjs pairs, once, by subprocess. An output that does not check out proves nothing."""
+        nonce, task = '%s:%s:pairs-T%d-1' % (R.run_tag, self.E, n), '%s-T%d' % (self.E, n)
+        raw = run_cli(['node', R.root + '/scripts/capture.mjs', 'pairs', '--nonce', nonce, '--task', task, '--prefix', prefix, '--cwd', self.wt])['stdout']
+        if not pure('checkCapture(p.raw, { nonce: p.nonce }).ok', {'raw': raw, 'nonce': nonce}):
+            return False
+        o = json.loads(raw)
+        return o.get('command') == 'pairs' and o.get('task') == task and o.get('pair') is True
+
     def record_run(self, t, status):
         item = '%s:T%d' % (self.E, t['n'])
         o = self.out
@@ -1496,8 +1506,11 @@ class Deliverable(object):
             m_tier, m_effort = pure('[implModel(p), implEffort(p)]', t)
             impl_model = call_lib(ROOT, 'agyModelFor(p.t, p.e)', {'t': m_tier, 'e': m_effort})  # the Gemini model is chosen at the dispatch only
 
-            async def run_impl(lk, t=t, authorized_ext=authorized_ext):
-                prompt = pure('buildImplPrompt(p.c, p.t)', {'c': self.ctx_for(locks=lk, authorizedExternal=authorized_ext), 't': t})
+            cap_prefix = '%s:%s:T%d:' % (R.run_tag, E, n)  # the nonces of this run's captures of the task: those of a dead run do not count
+
+            async def run_impl(lk, t=t, authorized_ext=authorized_ext, cap_prefix=cap_prefix):
+                capture = {'path': R.root + '/scripts/capture.mjs', 'noncePrefix': cap_prefix, 'task': '%s-T%d' % (E, t['n'])}
+                prompt = pure('buildImplPrompt(p.c, p.t)', {'c': self.ctx_for(locks=lk, authorizedExternal=authorized_ext, capture=capture), 't': t})
                 return await self.ask('implementer', prompt, 'S_IMPL', model=impl_model, body=self.body('implementer'))
 
             impl = {'status': 'DONE', 'summary': 'resumed: task already committed by a previous run; no checks reported, run the task verifications yourself', 'checks': []}
@@ -1531,8 +1544,8 @@ class Deliverable(object):
                         closed = self.close_effect(t, n in awaiting)
                         if closed and not earlier and authorized_ext:
                             completion = 1
-            gap = pure('testFirstGap(p.t, p.i, p.r)', {'t': t, 'i': impl, 'r': bool(resumed)})
-            if gap:
+            gap = pure('testFirstGap(p.t, p.i, p.r, p.cap)', {'t': t, 'i': impl, 'r': bool(resumed), 'cap': {'noncePrefix': cap_prefix}})
+            if gap and not self.captured_pair(n, cap_prefix):  # a pair the copy of the checks lost is read from the capture files
                 return await self.fail('conteudo', '%s. A rerun takes the task as done and skips this check: %s' % (gap, 'ask the owner, as its effect or wait marks count as done' if (authorized_ext or n in awaiting) else
                                        'first drop its commits, keeping the review log: git -C "%s" rebase --onto %s <last task commit> %s' % (wt, start, br)))
             cur = {'summary': impl.get('summary'), 'checks': impl.get('checks') or []}  # refreshed by each fix so the reviewer sees real output

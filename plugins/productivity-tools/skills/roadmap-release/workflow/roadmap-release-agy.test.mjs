@@ -37,7 +37,7 @@ const pyTest = (name, fn) => (PY ? test(name, fn) : test(name, { skip: SKIP_REAS
 // `$effects` first performs them (`{ write: <absolute path>, text }`: the simulated agent writes a file; `{ git: [argv] }`: it runs git) and answers `$value`.
 // `{ capture: { cwd, k, bash, report?, prefix?, edit? } }`: it runs the real capture.mjs of the `CAPTURE:` line of the prompt (nonce `<prefix><k>`, `prefix`
 // replacing the one of the line; --brief --bash) and, unless `report` is false, appends { command, output: the printed line, exit } to the checks of a deep
-// copy of `$value`; `edit: [from, to]` changes the text of the line first.
+// copy of `$value`; `edit: [from, to]` changes the text of the line first. A capture.mjs that prints no line raises with its stderr, report false or not.
 // Each recorded call carries `files`: [{ path, size }] of every pt-evidence/review file its prompt cites, measured at the call (-1: it does not exist).
 // `procs` is the argv of every subprocess.run of the script (the effects of the driver stay out).
 // A `snippet` runs after the source is loaded without its entry point: it defines `async def snip()` and sees the module.
@@ -66,6 +66,8 @@ const DRIVER = [
   "    argv = ['node', cli, 'run', '--nonce', nonce, '--task', task, '--cwd', spec['cwd'], '--brief', '--bash', spec['bash']]",
   '    p = _orig_run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # no check: the red run is expected',
   "    line = p.stdout.decode('utf-8').rstrip()",
+  '    if not line:  # no capture ran: with report false nothing else would show it',
+  "        raise RuntimeError('capture effect: capture.mjs printed no line (exit %s): %s' % (p.returncode, p.stderr.decode('utf-8', 'replace').strip()))",
   "    if spec.get('edit'):",
   "        line = line.replace(spec['edit'][0], spec['edit'][1])",
   "    return {'command': spec['bash'], 'output': line, 'exit': p.returncode}",
@@ -936,8 +938,12 @@ const commitEffects = (dir, files, subject, extra = []) => [
   { git: ['-C', dir, 'add', '-A', '--', '.'] },
   { git: ['-C', dir, 'commit', '-q', '-m', subject] },
 ];
-const CHECKS_FIRST = [{ command: 'node --test tests/e1.test.mjs', output: 'not ok', exit: 1 }, { command: 'node --test tests/e1.test.mjs', output: 'ok', exit: 0 }];
-const IMPL_DONE = (extra = {}) => ({ status: 'DONE', summary: 'done', checks: CHECKS_FIRST, ...extra });
+// A test-first task of the scripted implementer: the same real capture red (the probe file does not exist yet) and green (after the commit).
+const tfCommit = (wt, probe, files, subject) => {
+  const round = (k) => ({ capture: { cwd: wt, k, bash: `test -f ${probe}` } });
+  return [round(1), ...commitEffects(wt, files, subject), round(2)];
+};
+const IMPL_DONE = (extra = {}) => ({ status: 'DONE', summary: 'done', checks: [], ...extra });
 const RUN_CONFIG = {
   gates: [{ name: 'broken', cmd: 'test ! -f BROKEN.txt', kind: 'exit' }, { name: 'tests', cmd: 'echo "tests 3 pass 3"', kind: 'tests' }],
   projectContext: 'sample',
@@ -965,8 +971,8 @@ function runResponses(repo, over = {}) {
     'plan-author': authorWrites(path.join(artDir(repo, 'E1'), 'plan.md'), p2),
     'plan-review': REVIEW_OK({ measuredPlanBlob: gitBlob(p2) }),
     implementer: [
-      { $effects: commitEffects(wt, { 'tests/e1.test.mjs': "import test from 'node:test';\ntest('x', () => {});\n", 'src/s1.mjs': 'export default 1;\n', 'tests/old.test.mjs': "import assert from 'node:assert/strict';\nassert.equal(1, 1);\nassert.equal(2, 2);\n" }, 'E1 T1: store'), $value: IMPL_DONE() },
-      { $effects: commitEffects(wt, { 'scripts/smoke.mjs': 'process.exit(0);\n', 'src/s2.mjs': 'export default 2;\n', 'BROKEN.txt': 'x\n' }, 'E1 T2: reload'), $value: IMPL_DONE() },
+      { $effects: tfCommit(wt, 'src/s1.mjs', { 'tests/e1.test.mjs': "import test from 'node:test';\ntest('x', () => {});\n", 'src/s1.mjs': 'export default 1;\n', 'tests/old.test.mjs': "import assert from 'node:assert/strict';\nassert.equal(1, 1);\nassert.equal(2, 2);\n" }, 'E1 T1: store'), $value: IMPL_DONE() },
+      { $effects: tfCommit(wt, 'src/s2.mjs', { 'scripts/smoke.mjs': 'process.exit(0);\n', 'src/s2.mjs': 'export default 2;\n', 'BROKEN.txt': 'x\n' }, 'E1 T2: reload'), $value: IMPL_DONE() },
     ],
     'task-reviewer': REVIEW_OK({ commitsInRange: 1 }),
     'final-reviewer': REVIEW_OK({ commitsInRange: 3 }),
@@ -1324,7 +1330,7 @@ pyTest('T7 conflict: the target moved after the last sync: the late sync (flash)
     const wt = path.join(`${repo}-wt`, 'E1');
     const iw = intWt(repo);
     // T2 leaves the gates green, so the branch is measured once; while it is read, another change lands on the target
-    const implementer = [runResponses(repo).implementer[0], { $effects: commitEffects(wt, { 'scripts/smoke.mjs': 'process.exit(0);\n', 'src/s2.mjs': 'export default 2;\n' }, 'E1 T2: reload'), $value: IMPL_DONE() }];
+    const implementer = [runResponses(repo).implementer[0], { $effects: tfCommit(wt, 'src/s2.mjs', { 'scripts/smoke.mjs': 'process.exit(0);\n', 'src/s2.mjs': 'export default 2;\n' }, 'E1 T2: reload'), $value: IMPL_DONE() }];
     const landing = { $effects: commitEffects(iw, { 'src/s1.mjs': 'export default 9;\n' }, 'E9 T1: other'), $value: GATE_READ };
     const resync = { $effects: [{ write: path.join(wt, 'src', 's1.mjs'), text: 'export default 1;\nexport const nine = 9;\n' }, { git: ['-C', wt, 'add', 'src/s1.mjs'] }, { git: ['-C', wt, 'commit', '-q', '--no-edit'] }], $value: { ok: true } };
     const r = runWorkflow(runArgs(repo), runResponses(repo, { implementer, gates: [GATE_READ, landing, GATE_READ], resync, 'conflict-review': REVIEW_OK({ commitsInRange: 1 }), 'delta-review': REVIEW_OK({ commitsInRange: 0 }) }));
@@ -1932,6 +1938,98 @@ pyTest('E63 driver: the capture effect runs capture.mjs from the CAPTURE line, e
     assert.deepEqual(r.calls[0].files, [{ path: cited, size: 8 }, { path: absent, size: -1 }]);
     assert.ok(r.procs.some((a) => a[0] === 'git' && a.includes('rev-parse') && a.includes('HEAD')), JSON.stringify(r.procs));
     assert.ok(!r.procs.some((a) => a.some((x) => x.includes('capture.mjs') || x === 'driver-effect')), JSON.stringify(r.procs));
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E63 driver: a capture.mjs that prints no line raises with its stderr, even with report false', () => {
+  const repo = makeRepo();
+  try {
+    const cwd = repo.replace(/\\/g, '/');
+    const missing = `${cwd}/no-such-dir/capture.mjs`;
+    const prompt = `Do not spawn subagents.\nCAPTURE: node "${missing}" run --nonce t0:E1:T1:<k> --task E1-T1 --cwd ${cwd} --brief -- <command>`;
+    const implementer = { $effects: [{ capture: { cwd, k: 1, bash: 'test -f marker.txt', report: false } }], $value: { status: 'DONE', checks: [] } };
+    const snippet = [
+      `PROMPT = ${JSON.stringify(prompt)}`,
+      'async def snip():',
+      '    try:',
+      "        await agent(PROMPT, {}, role='implementer')",
+      '    except Exception as e:',
+      '        return str(e)',
+      '    return None',
+    ].join('\n');
+    const r = runWorkflow(undefined, { implementer }, WORKFLOW, snippet);
+    assert.notEqual(r.snip, null, 'the effect passed in silence');
+    assert.match(r.snip, /capture effect: capture\.mjs printed no line \(exit 1\)/);
+    assert.match(r.snip, /Cannot find module/);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+// ---- the CAPTURE line of the implementer and the test-first pair read from the capture files (E63)
+// The stage prompt alone: the agent body and the agy tool note come first, and the body itself names CAPTURE:.
+const stagePrompt = (text) => {
+  const end = 'agentType and subagent dispatch do not exist on this host.\n\n';
+  assert.ok(text.includes(end), 'the prompt has the agy tool note');
+  return text.slice(text.lastIndexOf(end) + end.length);
+};
+const captureRuns = (procs, command) => procs.filter((a) => a[0] === 'node' && a[1].endsWith('/scripts/capture.mjs') && a[2] === command);
+const runTagOf = (calls) => /^CAPTURE: node "[^"]+" run --nonce ([0-9a-f]{8}):E1:T1:<k> /m.exec(stagePrompt(calls.find((c) => c.role === 'implementer').prompt))[1];
+// T1 of the scripted implementer with its two real rounds left out of the report: its checks show a red then green command, but no capture line.
+const PLAIN_CHECKS = [{ command: 'test -f src/s1.mjs', output: 'not ok', exit: 1 }, { command: 'test -f src/s1.mjs', output: 'ok', exit: 0 }];
+const lostLines = (repo, extra = {}) => {
+  const t1 = runResponses(repo).implementer[0];
+  return { $effects: t1.$effects.map((e) => (e.capture ? { capture: { ...e.capture, report: false, ...extra } } : e)), $value: IMPL_DONE({ checks: PLAIN_CHECKS }) };
+};
+
+pyTest('E63 AC4 impl: the implementer gets the brief CAPTURE line of its task and the task-fix gets none', () => {
+  const repo = makeRunRepo();
+  try {
+    const r = runWorkflow(runArgs(repo), runResponses(repo, {
+      'task-reviewer': REVIEW_OK({ issues: [ISSUE('the same task defect')], commitsInRange: 1 }),
+      'task-fix': { status: 'DONE', summary: 'tried', checks: [] },
+    }));
+    const impl = stagePrompt(r.calls.find((c) => c.role === 'implementer').prompt);
+    assert.match(impl, /^CAPTURE: node "[^"]+\/scripts\/capture\.mjs" run --nonce [0-9a-f]{8}:E1:T1:<k> --task E1-T1 --cwd \S+-wt\/E1'? --brief -- <command>$/m);
+    const fixes = r.calls.filter((c) => c.role === 'task-fix');
+    assert.ok(fixes.length > 0, JSON.stringify(roles(r.calls)));
+    for (const c of fixes) assert.ok(!stagePrompt(c.prompt).includes('CAPTURE:'), stagePrompt(c.prompt));
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E63 AC5 pairs: a test-first task whose checks lost the capture lines passes by one capture.mjs pairs over its real red and green rounds', () => {
+  const repo = makeRunRepo();
+  try {
+    const implementer = [lostLines(repo), runResponses(repo).implementer[1]];
+    const r = runWorkflow(runArgs(repo), runResponses(repo, { implementer }));
+    assert.equal(r.result.results[0].merged, true, JSON.stringify(r.result.results[0]));
+    const pairs = captureRuns(r.procs, 'pairs');
+    assert.equal(pairs.length, 1, 'once for T1; the lines of T2 prove its pair on their own: ' + JSON.stringify(pairs));
+    const tag = runTagOf(r.calls);
+    assert.deepEqual(pairs[0].slice(2, -1), ['pairs', '--nonce', `${tag}:E1:pairs-T1-1`, '--task', 'E1-T1', '--prefix', `${tag}:E1:T1:`, '--cwd']);
+    assert.match(pairs[0].at(-1).replace(/\\/g, '/'), /-wt\/E1$/);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E63 AC5 pairs: the captures of a dead run, under another token, form no pair and the test-first task fails', () => {
+  const repo = makeRunRepo();
+  try {
+    const r = runWorkflow(runArgs(repo), runResponses(repo, { implementer: [lostLines(repo, { prefix: 'deadbeef:E1:T1:' })] }));
+    const row = r.result.results[0];
+    assert.equal(row.failKind, 'conteudo', JSON.stringify(row));
+    assert.match(row.error, /^task 1: test-first without a failing capture line then the same one passing \(2 checks\)/);
+    assert.equal(captureRuns(r.procs, 'pairs').length, 1);
+    assert.ok(!roles(r.calls).includes('task-reviewer'), 'the gap stops the task before its reviews');
+    // the dead rounds are on disk: pairs refused them for their prefix, not for lack of captures
+    const dir = path.join(repo, '.git', 'worktrees', 'E1', 'pt-evidence', 'E1-T1');
+    const saved = ['0001-line.json', '0002-line.json'].map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
+    assert.deepEqual(saved.map((l) => [l.nonce, l.exit]), [['deadbeef:E1:T1:1', 1], ['deadbeef:E1:T1:2', 0]]);
   } finally {
     rmAll(repo);
   }
