@@ -1,4 +1,4 @@
-# Roadmap Roadmap pós-2.7.0: correções do roadmap-release e paridade agy -- pasta de acompanhamento
+# Roadmap pós-2.7.0: correções do roadmap-release e paridade agy -- pasta de acompanhamento
 
 Acompanhamento vivo do roadmap. Estratégia: `../2026-11-29-roadmap-pos-2-7-0.md`.
 

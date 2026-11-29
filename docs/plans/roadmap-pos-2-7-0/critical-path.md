@@ -22,18 +22,16 @@ graph LR
   E57 --> E58
   E58 --> E59
   E59 --> E63
-  E59 --> E66
   E60 --> E64
-  E60 --> E66
-  E61 --> E67
+  E61 --> E66
   E62 --> E66
   E63 --> E64
   E64 --> E65
-  E65 --> E67
+  E65 --> E66
   E66 --> E67
   E66 --> E69
-  E68 --> E67
+  E68 --> E66
   E69 --> E67
 ```
 
-Caminho crítico: E55 -> E56 -> E57 -> E58 -> E59 -> E63 -> E64 -> E65 -> E67. Próximo gate por trilha: ver `state.md`.
+Caminho crítico: E55 -> E56 -> E57 -> E58 -> E59 -> E63 -> E64 -> E65 -> E66 -> E69 -> E67. Próximo gate por trilha: ver `state.md`.

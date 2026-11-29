@@ -1,4 +1,4 @@
-Estratégia v1.1 -- 2026-11-29
+Estratégia v1.2 -- 2026-11-29
 
 <!-- roadmap:now -->
 1. Escrever a spec do E55. Runs: executor. Approves: opus por delegação. Depends on: -.

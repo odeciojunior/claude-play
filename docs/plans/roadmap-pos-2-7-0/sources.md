@@ -36,5 +36,5 @@
 - SRC-02 vs SRC-14: o comentário da #13 pede portar o comportamento posterior à 2.6.0; o G3a descreve o anterior -> open question: E63 alcance
 - SRC-03 vs SRC-14: a #15 pede portar --no-spec, BASH_RUN, recordVerdict e CMD_CAP; o plano manda conferir o --no-spec e omite os outros -> open question: E64 alcance
 - SRC-04 vs SRC-14: a #16 exclui agents/*.md do pacote; o plano registra que skills leem esses arquivos do disco -> open question: E65 agents
-- SRC-05 vs SRC-11: a #20 pede mudar a escada de cópia; a decisão 019 do pós-2.6.0 adia com gatilho que não disparou -> DEC-003
+- SRC-05 vs SRC-11: a #20 pede mudar a escada de cópia; a decisão 019 do pós-2.6.0 adia com gatilho que não disparou -> DEC-009
 <!-- /roadmap:conflicts -->
