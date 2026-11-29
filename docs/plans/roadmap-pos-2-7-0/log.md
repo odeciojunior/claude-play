@@ -3,6 +3,12 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E57 | delegado opus autoriza no E57 só testFirst exempt no t2 do teste T6 de roadmap-release-agy.test.mjs (sem mudar taskOf, asserções, o .py, nem rodar o agy); ratifica a herança da recusa external-test-first pelo agy (R6); DEC-009 não muda | `docs/plans/pos-2-7-0-E57/spec.md` |
+| 2026-11-29 | E68 | branch e/pos-2.7.0-E68 deleted (merged at 2768f15) and worktree removed | `2768f15` |
+| 2026-11-29 | E68 | E68 criteria compared: none changed | `docs/plans/pos-2-7-0-E68/spec.md` |
+| 2026-11-29 | E68 | E68 final review (delegated opus) changed line 41 to add the ratify item only when missing; the spec and plan design assumed section 18 had already written it | `349fea7` |
+| 2026-11-29 | E68 | E68 AC3 (human) accepted by delegated opus: lines 8, 23, 31, 39, 41 and 45 of the revision recipe require ratifying a cited executor decision before approval | `plugins/productivity-tools/skills/roadmap-tracker/references/events/09-revision.md:39` |
+| 2026-11-29 | E68 | E68 merged into release/pos-2.7.0; branch gates G1-G6 and post-merge G1 (2920 tests, 2918 pass, 0 fail, 2 skipped) and G5 green | `2768f15` |
 | 2026-11-29 | E68 | E68 spec and plan written, reviewed by opus and committed; execution started on e/pos-2.7.0-E68 | `cd28944` |
 | 2026-11-29 | E56 | branch e/pos-2.7.0-E56 deleted (merged at a3fee33) and worktree removed | `a3fee33` |
 | 2026-11-29 | E56 | E56 criteria compared: none changed | `docs/plans/pos-2-7-0-E56/spec.md` |

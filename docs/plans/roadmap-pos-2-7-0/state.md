@@ -1,8 +1,8 @@
 Estratégia v1.3 -- 2026-11-29
 
 <!-- roadmap:now -->
-1. Executar as 2 tarefas do plano do E68. Runs: executor. Approves: opus por delegação. Depends on: -.
-2. Revisar a spec do E57, escrever o plano e executá-lo. Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Revisar o plano do E57 e executá-lo. Runs: executor. Approves: opus por delegação. Depends on: -.
+2. Escrever spec e plano do E58 depois do merge do E57, por mexerem no mesmo workflow. Runs: executor. Approves: opus por delegação. Depends on: E57.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -20,7 +20,7 @@ Estratégia v1.3 -- 2026-11-29
 | E65 | nao-iniciado | - | - |
 | E66 | nao-iniciado | - | - |
 | E67 | nao-iniciado | - | - |
-| E68 | executando | `docs/plans/pos-2-7-0-E68/plan.md`, `e/pos-2.7.0-E68` | Executar as 2 tarefas do plano (docs/plans/pos-2-7-0-E68/plan.md) |
+| E68 | na-branch | `docs/plans/pos-2-7-0-E68/plan.md`, `2768f15` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E69 | nao-iniciado | - | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
@@ -38,10 +38,11 @@ Estratégia v1.3 -- 2026-11-29
 - (owner) E61 melhoria futura: o JSON de close-from-state não diz se a evidência foi resumida (roadmap-tracker/references/events/14-plan-coordinator.md:6)
 - (owner) E56 melhoria futura: plugins/productivity-tools/skills/roadmap-planner/references/formats.md:262 fala em recusar a palavra, mas os checkers recusam também '+'
 - (owner) E56 melhoria futura: um plano antigo com conector retomado pelo plan-coordinator aparece como 'plano mudou' (plan-coordinator/scripts/progress.mjs:131)
+- (owner) E68 canto raro: um '## Changelog' dentro de comentário HTML de várias linhas abriria seção de histórico e deixaria de contar marcadores (check-roadmap.mjs, stripHistorySections)
+- (owner) E68 melhoria futura: em roadmap-tracker/references/events/09-revision.md, uma decisão do executor com Contradicts '-' ratificada em sessão posterior pode ficar fora da proposta regenerada
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
-| e/pos-2.7.0-E68 | viva | - |
 <!-- /roadmap:inflight -->
