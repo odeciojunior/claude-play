@@ -35,16 +35,42 @@ const pyTest = (name, fn) => (PY ? test(name, fn) : test(name, { skip: SKIP_REAS
 // The driver: what run_workflow provides. agent() records each call and answers from req.responses[role]: a plain value,
 // or a list (one item per call of that role; the last item answers every later call). An item that is an object with
 // `$effects` first performs them (`{ write: <absolute path>, text }`: the simulated agent writes a file; `{ git: [argv] }`: it runs git) and answers `$value`.
+// `{ capture: { cwd, k, bash, report?, prefix?, edit? } }`: it runs the real capture.mjs of the `CAPTURE:` line of the prompt (nonce `<prefix><k>`, `prefix`
+// replacing the one of the line; --brief --bash) and, unless `report` is false, appends { command, output: the printed line, exit } to the checks of a deep
+// copy of `$value`; `edit: [from, to]` changes the text of the line first.
+// Each recorded call carries `files`: [{ path, size }] of every pt-evidence/review file its prompt cites, measured at the call (-1: it does not exist).
+// `procs` is the argv of every subprocess.run of the script (the effects of the driver stay out).
 // A `snippet` runs after the source is loaded without its entry point: it defines `async def snip()` and sees the module.
 const DRIVER = [
-  'import ast, asyncio, json, os, subprocess, sys',
+  'import ast, asyncio, copy, json, os, re, subprocess, sys',
   "req = json.loads(sys.stdin.buffer.read().decode('utf-8'))",
   "path = os.environ['AGY_WORKFLOW']",
   'calls = []',
   'logs = []',
   'counts = {}',
+  'procs = []',
+  '_orig_run = subprocess.run',
+  'def _recording_run(*a, **kw):',
+  "    argv = a[0] if a else kw.get('args')",
+  '    procs.append([str(x) for x in argv] if isinstance(argv, (list, tuple)) else [str(argv)])',
+  '    return _orig_run(*a, **kw)',
+  'subprocess.run = _recording_run',
+  String.raw`REVIEW_FILE = re.compile(r"""(?:[A-Za-z]:)?/[^\s"'()]*pt-evidence/review/[A-Za-z0-9._-]+\.(?:txt|diff)""")`,
+  String.raw`CAPTURE_LINE = re.compile(r'^CAPTURE: node "([^"]+)" run --nonce (\S+?)<k> --task (\S+)', re.M)`,
+  'def run_capture(spec, prompt):',
+  '    m = CAPTURE_LINE.search(prompt)',
+  '    if not m:',
+  "        raise RuntimeError('capture effect: the prompt has no CAPTURE: line')",
+  '    cli, prefix, task = m.groups()',
+  "    nonce = '%s%s' % (spec.get('prefix') or prefix, spec['k'])",
+  "    argv = ['node', cli, 'run', '--nonce', nonce, '--task', task, '--cwd', spec['cwd'], '--brief', '--bash', spec['bash']]",
+  '    p = _orig_run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # no check: the red run is expected',
+  "    line = p.stdout.decode('utf-8').rstrip()",
+  "    if spec.get('edit'):",
+  "        line = line.replace(spec['edit'][0], spec['edit'][1])",
+  "    return {'command': spec['bash'], 'output': line, 'exit': p.returncode}",
   'crash = {}  # $crash: the agent() failure is swallowed by call_agent, so the next log() (the one it makes) raises: a crash outside agent()',
-  'def answer(role):',
+  'def answer(role, prompt):',
   "    r = req['responses'].get(role)",
   '    if isinstance(r, list):',
   '        i = counts.get(role, 0)',
@@ -56,20 +82,29 @@ const DRIVER = [
   "    if isinstance(r, dict) and '$raise' in r:",
   "        raise RuntimeError(r['$raise'])",
   "    if isinstance(r, dict) and '$effects' in r:",
+  '        checks = []',
   "        for e in r['$effects']:",
   "            if 'git' in e:",
-  "                subprocess.run(['git'] + e['git'], check=True, capture_output=True)",
+  "                _orig_run(['git'] + e['git'], check=True, capture_output=True)",
   "                continue",
+  "            if 'capture' in e:",
+  "                check = run_capture(e['capture'], prompt)",
+  "                if e['capture'].get('report') is not False:",
+  '                    checks.append(check)',
+  '                continue',
   "            os.makedirs(os.path.dirname(e['write']), exist_ok=True)",
   "            with open(e['write'], 'w', encoding='utf-8', newline='') as f:",
   "                f.write(e['text'])",
-  "        r = r.get('$value')",
+  "        r = copy.deepcopy(r.get('$value'))",
+  '        if checks:',
+  "            r['checks'] = (r.get('checks') or []) + checks",
   '    return r',
   'async def agent(prompt, schema, role=None, type_name=None, model=None, **kw):',
   '    if schema is None:',
   "        raise RuntimeError('agent() requires a schema (role %s)' % role)",
-  "    calls.append({'role': role, 'type_name': type_name, 'model': model, 'prompt': prompt, 'schema': schema})",
-  '    return answer(role)',
+  "    files = [{'path': p, 'size': os.path.getsize(p) if os.path.isfile(p) else -1} for p in dict.fromkeys(REVIEW_FILE.findall(prompt))]",
+  "    calls.append({'role': role, 'type_name': type_name, 'model': model, 'prompt': prompt, 'schema': schema, 'files': files})",
+  '    return answer(role, prompt)',
   'def phase(title):',
   '    pass',
   'def log(msg):',
@@ -92,10 +127,10 @@ const DRIVER = [
   '    exec(snippet, ns)',
   "    snip = asyncio.run(ns['snip']())",
   "with open(os.environ['AGY_OUT'], 'w', encoding='utf-8') as f:",
-  "    json.dump({'calls': calls, 'logs': logs, 'stageModels': ns.get('STAGE_MODELS'), 'snip': snip}, f)",
+  "    json.dump({'calls': calls, 'logs': logs, 'stageModels': ns.get('STAGE_MODELS'), 'snip': snip, 'procs': procs}, f)",
 ].join('\n');
 
-// Runs the workflow once. Returns { result (the JSON printed to stdout), calls, logs, stageModels }.
+// Runs the workflow once. Returns { result (the JSON printed to stdout), calls, logs, stageModels, snip, procs }.
 function runWorkflow(args, responses = {}, workflow = WORKFLOW, snippet = undefined) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agyrel-'));
   const out = path.join(dir, 'calls.json');
@@ -1835,4 +1870,69 @@ pyTest('E52 AC2: an extract that contradicts the exit stands and does not go to 
   const r = gateRead(GREEN_TAP, 1);
   assert.deepEqual(r.snip, { total: 5, skipped: 0, failedNames: [] });
   assert.deepEqual(r.calls, []);
+});
+
+// ---- the driver on its own: real captures during a simulated answer, the cited review files and the log of subprocesses (E63)
+pyTest('E63 driver: the capture effect runs capture.mjs from the CAPTURE line, each call records the cited review files and procs holds only the subprocesses of the script', () => {
+  const repo = makeRepo();
+  try {
+    const cwd = repo.replace(/\\/g, '/');
+    const gitDir = git(repo, 'rev-parse', '--absolute-git-dir');
+    const capture = `${PLUGIN.replace(/\\/g, '/')}/scripts/capture.mjs`;
+    const cited = `${gitDir}/pt-evidence/review/E1-final1.txt`;
+    const absent = `${gitDir}/pt-evidence/review/E1-T1.diff`;
+    fs.mkdirSync(path.dirname(cited), { recursive: true });
+    fs.writeFileSync(cited, 'package\n');
+    const prompt = [
+      `Do not spawn subagents. Read ${cited} and "${absent}".`,
+      `CAPTURE: node "${capture}" run --nonce t0:E1:T1:<k> --task E1-T1 --cwd ${cwd} --brief -- <command>`,
+    ].join('\n');
+    const probe = 'test -f marker.txt';
+    const implementer = {
+      $effects: [
+        { capture: { cwd, k: 1, bash: probe } },
+        { write: path.join(repo, 'marker.txt'), text: 'x\n' },
+        { git: ['-C', cwd, 'tag', '-f', 'driver-effect'] },
+        { capture: { cwd, k: 2, bash: probe } },
+        { capture: { cwd, k: 3, bash: probe, report: false } },
+        { capture: { cwd, k: 4, bash: probe, prefix: 'deadbeef:E1:T1:', edit: ['"path":"', '"path":"X'] } },
+      ],
+      $value: { status: 'DONE', checks: [] },
+    };
+    const snippet = [
+      `ROOT = ${JSON.stringify(PLUGIN.replace(/\\/g, '/'))}`,
+      '_load_bridge(ROOT)',
+      `REPO = ${JSON.stringify(cwd)}`,
+      `PROMPT = ${JSON.stringify(prompt)}`,
+      'async def snip():',
+      "    run_cli(['git', 'rev-parse', 'HEAD'], cwd=REPO)",
+      "    first = await agent(PROMPT, {}, role='implementer')",
+      "    os.remove(os.path.join(REPO, 'marker.txt'))",
+      "    again = await agent(PROMPT, {}, role='implementer')",
+      '    missing = None',
+      '    try:',
+      "        await agent('Do not spawn subagents.', {}, role='implementer')",
+      '    except Exception as e:',
+      '        missing = str(e)',
+      "    return {'first': first, 'again': again, 'missing': missing}",
+    ].join('\n');
+    const r = runWorkflow(undefined, { implementer }, WORKFLOW, snippet);
+    const { checks } = r.snip.first;
+    assert.deepEqual(checks.map((c) => [c.command, c.exit]), [[probe, 1], [probe, 0], [probe, 0]], 'the run with report false adds no check');
+    const lines = checks.slice(0, 2).map((c) => JSON.parse(c.output));
+    assert.deepEqual(lines.map((l) => [l.tool, l.nonce, l.task, l.exit]), [['capture', 't0:E1:T1:1', 'E1-T1', 1], ['capture', 't0:E1:T1:2', 'E1-T1', 0]]);
+    assert.ok(checks.every((c) => c.output === c.output.trimEnd()), 'the printed line without trailing spaces');
+    assert.ok(lines.every((l) => !('tail' in l)), 'the line is the --brief one');
+    assert.ok(checks[2].output.includes('"path":"X'), checks[2].output);
+    assert.equal(JSON.parse(checks[2].output).nonce, 'deadbeef:E1:T1:4');
+    const saved = JSON.parse(fs.readFileSync(`${gitDir}/pt-evidence/E1-T1/0003-line.json`, 'utf8'));
+    assert.equal(saved.nonce, 't0:E1:T1:3', 'the run with report false did happen');
+    assert.deepEqual(r.snip.again.checks.map((c) => c.exit), [1, 0, 0], 'each answer is a fresh copy of $value');
+    assert.match(r.snip.missing, /CAPTURE/);
+    assert.deepEqual(r.calls[0].files, [{ path: cited, size: 8 }, { path: absent, size: -1 }]);
+    assert.ok(r.procs.some((a) => a[0] === 'git' && a.includes('rev-parse') && a.includes('HEAD')), JSON.stringify(r.procs));
+    assert.ok(!r.procs.some((a) => a.some((x) => x.includes('capture.mjs') || x === 'driver-effect')), JSON.stringify(r.procs));
+  } finally {
+    rmAll(repo);
+  }
 });
