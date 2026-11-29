@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-28 | - | strategy v1.4: absorbs DEC-039 a DEC-044, ratifica DEC-038 e fecha o roadmap pós-2.6.0 | `docs/plans/2026-11-25-roadmap-pos-2-6-0.md` |
+| 2026-11-28 | E45 | DEC-038 ratificada pelo dono | `decisions.md` |
 | 2026-11-28 | E54 | 23 issues fechadas (#1-#12, #14, #17-#19, #21-#23, #25, #26, #28, #29); #13/#15/#16/#20 abertas fora do escopo | `https://github.com/odeciojunior/claude-play/issues` |
 | 2026-11-28 | E53 | issue #25 comentada (DEC-043) e fechada (productivity-tools--v2.7.0) | `https://github.com/odeciojunior/claude-play/issues/25` |
 | 2026-11-28 | E52 | issues #9 #11 #12 #14 comentadas e fechadas (productivity-tools--v2.7.0) | `https://github.com/odeciojunior/claude-play/issues/9` |

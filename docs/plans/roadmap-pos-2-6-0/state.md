@@ -1,4 +1,4 @@
-Estratégia v1.3 -- 2026-11-26
+Estratégia v1.4 -- 2026-11-28
 
 <!-- roadmap:now -->
 Roadmap pós-2.6.0 concluído: productivity-tools 2.7.0 (`productivity-tools--v2.7.0`) e marketplace-tools 1.4.0 (`marketplace-tools--v1.4.0`) publicados em `fb25469` (E42 a E54), nada em execução.
