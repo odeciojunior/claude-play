@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E61 | E61 plan written | `docs/plans/pos-2-7-0-E61/plan.md` |
 | 2026-11-29 | E55 | E55 execution started | `docs/plans/pos-2-7-0-E55/plan.md` |
 | 2026-11-29 | E62 | E62 plan written; execution started | `docs/plans/pos-2-7-0-E62/plan.md` |
 | 2026-11-29 | E55 | E55 plan written | `docs/plans/pos-2-7-0-E55/plan.md` |

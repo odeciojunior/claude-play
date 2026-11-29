@@ -14,7 +14,7 @@ Estratégia v1.3 -- 2026-11-29
 | E58 | nao-iniciado | - | - |
 | E59 | nao-iniciado | - | - |
 | E60 | nao-iniciado | - | - |
-| E61 | nao-iniciado | - | - |
+| E61 | plano | `docs/plans/pos-2-7-0-E61/plan.md` | Executar as 3 tarefas quando houver vaga (máximo 3 entregáveis em execução); o E68 só depois do merge |
 | E62 | executando | `e/pos-2.7.0-E62` | Executar as 4 tarefas do plano (docs/plans/pos-2-7-0-E62/plan.md, d3df308) e integrar primeiro |
 | E63 | nao-iniciado | - | - |
 | E64 | nao-iniciado | - | - |
