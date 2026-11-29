@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E58 | E58 spec and plan written, reviewed by opus and committed; execution started on e/pos-2.7.0-E58 | `33e2a2e` |
+| 2026-11-29 | E58 | delegado opus aprova na revisão da spec o teto do E58: +1.100 caracteres LF (roadmap-release.js até 278.332; acima de 278.552 volta ao delegado) | `docs/plans/pos-2-7-0-E58/spec.md` |
 | 2026-11-29 | E57 | branch e/pos-2.7.0-E57 deleted (merged at b261a41) and worktree removed | `b261a41` |
 | 2026-11-29 | E57 | E57 criteria compared: none changed | `docs/plans/pos-2-7-0-E57/spec.md` |
 | 2026-11-29 | E57 | paridade agy do E57: externalNote, buildImplPrompt e testFirstGap ficam no bloco pure lido pelo agy e o plan-tool recusa o mesmo plano; portada, sem mudança no .py, nada pendente | `docs/plans/pos-2-7-0-E57/spec.md` |
