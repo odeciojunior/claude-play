@@ -2152,6 +2152,8 @@ const revAgent = (p, o) => agent(p, { agentType: 'productivity-tools:task-review
 const LANG = disc.language || ''
 const CELL_CHARS = Number.isInteger(disc.cellChars) && disc.cellChars > 0 ? disc.cellChars : 300
 const absFolder = INTWT.replace(/\/+$/, '') + '/' + RM.replace(/\/+$/, '')
+// Text of the decision action (spec and review stops).
+const DECIDE = `To keep the registered decision, say so in notes. To change it, first record the owner's decision with the roadmap-tracker in ${RM}decisions.md on ${TARGET} and commit it: a DEC of origin user, the replaced DEC marked as superseded by it. Then run again citing that DEC in notes. This run records only executor decisions: one given only in notes would be recorded as the executor's, pending ratification.`
 // Last status word written per deliverable (segment "code" when the cell has labels), starting from the discovery.
 const pieceOf = c => (statusSegments(c.cell).some(sg => sg.label) ? 'code' : '')
 const lastWord = new Map(disc.cards.map(c => {
@@ -2712,7 +2714,7 @@ ${NO_ASK}`,
   }
   if (stopsOfKind('decisao').length) {
     const list = rulingList(stopsOfKind('decisao').map(x => x.id))
-    out.doNow = `The spec ${AP.spec} of ${E} holds ruling(s) that go against a registered decision or a canonical gate (${list}). Decide (a new DEC or a revision of the existing one) and run again with the decision in notes`
+    out.doNow = `The spec ${AP.spec} of ${E} holds ruling(s) that go against a registered decision or a canonical gate (${list}). ${DECIDE}`
     return fail('decisao', `spec ruling(s) contradict a registered decision or gate: ${list}`)
   }
   if (stopsOfKind('approve-ruling').length) {
@@ -3374,7 +3376,7 @@ order.forEach((id, idx) => {
         else if (r.failKind === 'infra') op('infra', id, r.error, 'Run again (the stages reuse spec, plan and commits)', { ...A, deliverables: [id] })
         else {
           if (r.failKind === 'conteudo') op('defect', id, r.error, `Read the review log on the branch ${r.branch}; adjust the spec or plan, or pass an instruction in notes, and run again`, { ...A, deliverables: [id], notes: { ...(A.notes || {}), [id]: A.notes && A.notes[id] && !NOTES_READ.includes(id) ? A.notes[id] : '<owner instruction>' } })
-          if (r.failKind === 'decisao') op('decision', id, r.error, r.doNow || 'Decide (a new DEC or a revision of the existing one) and run again with the decision in notes', { ...A, deliverables: [id], notes: { ...(A.notes || {}), [id]: '<owner decision>' } })
+          if (r.failKind === 'decisao') op('decision', id, r.error, r.doNow || DECIDE, { ...A, deliverables: [id], notes: { ...(A.notes || {}), [id]: '<DEC recorded by the roadmap-tracker, or keep the current one>' } })
           if (MODE !== 'plan-only') {
             // The full text of a cut goes to the review log of the branch (the file persistLog writes), so the source names that real file.
             const canLog = typeof r.logPath === 'function' && typeof r.persistLog === 'function'

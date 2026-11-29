@@ -4545,6 +4545,49 @@ test('AC5: a ruling that contradicts a registered decision stops the deliverable
   assert.ok(!labels.includes('E1:plan'));
 });
 
+// ---- E58: the owner's decision goes into the roadmap through the roadmap-tracker before the resume.
+const DECIDE_NOTES = '<DEC recorded by the roadmap-tracker, or keep the current one>';
+const decisionOf = (r) => r.operatorActions.find((o) => o.kind === 'decision' && o.deliverable === 'E1');
+const specDecisionStop = () => exec({ cards: [card('E1')], deliverables: ['E1'], over: specWith({ rulings: [ruling({ contradicts: 'DEC-12' })] }) });
+const assertDecideStep = (act) => {
+  assert.doesNotMatch(act.doNow, /run again with the decision in notes/);
+  assert.match(act.doNow, /roadmap-tracker/);
+  assert.match(act.doNow, /docs\/plans\/roadmap-x\/decisions\.md on integracao\/x and commit it/);
+  assert.match(act.doNow, /records only executor decisions/);
+  assert.equal(act.resumeWith.notes.E1, DECIDE_NOTES);
+};
+
+test('E58 AC2: the spec stop shows the roadmap-tracker registration step, never a decision given only in notes', async () => {
+  const { r } = await specDecisionStop();
+  assertDecideStep(decisionOf(r));
+});
+
+test('E58 AC2: a review stop without its own doNow shows the same decision text', async () => {
+  const issue = { severity: 'critical', category: 'decisao', description: 'contradicts DEC-12' };
+  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { maxFixRounds: 0 },
+    over: (l) => (l === 'E1:plan-review1' ? { issues: [issue], headSha: 'a1', clean: true, commitsInRange: 2, measuredPlanBlob: B1 } : undefined) });
+  assert.equal(r.results[0].failKind, 'decisao');
+  const act = decisionOf(r);
+  assertDecideStep(act);
+  const spec = await specDecisionStop();
+  assert.ok(decisionOf(spec.r).doNow.endsWith(act.doNow), decisionOf(spec.r).doNow); // one source for both stops
+});
+
+test('E58 AC2: the decision notes template is refused while unfilled', async () => {
+  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: DECIDE_NOTES } } });
+  assert.equal(r.status, 'error');
+  assert.match(r.error, /template text/);
+});
+
+test('E58 AC2: operator.md gives the same decision step', () => {
+  const guide = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'references', 'operator.md'), 'utf8');
+  const row = guide.split('\n').find((l) => l.startsWith('| `decision` |'));
+  assert.match(row, /roadmap-tracker/);
+  assert.match(row, /commit/);
+  assert.match(row, /citing that DEC in `notes`/);
+  assert.doesNotMatch(row, /Decide \(new DEC or revision\)/);
+});
+
 test('AC6: a common ruling is recorded as pending ratification and the run goes on', async () => {
   const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: specWith({ rulings: [ruling({ id: 'R1', decision: 'Use the cache.', alternative: 'No cache', scope: 'local' })] }) });
   assert.ok(labels.includes('E1:t1:impl'));
