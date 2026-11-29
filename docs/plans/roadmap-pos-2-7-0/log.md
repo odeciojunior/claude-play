@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E60 | E60 plan written; execution started | `docs/plans/pos-2-7-0-E60/plan.md` |
+| 2026-11-29 | E61 | E61 plan written | `docs/plans/pos-2-7-0-E61/plan.md` |
+| 2026-11-29 | E55 | E55 execution started | `docs/plans/pos-2-7-0-E55/plan.md` |
+| 2026-11-29 | E62 | E62 plan written; execution started | `docs/plans/pos-2-7-0-E62/plan.md` |
+| 2026-11-29 | E55 | E55 plan written | `docs/plans/pos-2-7-0-E55/plan.md` |
 | 2026-11-29 | - | DEC-018 recorded: execução pelo pipeline de agentes sob a meta do dono, sem roadmap-release; recomendação de opus delegado | `docs/plans/roadmap-pos-2-7-0/decisions.md` |
 | 2026-11-29 | - | pendência resolvida: defeito do plan-only refutado (guarda FOREIGN em runDeliverable, antes de qualquer etapa; reprodução no harness por opus delegado), sem issue | `plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js` |
 | 2026-11-29 | - | possível defeito do roadmap-release em plan-only anotado como pendência do dono; GitHub sem issue nova nem alteração desde a triagem | `plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js` |

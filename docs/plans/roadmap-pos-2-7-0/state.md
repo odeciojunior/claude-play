@@ -8,14 +8,14 @@ Estratégia v1.3 -- 2026-11-29
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E55 | nao-iniciado | - | - |
+| E55 | executando | `docs/plans/pos-2-7-0-E55/plan.md`, `e/pos-2.7.0-E55` | Executar as 2 tarefas do plano; integrar depois do E62 |
 | E56 | nao-iniciado | - | - |
 | E57 | nao-iniciado | - | - |
 | E58 | nao-iniciado | - | - |
 | E59 | nao-iniciado | - | - |
-| E60 | nao-iniciado | - | - |
-| E61 | nao-iniciado | - | - |
-| E62 | nao-iniciado | - | - |
+| E60 | executando | `e/pos-2.7.0-E60` | Executar as 2 tarefas do plano (docs/plans/pos-2-7-0-E60/plan.md); integrar depois do E62 |
+| E61 | plano | `docs/plans/pos-2-7-0-E61/plan.md` | Executar as 3 tarefas quando houver vaga (máximo 3 entregáveis em execução); o E68 só depois do merge |
+| E62 | executando | `e/pos-2.7.0-E62` | Executar as 4 tarefas do plano (docs/plans/pos-2-7-0-E62/plan.md, d3df308) e integrar primeiro |
 | E63 | nao-iniciado | - | - |
 | E64 | nao-iniciado | - | - |
 | E65 | nao-iniciado | - | - |
@@ -34,4 +34,7 @@ Estratégia v1.3 -- 2026-11-29
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
+| e/pos-2.7.0-E62 | viva | - |
+| e/pos-2.7.0-E55 | viva | - |
+| e/pos-2.7.0-E60 | viva | - |
 <!-- /roadmap:inflight -->
