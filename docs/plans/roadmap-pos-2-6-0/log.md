@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-28 | E54 | DEC-044 recorded: exceção R1 aprovada pelo dono (check-roadmap.mjs 2.7.0, flow.test.mjs 1/1, check-roadmap.test.mjs 8/8 sem invalidar lote E53) | `decisions.md` |
 | 2026-11-28 | E53 | E53 criteria compared: AC1 e AC2 atendidos; pendências de E43 (runToken), DEC-033 (vitest) e E51 (--model) fechadas | `docs/plans/pos-2-6-0-E53/spec.md` |
 | 2026-11-28 | E53 | measurements.md created and E53 batch total recorded (US$ 15,23 / 18,00; 3 válidas, 1 inválida) | `docs/reports/2026-11-28-E53-linha-de-base-parada-retomada.md` |
 | 2026-11-28 | E53 | DEC-043 recorded: limites definitivos da 2.7.0 (opus 5, sonnet 11, pond. s/ haiku 420, alerta haiku 52; n=3, sem antecipação DEC-042) | `decisions.md` |
