@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | - | branches integrados removidos (release/pos-2.6.0, release/pos-2.3.0 e plan/pos-2-6-0-E42 a E53) com seus worktrees | `state.md` |
 | 2026-11-28 | - | strategy v1.4: absorbs DEC-039 a DEC-044, ratifica DEC-038 e fecha o roadmap pós-2.6.0 | `docs/plans/2026-11-25-roadmap-pos-2-6-0.md` |
 | 2026-11-28 | E45 | DEC-038 ratificada pelo dono | `decisions.md` |
 | 2026-11-28 | E54 | 23 issues fechadas (#1-#12, #14, #17-#19, #21-#23, #25, #26, #28, #29); #13/#15/#16/#20 abertas fora do escopo | `https://github.com/odeciojunior/claude-play/issues` |

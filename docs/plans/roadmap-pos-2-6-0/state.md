@@ -42,19 +42,6 @@ Roadmap pós-2.6.0 concluído: productivity-tools 2.7.0 (`productivity-tools--v2
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
-| release/pos-2.6.0 | viva | branch de release no worktree D:/projects/claude-play-wt/pos-2-6-0 (DEC-020) |
-| plan/pos-2-6-0-E44 | viva | integrado em release/pos-2.6.0 (5fcf32a); branch e worktree pos-2-6-0-E44 ainda existem |
-| plan/pos-2-6-0-E42 | viva | integrado em release/pos-2.6.0 (b31ba00); branch e worktree pos-2-6-0-E42 ainda existem |
-| plan/pos-2-6-0-E50 | viva | integrado em release/pos-2.6.0 (857624a); branch e worktree pos-2-6-0-E50 ainda existem |
-| plan/pos-2-6-0-E51 | viva | integrado em release/pos-2.6.0 (4329c5e); branch e worktree pos-2-6-0-E51 ainda existem |
-| plan/pos-2-6-0-E43 | viva | integrado em release/pos-2.6.0 (18b8e18); branch e worktree pos-2-6-0-E43 ainda existem |
-| plan/pos-2-6-0-E52 | viva | integrado em release/pos-2.6.0 (9062783); branch e worktree pos-2-6-0-E52 ainda existem |
-| plan/pos-2-6-0-E45 | viva | integrado em release/pos-2.6.0 (8b559c8); branch e worktree pos-2-6-0-E45 ainda existem |
-| plan/pos-2-6-0-E46 | viva | integrado em release/pos-2.6.0 (26cfb3c); branch e worktree pos-2-6-0-E46 ainda existem |
-| plan/pos-2-6-0-E47 | viva | integrado em release/pos-2.6.0 (37294bd); branch e worktree pos-2-6-0-E47 ainda existem |
-| plan/pos-2-6-0-E48 | viva | integrado em release/pos-2.6.0 (9b6f08a); branch e worktree pos-2-6-0-E48 ainda existem |
-| plan/pos-2-6-0-E49 | viva | integrado em release/pos-2.6.0 (44da934); branch e worktree pos-2-6-0-E49 ainda existem |
-| plan/pos-2-6-0-E53 | viva | lote-gate integrado em release/pos-2.6.0 (d4ac4ee); branch e worktree pos-2-6-0-E53 ainda existem |
 | volta/productivity-tools-2.7.1 | viva | branch de volta da 2.7.0 (a11f369; conteúdo da 2.6.0) |
 | volta/marketplace-tools-1.4.1 | viva | branch de volta da 1.4.0 (8b9cab3; conteúdo da 1.3.0) |
 <!-- /roadmap:inflight -->
