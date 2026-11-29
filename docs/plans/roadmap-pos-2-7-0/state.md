@@ -1,7 +1,7 @@
 Estratégia v1.3 -- 2026-11-29
 
 <!-- roadmap:now -->
-1. Executar as 3 tarefas do plano do E59. Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Escrever spec e plano do E63, a paridade agy da captura e do pacote de revisão (agy autorizado na DEC-009). Runs: executor. Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -10,7 +10,7 @@ Estratégia v1.3 -- 2026-11-29
 | E56 | na-branch | `docs/plans/pos-2-7-0-E56/plan.md`, `a3fee33` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E57 | na-branch | `docs/plans/pos-2-7-0-E57/plan.md`, `b261a41` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E58 | na-branch | `docs/plans/pos-2-7-0-E58/plan.md`, `17e2117` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E59 | executando | `docs/plans/pos-2-7-0-E59/plan.md`, `e/pos-2.7.0-E59` | Executar as 3 tarefas do plano (docs/plans/pos-2-7-0-E59/plan.md); teto de 278.753 caracteres no workflow |
+| E59 | na-branch | `docs/plans/pos-2-7-0-E59/plan.md`, `4a0d848` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E60 | na-branch | `docs/plans/pos-2-7-0-E60/plan.md`, `dbf0604` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E61 | na-branch | `docs/plans/pos-2-7-0-E61/plan.md`, `be5f03a` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E62 | na-branch | `239a079` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
@@ -42,10 +42,10 @@ Estratégia v1.3 -- 2026-11-29
 - (owner) E57 melhoria futura: fixtures plan-tool/plan.md e external-step/plan.md têm tarefa externa que entrega código; criar sync-backend.mjs e o teste numa tarefa interna anterior
 - (owner) E58 resíduo da #32: approve-ruling (recusa em notes) e human-input com a decisão ainda gravam a escolha do dono como ruling do executor; porte agy pendente
 - (owner) E58 caso sem teste: manter a DEC sem citá-la em notes pode repetir a parada, porque specRules só trata DEC citada (roadmap-release.js:2604)
+- (owner) E59 nota não bloqueante: o erro do alvo igual ao integrationBranch não diz que o _integracao é do alvo; medida antecipada inválida com alvo main também deixa o worktree sem aviso
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
-| e/pos-2.7.0-E59 | viva | - |
 <!-- /roadmap:inflight -->

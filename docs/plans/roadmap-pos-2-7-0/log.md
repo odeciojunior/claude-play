@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E59 | branch e/pos-2.7.0-E59 deleted (merged at 4a0d848) and worktree removed | `4a0d848` |
+| 2026-11-29 | E59 | E59 criteria compared: none changed | `docs/plans/pos-2-7-0-E59/spec.md` |
+| 2026-11-29 | E59 | efeito nas chamadas contadas (E66): linha literal recusada por cmdDigest ou exit cai de 5 releituras (2 haiku, 3 sonnet) para 1; demais casos e caminho feliz sem mudança; rótulos iguais | `docs/plans/pos-2-7-0-E59/plan.md` |
+| 2026-11-29 | E59 | paridade agy do E59: sem equivalente no agy, nada a portar (captura por subprocesso, sem releitura nem medida antecipada) | `docs/plans/pos-2-7-0-E59/spec.md` |
+| 2026-11-29 | E59 | E59 integrado no release: 3 tarefas sem rodada de correção; revisão final sem correção; G1 a G6 verdes (G1 2944/2942/0/2); roadmap-release.js 278543 de 278753 caracteres; G1 e G5 verdes após o merge | `4a0d848` |
 | 2026-11-29 | E59 | E59 spec and plan written, reviewed by opus and committed; execution started on e/pos-2.7.0-E59 | `4c52922` |
 | 2026-11-29 | E59 | delegado opus aprova na revisão da spec o teto do E59: +450 caracteres LF (roadmap-release.js até 278.753; acima de 278.843 volta ao delegado) | `docs/plans/pos-2-7-0-E59/spec.md` |
 | 2026-11-29 | E58 | branch e/pos-2.7.0-E58 deleted (merged at 17e2117) and worktree removed | `17e2117` |
