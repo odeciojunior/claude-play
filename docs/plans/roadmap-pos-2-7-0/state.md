@@ -1,15 +1,14 @@
 Estratégia v1.3 -- 2026-11-29
 
 <!-- roadmap:now -->
-1. Fechar o E56 (revisão final, gates, merge). Runs: executor. Approves: opus por delegação. Depends on: -.
-2. Escrever spec e plano do E68 e executá-lo. Runs: executor. Approves: opus por delegação. Depends on: -.
-3. Escrever spec e plano do E57 depois do merge do E56, por mexerem no mesmo workflow. Runs: executor. Approves: opus por delegação. Depends on: E56.
+1. Revisar o plano do E68 e executá-lo. Runs: executor. Approves: opus por delegação. Depends on: -.
+2. Escrever spec e plano do E57 e executá-lo. Runs: executor. Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
 | E55 | na-branch | `docs/plans/pos-2-7-0-E55/plan.md`, `20ce418` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E56 | executando | `docs/plans/pos-2-7-0-E56/plan.md`, `e/pos-2.7.0-E56` | Executar as 3 tarefas do plano (docs/plans/pos-2-7-0-E56/plan.md); teto de 276.670 caracteres no workflow |
+| E56 | na-branch | `docs/plans/pos-2-7-0-E56/plan.md`, `a3fee33` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E57 | nao-iniciado | - | - |
 | E58 | nao-iniciado | - | - |
 | E59 | nao-iniciado | - | - |
@@ -37,10 +36,11 @@ Estratégia v1.3 -- 2026-11-29
 - (owner) E60 canto raro: em saída concatenada com vitest depois do node, allTestNames de plugins/productivity-tools/scripts/test-extract.mjs devolve lista vazia
 - (owner) E61 fora do escopo: plugins/productivity-tools/skills/roadmap-planner/references/formats.md:127 diverge da exceção do marcador de resumo em roadmap-tracker/references/events.md (DEC-014)
 - (owner) E61 melhoria futura: o JSON de close-from-state não diz se a evidência foi resumida (roadmap-tracker/references/events/14-plan-coordinator.md:6)
+- (owner) E56 melhoria futura: plugins/productivity-tools/skills/roadmap-planner/references/formats.md:262 fala em recusar a palavra, mas os checkers recusam também '+'
+- (owner) E56 melhoria futura: um plano antigo com conector retomado pelo plan-coordinator aparece como 'plano mudou' (plan-coordinator/scripts/progress.mjs:131)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
-| e/pos-2.7.0-E56 | viva | - |
 <!-- /roadmap:inflight -->

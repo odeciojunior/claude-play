@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E56 | branch e/pos-2.7.0-E56 deleted (merged at a3fee33) and worktree removed | `a3fee33` |
+| 2026-11-29 | E56 | E56 criteria compared: none changed | `docs/plans/pos-2-7-0-E56/spec.md` |
+| 2026-11-29 | E56 | Paridade agy: nada pendente (R5); roadmap-release-agy.py carrega spec e plano pelos mesmos spec-tool e plan-tool check | `docs/plans/pos-2-7-0-E56/spec.md` |
+| 2026-11-29 | E56 | E56 AC3 (human) accepted by delegated opus: formats.md line 262 requires joining commands with && and says spec-tool check and plan-tool check refuse the connector word with evidence-connector | `plugins/productivity-tools/skills/roadmap-planner/references/formats.md:262` |
+| 2026-11-29 | E56 | E56 merged into release/pos-2.7.0; branch gates G1-G6 and post-merge G1 (2901 tests, 2899 pass, 0 fail, 2 skipped) and G5 green; roadmap-release.js at 276659 LF characters (limit 276670) | `a3fee33` |
 | 2026-11-29 | E61 | branch e/pos-2.7.0-E61 deleted (merged at be5f03a) and worktree removed | `be5f03a` |
 | 2026-11-29 | E61 | E61 criteria compared: none changed | `docs/plans/pos-2-7-0-E61/spec.md` |
 | 2026-11-29 | E61 | E61 merged into release/pos-2.7.0; G1 a G4 e G6 verdes (2877 pass, 0 fail, 2 skipped); G1, G2 e G5 repetidos depois do merge | `be5f03a` |
