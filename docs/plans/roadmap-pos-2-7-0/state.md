@@ -14,7 +14,7 @@ Estratégia v1.3 -- 2026-11-29
 | E58 | nao-iniciado | - | - |
 | E59 | nao-iniciado | - | - |
 | E60 | executando | `e/pos-2.7.0-E60` | Executar as 2 tarefas do plano (docs/plans/pos-2-7-0-E60/plan.md); integrar depois do E62 |
-| E61 | plano | `docs/plans/pos-2-7-0-E61/plan.md` | Executar as 3 tarefas quando houver vaga (máximo 3 entregáveis em execução); o E68 só depois do merge |
+| E61 | executando | `docs/plans/pos-2-7-0-E61/plan.md`, `e/pos-2.7.0-E61` | Executar as 3 tarefas do plano (docs/plans/pos-2-7-0-E61/plan.md); o E68 só depois do merge |
 | E62 | na-branch | `239a079` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E63 | nao-iniciado | - | - |
 | E64 | nao-iniciado | - | - |
@@ -39,4 +39,5 @@ Estratégia v1.3 -- 2026-11-29
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
 | e/pos-2.7.0-E55 | viva | - |
 | e/pos-2.7.0-E60 | viva | - |
+| e/pos-2.7.0-E61 | viva | - |
 <!-- /roadmap:inflight -->
