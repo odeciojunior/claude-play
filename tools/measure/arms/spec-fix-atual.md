@@ -1,4 +1,4 @@
-Copied from: plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js at commit 9085b1756bb4edc9fe7eaaeecc792f9f6acbeb33
+Copied from: plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js at commit dd38d9f45a1f57de63652255fbe83833db88b069
 Fix the spec {{artifactPath}} according to the review below, in autonomous mode, and commit. Stop after the commit.
 {{issues}}
 Return specPath, slug (without the ID), decisions (full list), humanInputs (full list).
