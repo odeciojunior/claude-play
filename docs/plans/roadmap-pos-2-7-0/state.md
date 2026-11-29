@@ -35,5 +35,5 @@ Estratégia v1.3 -- 2026-11-29
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
-| release/pos-2.7.0 | viva | branch de release em worktree próprio, base bd516a1 (DEC-002); local, sem push |
+| release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 em HEAD destacado até o fim do plan-only, para o roadmap-release usar o branch |
 <!-- /roadmap:inflight -->
