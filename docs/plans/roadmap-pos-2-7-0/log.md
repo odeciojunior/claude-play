@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E57 | E57 spec and plan written, reviewed by opus and committed; execution started on e/pos-2.7.0-E57 | `a5614aa` |
 | 2026-11-29 | E57 | delegado opus autoriza no E57 só testFirst exempt no t2 do teste T6 de roadmap-release-agy.test.mjs (sem mudar taskOf, asserções, o .py, nem rodar o agy); ratifica a herança da recusa external-test-first pelo agy (R6); DEC-009 não muda | `docs/plans/pos-2-7-0-E57/spec.md` |
 | 2026-11-29 | E68 | branch e/pos-2.7.0-E68 deleted (merged at 2768f15) and worktree removed | `2768f15` |
 | 2026-11-29 | E68 | E68 criteria compared: none changed | `docs/plans/pos-2-7-0-E68/spec.md` |
