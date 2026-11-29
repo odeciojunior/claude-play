@@ -553,6 +553,29 @@ test('E59 AC2: a read-back of another nonce repeats up to five times', async () 
   assert.match(invalidBaseline(r).what, /reread: the nonce of the output is not the one of this run/);
 });
 
+// E59 AC4: a read-back agent that answers nothing (null) is a failed try: raw is '' and the line is not literal.
+test('E59 AC4: a read-back agent with no answer counts as a failed try up to five times', async () => {
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => {
+    if (l === 'preflight') return preflightOf(unreadable(gm('abc1234')));
+    return l.includes(':reread-') ? null : undefined;
+  } });
+  assert.equal(r.status, 'needs-operator');
+  fiveTriesEach(calls);
+  assert.match(invalidBaseline(r).what, /gate lint missing from the measure: the output is not JSON; reread: no capture line/);
+  assert.equal(calls.filter((c) => c.label === 'preflight').length, 1);
+});
+
+test('E59 AC4: on a branch gate a read-back with no answer goes on to the retry measure', async () => {
+  const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => {
+    if (/^E1:gates1-2(-retry)?$/.test(l)) return unreadable(gm('a2'));
+    return l.includes(':reread-') ? null : undefined;
+  } });
+  const bases = ['E1:gates1-2', 'E1:gates1-2-retry'];
+  assert.deepEqual(rereads(calls).map((c) => c.label), bases.flatMap((b) => [`${b}:reread-g0`, ...[2, 3, 4, 5].map((t) => `${b}:reread-g0-retry${t}`)]));
+  assert.ok(labels.includes('E1:gates1-2-retry'), labels.join(','));
+  assert.equal(r.results[0].merged, false);
+});
+
 test('E43 AC2: nothing is read back without a rejected capture', async () => {
   const none = (x, name) => assert.deepEqual(rereads(x.calls).map((c) => c.label), [], name);
   const happy = await exec({ cards: [card('E1')], deliverables: ['E1'] });
