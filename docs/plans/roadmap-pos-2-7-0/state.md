@@ -8,7 +8,7 @@ Estratégia v1.3 -- 2026-11-29
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E55 | nao-iniciado | - | - |
+| E55 | plano | `docs/plans/pos-2-7-0-E55/plan.md` | Executar as 2 tarefas no branch e/pos-2.7.0-E55, depois do início do E62 |
 | E56 | nao-iniciado | - | - |
 | E57 | nao-iniciado | - | - |
 | E58 | nao-iniciado | - | - |
