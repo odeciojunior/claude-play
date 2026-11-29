@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | - | now: spec e plano de E55, E60, E61 e E62 escritos e revisados; E62 integrado primeiro | `docs/plans/roadmap-pos-2-7-0/state.md` |
+| 2026-11-29 | E62 | branch e/pos-2.7.0-E62 deleted (merged at 239a079) and worktree removed | `239a079` |
+| 2026-11-29 | E62 | E62 criteria compared: none changed | `docs/plans/pos-2-7-0-E62/spec.md` |
+| 2026-11-29 | E62 | E62 AC4 e AC5 (verify: human) aceitos por delegação (opus, revisão final): operator.md:106 Known limits; preflight.mjs:704 comentário do runToken | `plugins/productivity-tools/skills/roadmap-release/references/operator.md:106` |
+| 2026-11-29 | E62 | E62 merged into release/pos-2.7.0; G1 a G4 e G6 verdes no branch e G1 verde após o merge (2828 pass, 0 fail, 2 skipped) | `239a079` |
 | 2026-11-29 | E60 | E60 plan written; execution started | `docs/plans/pos-2-7-0-E60/plan.md` |
 | 2026-11-29 | E61 | E61 plan written | `docs/plans/pos-2-7-0-E61/plan.md` |
 | 2026-11-29 | E55 | E55 execution started | `docs/plans/pos-2-7-0-E55/plan.md` |
