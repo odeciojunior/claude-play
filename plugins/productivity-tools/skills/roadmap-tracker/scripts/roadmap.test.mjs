@@ -1737,6 +1737,238 @@ test('E61 R6: long SHAs already in the cell are shortened when that is enough, n
   assert.equal(cell, ['`docs/spec-e1.md`', ...old.map(tick12), `\`${missing}\``, `\`${STATE_REF}\``, tick12(shas[5])].join(', '));
 });
 
+// ---------- integrate (E61): SHA de 12 hex e resumo pelos estados citados ----------
+
+const tick = (text) => `\`${text}\``;
+const SPEC_ITEM = tick('docs/spec-e1.md');
+const e1Cells = (r) => splitRow(e1Row(r.read('state.md')));
+const integrateCli = (r, sha) => run(['integrate', r.dir, '--sha', sha, '--date', '2026-01-06', '--json']);
+const headOf = (r) => sh(r.base, 'rev-parse', 'HEAD');
+const checkerErrors = (r) => JSON.parse(spawnSync(process.execPath, [CHECKER, r.dir, '--json'], { encoding: 'utf8' }).stdout).summary.errors;
+const addedLogEvidence = (r, before) => {
+  const added = lineSplit(r.read('log.md')).filter((l) => !before.includes(l));
+  assert.equal(added.length, 1);
+  return splitRow(added[0])[3];
+};
+
+// n commits num ramo novo a partir de `from`; volta para main.
+function branchCommits(r, name, n, from = r.sha) {
+  sh(r.base, 'checkout', '-q', '-b', name, from);
+  const shas = commitMany(r, n, name);
+  sh(r.base, 'checkout', '-q', 'main');
+  return shas;
+}
+
+function mergeInto(r, branch) {
+  sh(r.base, 'merge', '-q', '--no-ff', '-m', `merge ${branch}`, branch);
+  return headOf(r);
+}
+
+// Grava um estado na pasta do roadmap; com `commit`, ele passa a ser rastreado. Devolve o caminho relativo à raiz.
+function putState(r, name, shas, { commit = true } = {}) {
+  const ref = `docs/plans/roadmap-exemplo/${name}`;
+  fs.writeFileSync(path.join(r.dir, name), JSON.stringify(stateWith(shas)));
+  if (commit) {
+    sh(r.base, 'add', ref);
+    sh(r.base, 'commit', '-q', '-m', name);
+  }
+  return ref;
+}
+
+function setE1(r, cell, status = 'on-branch') {
+  const before = r.read('state.md');
+  const next = before.replace('| E1 | spec | `docs/spec-e1.md` |', `| E1 | ${status} | ${cell} |`);
+  assert.notEqual(next, before);
+  fs.writeFileSync(path.join(r.dir, 'state.md'), next);
+}
+
+// Célula montada à mão: cabe no limite e deixa de caber quando entra mais um SHA de 12 hex.
+function nearLimit(r, items, status) {
+  const cell = items.join(', ');
+  assert.ok(cell.length <= 300, `start ${cell.length}`);
+  assert.ok(`${cell}, ${tick12(r.sha)}`.length > 300, `union ${cell.length}`);
+  setE1(r, cell, status);
+}
+
+// Acrescenta um item que não é SHA, do tamanho que leva a célula a `length` caracteres.
+const padded = (items, length = 298) => [...items, tick('n'.repeat(length - items.join(', ').length - 4))];
+
+test('E61 AC4: 20 commits, close-from-state then integrate stay within the limit and keep the ancestry check', (t) => {
+  const r = makeRepo6(t);
+  sh(r.base, 'checkout', '-q', '-b', 'work');
+  const shas = commitMany(r, 20);
+  r.writeState(stateWith(shas));
+  const closed = closedEvidence(r);
+  assert.ok(closed.log.length <= 300, closed.log);
+  assert.ok(closed.log.includes(marker(19)), closed.log);
+  sh(r.base, 'add', 'docs/plans/roadmap-exemplo/state.md', 'docs/plans/roadmap-exemplo/log.md', STATE_REF);
+  sh(r.base, 'commit', '-q', '-m', 'close E1');
+  // ainda no ramo: a ponta não está em main
+  assert.equal(e1Cells(r)[1], 'on-branch');
+  const before = snapshot(r.dir);
+  const early = okRun(integrateCli(r, r.sha));
+  assert.deepEqual(early.output.result.integrated, []);
+  assert.deepEqual(early.output.changed, []);
+  assert.deepEqual(snapshot(r.dir), before);
+  sh(r.base, 'checkout', '-q', 'main');
+  const merge = mergeInto(r, 'work');
+  const logBefore = lineSplit(r.read('log.md'));
+  const out = okRun(integrateCli(r, merge));
+  assert.deepEqual(out.output.result.integrated, ['E1']);
+  const cells = e1Cells(r);
+  assert.equal(cells[1], 'integrated');
+  assert.ok(cells[2].length <= 300, cells[2]);
+  for (const part of [STATE_REF, tick12(shas[19]), tick12(merge)]) assert.ok(cells[2].includes(part), `${part} in ${cells[2]}`);
+  const logEvidence = addedLogEvidence(r, logBefore);
+  assert.equal(logEvidence, tick12(merge));
+  const closeRow = lineSplit(r.read('log.md')).find((l) => l.includes('closed from the coordinator state'));
+  assert.equal(splitRow(closeRow)[3], closed.log);
+  assert.equal(checkerErrors(r), 0);
+});
+
+test('E61 AC2: integrate near the limit summarizes the SHAs of a tracked state and keeps the integration SHA', (t) => {
+  const r = makeRepo6(t);
+  const shas = commitMany(r, 14);
+  const ref = putState(r, 'progress.json', shas);
+  const head = headOf(r);
+  const items = padded([SPEC_ITEM, tick(ref), ...shas.map(tick12)]);
+  nearLimit(r, items);
+  const out = okRun(integrateCli(r, head));
+  assert.deepEqual(out.output.result.integrated, ['E1']);
+  assert.equal(e1Cells(r)[2], [SPEC_ITEM, marker(13, 'in', ref), tick12(shas[13]), items.at(-1), tick12(head)].join(', '));
+  assert.equal(checkerErrors(r), 0);
+});
+
+test('E61 AC2: when shortening the long SHAs is enough, integrate writes no marker', (t) => {
+  const r = makeRepo6(t);
+  const shas = commitMany(r, 5);
+  const ref = putState(r, 'progress.json', shas);
+  const head = headOf(r);
+  const items = padded([SPEC_ITEM, tick(ref), ...shas.map(tick)]);
+  nearLimit(r, items);
+  okRun(integrateCli(r, head));
+  assert.equal(e1Cells(r)[2], [SPEC_ITEM, tick(ref), ...shas.map(tick12), items.at(-1), tick12(head)].join(', '));
+});
+
+test('E61 C1: an uppercase full --sha is written lowercase at 12 hex, result.sha as passed', (t) => {
+  const r = makeRepo6(t);
+  const [work] = branchCommits(r, 'work', 1);
+  const merge = mergeInto(r, 'work');
+  setE1(r, tick12(work));
+  const logBefore = lineSplit(r.read('log.md'));
+  const out = okRun(integrateCli(r, merge.toUpperCase()));
+  assert.equal(out.output.result.sha, merge.toUpperCase());
+  assert.equal(e1Cells(r)[2], `${tick12(work)}, ${tick12(merge)}`);
+  assert.equal(addedLogEvidence(r, logBefore), tick12(merge));
+});
+
+test('E61 C2: a previous marker counts only the SHAs of its own file', (t) => {
+  const r = makeRepo6(t);
+  const a = branchCommits(r, 'a', 9);
+  const [tip] = branchCommits(r, 'a-fix', 1, a[8]); // descende dos commits de A e não está no arquivo
+  const b = branchCommits(r, 'b', 2);
+  mergeInto(r, 'a-fix');
+  mergeInto(r, 'b');
+  const refA = putState(r, 'progress-a.json', a);
+  const refB = putState(r, 'progress-b.json', b);
+  const head = headOf(r);
+  // a[0..4] já resumidos; a[5] e a[6] escritos na célula
+  const items = padded([SPEC_ITEM, tick(refB), marker(5, 'in', refA), ...[a[5], a[6], tip, ...b].map(tick12)]);
+  nearLimit(r, items);
+  okRun(integrateCli(r, head));
+  assert.equal(e1Cells(r)[2], [
+    SPEC_ITEM, marker(1, 'in', refB), marker(7, 'in', refA), tick12(tip), tick12(b[1]), items.at(-1), tick12(head),
+  ].join(', '));
+});
+
+test('E61: two pieces with two tracked states get one marker each and keep both branch tips', (t) => {
+  const r = makeRepo6(t);
+  const piece = (name, n) => {
+    sh(r.base, 'checkout', '-q', '-b', name, r.sha);
+    const shas = commitMany(r, n, name);
+    const ref = putState(r, `progress-${name}.json`, shas);
+    sh(r.base, 'checkout', '-q', 'main');
+    return { shas, ref };
+  };
+  const a = piece('a', 2);
+  const b = piece('b', 3);
+  mergeInto(r, 'a');
+  const head = mergeInto(r, 'b');
+  const items = padded([SPEC_ITEM, tick(a.ref), ...a.shas.map(tick12), tick(b.ref), ...b.shas.map(tick12)]);
+  nearLimit(r, items, 'piece 1: on-branch; piece 2: on-branch');
+  okRun(integrateCli(r, head));
+  const cells = e1Cells(r);
+  assert.equal(cells[1], 'piece 1: integrated; piece 2: integrated');
+  assert.equal(cells[2], [
+    SPEC_ITEM, marker(1, 'in', a.ref), tick12(a.shas[1]), marker(2, 'in', b.ref), tick12(b.shas[2]), items.at(-1), tick12(head),
+  ].join(', '));
+});
+
+test('E61: a fix SHA added by set-status that is not a tip stays out of the marker', (t) => {
+  const r = makeRepo6(t);
+  const [s1, fix, s2, s3] = commitMany(r, 4);
+  const ref = putState(r, 'progress.json', [s1, s2, s3]);
+  const head = headOf(r);
+  const items = padded([SPEC_ITEM, tick(ref), ...[s1, s2, s3].map(tick12)], 282);
+  setE1(r, items.join(', '));
+  okRun(cli(r.dir, 'set-status', 'E1', 'on-branch', '--evidence', fix.slice(0, 12)));
+  const start = e1Cells(r)[2];
+  assert.ok(start.length <= 300 && `${start}, ${tick12(head)}`.length > 300, String(start.length));
+  okRun(integrateCli(r, head));
+  assert.equal(e1Cells(r)[2], [SPEC_ITEM, marker(2, 'in', ref), tick12(s3), items.at(-1), tick12(fix), tick12(head)].join(', '));
+});
+
+test('E61: too many fix SHAs outside the state refuse with cell-too-long and write nothing', (t) => {
+  const r = makeRepo6(t);
+  const shas = commitMany(r, 14);
+  const ref = putState(r, 'progress.json', [shas[0], shas[13]]);
+  const head = headOf(r);
+  nearLimit(r, padded([SPEC_ITEM, tick(ref), ...shas.map(tick12)]));
+  const before = snapshot(r.dir);
+  const out = integrateCli(r, head);
+  refused(out, 'cell-too-long');
+  assert.match(out.output.errors[0].message, /^E1 evidence has \d+ characters, limit 300$/);
+  assert.deepEqual(snapshot(r.dir), before);
+});
+
+test('E61: plan.md is not a list of commits: nothing is summarized, cell-too-long writes nothing', (t) => {
+  const r = makeRepo6(t);
+  const shas = commitMany(r, 19);
+  nearLimit(r, [tick('plan.md'), ...shas.slice(0, 18).map(tick12)]);
+  const before = snapshot(r.dir);
+  refused(integrateCli(r, shas[18]), 'cell-too-long');
+  assert.deepEqual(snapshot(r.dir), before);
+});
+
+test('E61: a cited state that git does not track summarizes nothing; once committed it does', (t) => {
+  const r = makeRepo6(t);
+  const shas = commitMany(r, 17);
+  const cited = shas.slice(0, 16);
+  const ref = putState(r, 'progress.json', cited, { commit: false });
+  nearLimit(r, [tick(ref), ...cited.map(tick12)]);
+  const before = snapshot(r.dir);
+  refused(integrateCli(r, shas[16]), 'cell-too-long');
+  assert.deepEqual(snapshot(r.dir), before);
+  sh(r.base, 'add', ref);
+  sh(r.base, 'commit', '-q', '-m', 'state');
+  okRun(integrateCli(r, shas[16]));
+  assert.equal(e1Cells(r)[2], [marker(15, 'in', ref), tick12(cited[15]), tick12(shas[16])].join(', '));
+});
+
+test('E61: a missing SHA goes to the marker only when the tracked state lists it', (t) => {
+  const r = makeRepo6(t);
+  const [c1, c2] = commitMany(r, 2);
+  const listed = 'f'.repeat(40);
+  const unlisted = 'e'.repeat(12);
+  const ref = putState(r, 'progress.json', [c1, c2, listed]);
+  const head = headOf(r);
+  const items = padded([SPEC_ITEM, tick(ref), ...[c1, c2, listed, unlisted].map(tick12)]);
+  nearLimit(r, items);
+  assert.ok(checkerErrors(r) > 0);
+  okRun(integrateCli(r, head));
+  assert.equal(e1Cells(r)[2], [SPEC_ITEM, marker(2, 'in', ref), tick12(c2), tick(unlisted), items.at(-1), tick12(head)].join(', '));
+});
+
 test('E32: SKILL.md names status --deliverable for one card', () => {
   const skill = fs.readFileSync(path.join(here, '..', 'SKILL.md'), 'utf8');
   const line = skill.split(/\r?\n/).find((l) => l.startsWith('Read-only query'));

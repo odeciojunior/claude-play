@@ -706,6 +706,28 @@ function fitEvidence(ctx, existing, refs, shas, covered, keep, label) {
   throw new Refusal('cell-too-long', `${label} has ${text.length} characters, limit ${max}`);
 }
 
+// The coordinator state files cited between backticks in `cell`: file -> SHAs of its steps. Only a file
+// git tracks counts, so a marker never points at a list that is not in the repository.
+function citedStates(ctx, topDir, cell) {
+  const out = new Map();
+  if (!topDir) return out;
+  for (const [, file] of cell.matchAll(/`([^`]+)`/g)) {
+    if (!file.endsWith('.json') || out.has(file)) continue;
+    const r = spawnSync('git', ['-C', topDir, '--literal-pathspecs', 'ls-files', '--error-unmatch', '--', file], { encoding: 'utf8' });
+    if (r.error || r.status !== 0) continue;
+    let state;
+    try {
+      state = JSON.parse(fs.readFileSync(path.resolve(topDir, file), 'utf8').replace(/^\uFEFF/, ''));
+    } catch {
+      continue;
+    }
+    if (!state || state.schema !== PROGRESS_CONTRACT.schema) continue;
+    const steps = Array.isArray(state.steps) ? state.steps : [];
+    out.set(file, steps.map((st) => st && st.sha).filter((x) => typeof x === 'string' && x !== '').map((x) => x.toLowerCase()));
+  }
+  return out;
+}
+
 function closeFromState(ctx) {
   const { opts, git } = ctx;
   if (ctx.args.length) throw usage('close-from-state takes options only');
@@ -927,6 +949,8 @@ const COMMANDS = {
     const onBranch = ds[4];
     const integrated = ds[5];
     const only = opts.only === undefined ? null : opts.only.split(',').map((s) => s.trim()).filter(Boolean);
+    const work = sha.toLowerCase().slice(0, 12); // the form written to Evidence and to the log
+    const top = once(() => repoTop(ctx));
     const edits = [];
     const ids = [];
     for (const row of panelRows(ctx)) {
@@ -937,7 +961,13 @@ const COMMANDS = {
       if (existing.length === 0 || !existing.every((s) => refs.some((ref) => git.isAncestor(s, ref)))) continue;
       const cells = [...row.cells];
       cells[1] = segs.map((s) => segText(s, integrated)).join('; ');
-      cells[2] = mergeEvidence(row.cells[2], [sha]);
+      // the integration SHA descends from the others, so it stays out of the tips calculation
+      cells[2] = fitEvidence(
+        ctx, row.cells[2], [], [work],
+        () => citedStates(ctx, top(), row.cells[2]),
+        () => [work, ...independentTips(top(), existing)],
+        `${row.id} evidence`,
+      );
       edits.push({ op: 'replace', line: row.line, text: serializeRow(cells) });
       ids.push(row.id);
     }
@@ -951,7 +981,7 @@ const COMMANDS = {
     const what = opts.what !== undefined
       ? opts.what
       : (ctx.lang === 'pt' ? `${list} integrada(s) em ${cfg.integrationBranch}${via}` : `${list} integrated into ${cfg.integrationBranch}${via}`);
-    const logEdit = logRow(ctx, { deliverable: list, what, evidence: [sha], date: ctx.today });
+    const logEdit = logRow(ctx, { deliverable: list, what, evidence: [work], date: ctx.today });
     commitEdits(ctx, new Map([['state', edits], ['log', [logEdit]]]));
   },
 
