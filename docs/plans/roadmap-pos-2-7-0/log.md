@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E58 | branch e/pos-2.7.0-E58 deleted (merged at 17e2117) and worktree removed | `17e2117` |
+| 2026-11-29 | E58 | E58 criteria compared: none changed | `docs/plans/pos-2-7-0-E58/spec.md` |
+| 2026-11-29 | E58 | Paridade agy do E58: pendente, #32 (fora do escopo agy da DEC-009); spec-author.md é compartilhado; specRules, a regra comum e o bloqueio novo da revisão da spec sem porte no .py | `docs/plans/pos-2-7-0-E58/spec.md` |
+| 2026-11-29 | E58 | E58 integrado no release: 3 tarefas; revisão final sem correção; G1 a G6 verdes (G1 2934/2932/0/2); roadmap-release.js 278303 de 278332 caracteres; G1 e G5 verdes após o merge | `17e2117` |
+| 2026-11-29 | E58 | revisor opus da tarefa 2 achou o prompt da revisão da spec lendo a cópia do branch; corrigido no .js, no braço de medição e no teste (a cópia commitada no alvo vence), fora do texto do plano, sem emenda; arquivo em 278.303 de 278.332 | `dd38d9f` |
 | 2026-11-29 | E58 | E58 spec and plan written, reviewed by opus and committed; execution started on e/pos-2.7.0-E58 | `33e2a2e` |
 | 2026-11-29 | E58 | delegado opus aprova na revisão da spec o teto do E58: +1.100 caracteres LF (roadmap-release.js até 278.332; acima de 278.552 volta ao delegado) | `docs/plans/pos-2-7-0-E58/spec.md` |
 | 2026-11-29 | E57 | branch e/pos-2.7.0-E57 deleted (merged at b261a41) and worktree removed | `b261a41` |

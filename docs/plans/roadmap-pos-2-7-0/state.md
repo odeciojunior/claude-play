@@ -1,7 +1,7 @@
 Estratégia v1.3 -- 2026-11-29
 
 <!-- roadmap:now -->
-1. Executar as 3 tarefas do plano do E58. Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Escrever spec e plano do E59, que mexe no mesmo workflow do E58. Runs: executor. Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -9,7 +9,7 @@ Estratégia v1.3 -- 2026-11-29
 | E55 | na-branch | `docs/plans/pos-2-7-0-E55/plan.md`, `20ce418` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E56 | na-branch | `docs/plans/pos-2-7-0-E56/plan.md`, `a3fee33` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E57 | na-branch | `docs/plans/pos-2-7-0-E57/plan.md`, `b261a41` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E58 | executando | `docs/plans/pos-2-7-0-E58/plan.md`, `e/pos-2.7.0-E58` | Executar as 3 tarefas do plano (docs/plans/pos-2-7-0-E58/plan.md); teto de 278.332 caracteres no workflow |
+| E58 | na-branch | `docs/plans/pos-2-7-0-E58/plan.md`, `17e2117` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E59 | nao-iniciado | - | - |
 | E60 | na-branch | `docs/plans/pos-2-7-0-E60/plan.md`, `dbf0604` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E61 | na-branch | `docs/plans/pos-2-7-0-E61/plan.md`, `be5f03a` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
@@ -40,10 +40,11 @@ Estratégia v1.3 -- 2026-11-29
 - (owner) E68 canto raro: um '## Changelog' dentro de comentário HTML de várias linhas abriria seção de histórico e deixaria de contar marcadores (check-roadmap.mjs, stripHistorySections)
 - (owner) E68 melhoria futura: em roadmap-tracker/references/events/09-revision.md, uma decisão do executor com Contradicts '-' ratificada em sessão posterior pode ficar fora da proposta regenerada
 - (owner) E57 melhoria futura: fixtures plan-tool/plan.md e external-step/plan.md têm tarefa externa que entrega código; criar sync-backend.mjs e o teste numa tarefa interna anterior
+- (owner) E58 resíduo da #32: approve-ruling (recusa em notes) e human-input com a decisão ainda gravam a escolha do dono como ruling do executor; porte agy pendente
+- (owner) E58 caso sem teste: manter a DEC sem citá-la em notes pode repetir a parada, porque specRules só trata DEC citada (roadmap-release.js:2604)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
-| e/pos-2.7.0-E58 | viva | - |
 <!-- /roadmap:inflight -->
