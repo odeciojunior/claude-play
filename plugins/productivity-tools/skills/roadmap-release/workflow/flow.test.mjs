@@ -4588,6 +4588,59 @@ test('E58 AC2: operator.md gives the same decision step', () => {
   assert.doesNotMatch(row, /Decide \(new DEC or revision\)/);
 });
 
+// The commands of the record calls of E1 (status writes and docs); the read prompts carry no command.
+const recordRuns = (calls) => calls.filter((c) => /^E1:(status-[a-z]+|docs\d+)$/.test(c.label)).flatMap((c) => promptCommands(c.prompt));
+
+test('E58 AC1: the first run stops with the registration step and the blocked record adds no decision', async () => {
+  const { r, calls } = await specDecisionStop();
+  assert.match(decisionOf(r).doNow, /roadmap-tracker/);
+  const cmds = recordRuns(calls.filter((c) => /^E1:status-/.test(c.label)));
+  assert.ok(cmds.length > 0);
+  assert.ok(cmds.every((c) => !/ add-decision /.test(c)), cmds.join('\n'));
+});
+
+test('E58 AC1: a resume citing the recorded DEC records no decision and asks no ratification', async () => {
+  const note = 'DEC-20, registered by the roadmap-tracker, replaces DEC-12';
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: note } } });
+  assert.equal(r.results[0].merged, true);
+  const cmds = recordRuns(calls);
+  assert.ok(cmds.length > 0);
+  assert.ok(cmds.every((c) => !/ add-decision /.test(c)), cmds.join('\n'));
+  assert.ok(cmds.every((c) => !(/ add-pending /.test(c) && /ratif/i.test(c))), cmds.join('\n'));
+  const P = (l) => { const c = calls.find((x) => x.label === l); assert.ok(c, l); return c.prompt; };
+  const has = (l, text) => assert.ok(P(l).includes(text), `${l}: ${text}`);
+  has('E1:spec', 'A ruling against a registered decision or a canonical gate keeps contradicts filled');
+  has('E1:spec', 'git -C "/wt/E1" show integracao/x:docs/plans/roadmap-x/decisions.md');
+  has('E1:spec-review1', note);
+  has('E1:spec-review1', '(the copy committed on the target branch wins)');
+  has('E1:spec-review1', "records a decision as the owner's");
+  has('E1:spec-review1', 'lost its contradicts without a roadmap-tracker DEC cited in the owner instruction (decisao, critical)');
+  for (const l of ['E1:spec-review1', 'E1:plan-review1', 'E1:t1:spec1', 'E1:final-1-r1']) has(l, 'docs/plans/roadmap-x/decisions.md, as committed on integracao/x, and those cited in the PROJECT block');
+});
+
+test('E58 AC1: a resume without a recorded DEC stops again and records no decision', async () => {
+  const issue = { severity: 'critical', category: 'decisao', description: 'the ruling lost its contradicts' };
+  const dropped = specWith({ rulings: [ruling({})] });
+  const paths = [
+    { over: specWith({ rulings: [ruling({ contradicts: 'DEC-12' })] }) },
+    { args: { maxFixRounds: 0 }, over: (l) => (l === 'E1:spec-review1' ? { issues: [issue], headSha: 'a1', clean: true, commitsInRange: 2 } : dropped(l)) },
+  ];
+  for (const { args = {}, over } of paths) {
+    const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { ...args, notes: { E1: 'Drop the gate, as the owner wants.' } }, over });
+    assert.match(decisionOf(r).doNow, /roadmap-tracker/);
+    assert.ok(!labels.includes('E1:plan'), labels.join(' '));
+    const cmds = recordRuns(calls);
+    assert.ok(cmds.length > 0);
+    assert.ok(cmds.every((c) => !/ add-decision /.test(c)), cmds.join('\n'));
+  }
+});
+
+test('E58 AC1: spec-author.md drops only the ruling a recorded DEC resolves', () => {
+  const agent = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'agents', 'spec-author.md'), 'utf8');
+  assert.ok(agent.includes('keep the ruling ids already registered; never renumber one, and drop only a ruling that a DEC recorded by the roadmap-tracker and cited in the `ownerNote` resolves.'));
+  assert.ok(!agent.includes('never renumber or drop one'));
+});
+
 test('AC6: a common ruling is recorded as pending ratification and the run goes on', async () => {
   const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: specWith({ rulings: [ruling({ id: 'R1', decision: 'Use the cache.', alternative: 'No cache', scope: 'local' })] }) });
   assert.ok(labels.includes('E1:t1:impl'));
