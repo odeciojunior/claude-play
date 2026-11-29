@@ -2034,3 +2034,145 @@ pyTest('E63 AC5 pairs: the captures of a dead run, under another token, form no 
     rmAll(repo);
   }
 });
+
+// ---- a check of the implementer whose capture line was copied wrong is read back with capture.mjs line (E63)
+// T1 of the scripted implementer with the lines of its two real rounds changed by `edit` before they are reported.
+const editedLines = (repo, edit) => {
+  const t1 = runResponses(repo).implementer[0];
+  return { $effects: t1.$effects.map((e) => (e.capture ? { capture: { ...e.capture, edit } } : e)), $value: t1.$value };
+};
+const firstReview = (calls) => stagePrompt(calls.find((c) => c.role === 'task-reviewer').prompt);
+
+pyTest('E63 AC5 line: a capture line copied with one wrong character is read back with capture.mjs line and the reviewer gets the path of the reprint', () => {
+  const repo = makeRunRepo();
+  try {
+    const implementer = [editedLines(repo, ['"path":"', '"path":"X']), runResponses(repo).implementer[1]];
+    const r = runWorkflow(runArgs(repo), runResponses(repo, { implementer }));
+    assert.equal(r.result.results[0].merged, true, JSON.stringify(r.result.results[0]));
+    const tag = runTagOf(r.calls);
+    const lines = captureRuns(r.procs, 'line');
+    assert.deepEqual(lines.map((a) => a.slice(2, -1)), [1, 2].map((k) => ['line', '--nonce', `${tag}:E1:T1:${k}`, '--task', 'E1-T1', '--cwd']), 'T1 only: the intact lines of T2 are not read back');
+    for (const a of lines) assert.match(a.at(-1).replace(/\\/g, '/'), /-wt\/E1$/);
+    assert.equal(captureRuns(r.procs, 'pairs').length, 0, 'the lines read back prove the pair before the test-first check asks for it');
+    const review = firstReview(r.calls);
+    assert.doesNotMatch(review, /path: X/);
+    assert.deepEqual([...review.matchAll(/^path: \S.*\/pt-evidence\/E1-T1\/(\d{4})-stdout\.txt$/gm)].map((m) => m[1]), ['0001', '0002'], review);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E63 AC5 line: a broken JSON starts no capture.mjs line, the check stays as it came and the test-first passes by capture.mjs pairs', () => {
+  const repo = makeRunRepo();
+  try {
+    const implementer = [editedLines(repo, ['"path":"', '"path":']), runResponses(repo).implementer[1]];
+    const r = runWorkflow(runArgs(repo), runResponses(repo, { implementer }));
+    assert.equal(r.result.results[0].merged, true, JSON.stringify(r.result.results[0]));
+    assert.deepEqual(captureRuns(r.procs, 'line'), []);
+    assert.equal(captureRuns(r.procs, 'pairs').length, 1);
+    const review = firstReview(r.calls);
+    assert.doesNotMatch(review, /^path: /m);
+    assert.match(review, /"path":[^"]/, 'the broken output reaches the reviewer');
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E63 AC5 line: only a failing capture line of the task with a valid nonce starts a subprocess, and only a reprint that checks out replaces output and exit', () => {
+  const repo = makeRepo();
+  try {
+    const cwd = repo.replace(/\\/g, '/');
+    const root = PLUGIN.replace(/\\/g, '/');
+    const setup = [
+      `ROOT = ${JSON.stringify(root)}`,
+      '_load_bridge(ROOT)',
+      "R.root, R.run_tag = ROOT, 't0'",
+      'D = Deliverable.__new__(Deliverable)',
+      `D.E, D.wt = 'E1', ${JSON.stringify(cwd)}`,
+    ];
+    // no candidate: the validation is the script's own, so not even a subprocess to check the line starts
+    const line = (nonce, tool = 'capture') => ({ command: 'c', output: JSON.stringify({ tool, nonce }), exit: 1 });
+    const asCame = [
+      { command: 'c', output: 'not ok', exit: 1 },
+      { command: 'c', output: '{"tool":"capture","nonce":"t0:E1:T1:1"', exit: 1 },
+      { command: 'c', output: '["capture"]', exit: 1 },
+      { command: 'c', exit: 1 },
+      'not an object',
+      line('t0:E1:T1:1', 'progress'), line(7), line('deadbeef:E1:T1:1'), line('t0:E1:T2:1'),
+      line('t0:E1:T1:1 --cwd /'), line('t0:E1:T1:1\n'), line(`t0:E1:T1:${'9'.repeat(160)}`),
+    ];
+    const none = runWorkflow(undefined, {}, WORKFLOW, [
+      ...setup,
+      'async def snip():',
+      `    checks = json.loads(${JSON.stringify(JSON.stringify(asCame))})`,
+      "    D.reread_checks(1, checks, 't0:E1:T1:')",
+      '    return checks',
+    ].join('\n'));
+    assert.deepEqual(none.snip, asCame);
+    assert.deepEqual(none.procs, []);
+    // candidates over one saved line (nonce t0:E1:T1:1, exit 1): a wrong copy, one whose nonce was never saved and the literal line
+    const prompt = `Do not spawn subagents.\nCAPTURE: node "${root}/scripts/capture.mjs" run --nonce t0:E1:T1:<k> --task E1-T1 --cwd ${cwd} --brief -- <command>`;
+    const implementer = { $effects: [{ capture: { cwd, k: 1, bash: 'test -f marker.txt' } }], $value: { status: 'DONE', checks: [] } };
+    const some = runWorkflow(undefined, { implementer }, WORKFLOW, [
+      ...setup,
+      'async def snip():',
+      `    real = (await agent(${JSON.stringify(prompt)}, {}, role='implementer'))['checks'][0]`,
+      `    wrong = dict(real, output=real['output'].replace('"path":"', '"path":"X'), exit=0)`,
+      "    unsaved = dict(real, output=real['output'].replace('t0:E1:T1:1', 't0:E1:T1:9'), exit=0)",
+      '    checks = [wrong, unsaved, dict(real)]',
+      '    came = [dict(c) for c in checks]',
+      "    D.reread_checks(1, checks, 't0:E1:T1:')",
+      "    return {'real': real, 'came': came, 'checks': checks}",
+    ].join('\n'));
+    const { real, came, checks } = some.snip;
+    assert.equal(real.exit, 1);
+    assert.deepEqual(JSON.parse(checks[0].output), JSON.parse(real.output));
+    assert.equal(checks[0].output, checks[0].output.trimEnd());
+    assert.equal(checks[0].exit, 1, 'the exit of the reprint');
+    assert.deepEqual(checks.slice(1), came.slice(1));
+    assert.deepEqual(captureRuns(some.procs, 'line').map((a) => a[4]), ['t0:E1:T1:1', 't0:E1:T1:9'], 'the literal line is not read back');
+  } finally {
+    rmAll(repo);
+  }
+});
+
+// The body of a def of a python source: the lines after it, up to the next one that is not indented further.
+const pyBody = (src, name) => {
+  const lines = src.split('\n');
+  const i = lines.findIndex((l) => new RegExp(`^\\s*(?:async )?def ${name}\\(`).test(l));
+  assert.ok(i >= 0, `def ${name}`);
+  const indent = lines[i].search(/\S/);
+  const end = lines.findIndex((l, j) => j > i && l.trim() && l.search(/\S/) <= indent);
+  return lines.slice(i + 1, end < 0 ? undefined : end).join('\n');
+};
+// The argv lists with a 'slice' of capture.mjs that lack '--sha' or its cut to 12: each one from the unmatched [ before the 'slice' to its ].
+const looseSlices = (src) => [...src.matchAll(/'slice'/g)].map(({ index }) => {
+  let from = index;
+  for (let depth = 0; from > 0;) {
+    const c = src[--from];
+    if (c === ']') depth++; else if (c === '[' && depth-- === 0) break;
+  }
+  let to = index;
+  for (let depth = 0; to < src.length - 1;) {
+    const c = src[++to];
+    if (c === '[') depth++; else if (c === ']' && depth-- === 0) break;
+  }
+  return src.slice(from, to + 1);
+}).filter((argv) => argv.includes('capture') && !(argv.includes("'--sha'") && argv.includes('[:12]')));
+
+test('E63 AC5 DEC-019: spec, plan and gates are read by subprocess, nothing asks for the tail of a capture and a capture.mjs slice needs a --sha cut to 12', () => {
+  const src = lf(fs.readFileSync(WORKFLOW, 'utf8'));
+  for (const name of ['load_spec', 'load_plan', 'measure_defs']) {
+    const body = pyBody(src, name);
+    assert.match(body, /\b(?:run_cli|sh)\(/, name);
+    assert.ok(!body.includes('capture.mjs'), name);
+  }
+  assert.ok(!src.includes('tailCut'));
+  assert.deepEqual(src.split('\n').filter((l) => /capture/i.test(l) && /\btail\b/.test(l)), []);
+  // a guard for the future: the script calls no slice today, so the guard is shown on a sample first
+  const call = (sha) => `run_cli(['node', R.root + '/scripts/capture.mjs', 'slice', '--path', files[0], ${sha}'--slice', '0'])`;
+  assert.deepEqual(looseSlices(call("'--sha', sha[:12], ")), []);
+  assert.equal(looseSlices(call("'--sha', sha, ")).length, 1);
+  assert.equal(looseSlices(call('')).length, 1);
+  assert.deepEqual(looseSlices(src), []);
+});

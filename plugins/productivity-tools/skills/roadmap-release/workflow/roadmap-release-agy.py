@@ -1412,6 +1412,24 @@ class Deliverable(object):
         o = json.loads(raw)
         return o.get('command') == 'pairs' and o.get('task') == task and o.get('pair') is True
 
+    def reread_checks(self, n, checks, prefix):
+        """A check of the implementer of task `n` whose capture line under `prefix` was copied wrong is read back with capture.mjs line,
+        by subprocess: a reprint that checks out replaces output and exit, anything else leaves the check as it came. The nonce of the
+        copied line is the only untrusted argument of that command, so it is validated here, before any subprocess."""
+        task = '%s-T%d' % (self.E, n)
+        for c in checks or []:
+            try:
+                line = json.loads(c['output'])
+                nonce = line['nonce']
+                ours = line['tool'] == 'capture' and re.fullmatch(r'[A-Za-z0-9:._@-]{1,160}', nonce) and nonce.startswith(prefix)
+            except (KeyError, TypeError, ValueError, RecursionError):  # not the JSON object of a capture line
+                continue
+            if not ours or pure('checkCapture(p.raw, { noncePrefix: p.prefix }).ok', {'raw': c['output'], 'prefix': prefix}):
+                continue
+            raw = run_cli(['node', R.root + '/scripts/capture.mjs', 'line', '--nonce', nonce, '--task', task, '--cwd', self.wt])['stdout']
+            if pure('checkCapture(p.raw, { nonce: p.nonce }).ok', {'raw': raw, 'nonce': nonce}):
+                c['output'], c['exit'] = raw.rstrip(), json.loads(raw)['exit']
+
     def record_run(self, t, status):
         item = '%s:T%d' % (self.E, t['n'])
         o = self.out
@@ -1530,6 +1548,7 @@ class Deliverable(object):
                     impl = await run_impl(locks)
                 if not impl:
                     return await self.fail('infra', 'task %s: null implementer' % n)
+                self.reread_checks(n, impl.get('checks'), cap_prefix)  # before the test-first check and the reviews read them
                 human.extend(self.missing(human, impl.get('humanInputs') or [], 'humanKey'))
                 if impl.get('concerns'):
                     o['concerns'].append('T%s: %s' % (n, impl['concerns']))
