@@ -1,7 +1,7 @@
 Estratégia v1.3 -- 2026-11-29
 
 <!-- roadmap:now -->
-1. Escrever spec e plano do E63, a paridade agy da captura e do pacote de revisão (agy autorizado na DEC-009). Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Executar as 9 tarefas do plano do E63. Runs: executor. Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -14,7 +14,7 @@ Estratégia v1.3 -- 2026-11-29
 | E60 | na-branch | `docs/plans/pos-2-7-0-E60/plan.md`, `dbf0604` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E61 | na-branch | `docs/plans/pos-2-7-0-E61/plan.md`, `be5f03a` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E62 | na-branch | `239a079` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E63 | nao-iniciado | - | - |
+| E63 | executando | `docs/plans/pos-2-7-0-E63/plan.md`, `e/pos-2.7.0-E63` | Executar as 9 tarefas do plano (docs/plans/pos-2-7-0-E63/plan.md); roadmap-release.js e coordinator.js não mudam |
 | E64 | nao-iniciado | - | - |
 | E65 | nao-iniciado | - | - |
 | E66 | nao-iniciado | - | - |
@@ -43,9 +43,11 @@ Estratégia v1.3 -- 2026-11-29
 - (owner) E58 resíduo da #32: approve-ruling (recusa em notes) e human-input com a decisão ainda gravam a escolha do dono como ruling do executor; porte agy pendente
 - (owner) E58 caso sem teste: manter a DEC sem citá-la em notes pode repetir a parada, porque specRules só trata DEC citada (roadmap-release.js:2604)
 - (owner) E59 nota não bloqueante: o erro do alvo igual ao integrationBranch não diz que o _integracao é do alvo; medida antecipada inválida com alvo main também deixa o worktree sem aviso
+- (owner) E63 fora do escopo agy: coordinator.js sem --brief na linha CAPTURE, com git diff HEAD bruto no revisor e tailOf sobre linha JSON (spec do E63, Achados para o dono)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
+| e/pos-2.7.0-E63 | viva | - |
 <!-- /roadmap:inflight -->
