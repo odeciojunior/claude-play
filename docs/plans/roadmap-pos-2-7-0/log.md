@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E55 | E55 execution started | `docs/plans/pos-2-7-0-E55/plan.md` |
 | 2026-11-29 | E62 | E62 plan written; execution started | `docs/plans/pos-2-7-0-E62/plan.md` |
 | 2026-11-29 | E55 | E55 plan written | `docs/plans/pos-2-7-0-E55/plan.md` |
 | 2026-11-29 | - | DEC-018 recorded: execução pelo pipeline de agentes sob a meta do dono, sem roadmap-release; recomendação de opus delegado | `docs/plans/roadmap-pos-2-7-0/decisions.md` |

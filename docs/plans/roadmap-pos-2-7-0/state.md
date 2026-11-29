@@ -8,7 +8,7 @@ Estratégia v1.3 -- 2026-11-29
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E55 | plano | `docs/plans/pos-2-7-0-E55/plan.md` | Executar as 2 tarefas no branch e/pos-2.7.0-E55, depois do início do E62 |
+| E55 | executando | `docs/plans/pos-2-7-0-E55/plan.md`, `e/pos-2.7.0-E55` | Executar as 2 tarefas do plano; integrar depois do E62 |
 | E56 | nao-iniciado | - | - |
 | E57 | nao-iniciado | - | - |
 | E58 | nao-iniciado | - | - |
@@ -35,4 +35,5 @@ Estratégia v1.3 -- 2026-11-29
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
 | e/pos-2.7.0-E62 | viva | - |
+| e/pos-2.7.0-E55 | viva | - |
 <!-- /roadmap:inflight -->
