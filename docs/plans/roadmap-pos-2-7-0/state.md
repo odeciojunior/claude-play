@@ -1,7 +1,7 @@
 Estratégia v1.3 -- 2026-11-29
 
 <!-- roadmap:now -->
-1. Revisar o plano do E57 e executá-lo. Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Executar as 4 tarefas do plano do E57. Runs: executor. Approves: opus por delegação. Depends on: -.
 2. Escrever spec e plano do E58 depois do merge do E57, por mexerem no mesmo workflow. Runs: executor. Approves: opus por delegação. Depends on: E57.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
@@ -9,7 +9,7 @@ Estratégia v1.3 -- 2026-11-29
 |---|---|---|---|
 | E55 | na-branch | `docs/plans/pos-2-7-0-E55/plan.md`, `20ce418` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E56 | na-branch | `docs/plans/pos-2-7-0-E56/plan.md`, `a3fee33` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E57 | nao-iniciado | - | - |
+| E57 | executando | `docs/plans/pos-2-7-0-E57/plan.md`, `e/pos-2.7.0-E57` | Executar as 4 tarefas do plano (docs/plans/pos-2-7-0-E57/plan.md); teto de 277.359 caracteres no workflow |
 | E58 | nao-iniciado | - | - |
 | E59 | nao-iniciado | - | - |
 | E60 | na-branch | `docs/plans/pos-2-7-0-E60/plan.md`, `dbf0604` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
@@ -45,4 +45,5 @@ Estratégia v1.3 -- 2026-11-29
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
+| e/pos-2.7.0-E57 | viva | - |
 <!-- /roadmap:inflight -->
