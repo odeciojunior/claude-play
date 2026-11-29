@@ -471,6 +471,27 @@ test('evidence-kind-differs and evidence-command-differs', () => {
   assert.equal(find(spaced, 'evidence-command-differs'), undefined);
 });
 
+test('E56: linha de evidência executável com conector em prosa -> evidence-connector no ac da linha', () => {
+  const row = (command, kind = 'test') => check(mutate((d) => d.evidence.push({ ac: 'C1', kind, command, external: false })));
+  const bad = row('node --test a.test.mjs and node --test b.test.mjs');
+  assert.deepEqual(codes(bad), ['evidence-connector']);
+  const e = find(bad, 'evidence-connector');
+  assert.equal(e.ref, 'C1');
+  assert.match(e.message, /conector "and"/);
+  assert.match(e.message, /&&/);
+  assert.doesNotMatch(e.message, /card/);
+  assert.deepEqual(row('node --test a.test.mjs && node --test b.test.mjs').errors, []);
+  // kind não executável: o comando não é rodado, então não há conector a acusar
+  assert.deepEqual(row('dono e revisor confirmam', 'human').errors, []);
+});
+
+test('E56: conector na marca de AC1 do spec -> spec-invalid com evidence-connector em inner', () => {
+  const specText = mutateSpec((d) => (d.acceptance[0].text = 'Critério. {verify: test; evidence: node --test a.test.mjs and node --test b.test.mjs}'));
+  const e = find(check(PLAN_TEXT, { specText }), 'spec-invalid');
+  assert.ok(e);
+  assert.deepEqual(e.inner, [{ code: 'evidence-connector', ref: 'AC1' }]);
+});
+
 test('cover-unknown for a task and for an evidence row', () => {
   const r = check(mutate((d) => {
     d.tasks[0].covers.push('AC9');
