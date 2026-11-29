@@ -232,7 +232,7 @@ Descrever no README o formato do arquivo e as duas funções.
       "covers": [
         "X1"
       ],
-      "testFirst": true,
+      "testFirst": { "exempt": "efeito externo roda uma vez: não há execução vermelha antes da verde" },
       "locks": [],
       "external": true,
       "externalDedupe": "consulta o id no backend antes de gravar; se existe, não grava",

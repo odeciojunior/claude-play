@@ -433,6 +433,9 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
       } else if (!isStr(t.externalDedupe)) {
         err('external-dedupe-missing', ref, 'tarefa externa sem "externalDedupe" (como evitar repetir o efeito)');
       }
+      if (t.external === true && t.testFirst === true) {
+        err('external-test-first', ref, 'tarefa externa com "testFirst": true: o efeito roda uma vez, então não há execução vermelha antes da verde; declare "testFirst": { "exempt": "<motivo>" }; se a tarefa entrega código, ele e o teste dele vão numa tarefa interna anterior');
+      }
       if (isStr(data.roadmap)) {
         const root = normPath(data.roadmap).replace(/\/+$/, '') + '/';
         const inside = [...writeSet(t)].filter((p) => (p + '/').startsWith(root));

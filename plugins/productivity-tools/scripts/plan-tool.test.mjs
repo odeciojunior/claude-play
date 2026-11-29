@@ -464,6 +464,28 @@ test('external task without dedupe -> external-dedupe-missing', () => {
   }
 });
 
+test('external task with testFirst true -> external-test-first', () => {
+  const r = check(mutate((d) => (d.tasks[4].testFirst = true)));
+  const e = find(r, 'external-test-first');
+  assert.ok(e, 'external-test-first ausente');
+  assert.equal(e.ref, 'T5');
+  assert.match(e.message, /exempt/);
+  assert.match(e.message, /tarefa interna anterior/);
+});
+
+test('external task exempt from test-first -> no external-test-first', () => {
+  const r = check(mutate((d) => (d.tasks[4].testFirst = { exempt: 'efeito externo' })));
+  assert.equal(find(r, 'external-test-first'), undefined);
+});
+
+test('internal task with testFirst true -> no external-test-first', () => {
+  const r = check(mutate((d) => {
+    assert.equal(d.tasks[0].testFirst, true);
+    assert.equal(d.tasks[0].external, false);
+  }));
+  assert.equal(r.errors.find((e) => e.code === 'external-test-first' && e.ref === 'T1'), undefined);
+});
+
 test('evidence-kind-differs and evidence-command-differs', () => {
   assert.equal(find(check(mutate((d) => (d.evidence[0].kind = 'smoke'))), 'evidence-kind-differs').ref, 'AC1');
   assert.equal(find(check(mutate((d) => (d.evidence[0].command = 'node --test tests/other.test.mjs'))), 'evidence-command-differs').ref, 'AC1');
