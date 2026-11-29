@@ -1,0 +1,10 @@
+# Log
+
+<!-- roadmap:log -->
+| Data | Entregável | O que aconteceu | Evidência |
+|---|---|---|---|
+| 2026-11-29 | - | strategy v1.1: absorbs DEC-009 a DEC-014; aprovada por opus por delegação com dois ajustes de dependência e prioridade | `docs/plans/2026-11-29-roadmap-pos-2-7-0.md` |
+| 2026-11-29 | - | DEC-009 a DEC-014 recorded (DEC-009 substitui DEC-003); REQ-046 a REQ-054 added; REQ-036 e REQ-037 passam ao E69 | `docs/plans/roadmap-pos-2-7-0/decisions.md` |
+| 2026-11-29 | - | SRC-17 a SRC-25 added (issues #34 a #42); triagem das abertas em bd516a1: nenhuma das 17 resolvida; nada fechado nem comentado | `docs/plans/roadmap-pos-2-7-0/sources.md` |
+| 2026-11-29 | - | Roadmap criado | `../2026-11-29-roadmap-pos-2-7-0.md` |
+<!-- /roadmap:log -->
