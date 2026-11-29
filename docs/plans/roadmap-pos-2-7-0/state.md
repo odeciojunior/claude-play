@@ -1,8 +1,8 @@
 Estratégia v1.3 -- 2026-11-29
 
 <!-- roadmap:now -->
-1. Revisar o plano do E68 e executá-lo. Runs: executor. Approves: opus por delegação. Depends on: -.
-2. Escrever spec e plano do E57 e executá-lo. Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Executar as 2 tarefas do plano do E68. Runs: executor. Approves: opus por delegação. Depends on: -.
+2. Revisar a spec do E57, escrever o plano e executá-lo. Runs: executor. Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -20,7 +20,7 @@ Estratégia v1.3 -- 2026-11-29
 | E65 | nao-iniciado | - | - |
 | E66 | nao-iniciado | - | - |
 | E67 | nao-iniciado | - | - |
-| E68 | nao-iniciado | - | - |
+| E68 | executando | `docs/plans/pos-2-7-0-E68/plan.md`, `e/pos-2.7.0-E68` | Executar as 2 tarefas do plano (docs/plans/pos-2-7-0-E68/plan.md) |
 | E69 | nao-iniciado | - | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
@@ -43,4 +43,5 @@ Estratégia v1.3 -- 2026-11-29
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
+| e/pos-2.7.0-E68 | viva | - |
 <!-- /roadmap:inflight -->

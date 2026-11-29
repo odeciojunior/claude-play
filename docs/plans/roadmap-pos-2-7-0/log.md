@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E68 | E68 spec and plan written, reviewed by opus and committed; execution started on e/pos-2.7.0-E68 | `cd28944` |
 | 2026-11-29 | E56 | branch e/pos-2.7.0-E56 deleted (merged at a3fee33) and worktree removed | `a3fee33` |
 | 2026-11-29 | E56 | E56 criteria compared: none changed | `docs/plans/pos-2-7-0-E56/spec.md` |
 | 2026-11-29 | E56 | Paridade agy: nada pendente (R5); roadmap-release-agy.py carrega spec e plano pelos mesmos spec-tool e plan-tool check | `docs/plans/pos-2-7-0-E56/spec.md` |
