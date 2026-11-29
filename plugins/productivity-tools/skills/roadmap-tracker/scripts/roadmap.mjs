@@ -368,11 +368,18 @@ function segText(seg, word, note) {
   return `${seg.label ? `${seg.label}: ` : ''}${word}${tail}`;
 }
 
+// Appends the new items to an Evidence cell. A lone SHA is skipped when the cell already cites that
+// commit in a shorter or longer form; any other item is skipped when its text is already there.
 function mergeEvidence(existing, list) {
   const wrapped = list.map((e) => e.trim()).filter(Boolean).map(wrapTick);
   const e = (existing || '').trim();
   const base = e === '' || e === '-' ? [] : [e];
-  for (const w of wrapped) if (!base.join(', ').includes(w)) base.push(w);
+  for (const w of wrapped) {
+    const text = base.join(', ');
+    const sha = (w.match(/^`([0-9a-f]{7,40})`$/) || [])[1];
+    const cited = sha ? shasIn(text).some((s) => s.startsWith(sha) || sha.startsWith(s)) : text.includes(w);
+    if (!cited) base.push(w);
+  }
   return base.length ? base.join(', ') : (existing || '-');
 }
 
@@ -614,6 +621,113 @@ function realOrResolved(p) {
   }
 }
 
+// Top folder of the repository that holds the roadmap folder; empty text when git cannot say.
+function repoTop(ctx) {
+  const r = spawnSync('git', ['-C', ctx.folder, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  return !r.error && r.status === 0 ? r.stdout.trim() : '';
+}
+
+const gitFailed = (what, r) => new Refusal('git-unavailable', `git ${what} failed: ${r.error ? r.error.code || r.error.message : (r.stderr || '').trim().split('\n')[0] || `exit ${r.status}`}`);
+
+// The branch tips among `shas`: those that are not ancestors of another one. Every SHA must exist.
+function independentTips(dir, shas) {
+  if (shas.length === 0) return [];
+  const r = spawnSync('git', ['-C', dir, 'merge-base', '--independent', ...shas], { encoding: 'utf8' });
+  if (r.error || r.status !== 0) throw gitFailed('merge-base --independent', r);
+  return r.stdout.split(/\s+/).filter((s) => /^[0-9a-f]{40}$/.test(s));
+}
+
+// check-ignore exits 0 for ignored and 1 for not ignored; anything else is a failure.
+function gitIgnores(topDir, rel) {
+  const r = spawnSync('git', ['-C', topDir, 'check-ignore', '-q', '--', rel], { encoding: 'utf8' });
+  if (r.error || (r.status !== 0 && r.status !== 1)) throw gitFailed('check-ignore', r);
+  return r.status === 0;
+}
+
+const once = (fn) => {
+  let value;
+  return () => (value === undefined ? (value = fn()) : value);
+};
+
+const loneSha = (item) => (item.match(/^`([0-9a-f]{7,40})`$/) || [])[1];
+const samePrefix = (a, b) => a.startsWith(b) || b.startsWith(a);
+
+// Evidence text of `existing` plus the new items, within cellChars. When the plain union is too long, long
+// SHAs are cut to 12 hex; then the SHAs listed in a file of `covered()` (file -> SHAs read from it), except
+// those of `keep()`, are replaced by a "+K SHAs in `file`" marker.
+function fitEvidence(ctx, existing, refs, shas, covered, keep, label) {
+  const max = ctx.roadmap.config.limits.cellChars;
+  const merged = mergeEvidence(existing, [...refs, ...shas]);
+  if (merged.length <= max) return merged;
+
+  const seen = new Set();
+  let items = merged
+    .replace(/`([0-9a-f]{13,40})`/g, (all, sha) => (ctx.git.commitExists(sha) ? `\`${sha.slice(0, 12)}\`` : all))
+    .split(', ')
+    .filter((item) => {
+      if (!loneSha(item)) return true;
+      if (seen.has(item)) return false;
+      seen.add(item);
+      return true;
+    });
+  let text = items.join(', ');
+  if (text.length <= max) return text;
+
+  const files = covered();
+  const kept = files.size ? keep() : [];
+  for (const [file, listed] of files) {
+    // a listed SHA that is a prefix of another listed one names the same commit
+    const commits = [...new Set(listed)].filter((s, i, all) => !all.some((o) => o !== s && o.startsWith(s)));
+    const hits = items.map((item) => {
+      const sha = loneSha(item);
+      return sha && !kept.some((k) => samePrefix(k, sha)) ? commits.find((c) => c.startsWith(sha)) : undefined;
+    });
+    const removed = new Set(hits.filter(Boolean));
+    if (removed.size === 0) continue;
+    const next = items.filter((item, i) => !hits[i]);
+    const own = wrapTick(file);
+    let count = removed.size;
+    let at = next.findIndex((item) => /^\+\d+ SHAs (?:in|em) /.test(item) && item.endsWith(` ${own}`));
+    if (at >= 0) {
+      const visible = shasIn(next.join(', '));
+      const hidden = commits.filter((c) => !visible.some((s) => samePrefix(s, c))).length;
+      count = Math.min(Number(next[at].match(/\d+/)[0]) + removed.size, hidden);
+    } else {
+      at = next.indexOf(own);
+      if (at < 0) at = next.length;
+    }
+    next[at] = `+${count} SHAs ${ctx.lang === 'pt' ? 'em' : 'in'} ${own}`;
+    const candidate = next.filter((item) => item !== own);
+    if (candidate.join(', ').length >= text.length) continue;
+    items = candidate;
+    text = items.join(', ');
+    if (text.length <= max) return text;
+  }
+  throw new Refusal('cell-too-long', `${label} has ${text.length} characters, limit ${max}`);
+}
+
+// The coordinator state files cited between backticks in `cell`: file -> SHAs of its steps. Only a file
+// git tracks counts, so a marker never points at a list that is not in the repository.
+function citedStates(ctx, topDir, cell) {
+  const out = new Map();
+  if (!topDir) return out;
+  for (const [, file] of cell.matchAll(/`([^`]+)`/g)) {
+    if (!file.endsWith('.json') || out.has(file)) continue;
+    const r = spawnSync('git', ['-C', topDir, '--literal-pathspecs', 'ls-files', '--error-unmatch', '--', file], { encoding: 'utf8' });
+    if (r.error || r.status !== 0) continue;
+    let state;
+    try {
+      state = JSON.parse(fs.readFileSync(path.resolve(topDir, file), 'utf8').replace(/^\uFEFF/, ''));
+    } catch {
+      continue;
+    }
+    if (!state || state.schema !== PROGRESS_CONTRACT.schema) continue;
+    const steps = Array.isArray(state.steps) ? state.steps : [];
+    out.set(file, steps.map((st) => st && st.sha).filter((x) => typeof x === 'string' && x !== '').map((x) => x.toLowerCase()));
+  }
+  return out;
+}
+
 function closeFromState(ctx) {
   const { opts, git } = ctx;
   if (ctx.args.length) throw usage('close-from-state takes options only');
@@ -629,8 +743,7 @@ function closeFromState(ctx) {
     throw new Refusal('state-schema', `schema is not ${PROGRESS_CONTRACT.schema}`);
   }
   if (!gitUsable(git)) throw new Refusal('git-unavailable', 'close-from-state needs a git repository to resolve plan.roadmap');
-  const top = spawnSync('git', ['-C', ctx.folder, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
-  const topDir = !top.error && top.status === 0 ? top.stdout.trim() : '';
+  const topDir = repoTop(ctx);
   const planRoadmap = state.plan && typeof state.plan.roadmap === 'string' ? state.plan.roadmap : '';
   if (!topDir || !planRoadmap
     || path.relative(realOrResolved(path.resolve(topDir, planRoadmap)), realOrResolved(ctx.folder)) !== '') {
@@ -662,11 +775,19 @@ function closeFromState(ctx) {
     const stateRef = rel && !rel.startsWith('..') ? rel : opts.state;
     const shas = [...new Set(effective.map((st) => st.sha).filter((x) => typeof x === 'string' && x !== ''))];
     for (const sha of shas) if (!git.commitExists(sha)) throw new Refusal('sha-missing', `commit ${sha} does not exist in this repository`);
-    const evidence = [stateRef, ...shas];
-    const cells = setSegment(ctx, row.cells, { piece, word, evidence });
+    const short = [...new Set(shas.map((sha) => sha.slice(0, 12).toLowerCase()))];
+    // Only a state file git would track can stand for the SHAs it lists.
+    const covered = once(() => {
+      const inside = rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+      return new Map(inside && !gitIgnores(topDir, rel) ? [[stateRef, shas.map((sha) => sha.toLowerCase())]] : []);
+    });
+    const keep = once(() => independentTips(topDir, shas));
+    const cells = setSegment(ctx, row.cells, { piece, word });
+    cells[2] = fitEvidence(ctx, row.cells[2], [stateRef], short, covered, keep, `${id} evidence`);
     const what = ctx.lang === 'pt'
       ? `${id}${piece ? ` (${piece})` : ''} fechada pelo estado do coordinator: plano concluído e portão final aprovado`
       : `${id}${piece ? ` (${piece})` : ''} closed from the coordinator state: plan completed, final gate passed`;
+    const evidence = [fitEvidence(ctx, '', [stateRef], short, covered, keep, `${id} log evidence`)];
     const logEdit = logRow(ctx, { deliverable: id, what, evidence, date: ctx.today });
     commitEdits(ctx, new Map([['state', [{ op: 'replace', line: row.line, text: serializeRow(cells) }]], ['log', [logEdit]]]));
     return;
@@ -828,6 +949,8 @@ const COMMANDS = {
     const onBranch = ds[4];
     const integrated = ds[5];
     const only = opts.only === undefined ? null : opts.only.split(',').map((s) => s.trim()).filter(Boolean);
+    const work = sha.toLowerCase().slice(0, 12); // the form written to Evidence and to the log
+    const top = once(() => repoTop(ctx));
     const edits = [];
     const ids = [];
     for (const row of panelRows(ctx)) {
@@ -838,7 +961,13 @@ const COMMANDS = {
       if (existing.length === 0 || !existing.every((s) => refs.some((ref) => git.isAncestor(s, ref)))) continue;
       const cells = [...row.cells];
       cells[1] = segs.map((s) => segText(s, integrated)).join('; ');
-      cells[2] = mergeEvidence(row.cells[2], [sha]);
+      // the integration SHA descends from the others, so it stays out of the tips calculation
+      cells[2] = fitEvidence(
+        ctx, row.cells[2], [], [work],
+        () => citedStates(ctx, top(), row.cells[2]),
+        () => [work, ...independentTips(top(), existing)],
+        `${row.id} evidence`,
+      );
       edits.push({ op: 'replace', line: row.line, text: serializeRow(cells) });
       ids.push(row.id);
     }
@@ -852,7 +981,7 @@ const COMMANDS = {
     const what = opts.what !== undefined
       ? opts.what
       : (ctx.lang === 'pt' ? `${list} integrada(s) em ${cfg.integrationBranch}${via}` : `${list} integrated into ${cfg.integrationBranch}${via}`);
-    const logEdit = logRow(ctx, { deliverable: list, what, evidence: [sha], date: ctx.today });
+    const logEdit = logRow(ctx, { deliverable: list, what, evidence: [work], date: ctx.today });
     commitEdits(ctx, new Map([['state', edits], ['log', [logEdit]]]));
   },
 
