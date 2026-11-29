@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E57 | branch e/pos-2.7.0-E57 deleted (merged at b261a41) and worktree removed | `b261a41` |
+| 2026-11-29 | E57 | E57 criteria compared: none changed | `docs/plans/pos-2-7-0-E57/spec.md` |
+| 2026-11-29 | E57 | paridade agy do E57: externalNote, buildImplPrompt e testFirstGap ficam no bloco pure lido pelo agy e o plan-tool recusa o mesmo plano; portada, sem mudança no .py, nada pendente | `docs/plans/pos-2-7-0-E57/spec.md` |
+| 2026-11-29 | E57 | E57 integrado no release: 4 tarefas e a correção da sonda; revisão final sem correção; G1 a G6 verdes (G1 2926/2924/0/2); roadmap-release.js 277232 de 277359 caracteres; G1 e G5 verdes após o merge | `b261a41` |
+| 2026-11-29 | E57 | delegado opus: G1 do E57 achou a sonda AC2b (tools/measure/sonda-e41-ac2b.mjs) fora da busca da spec; T1 externa passa a testFirst exempt (padrão R4), demais true; estado, fatias e summarize iguais, só plan.digest muda; spec/plano sem emenda | `a71fd75` |
 | 2026-11-29 | E57 | E57 spec and plan written, reviewed by opus and committed; execution started on e/pos-2.7.0-E57 | `a5614aa` |
 | 2026-11-29 | E57 | delegado opus autoriza no E57 só testFirst exempt no t2 do teste T6 de roadmap-release-agy.test.mjs (sem mudar taskOf, asserções, o .py, nem rodar o agy); ratifica a herança da recusa external-test-first pelo agy (R6); DEC-009 não muda | `docs/plans/pos-2-7-0-E57/spec.md` |
 | 2026-11-29 | E68 | branch e/pos-2.7.0-E68 deleted (merged at 2768f15) and worktree removed | `2768f15` |

@@ -1,15 +1,14 @@
 Estratégia v1.3 -- 2026-11-29
 
 <!-- roadmap:now -->
-1. Executar as 4 tarefas do plano do E57. Runs: executor. Approves: opus por delegação. Depends on: -.
-2. Escrever spec e plano do E58 depois do merge do E57, por mexerem no mesmo workflow. Runs: executor. Approves: opus por delegação. Depends on: E57.
+1. Escrever spec e plano do E58, que mexe no mesmo workflow do E57. Runs: executor. Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
 | E55 | na-branch | `docs/plans/pos-2-7-0-E55/plan.md`, `20ce418` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E56 | na-branch | `docs/plans/pos-2-7-0-E56/plan.md`, `a3fee33` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E57 | executando | `docs/plans/pos-2-7-0-E57/plan.md`, `e/pos-2.7.0-E57` | Executar as 4 tarefas do plano (docs/plans/pos-2-7-0-E57/plan.md); teto de 277.359 caracteres no workflow |
+| E57 | na-branch | `docs/plans/pos-2-7-0-E57/plan.md`, `b261a41` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E58 | nao-iniciado | - | - |
 | E59 | nao-iniciado | - | - |
 | E60 | na-branch | `docs/plans/pos-2-7-0-E60/plan.md`, `dbf0604` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
@@ -40,10 +39,10 @@ Estratégia v1.3 -- 2026-11-29
 - (owner) E56 melhoria futura: um plano antigo com conector retomado pelo plan-coordinator aparece como 'plano mudou' (plan-coordinator/scripts/progress.mjs:131)
 - (owner) E68 canto raro: um '## Changelog' dentro de comentário HTML de várias linhas abriria seção de histórico e deixaria de contar marcadores (check-roadmap.mjs, stripHistorySections)
 - (owner) E68 melhoria futura: em roadmap-tracker/references/events/09-revision.md, uma decisão do executor com Contradicts '-' ratificada em sessão posterior pode ficar fora da proposta regenerada
+- (owner) E57 melhoria futura: fixtures plan-tool/plan.md e external-step/plan.md têm tarefa externa que entrega código; criar sync-backend.mjs e o teste numa tarefa interna anterior
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
-| e/pos-2.7.0-E57 | viva | - |
 <!-- /roadmap:inflight -->
