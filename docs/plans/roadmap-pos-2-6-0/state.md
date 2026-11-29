@@ -1,7 +1,7 @@
 Estratégia v1.3 -- 2026-11-26
 
 <!-- roadmap:now -->
-1. E53: rodar a execução 4 do lote em d4ac4ee após reset da cota semanal (17:00 BRT), consolidar relatório, measurements.md e DEC dos limites (DEC-017, DEC-040). Runs: executor. Approves: dono. Depends on: reset da cota semanal.
+1. E54: preparar e executar publicação da productivity-tools 2.7.0 e marketplace-tools 1.4.0 (bump, exceção R1, notas, branches volta/, G1-G5, roteiro, tags/push, cache e issues). Runs: executor. Approves: dono. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -17,7 +17,7 @@ Estratégia v1.3 -- 2026-11-26
 | E50 | na-branch | `6f69b0c`, `docs/plans/pos-2-6-0-E50/spec.md`, `docs/plans/pos-2-6-0-E50/plan.md`, `plan/pos-2-6-0-E50`, `docs/plans/pos-2-6-0-E50/progress.json`, `e05e78dca19aab0fc5b70abfb4e02ec047110065`, `6b0814f435f24979765c548d774d1af76af29881`, `857624a` | release/pos-2.6.0 (merge 857624a) entra em main na publicação (E54) |
 | E51 | na-branch | `e65a0aa`, `docs/plans/pos-2-6-0-E51/spec.md`, `docs/plans/pos-2-6-0-E51/plan.md`, `docs/plans/pos-2-6-0-E51/progress.json`, `4329c5e` | release/pos-2.6.0 (merge 4329c5e) entra em main na publicação (E54) |
 | E52 | na-branch | `docs/plans/pos-2-6-0-E52/spec.md`, `97db7d7`, `docs/plans/pos-2-6-0-E52/plan.md`, `plan/pos-2-6-0-E52`, `docs/plans/pos-2-6-0-E52/progress.json`, `0d737f0838c8d85d0a6934fe77786d27eff36277`, `0b072ac1b7c3745226255bebdfd8951e93ba165e`, `9f62dff3289a66a6ad71812ee462395a89afd3fc`, `9062783` | release/pos-2.6.0 (merge 9062783) entra em main na publicação (E54) |
-| E53 | executando | `docs/plans/pos-2-6-0-E53/spec.md`, `57ea4ca`, `docs/plans/pos-2-6-0-E53/plan.md`, `plan/pos-2-6-0-E53` | execução 4 após 17:00 BRT, relatório, measurements.md e DEC dos limites |
+| E53 | na-branch | `docs/plans/pos-2-6-0-E53/spec.md`, `57ea4ca`, `docs/plans/pos-2-6-0-E53/plan.md`, `plan/pos-2-6-0-E53`, `d4ac4ee`, `docs/reports/2026-11-26-E53-revisao-final.md`, `docs/reports/2026-11-28-E53-linha-de-base-parada-retomada.md`, `docs/plans/roadmap-pos-2-6-0/measurements.md`, `DEC-043` | release/pos-2.6.0 entra em main na publicação (E54) |
 | E54 | spec | `docs/plans/pos-2-6-0-E54/spec.md`, `a442446` | aguarda o fecho do E53; push e tag só com autorização do dono |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
@@ -27,11 +27,8 @@ Estratégia v1.3 -- 2026-11-26
 <!-- roadmap:pending -->
 - (dono) autorizar push e tag do E54
 - (executor) registrar o shq do coordinator.js como pendente fora do escopo (DEC-015)
-- (executor) registrar o uso do total do vitest no gateFromCapture como pendente fora do escopo (DEC-033; antes dele, DEC-031)
 - (executor) teste 'discover --page prints each signed page' (preflight.test.mjs:1027) falhou 1 vez no G1 da revisão final do E42 e passou sozinho; investigar se repetir
-- (executor) E43: numa retomada com o mesmo runToken, a releitura pode aceitar a linha de uma execução anterior com o mesmo nonce (revisão do plano); olhar no lote do E53
 - (executor) fora do escopo: o summary() do test-extract usa a primeira linha de contagem, e stdout de teste pode inflar o total nos caminhos .js e agy (revisão do E52)
-- (executor) E53: passar --model também ao run-baseline.mjs no roteiro do lote (revisão final do E51, achado m1)
 - (executor) fora do escopo: close-from-state recusa plano com muitos commits (célula de evidência acima de 300 caracteres, visto no E51)
 - (executor) E43: sem caso de teste para agente de releitura que devolve null (revisão final, achado F2)
 - (executor) verify-run.test.mjs:648 (processos, neto do listener): a espera fixa de 500 ms após taskkill /T falhou 1x num gate sob carga. Trocar por espera até o processo sumir (prazo de cerca de 5 s), conferindo a data de criação do PID; o finally pode matar um PID reaproveitado.
@@ -43,7 +40,6 @@ Estratégia v1.3 -- 2026-11-26
 - (executor) E54: subir a linha 1 do check-roadmap.mjs junto com a versão do plugin (decisão 042 do pós-2.3.0), porque o aviso status-no-code mudou o conteúdo
 - (executor) E53: o preflight-early do E49 segue sem medida paga; os limites da base não cobrem alvo explícito nem retomada por resumeArgs (DEC-042)
 - (executor) #8: a medida antecipada não liga com releaseBranch só no roadmap.config.json, mas o resumeArgs leva targetBranch e liga na retomada; decidir passar o alvo ou documentar (mexe na DEC-018; candidato novo)
-- (executor) errata da spec do E53: o releaseBranch do sandbox está no roadmap.config.json, não no release.config.json; o relatório do lote registra
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
