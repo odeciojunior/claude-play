@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { canon, fnv1a } from '../../../lib/plan-digest.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(HERE, '..', '..', '..');
@@ -36,9 +37,10 @@ const pyTest = (name, fn) => (PY ? test(name, { timeout: 280000 }, fn) : test(na
 
 // ---- o runtime simulado (Python). stdin: { script, args, scenario, out }.
 // agent(prompt, schema, role=, type_name=, model=) grava a chamada; subprocess.run grava cada processo (argv, shell) na mesma
-// sequencia. scenario: impl {n: resposta | {tamper}}, review {mutate: 'file'|'commit', defects: {n: [issues]}}, noBash.
+// sequencia. scenario: impl {n: resposta | {tamper}}, review {mutate: 'file'|'commit', defectsOnce}, noBash,
+// capture: true | 'tamper' | 'foreign' | 'nbsp' (o implementador roda a linha CAPTURE: do proprio prompt com o capture.mjs real).
 const HARNESS = String.raw`
-import ast, asyncio, json, os, re, subprocess, sys
+import ast, asyncio, json, os, re, shlex, subprocess, sys
 cfg = json.loads(sys.stdin.buffer.read().decode('utf-8'))
 args = cfg['args']
 sc = cfg['scenario']
@@ -71,6 +73,27 @@ def step_no(prompt):
     m = re.findall(r'[Ss]tep T(\d+) of plan', prompt)
     return int(m[-1]) if m else None
 
+def run_capture(prompt, mode):
+    lines = re.findall(r'^CAPTURE: (node .+)$', prompt, re.M)
+    if not lines:
+        raise RuntimeError('the prompt has no CAPTURE line')
+    argv = []
+    for tok in shlex.split(lines[-1]):
+        if tok == '<command>':
+            argv += ['node', '-e', 'process.exit(0)']
+            continue
+        tok = tok.replace('<k>', '1')
+        if mode == 'foreign' and tok.endswith(':1'):  # the nonce of another run: a real line outside the prefix
+            tok = 'deadbeef' + tok[tok.index(':'):]
+        argv.append(tok)
+    r = _orig_run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    line = r.stdout.decode('utf-8').rstrip()
+    if mode == 'tamper':
+        line = line.replace('"path":"', '"path":"X')
+    if mode == 'nbsp':  # a no-break space after the line: JavaScript trims it, json.loads does not
+        line += ' '
+    return {'command': 'node -e "process.exit(0)"', 'output': line, 'exit': r.returncode}
+
 async def agent(prompt, schema, role=None, type_name=None, model=None, **extra):
     rec = {'kind': 'agent', 'role': role, 'model': model, 'type_name': type_name, 'prompt': prompt, 'extra': sorted(extra.keys()), 'schema': sorted((schema or {}).get('properties', {}).keys()), 'snap': step_statuses(), 'step': step_no(prompt)}
     log_events.append(rec)
@@ -92,7 +115,10 @@ async def agent(prompt, schema, role=None, type_name=None, model=None, **extra):
             os.makedirs(os.path.dirname(p), exist_ok=True)
             with open(p, 'w', encoding='utf-8') as f:
                 f.write('// step %d, written by the simulated implementer\n' % n)
-        return {'status': 'DONE', 'summary': 'T%d done: %s' % (n, ' '.join(step.get('files') or [])), 'checks': [{'command': 'node --test t%d' % n, 'output': 'ok', 'exit': 0}]}
+        checks = [{'command': 'node --test t%d' % n, 'output': 'ok', 'exit': 0}]
+        if sc.get('capture'):
+            checks = [run_capture(prompt, sc['capture'])]
+        return {'status': 'DONE', 'summary': 'T%d done: %s' % (n, ' '.join(step.get('files') or [])), 'checks': checks}
     if role == 'task-reviewer':
         if (sc.get('review') or {}).get('raise'):
             raise RuntimeError('reviewer boom')
@@ -107,6 +133,8 @@ async def agent(prompt, schema, role=None, type_name=None, model=None, **extra):
                 f.write('// rewritten by the reviewer\n')
         elif mut == 'commit':
             _orig_run(['git', '-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-m', 'rogue'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if (sc.get('review') or {}).get('defectsOnce') and len([e for e in log_events if e.get('role') == 'task-reviewer']) == 1:
+            return {'issues': [{'severity': 'important', 'description': 'fix me'}], 'headSha': 'abc', 'clean': True, 'commitsInRange': 0, 'spec': 'fail', 'quality': 'pass'}
         return {'issues': [], 'headSha': 'abc', 'clean': True, 'commitsInRange': 0, 'spec': 'pass', 'quality': 'pass'}
     if role == 'final-reviewer':
         return {'issues': [], 'headSha': 'abc', 'clean': True, 'commitsInRange': 0}
@@ -335,6 +363,151 @@ pyTest('C3: progress.json keeps only Claude tiers and progress.mjs refuses a Gem
     assert.equal(JSON.parse(bad.stdout).code, 'tier-down');
     assert.equal(readState(sb2).steps[0].status, 'pending', 'nothing was written');
   });
+}));
+
+// ---- linha CAPTURE e checks conferidos
+// O prompt do estagio: a partir do ultimo "Mode: " (o corpo do agente fica de fora).
+const stageOf = (e) => e.prompt.slice(e.prompt.lastIndexOf('\nMode: '));
+const READ_PHRASE = 'output: read the file at path (Read, offset/limit)';
+
+pyTest('E63 AC1 capture: the implementer gets the brief CAPTURE line and the task reviewer sees path and sha256 of the real line', () => withSandbox(async (sb) => {
+  const args = launchArgs(sb);
+  const run = runScript(args, { capture: true, review: { defectsOnce: true } });
+  assert.equal(run.result.status, 'done', JSON.stringify(run.result) + run.stderr);
+  // taskId()/nonceId() of coordinator.js: the sanitized plan id plus fnv1a(id|path); the nonce prefix carries the hash of the run token
+  const id = `FX_${fnv1a(`FX|${readState(sb).plan.path}`)}`;
+  const impls = agents(run, 'implementer');
+  assert.equal(impls.filter((e) => e.step === 1).length, 2, 'T1 runs once and once more in fix mode');
+  assert.ok(impls.some((e) => /\nFix mode\. Step T1 of plan FX/.test(e.prompt)), 'the fix round is one of the prompts checked');
+  for (const e of impls) {
+    const lines = e.prompt.split('\n');
+    const at = lines.findIndex((l) => l.startsWith('CAPTURE: node '));
+    assert.ok(at > 0, `T${e.step} has a CAPTURE line`);
+    assert.match(lines[at - 1], /^HANDOFF/, 'right after the HANDOFF');
+    const head = `CAPTURE: node "${PLUGIN.replace(/\\/g, '/')}/scripts/capture.mjs" run --nonce ${fnv1a(args.runToken)}:${id}:T${e.step}:<k> --task ${id}-T${e.step} --cwd '`;
+    assert.ok(lines[at].startsWith(head), `${lines[at]}\n  does not start with\n${head}`);
+    assert.ok(lines[at].endsWith("' --brief -- <command>"), lines[at]);
+  }
+  const reviews = agents(run, 'task-reviewer');
+  assert.equal(reviews.length, 2);
+  for (const e of reviews) {
+    const stage = stageOf(e);
+    // the sha256 of the empty stdout of node -e "process.exit(0)"
+    assert.match(stage, new RegExp(`\\n\\$ node -e "process\\.exit\\(0\\)"\\nexit 0\\npath: [^\\n]*/pt-evidence/${id}-T1/\\d+-stdout\\.txt\\nsha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\\noutput: read the file at path \\(Read, offset/limit\\)\\n`));
+    assert.ok(!stage.includes('"tool":"capture"'), 'the JSON line is not pasted into the prompt');
+  }
+}));
+
+pyTest('E63 AC1 capture: a check without a line of this step that checks out keeps its command, exit and output', async () => {
+  for (const capture of [undefined, 'tamper', 'foreign']) {
+    await withSandbox(async (sb) => {
+      const run = runScript(launchArgs(sb), { capture });
+      assert.equal(run.result.status, 'done', `${capture}: ${JSON.stringify(run.result)}${run.stderr}`);
+      const stage = stageOf(agents(run, 'task-reviewer')[0]);
+      assert.ok(!stage.includes(READ_PHRASE), `${capture}: ${stage}`);
+      if (!capture) assert.ok(stage.includes('\n$ node --test t1\nexit 0\nok\n'), stage);
+      else assert.match(stage, /\n\$ node -e "process\.exit\(0\)"\nexit 0\n\{"tool":"capture",[^\n]*\}\n/, `${capture}: the line is shown as it came`);
+    });
+  }
+});
+
+// review_prompt chamado direto (no molde do teste main() resets, com a bridge carregada): um relatorio por nome, e o que cada um
+// devolveu (o prompt, ou a excecao). stdin: { script, bridge, plugin, root, reports: { nome: checks }, libFails }.
+const REVIEW_PY = String.raw`
+import json, sys
+cfg = json.loads(sys.stdin.buffer.read().decode('utf-8'))
+logs = []
+ns = {'__name__': '__agy_workflow__', 'args': {}, 'phase': lambda *a, **k: None, 'log': logs.append}
+src = open(cfg['script'], encoding='utf-8').read().split('try:\n    result = await main()')[0]
+exec(compile(src, cfg['script'], 'exec'), ns)
+exec(compile(open(cfg['bridge'], encoding='utf-8').read(), cfg['bridge'], 'exec'), ns)
+ns.update({'PLUGIN': cfg['plugin'], 'RUN_TAG': 'tag', 'ROOT': cfg['root'], 'S': {'plan': {'id': 'FX', 'path': 'docs/plans/fx/plan.md'}}})
+if cfg.get('libFails'):
+    real = ns['lib']
+    def failing(expr, payload=None):
+        if 'checkCapture' in expr:
+            raise RuntimeError('lib boom')
+        return real(expr, payload)
+    ns['lib'] = failing
+step = {'n': 1, 'title': 'a', 'brief': 'briefs/T1.md', 'files': ['a.txt']}
+out = {}
+for name, checks in cfg['reports'].items():
+    try:
+        out[name] = {'prompt': ns['review_prompt'](step, {'summary': 's', 'checks': checks})}
+    except Exception as e:
+        out[name] = {'error': '%s: %s' % (type(e).__name__, str(e)[:200])}
+print(json.dumps({'reports': out, 'logs': logs}))
+`;
+function reviewPrompts(root, reports, extra = {}) {
+  const plugin = PLUGIN.replace(/\\/g, '/');
+  const r = spawnSync(PY.cmd, [...PY.pre, '-I', '-X', 'utf8', '-c', REVIEW_PY], {
+    input: JSON.stringify({ script: SCRIPT, bridge: `${plugin}/scripts/agy-bridge.py`, plugin, root: root.replace(/\\/g, '/'), reports, ...extra }),
+    encoding: 'utf8',
+    timeout: 120000,
+  });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout.trim());
+}
+// Linhas reais do capture.mjs no repositorio do sandbox, com o prefixo que o review_prompt acima espera.
+const STEP_ID = `FX_${fnv1a('FX|docs/plans/fx/plan.md')}`;
+const STEP_PREFIX = `tag:${STEP_ID}:T1:`;
+const captureCli = (sb, ...a) => sh(sb.dir, process.execPath, [path.join(PLUGIN, 'scripts', 'capture.mjs'), ...a, '--cwd', sb.dir]);
+const runLine = (sb) => sh(sb.dir, process.execPath, [path.join(PLUGIN, 'scripts', 'capture.mjs'), 'run', '--nonce', `${STEP_PREFIX}1`, '--task', `${STEP_ID}-T1`,
+  '--cwd', sb.dir, '--brief', '--', process.execPath, '-e', 'process.exit(0)']);
+const check = (command, output) => ({ command, output, exit: 3 }); // exit 3: o exit mostrado diz se veio da linha (0) ou do relato
+
+pyTest('E63 AC1 capture: a line followed by a space that only JavaScript trims is read and the run ends done', () => withSandbox(async (sb) => {
+  const run = runScript(launchArgs(sb), { capture: 'nbsp' });
+  assert.equal(run.result.status, 'done', JSON.stringify(run.result) + run.stderr);
+  const stage = stageOf(agents(run, 'task-reviewer')[0]);
+  assert.match(stage, /\nexit 0\npath: [^\n]*-stdout\.txt\nsha256: [0-9a-f]{64}\n/);
+  assert.ok(stage.includes(READ_PHRASE), stage);
+}));
+
+pyTest('E63 AC1 capture: review_prompt reads each check with the parser of the lib and never raises on what the implementer sent', () => withSandbox(async (sb) => {
+  const line = runLine(sb);
+  const { path: file, sha256 } = JSON.parse(line);
+  const suffixes = { nbsp: ' ', formFeed: '\f', verticalTab: '\v', bom: '﻿', lineSeparator: ' ' };
+  const notText = { list: [line], toStringNull: { toString: null }, nothing: null, number: 7 };
+  const reports = {};
+  for (const [name, s] of Object.entries(suffixes)) reports[name] = [check(name, line + s)];
+  for (const [name, output] of Object.entries(notText)) reports[name] = [check(name, output)];
+  const { reports: got } = reviewPrompts(sb.dir, reports);
+  for (const name of Object.keys(reports)) assert.equal(got[name].error, undefined, `${name}: ${got[name].error}`);
+  for (const name of Object.keys(suffixes)) assert.ok(got[name].prompt.includes(`\n$ ${name}\nexit 0\npath: ${file}\nsha256: ${sha256}\n${READ_PHRASE}\n`), `${name}: ${got[name].prompt}`);
+  for (const name of Object.keys(notText)) {
+    assert.ok(got[name].prompt.includes(`\n$ ${name}\nexit 3\n`), `${name}: ${got[name].prompt}`);
+    assert.ok(!got[name].prompt.includes(READ_PHRASE), `${name}: only a text output is a capture line`);
+  }
+}));
+
+pyTest('E63 AC1 capture: a signed line that is not the line of a run keeps its output', () => withSandbox(async (sb) => {
+  const line = runLine(sb);
+  const sign = (o) => JSON.stringify({ ...o, digest: fnv1a(JSON.stringify(canon(o))) });
+  const run = { tool: 'capture', nonce: `${STEP_PREFIX}9`, exit: 0, path: '/x/stdout.txt', sha256: 'ab' };
+  const others = {
+    pairs: captureCli(sb, 'pairs', '--nonce', `${STEP_PREFIX}pairs`, '--task', `${STEP_ID}-T1`, '--prefix', STEP_PREFIX),
+    list: captureCli(sb, 'list', '--nonce', `${STEP_PREFIX}list`),
+    withCommand: sign({ ...run, command: 'slice' }),
+    textExit: sign({ ...run, exit: '0' }),
+    noPath: sign({ ...run, path: undefined }),
+    numberSha: sign({ ...run, sha256: 1 }),
+  };
+  const { reports: got } = reviewPrompts(sb.dir, { all: [check('run', line), ...Object.entries(others).map(([name, o]) => check(name, o))] });
+  const { prompt, error } = got.all;
+  assert.equal(error, undefined);
+  assert.ok(prompt.includes(`\n$ run\nexit 0\npath: ${JSON.parse(line).path}\n`), prompt);
+  for (const [name, output] of Object.entries(others)) assert.ok(prompt.includes(`\n$ ${name}\nexit 3\n${output.slice(-600)}\n`), `${name}: ${prompt}`);
+  assert.ok(!prompt.includes('None'), prompt);
+}));
+
+pyTest('E63 AC1 capture: when the lib call of the checks fails, review_prompt logs it and shows every output', () => withSandbox(async (sb) => {
+  const line = runLine(sb);
+  const { reports: got, logs } = reviewPrompts(sb.dir, { all: [check('first', line), check('second', 'plain output')] }, { libFails: true });
+  const { prompt, error } = got.all;
+  assert.equal(error, undefined);
+  assert.ok(prompt.includes(`\n$ first\nexit 3\n${line.slice(-600)}\n$ second\nexit 3\nplain output\n`), prompt);
+  assert.ok(logs.some((l) => /lib boom/.test(l)), JSON.stringify(logs));
 }));
 
 // ---- guarda read-only

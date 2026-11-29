@@ -82,6 +82,11 @@ const big = chunks.map((c) => len(c)).find((n) => n > p.cap);
 return { chunks, big: big === undefined ? null : big };
 """
 
+# The line of each check output that checkCapture accepts, parsed here and only here: a text output, trimmed as the lib trims
+# it. null for anything else.
+JS_CAPTURE_LINES = r"""p.outputs.map((o) => typeof o === 'string' && checkCapture(o, { noncePrefix: p.prefix }).ok
+  ? JSON.parse(o.replace(/\s+$/, '')) : null)"""
+
 # ---------------------------------------------------------------- run-wide state (module globals)
 PLUGIN = None
 A = None
@@ -325,6 +330,27 @@ def nonce_of():
     global SEQ
     SEQ += 1
     return '%s-%d' % (RUN_TAG, SEQ)
+
+
+def _proofs_prefix(pattern):
+    # pfx of coordinator.js, the whole expression in Node: the plan id sanitized and cut at 55, plus fnv1a(id|path).
+    return lib("String(p.id).replace(%s, '_').slice(0, 55) + '_' + fnv1a(String(p.id) + '|' + p.path)" % pattern,
+               {'id': S['plan']['id'], 'path': S['plan']['path']})
+
+
+def task_id():
+    """The task id of the capture files (taskId of coordinator.js): unique per plan."""
+    return _proofs_prefix('/[^A-Za-z0-9._-]/g')
+
+
+def nonce_id():
+    """The plan part of a capture nonce (nonceId of coordinator.js)."""
+    return _proofs_prefix('/[^A-Za-z0-9:._@-]/g')
+
+
+def capture_prefix(s):
+    """The nonce prefix of the captures of a step in this run: those of another run or step do not count."""
+    return '%s:%s:T%s:' % (RUN_TAG, nonce_id(), s['n'])
 
 
 def progress_read(nonce, page=None):
@@ -585,6 +611,7 @@ def impl_prompt(s, defects):
         'Repository: %s. Read the brief of the step first: %s (plan constraints, files, checks and the interfaces this step consumes). Never read the plan file.' % (ROOT, brief_of(s)),
         'Files of this step: %s.' % (', '.join(files_of(s)) if files_of(s) else 'none (this step writes no file)'),
         '\n'.join(handoffs) if handoffs else 'HANDOFF: none (no dependency of this step left a handoff).',
+        'CAPTURE: node "%s/scripts/capture.mjs" run --nonce %s<k> --task %s-T%s --cwd %s --brief -- <command>' % (PLUGIN, capture_prefix(s), task_id(), s['n'], shq(ROOT)),
         'This step is external and the owner authorized it (plan:T%s@%s): perform the external effect exactly as the brief says, once, and report what happened.' % (s['n'], S['plan']['digest']) if s.get('external') else '',
         prev,
         'Rules:',
@@ -594,10 +621,34 @@ def impl_prompt(s, defects):
     return '\n'.join([p for p in parts if p])
 
 
+def is_run_line(line):
+    """True for the line of a capture.mjs run: no command field (line, pairs, list, slice and prune have one) and its exit, path and sha256."""
+    return (isinstance(line, dict) and 'command' not in line and type(line.get('exit')) is int
+            and isinstance(line.get('path'), str) and isinstance(line.get('sha256'), str))
+
+
+def checks_text(s, checks):
+    """The checks of a report for the reviewer (a small port of fmtChecks): the line of a run of this execution and step that
+    checkCapture accepts shows its exit, path and sha256; any other output shows its tail. The report never ends the run."""
+    try:
+        lines = lib(JS_CAPTURE_LINES, {'outputs': [c.get('output') for c in checks], 'prefix': capture_prefix(s)})
+    except Exception as e:
+        _log('the capture lines of step T%s could not be checked: %s: %s' % (s['n'], type(e).__name__, str(e)[:300]))
+        lines = [None] * len(checks)
+    shown = []
+    for c, line in zip(checks, lines):
+        if is_run_line(line):
+            shown.append('$ %s\nexit %s\npath: %s\nsha256: %s\noutput: read the file at path (Read, offset/limit)'
+                         % (c.get('command'), line['exit'], line['path'], line['sha256']))
+        else:
+            shown.append('$ %s\nexit %s\n%s' % (c.get('command'), c.get('exit'), tail_of(c.get('output'), 600)))
+    return '\n'.join(shown)
+
+
 def review_prompt(s, rep):
     paths = ' '.join(shq(f) for f in files_of(s))
     if isinstance(rep, dict) and isinstance(rep.get('checks'), list) and rep['checks']:
-        checks = '\n'.join('$ %s\nexit %s\n%s' % (c.get('command'), c.get('exit'), tail_of(c.get('output'), 600)) for c in rep['checks'])
+        checks = checks_text(s, rep['checks'])
     else:
         checks = '(no checks reported)'
     if not isinstance(rep, dict):
