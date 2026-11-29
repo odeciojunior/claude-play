@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-28 | E54 | E54 criteria compared: AC1 e AC2 atendidos | `docs/reports/2026-11-28-E54-roteiro-publicacao.md` |
+| 2026-11-28 | E54 | productivity-tools 2.7.0 (tag productivity-tools--v2.7.0 e456b8b) e marketplace-tools 1.4.0 (tag marketplace-tools--v1.4.0 5446ce8) publicados em main (fb25469); cache 2.7.0 e 1.4.0 conferido | `fb25469` |
+| 2026-11-28 | E42, E43, E44, E45, E46, E47, E48, E49, E50, E51, E52, E53 | E42, E43, E44, E45, E46, E47, E48, E49, E50, E51, E52, E53 integrada(s) em main via release/pos-2.6.0 | `fb25469` |
+| 2026-11-28 | - | checker atualizado 1.7.0 -> 2.7.0 | `check-roadmap.mjs` |
 | 2026-11-28 | E54 | DEC-044 recorded: exceção R1 aprovada pelo dono (check-roadmap.mjs 2.7.0, flow.test.mjs 1/1, check-roadmap.test.mjs 8/8 sem invalidar lote E53) | `decisions.md` |
 | 2026-11-28 | E53 | E53 criteria compared: AC1 e AC2 atendidos; pendências de E43 (runToken), DEC-033 (vitest) e E51 (--model) fechadas | `docs/plans/pos-2-6-0-E53/spec.md` |
 | 2026-11-28 | E53 | measurements.md created and E53 batch total recorded (US$ 15,23 / 18,00; 3 válidas, 1 inválida) | `docs/reports/2026-11-28-E53-linha-de-base-parada-retomada.md` |
