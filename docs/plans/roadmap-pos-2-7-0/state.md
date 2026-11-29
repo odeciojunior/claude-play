@@ -15,7 +15,7 @@ Estratégia v1.3 -- 2026-11-29
 | E59 | nao-iniciado | - | - |
 | E60 | nao-iniciado | - | - |
 | E61 | nao-iniciado | - | - |
-| E62 | nao-iniciado | - | - |
+| E62 | executando | `e/pos-2.7.0-E62` | Executar as 4 tarefas do plano (docs/plans/pos-2-7-0-E62/plan.md, d3df308) e integrar primeiro |
 | E63 | nao-iniciado | - | - |
 | E64 | nao-iniciado | - | - |
 | E65 | nao-iniciado | - | - |
@@ -34,4 +34,5 @@ Estratégia v1.3 -- 2026-11-29
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
+| e/pos-2.7.0-E62 | viva | - |
 <!-- /roadmap:inflight -->
