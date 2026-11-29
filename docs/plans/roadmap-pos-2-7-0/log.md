@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E61 | branch e/pos-2.7.0-E61 deleted (merged at be5f03a) and worktree removed | `be5f03a` |
+| 2026-11-29 | E61 | E61 criteria compared: none changed | `docs/plans/pos-2-7-0-E61/spec.md` |
+| 2026-11-29 | E61 | E61 merged into release/pos-2.7.0; G1 a G4 e G6 verdes (2877 pass, 0 fail, 2 skipped); G1, G2 e G5 repetidos depois do merge | `be5f03a` |
 | 2026-11-29 | E56 | E56 spec e plano aprovados por revisão opus delegada; teto do workflow +300 caracteres; R7 estende a checagem ao plan-tool sob a issue #33; execução iniciada | `docs/plans/pos-2-7-0-E56/spec.md` |
 | 2026-11-29 | E60 | branch e/pos-2.7.0-E60 deleted (merged at dbf0604) and worktree removed | `dbf0604` |
 | 2026-11-29 | E60 | E60 criteria compared: none changed | `docs/plans/pos-2-7-0-E60/spec.md` |
