@@ -1115,7 +1115,7 @@ pyTest('T6 preflight: a failing setup command, a red baseline and an invalid bas
 pyTest('T6 run: an external task that is not authorized holds the deliverable before its implementer runs', () => {
   const repo = makeRunRepo();
   try {
-    const t2 = { external: true, externalDedupe: 'check the outbox' };
+    const t2 = { external: true, externalDedupe: 'check the outbox', testFirst: { exempt: 'the external effect runs once' } };
     const p2 = plan2Text(t2);
     const over = { 'plan-author': authorWrites(path.join(artDir(repo, 'E1'), 'plan.md'), p2), 'plan-review': REVIEW_OK({ measuredPlanBlob: gitBlob(p2) }) };
     const held = runWorkflow(runArgs(repo), runResponses(repo, over));
