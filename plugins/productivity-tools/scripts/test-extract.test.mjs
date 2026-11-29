@@ -24,14 +24,14 @@ const SUITE = [
   "",
 ].join('\n');
 
-function run(reporter) {
+function run(reporter, source = SUITE) {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-extract-'));
   try {
     fs.mkdirSync(path.join(dir, 'suite'));
     const file = path.join(dir, 'suite', 'big.test.js');
-    fs.writeFileSync(file, SUITE);
+    fs.writeFileSync(file, source);
     const r = spawnSync(process.execPath, ['--test', `--test-reporter=${reporter}`, file], { encoding: 'utf8', env });
     return { text: r.stdout, exit: r.status };
   } finally {
@@ -842,3 +842,120 @@ test('allTestNames: TAP real desfaz o escape de # e barra invertida nos nomes', 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// E60: formato e contagens saem do resumo do runner, nao da primeira linha que parece um resumo.
+const SPEC_BLOCK_2 = [
+  '✔ um (0.4ms)',
+  '✔ dois (0.2ms)',
+  'ℹ tests 2',
+  'ℹ suites 0',
+  'ℹ pass 2',
+  'ℹ fail 0',
+  'ℹ skipped 0',
+];
+const TAP_BLOCK_2 = [
+  'TAP version 13',
+  'ok 1 - um',
+  'ok 2 - dois',
+  '1..2',
+  '# tests 2',
+  '# suites 0',
+  '# pass 2',
+  '# fail 0',
+  '# skipped 0',
+];
+const SPEC_WITH_TAP_LINE = [
+  '# tests 999',
+  '✔ um (0.4ms)',
+  '✔ dois (0.2ms)',
+  '✔ tres (0.1ms)',
+  'ℹ tests 3',
+  'ℹ suites 0',
+  'ℹ pass 3',
+  'ℹ fail 0',
+  'ℹ skipped 0',
+].join('\n');
+const GREEN_2 = { exit: 0, total: 2, pass: 2, fail: 0, skipped: 0, failedNames: [] };
+
+test('E60 AC1 tap: linhas de contagem antes do resumo nao valem', () => {
+  const text = [
+    'TAP version 13',
+    '# tests 999',
+    '# pass 999',
+    '# Subtest: um',
+    'ok 1 - um',
+    '# pass 999',
+    'ok 2 - dois',
+    '1..2',
+    '# tests 2',
+    '# suites 0',
+    '# pass 2',
+    '# fail 0',
+    '# skipped 0',
+  ].join('\n');
+  assert.deepEqual(extractTests(text, 0), { format: 'node-tap', ...GREEN_2 });
+});
+
+test('E60 AC1 spec: linhas de contagem antes do resumo nao valem', () => {
+  const text = ['ℹ tests 999', 'ℹ pass 999', ...SPEC_BLOCK_2].join('\n');
+  assert.deepEqual(extractTests(text, 0), { format: 'node-spec', ...GREEN_2 });
+});
+
+test('E60 AC1 real: console.log de um teste em tap nao infla o total', () => {
+  const { text, exit } = run('tap', [
+    "const { test } = require('node:test');",
+    "test('imprime', () => { console.log('tests 998'); });",
+    "test('outro', () => {});",
+    '',
+  ].join('\n'));
+  assert.match(text, /^# tests 998$/m, 'a linha impressa pelo teste sai antes do resumo');
+  assert.deepEqual(extractTests(text, exit), { format: 'node-tap', ...GREEN_2 });
+});
+
+test('E60 AC3 (a): linha crua # tests 999 numa saida spec nao troca o formato', () => {
+  assert.deepEqual(extractTests(SPEC_WITH_TAP_LINE, 0), {
+    format: 'node-spec', exit: 0, total: 3, pass: 3, fail: 0, skipped: 0, failedNames: [],
+  });
+});
+
+test('E60 AC3 (b): linha # tests 999 antes do resumo do vitest', () => {
+  const text = ['# tests 999', VITEST_PASS].join('\n');
+  assert.deepEqual(extractTests(text, 0), {
+    format: 'vitest', exit: 0, total: 97, pass: 97, fail: 0, skipped: 0, failedNames: null,
+  });
+});
+
+for (const message of ['saída:\n      Tests  5 passed (5)', 'saída:\n      ℹ tests 50']) {
+  test(`E60 AC3 (c): spec real com ${JSON.stringify(message)} na mensagem do erro`, () => {
+    const { text, exit } = run('spec', [
+      "const { test } = require('node:test');",
+      "test('passa', () => {});",
+      `test('quebra', () => { throw new Error(${JSON.stringify(message)}); });`,
+      '',
+    ].join('\n'));
+    const echoed = message.split('\n')[1].trim();
+    assert.ok(stripAnsi(text).split('\n').some((l) => /^\s/.test(l) && l.trim() === echoed), 'a mensagem sai recuada');
+    assert.deepEqual(extractTests(text, exit), {
+      format: 'node-spec', exit: 1, total: 2, pass: 1, fail: 1, skipped: 0, failedNames: ['quebra'],
+    });
+    assert.deepEqual([...allTestNames(text)].sort(), ['passa', 'quebra']);
+  });
+}
+
+test('E60 AC3 (d): allTestNames de uma saida spec com linha # tests devolve os nomes do spec', () => {
+  assert.deepEqual([...allTestNames(SPEC_WITH_TAP_LINE)].sort(), ['dois', 'tres', 'um']);
+});
+
+test('E60 AC4: com varias linhas Tests do vitest vale a ultima', () => {
+  const text = ['      Tests  3 passed (3)', '      Tests  1 failed | 4 passed (5)'].join('\n');
+  assert.deepEqual(extractTests(text, 1), {
+    format: 'vitest', exit: 1, total: 5, pass: 4, fail: 1, skipped: 0, failedNames: null,
+  });
+});
+
+for (const [format, block] of [['node-spec', SPEC_BLOCK_2], ['node-tap', TAP_BLOCK_2]]) {
+  test(`E60 C5 ${format}: linhas soltas tests depois do resumo nao valem`, () => {
+    const text = [...block, '# tests 800', 'ℹ tests 800'].join('\n');
+    assert.deepEqual(extractTests(text, 0), { format, ...GREEN_2 });
+  });
+}

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Extrator deterministico da saida do node:test (TAP e spec) e do resumo do vitest, com o ANSI removido antes de decidir o formato.
+// Formato e contagens saem da ultima linha de resumo valida (runnerSummary).
 // Puro: o exit vem de quem chama. No vitest failedNames e null porque os nomes nao sao lidos.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -23,18 +24,6 @@ function cleanName(raw) {
 
 // node:test TAP escapes `#` and `\` in names (`issue \#12`); undo it after cleanName, which needs the raw `# SKIP`.
 const tapName = (raw) => cleanName(raw).replace(/\\([#\\])/g, '$1');
-
-function summary(lines, re) {
-  const out = {};
-  for (const key of ['tests', 'pass', 'fail', 'skipped']) {
-    const rx = new RegExp(String.raw`^\s*${re}\s+${key}\s+(\d+)\s*$`);
-    for (const l of lines) {
-      const m = rx.exec(l);
-      if (m) { out[key] = Number(m[1]); break; }
-    }
-  }
-  return out;
-}
 
 function tapNames(lines) {
   const names = [];
@@ -75,10 +64,9 @@ function specNames(lines) {
 
 const VITEST_TESTS = /^\s*Tests\s+(.+?)\s+\((\d+)\)\s*$/;
 
-// Vale a ultima linha Tests: o resumo vem no fim, depois do que os testes imprimem. todo e expected fail nao entram.
-function vitestSummary(lines) {
-  const m = lines.map((l) => VITEST_TESTS.exec(l)).findLast(Boolean);
-  if (!m) return null;
+// Contagens de uma linha Tests; todo e expected fail nao entram.
+function vitestSummary(line) {
+  const m = VITEST_TESTS.exec(line);
   const counts = { total: Number(m[2]), pass: 0, fail: 0, skipped: 0 };
   const keys = { passed: 'pass', failed: 'fail', skipped: 'skipped' };
   for (const part of m[1].split('|')) {
@@ -86,6 +74,37 @@ function vitestSummary(lines) {
     if (p) counts[keys[p[2]]] = Number(p[1]);
   }
   return counts;
+}
+
+// Bloco do resumo do node que comeca em lines[at]: "<prefixo> tests N" em coluna 0 e as linhas contiguas do mesmo prefixo.
+// Vale a 1a ocorrencia de cada chave; sem pass nao e resumo.
+function nodeBlock(lines, at) {
+  const head = /^(#|ℹ) tests (\d+)\s*$/.exec(lines[at]);
+  if (!head) return null;
+  const [, prefix, total] = head;
+  const entry = new RegExp(String.raw`^${prefix} (\w+) ([\d.]+)\s*$`);
+  const found = new Map([['tests', Number(total)]]);
+  for (let i = at + 1; i < lines.length; i++) {
+    const m = entry.exec(lines[i]);
+    if (!m) break;
+    if (!found.has(m[1])) found.set(m[1], Number(m[2]));
+  }
+  if (!found.has('pass')) return null;
+  const counts = { total: found.get('tests'), pass: found.get('pass'), fail: found.get('fail') ?? null, skipped: found.get('skipped') ?? null };
+  return { at, format: prefix === '#' ? 'node-tap' : 'node-spec', counts };
+}
+
+// Resumo do runner que rodou, ou null: vence a ultima linha de resumo valida, porque o runner o imprime depois do que os testes imprimem.
+function runnerSummary(lines) {
+  const blocks = lines.map((_, i) => nodeBlock(lines, i)).filter(Boolean);
+  // A secao "failing tests" do spec reimprime as mensagens de erro depois do resumo: dali em diante nada disputa.
+  const spec = blocks.findLast((b) => b.format === 'node-spec');
+  const cut = spec ? lines.findIndex((l, i) => i > spec.at && /^✖ failing tests:\s*$/.test(l)) : -1;
+  const end = cut < 0 ? lines.length : cut;
+  const block = blocks.findLast((b) => b.at < end);
+  const vitestAt = lines.slice(0, end).findLastIndex((l) => VITEST_TESTS.test(l));
+  if (vitestAt > (block?.at ?? -1)) return { format: 'vitest', counts: vitestSummary(lines[vitestAt]) };
+  return block ? { format: block.format, counts: block.counts } : null;
 }
 
 // Todos os nomes (ok, not ok, skip, todo), sem suites e sem a secao "failing tests" do spec.
@@ -126,40 +145,22 @@ function specAllNames(lines) {
 
 export function allTestNames(text) {
   const lines = stripAnsi(text).split(/\r?\n/);
-  if (lines.some((l) => /^\s*# tests\s+\d+\s*$/.test(l))) return tapAllNames(lines);
-  if (lines.some((l) => /^\s*ℹ tests\s+\d+\s*$/.test(l))) return specAllNames(lines);
+  const format = runnerSummary(lines)?.format;
+  if (format === 'node-tap') return tapAllNames(lines);
+  if (format === 'node-spec') return specAllNames(lines);
   return [];
 }
 
 export function extractTests(text, exit) {
   const lines = stripAnsi(text).split(/\r?\n/);
-  let format = 'unknown';
-  let counts = {};
-  let names = [];
-  if (lines.some((l) => /^\s*# tests\s+\d+\s*$/.test(l))) {
-    format = 'node-tap';
-    counts = summary(lines, '#');
-    names = tapNames(lines);
-  } else if (lines.some((l) => /^\s*ℹ tests\s+\d+\s*$/.test(l))) {
-    format = 'node-spec';
-    counts = summary(lines, 'ℹ');
-    names = specNames(lines);
-  } else {
-    const vitest = vitestSummary(lines);
-    if (vitest) return { format: 'vitest', exit, ...vitest, failedNames: null };
+  const found = runnerSummary(lines);
+  if (!found) {
+    return { format: 'unknown', exit, total: null, pass: null, fail: null, skipped: null, failedNames: [] };
   }
-  if (format === 'unknown') {
-    return { format, exit, total: null, pass: null, fail: null, skipped: null, failedNames: [] };
-  }
-  return {
-    format,
-    exit,
-    total: counts.tests ?? null,
-    pass: counts.pass ?? null,
-    fail: counts.fail ?? null,
-    skipped: counts.skipped ?? null,
-    failedNames: [...new Set(names)].sort(),
-  };
+  const { format, counts } = found;
+  if (format === 'vitest') return { format, exit, ...counts, failedNames: null };
+  const names = format === 'node-tap' ? tapNames(lines) : specNames(lines);
+  return { format, exit, ...counts, failedNames: [...new Set(names)].sort() };
 }
 
 // E36: subcomando removed. Confere testes removidos declarados (removedTests) contra a base, HEAD e a saida gravada.
