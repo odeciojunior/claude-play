@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | - | strategy v1.3: absorbs DEC-016, DEC-017 (revisão opus aprovada por opus delegado; gates aceitos pelo preflight, critérios de E56 e E62 a E64 e E67, REQ-055 a REQ-058, REQ-026 ao E63) | `docs/plans/2026-11-29-roadmap-pos-2-7-0.md` |
 | 2026-11-29 | - | strategy v1.2: absorbs DEC-015 (revisão aprovada pelo dono; alinha E66 à Fase 4, embed/parseVerifyTag no E56, risco integrate no E61 e ajustes em E55, E60, E67, E68, E69, G4, sources e README) | `docs/plans/2026-11-29-roadmap-pos-2-7-0.md` |
 | 2026-11-29 | - | com o sim do dono, um comentário de triagem publicado em cada uma das 17 issues abertas; nenhuma fechada, nenhuma resolvida em bd516a1 | `https://github.com/odeciojunior/claude-play/issues` |
 | 2026-11-29 | - | plano v1.1 aprovado pelo dono no chat e commitado em release/pos-2.7.0 (base bd516a1), criado em worktree; pendência de criação do branch cumprida | `08fc2c8` |

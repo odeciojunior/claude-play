@@ -1,11 +1,11 @@
-Estratégia v1.2 -- 2026-11-29
+Estratégia v1.3 -- 2026-11-29
 
 <!-- roadmap:now -->
-1. Escrever a spec do E55. Runs: executor. Approves: opus por delegação. Depends on: -.
-2. Escrever a spec do E60. Runs: executor. Approves: opus por delegação. Depends on: -.
-3. Escrever a spec do E61. Runs: executor. Approves: opus por delegação. Depends on: -.
-4. Escrever a spec do E62. Runs: executor. Approves: opus por delegação. Depends on: -.
-5. Escrever a spec do E68. Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Gerar spec e plano do E55 com /productivity-tools:roadmap-release em plan-only. Runs: dono (digita o comando). Approves: opus por delegação. Depends on: -.
+2. Gerar spec e plano do E60 com /productivity-tools:roadmap-release em plan-only. Runs: dono (digita o comando). Approves: opus por delegação. Depends on: -.
+3. Gerar spec e plano do E61 com /productivity-tools:roadmap-release em plan-only. Runs: dono (digita o comando). Approves: opus por delegação. Depends on: -.
+4. Gerar spec e plano do E62 com /productivity-tools:roadmap-release em plan-only. Runs: dono (digita o comando). Approves: opus por delegação. Depends on: -.
+5. Gerar spec e plano do E68 com /productivity-tools:roadmap-release em plan-only. Runs: dono (digita o comando). Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |

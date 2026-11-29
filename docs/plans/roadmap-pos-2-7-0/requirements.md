@@ -17,7 +17,7 @@
 | REQ-012 | A execução que criou o worktree _integracao o remove antes do erro de alvo igual ao branch de integração sem autorização, ou o erro diz o caminho e o comando de remoção | functional | SRC-10, SRC-13, SRC-17 | E59 | coberto |
 | REQ-013 | Há teste da releitura com agente que não devolve resposta | non-functional | SRC-10, SRC-18 | E59 | coberto |
 | REQ-014 | A contagem de testes usa o resumo do runner, e a saída dos testes não infla o total, nos caminhos js e agy | functional | SRC-10, SRC-22 | E60 | coberto |
-| REQ-015 | O fecho pelo estado e o integrate mantêm célula e log dentro do limite: SHAs de 12 hex sem repetição e, perto do limite, resumo com referência à lista completa | functional | SRC-10, SRC-20, DEC-014 | E61 | coberto |
+| REQ-015 | O fecho pelo estado e o integrate gravam SHAs de 12 hex sem repetição | functional | SRC-10, SRC-20, DEC-014 | E61 | coberto |
 | REQ-016 | O teste de processos espera o processo sumir e não mata um PID reaproveitado | non-functional | SRC-10, SRC-24 | E62 | coberto |
 | REQ-017 | No ciclo de desenvolvimento, o aviso de clone não chama o arquivo do repositório de cópia do cache | functional | SRC-10, SRC-24 | E62 | coberto |
 | REQ-018 | O comentário do preflight nomeia a medida antecipada como a primeira chamada de agente | non-functional | SRC-10, SRC-17 | E62 | coberto |
@@ -28,10 +28,10 @@
 | REQ-023 | O caminho agy usa as correções de captura da 2.6.0: corte por 12 hexadecimais, linha gravada e pares por script | functional | SRC-02 | E63 | coberto |
 | REQ-024 | O comportamento que a 2.7.0 acrescentou à captura e à retomada do caminho js está portado ao agy ou registrado como lacuna | functional | SRC-02, SRC-14 | E63 | a-esclarecer |
 | REQ-025 | A retomada no agy não reintroduz a liberação de paralelo, inclusive em retorno antecipado, merge inacabado e queda | functional | SRC-10, SRC-23 | E63 | coberto |
-| REQ-026 | O texto próprio do agy sobre tarefas já commitadas é corrigido como o do caminho js ou registrado como lacuna | functional | SRC-06 | E55 | a-esclarecer |
+| REQ-026 | O texto próprio do agy sobre tarefas já commitadas diz o que foi commitado, como o do caminho js | functional | SRC-06 | E63 | coberto |
 | REQ-027 | O roadmap-release agy aplica o piso de testes removidos nos portões e no merge | functional | SRC-03 | E64 | coberto |
-| REQ-028 | As revisões de plano e final do agy recebem a cláusula de testes removidos, e os campos de saída dos portões existem | functional | SRC-03 | E64 | coberto |
-| REQ-029 | No agy, o plano congelado dispensa a spec na checagem e o pulo da spec compara o blob | functional | SRC-03, SRC-14 | E64 | a-esclarecer |
+| REQ-028 | As revisões de plano e final do agy recebem a cláusula de testes removidos | functional | SRC-03 | E64 | coberto |
+| REQ-029 | No agy, o plano congelado dispensa a spec na checagem | functional | SRC-03, SRC-14 | E64 | a-esclarecer |
 | REQ-030 | A execução de comandos e o registro de veredito do agy estão em paridade ou registrados como lacuna | functional | SRC-03, SRC-14 | E64 | a-esclarecer |
 | REQ-031 | A spec do gerador de pacote agy define como os agentes do Claude Code ficam fora do pacote | functional | SRC-04, SRC-14 | E65 | a-esclarecer |
 | REQ-032 | A spec define a origem de cada plugin no marketplace agy como estrutura | functional | SRC-04 | E65 | coberto |
@@ -47,14 +47,18 @@
 | REQ-042 | Reduzir o que o haiku copia nas leituras assinadas | functional | SRC-05 | - | fora-de-escopo: DEC-009: o gatilho medido não disparou |
 | REQ-043 | Aspas só quando necessárias no coordinator (P01) | functional | SRC-10, SRC-19 | - | fora-de-escopo: DEC-004 |
 | REQ-044 | Investigar o teste instável da descoberta por páginas (P02) | non-functional | SRC-10, SRC-24 | - | fora-de-escopo: DEC-004: falhou uma vez e não se repetiu |
-| REQ-045 | Impedir por código que o arnês grave um commit diferente do candidato exigido pela conferência do lote | functional | SRC-13, SRC-25 | - | fora-de-escopo: mitigado por procedimento (SRC-13); reavaliar junto com a DEC-005 se houver lote |
+| REQ-045 | Impedir por código que o arnês grave um commit diferente do candidato exigido pela conferência do lote | functional | SRC-13, SRC-25 | - | fora-de-escopo: DEC-017, mitigado por procedimento (SRC-13); reavaliar com a DEC-005 se houver lote |
 | REQ-046 | O checker não conta marcadores dentro de Changelog e Histórico de versões | functional | SRC-21 | E68 | coberto |
 | REQ-047 | A referência de revisão do tracker manda ratificar a decisão do executor que a revisão cita | functional | SRC-21 | E68 | coberto |
 | REQ-048 | A conferência do lote recebe o entregável por argumento | functional | SRC-25 | E69 | coberto |
-| REQ-049 | O run-batch tira uma lista fechada de variáveis herdadas, mantém o login, define CLAUDE_CONFIG_DIR e recusa chave de API herdada sem opção explícita | functional | SRC-25 | E69 | coberto |
+| REQ-049 | O run-batch monta o ambiente do claude: tira uma lista fechada de variáveis herdadas, mantém o login e define CLAUDE_CONFIG_DIR | functional | SRC-25 | E69 | coberto |
 | REQ-050 | O run-batch registra as sessões extras no aggregate.json | functional | SRC-25 | E69 | coberto |
 | REQ-051 | Mudar a cópia do comando de grupo e as aspas pedidas na #36 | functional | SRC-19 | - | fora-de-escopo: DEC-010 |
 | REQ-052 | Vitest com dois blocos dá formato desconhecido e o portão usa o total do vitest | functional | SRC-22 | - | fora-de-escopo: DEC-010 |
 | REQ-053 | Subcomandos do tracker para medições, publicações, remoção de pendência e lista do agora | functional | SRC-21 | - | fora-de-escopo: DEC-012 |
 | REQ-054 | Ler o releaseBranch do roadmap.config.json para ligar a medida antecipada | functional | SRC-17 | - | fora-de-escopo: DEC-011 |
+| REQ-055 | Perto do limite de célula, o fecho pelo estado e o integrate resumem a evidência com referência à lista completa | functional | SRC-10, SRC-20, DEC-014 | E61 | coberto |
+| REQ-056 | O resultado de um portão agy lido da captura traz outPath e outSha | functional | SRC-03 | E64 | coberto |
+| REQ-057 | No agy, o pulo da spec compara o blob da spec | functional | SRC-03, SRC-14 | E64 | a-esclarecer |
+| REQ-058 | O run-batch recusa chave de API herdada sem a opção que a permite | functional | SRC-25 | E69 | coberto |
 <!-- /roadmap:requirements -->
