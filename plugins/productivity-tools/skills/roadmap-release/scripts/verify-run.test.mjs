@@ -765,12 +765,18 @@ test('E33 procs: on Windows a live listener reached only through its ancestor is
   const parent = spawn(process.execPath, ['-e', parentSrc, dir], { stdio: ['ignore', 'pipe', 'ignore'] });
   let childPid = 0;
   let grandPid = 0;
-  const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
+  let childCreated = null;
+  let grandCreated = null;
   try {
     const line = await new Promise((res, rej) => { let s = ''; parent.stdout.on('data', (d) => { s += d; if (s.includes('\n')) res(s.trim()); }); setTimeout(() => rej(new Error('no port within 10 s')), 10000); });
     const [cp, gp, port] = line.split(' ').map(Number);
     childPid = cp;
     grandPid = gp;
+    // both dates are read before either is asserted, so one that cannot be read does not leave the other process behind
+    childCreated = createdOf(childPid);
+    grandCreated = createdOf(grandPid);
+    assert.ok(Number.isFinite(childCreated), `no creation date for the listener, pid ${childPid}: without it the process is not ended and may stay orphaned`);
+    assert.ok(Number.isFinite(grandCreated), `no creation date for the detached grandchild, pid ${grandPid}: without it the process is not ended and may stay orphaned`);
     // the real listings and the real taskkill, recorded on the way
     const kills = [];
     const run = (cmd, args, opts) => { const r = spawnSync(cmd, args, opts); if (cmd === 'taskkill') kills.push({ args, status: r.status }); return r; };
@@ -783,12 +789,13 @@ test('E33 procs: on Windows a live listener reached only through its ancestor is
     assert.deepEqual(kills.find((k) => k.args[1] === String(parent.pid)), { args: ['/PID', String(parent.pid), '/T', '/F'], status: 0 }, JSON.stringify(kills));
     assert.ok(o.ended.includes(childPid) && o.ended.includes(parent.pid), JSON.stringify(o));
     assert.deepEqual(o.failed, []);
-    await new Promise((res) => setTimeout(res, 500));
-    assert.ok(gone(childPid), 'the listener is no longer running');
-    assert.ok(gone(grandPid), 'the detached grandchild of the listener is no longer running');
+    assert.ok(await waitGone(childPid, childCreated), 'the listener is no longer running');
+    assert.ok(await waitGone(grandPid, grandCreated), 'the detached grandchild of the listener is no longer running');
   } finally {
+    // grandchild, child, parent, so that none is left without someone to end it; each only while it is still the same process
+    endIfSame(grandPid, grandCreated);
+    endIfSame(childPid, childCreated);
     if (parent.exitCode === null && parent.signalCode === null) parent.kill();
-    for (const pid of [childPid, grandPid]) if (pid) { try { process.kill(pid); } catch { /* already gone */ } }
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -799,10 +806,13 @@ test('E33 procs: on Windows a listener on ::1 is found through its ancestor and 
   const parentSrc = `const c=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(childSrc)}],{stdio:['ignore','pipe','ignore']});c.stdout.on('data',d=>process.stdout.write(c.pid+' '+d+'\\n'));setInterval(()=>{},1000);`;
   const parent = spawn(process.execPath, ['-e', parentSrc, dir], { stdio: ['ignore', 'pipe', 'ignore'] });
   let childPid = 0;
+  let childCreated = null;
   try {
     const line = await new Promise((res, rej) => { let s = ''; parent.stdout.on('data', (d) => { s += d; if (s.includes('\n')) res(s.trim()); }); setTimeout(() => rej(new Error('no port within 10 s')), 10000); });
     const [cp, port] = line.split(' ').map(Number);
     childPid = cp;
+    childCreated = createdOf(childPid);
+    assert.ok(Number.isFinite(childCreated), `no creation date for the listener, pid ${childPid}: without it the process is not ended and may stay orphaned`);
     const o = await new Promise((res) => { const c = spawn(process.execPath, [SCRIPT, 'procs', enc(sign({ nonce: NONCE, wt: dir, ports: [port, port] }))], { stdio: ['ignore', 'pipe', 'pipe'] }); let s = ''; c.stdout.on('data', (d) => { s += d; }); c.on('close', (code) => res({ code, s })); });
     const json = JSON.parse(o.s);
     assert.equal(o.code, 0, o.s);
@@ -812,8 +822,8 @@ test('E33 procs: on Windows a listener on ::1 is found through its ancestor and 
     assert.ok(json.ended.includes(parent.pid) && json.ended.includes(childPid), o.s);
     assert.deepEqual(json.failed, [], o.s);
   } finally {
+    endIfSame(childPid, childCreated);
     if (parent.exitCode === null && parent.signalCode === null) parent.kill();
-    if (childPid) { try { process.kill(childPid); } catch { /* already gone */ } }
     rmSync(dir, { recursive: true, force: true });
   }
 });
