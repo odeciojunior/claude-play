@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { checkPureSource } from './embed.mjs';
 import { findDataBlocks, readDataBlock, replaceDataBlock } from '../lib/data-block.mjs';
 import { checkSpec, checkRemovedTests, loadRoadmap, main, summarize, formatRecords } from './spec-tool.mjs';
+import * as ST from './spec-tool.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LIB = path.join(HERE, '..', 'lib', 'data-block.mjs');
@@ -183,6 +184,66 @@ test('acceptance id AC2 at position 1 -> id-invalid', () => {
 test('invalid verify tag -> acceptance-tag-invalid', () => {
   const r = checkSpec(mutate((d) => { d.acceptance[0].text = 'Algo. {verify: maybe}'; }));
   assert.equal(find(r, 'acceptance-tag-invalid').ref, 'AC1');
+});
+
+// ---- E56: evidencia executavel e um comando so (varios unidos por &&) ----
+
+const tagged = (evidence, kind = 'test') => mutate((d) => { d.acceptance[0].text = `Algo. {verify: ${kind}; evidence: ${evidence}}`; });
+const TWO = (c) => `node --test a.test.mjs ${c} node --test b.test.mjs`;
+
+for (const [evidence, connector] of [
+  ...['e', 'and', 'AND', 'Or', 'ou', '+'].map((c) => [TWO(c), c]),
+  [`\`${TWO('e')}\``, 'e'],
+  ['`node --test a.test.mjs` e `node --test b.test.mjs`', 'e'],
+  ['node x.mjs and "y"', 'and'],
+]) {
+  test(`E56: conector em prosa -> evidence-connector em AC1: ${evidence}`, () => {
+    const r = checkSpec(tagged(evidence));
+    const e = find(r, 'evidence-connector');
+    assert.ok(e, JSON.stringify(r.errors));
+    assert.equal(e.ref, 'AC1');
+    assert.ok(e.message.includes(`"${connector}"`), e.message);
+  });
+}
+
+test('E56: a mensagem de evidence-connector cita o conector, &&, as aspas e o card da estratégia', () => {
+  const e = find(checkSpec(tagged(TWO('and'))), 'evidence-connector');
+  assert.ok(e);
+  assert.ok(e.message.includes('"and"'), e.message);
+  assert.ok(e.message.includes('&&'), e.message);
+  assert.ok(e.message.includes("entre aspas ('or', '+')"), e.message);
+  assert.ok(e.message.includes('card da estratégia'), e.message);
+});
+
+test('E56: proseConnector direto: vazio, escape e aspa sem fechamento', () => {
+  assert.equal(ST.proseConnector(''), null);
+  assert.equal(ST.proseConnector('   '), null);
+  assert.equal(ST.proseConnector('cmd \\'), null);
+  assert.equal(ST.proseConnector('node "a and b'), null);
+  assert.equal(ST.proseConnector('node x and "y'), 'and');
+});
+
+test('E56: CLI check com conector em AC1 sai 1 com evidence-connector', () => {
+  const r = runCli(['check', '$SPEC'], tagged(TWO('e')));
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stdout, /^ERROR evidence-connector AC1:/m);
+});
+
+for (const evidence of [
+  TWO('&&'),
+  'node -e "console.log(\'a e b\')"',
+  'node -e "console.log(\\"a and b\\")"',
+  'echo `printf \'a or b\'`',
+  'grep -e x f',
+  'node x.mjs E y',
+]) {
+  test(`E56: sem evidence-connector: ${evidence}`, () => {
+    assert.deepEqual(checkSpec(tagged(evidence)).errors, []);
+  });
+}
+
+test('E56: kind human não é executável: sem evidence-connector', () => {
+  assert.deepEqual(checkSpec(tagged('dono e revisor confirmam', 'human')).errors, []);
 });
 
 test('unknown field -> field-unknown warning', () => {

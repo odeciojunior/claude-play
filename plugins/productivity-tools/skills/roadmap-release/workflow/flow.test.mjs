@@ -964,6 +964,19 @@ test('I1: a plan row "AC1: text" is run as AC1 and an agent echo with spaces sti
   assert.match(p, /verbatim/i);
 });
 
+test('E56 AC2: the evidence agent is told not to run a line that is not one shell command, and its exit 2 fails the criterion', async () => {
+  const command = 'npm test -- a e npm test -- b';
+  const cards = [card('E1', { acceptance: [{ id: 'AC1', text: `works {verify: test; evidence: ${command}}` }] })];
+  const { r, calls } = await exec({ cards, deliverables: ['E1'], args: { maxFixRounds: 0 }, over: both(planAc('AC1', command), (l) => (/:evidence/.test(l) ? { headSha: 'a2', clean: true, results: [{ ac: 'AC1', command, exit: 2 }] } : undefined)) });
+  const p = calls.find((c) => c.label === 'E1:evidence1').prompt;
+  assert.match(p, /^AC1: npm test -- a e npm test -- b$/m);
+  assert.match(p, /not one shell command/i);
+  assert.match(p, /\bexit 2\b/);
+  assert.match(p, /&&[^\n]*(one line|single line|in one call)/i);
+  assert.equal(r.results[0].merged, false);
+  assert.match(r.results[0].error, /exited 2/);
+});
+
 test('I1: a command that was not run still fails the evidence', async () => {
   const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { maxFixRounds: 0 }, over: (l) => (/:evidence/.test(l) ? { headSha: 'a2', clean: true, results: [{ ac: 'AC1', command: 'something else', exit: 0 }] } : undefined) });
   assert.equal(r.results[0].merged, false);
