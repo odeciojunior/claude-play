@@ -47,7 +47,7 @@ function planText() {
     produces: n === 1 ? ['sondaItem() -> item'] : [],
     consumes: n === 1 ? [] : [{ task: 1, sig: 'sondaItem() -> item' }],
     covers: n === 1 ? ['AC1', 'X1'] : [],
-    testFirst: true,
+    testFirst: n === 1 ? { exempt: 'efeito externo roda uma vez: não há execução vermelha antes da verde' } : true,
     locks: [],
     external: n === 1,
     externalDedupe: n === 1 ? 'Nunca roda: a sonda para em authorize.' : null,
