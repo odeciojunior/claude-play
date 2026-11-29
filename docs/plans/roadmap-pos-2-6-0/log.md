@@ -3,6 +3,18 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-28 | E54 | 23 issues fechadas (#1-#12, #14, #17-#19, #21-#23, #25, #26, #28, #29); #13/#15/#16/#20 abertas fora do escopo | `https://github.com/odeciojunior/claude-play/issues` |
+| 2026-11-28 | E53 | issue #25 comentada (DEC-043) e fechada (productivity-tools--v2.7.0) | `https://github.com/odeciojunior/claude-play/issues/25` |
+| 2026-11-28 | E52 | issues #9 #11 #12 #14 comentadas e fechadas (productivity-tools--v2.7.0) | `https://github.com/odeciojunior/claude-play/issues/9` |
+| 2026-11-28 | E51 | issues #21 #22 #23 #26 comentadas (em main) e fechadas | `https://github.com/odeciojunior/claude-play/issues/21` |
+| 2026-11-28 | E50 | issues #10 (productivity-tools--v2.7.0) e #29 (marketplace-tools--v1.4.0) fechadas | `https://github.com/odeciojunior/claude-play/issues/29` |
+| 2026-11-28 | E49 | issue #8 comentada (DEC-018, DEC-042) e fechada (productivity-tools--v2.7.0) | `https://github.com/odeciojunior/claude-play/issues/8` |
+| 2026-11-28 | E48 | issue #28 comentada e fechada (productivity-tools--v2.7.0) | `https://github.com/odeciojunior/claude-play/issues/28` |
+| 2026-11-28 | E47 | issue #17 comentada e fechada (productivity-tools--v2.7.0) | `https://github.com/odeciojunior/claude-play/issues/17` |
+| 2026-11-28 | E46 | issues #1 #18 #19 comentadas e fechadas (productivity-tools--v2.7.0) | `https://github.com/odeciojunior/claude-play/issues/1` |
+| 2026-11-28 | E45 | issues #4 #5 #7 comentadas e fechadas (productivity-tools--v2.7.0) | `https://github.com/odeciojunior/claude-play/issues/4` |
+| 2026-11-28 | E43 | issue #3 comentada e fechada (productivity-tools--v2.7.0) | `https://github.com/odeciojunior/claude-play/issues/3` |
+| 2026-11-28 | E42 | issues #2 #6 comentadas e fechadas (productivity-tools--v2.7.0) | `https://github.com/odeciojunior/claude-play/issues/2` |
 | 2026-11-28 | E54 | E54 criteria compared: AC1 e AC2 atendidos | `docs/reports/2026-11-28-E54-roteiro-publicacao.md` |
 | 2026-11-28 | E54 | productivity-tools 2.7.0 (tag productivity-tools--v2.7.0 e456b8b) e marketplace-tools 1.4.0 (tag marketplace-tools--v1.4.0 5446ce8) publicados em main (fb25469); cache 2.7.0 e 1.4.0 conferido | `fb25469` |
 | 2026-11-28 | E42, E43, E44, E45, E46, E47, E48, E49, E50, E51, E52, E53 | E42, E43, E44, E45, E46, E47, E48, E49, E50, E51, E52, E53 integrada(s) em main via release/pos-2.6.0 | `fb25469` |
