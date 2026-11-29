@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | - | DEC-018 recorded: execução pelo pipeline de agentes sob a meta do dono, sem roadmap-release; recomendação de opus delegado | `docs/plans/roadmap-pos-2-7-0/decisions.md` |
 | 2026-11-29 | - | pendência resolvida: defeito do plan-only refutado (guarda FOREIGN em runDeliverable, antes de qualquer etapa; reprodução no harness por opus delegado), sem issue | `plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js` |
 | 2026-11-29 | - | possível defeito do roadmap-release em plan-only anotado como pendência do dono; GitHub sem issue nova nem alteração desde a triagem | `plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js` |
 | 2026-11-29 | - | preflight do roadmap-release aceita a v1.3 (saída 0, G1 a G6 livres); G2 a G6 verdes, G1 não rodado; branch de release solto do worktree para o plan-only | `b961767` |

@@ -1,11 +1,9 @@
 Estratégia v1.3 -- 2026-11-29
 
 <!-- roadmap:now -->
-1. Gerar spec e plano do E55 com /productivity-tools:roadmap-release em plan-only. Runs: dono (digita o comando). Approves: opus por delegação. Depends on: -.
-2. Gerar spec e plano do E60 com /productivity-tools:roadmap-release em plan-only. Runs: dono (digita o comando). Approves: opus por delegação. Depends on: -.
-3. Gerar spec e plano do E61 com /productivity-tools:roadmap-release em plan-only. Runs: dono (digita o comando). Approves: opus por delegação. Depends on: -.
-4. Gerar spec e plano do E62 com /productivity-tools:roadmap-release em plan-only. Runs: dono (digita o comando). Approves: opus por delegação. Depends on: -.
-5. Gerar spec e plano do E68 com /productivity-tools:roadmap-release em plan-only. Runs: dono (digita o comando). Approves: opus por delegação. Depends on: -.
+1. Escrever e revisar spec e plano de E55, E60, E61 e E62 pelo pipeline de agentes (DEC-018). Runs: executor. Approves: opus por delegação. Depends on: -.
+2. Executar o E62 e integrá-lo primeiro; depois E55, E60 e E61, sem G1 em paralelo até o E62 integrar. Runs: executor. Approves: opus por delegação. Depends on: -.
+3. Escrever spec e plano do E68 depois do merge do E61, por mexerem no mesmo checker. Runs: executor. Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -35,5 +33,5 @@ Estratégia v1.3 -- 2026-11-29
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
-| release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 em HEAD destacado até o fim do plan-only, para o roadmap-release usar o branch |
+| release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
 <!-- /roadmap:inflight -->
