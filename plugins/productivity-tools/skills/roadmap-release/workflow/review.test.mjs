@@ -446,6 +446,12 @@ test('AC2: testFirstGap passes resumed, unmarked, no-file and blocked tasks', ()
   assert.equal(testFirstGap(tfTask, { status: 'DONE', checks: [ck('a', 0), ck('t', 1), ck('b', 0), ck('`t`', 0)] }, false), '');
 });
 
+test('E57: testFirstGap passes an external task that ran its check once, with and without capture', () => {
+  const once = { status: 'DONE', checks: [ck('t', 0)] };
+  assert.equal(testFirstGap({ ...tfTask, external: true }, once, false), '');
+  assert.equal(testFirstGap({ ...tfTask, external: true }, once, false, { noncePrefix: 'p:' }), '');
+});
+
 test('tasksFromPlan copies testFirst (true and exempt)', () => {
   const ts = tasksFromPlan({ tasks: [{ n: 1, title: 'a', testFirst: true }, { n: 2, title: 'b', testFirst: { exempt: 'docs' } }, { n: 3, title: 'c' }] });
   assert.equal(ts[0].testFirst, true);

@@ -1363,6 +1363,24 @@ test('authorized external task runs and the authorization survives fix rounds', 
   assert.match(calls.find((c) => c.label === 'E1:t1:impl').prompt, /Do NOT perform any external effect/);
 });
 
+test('E57: an authorized external task is not failed by test-first for running the effect once; the internal task still is', async () => {
+  const one = (external) => {
+    const emit = planEmitOf({ id: 'E1', roadmap: 'docs/plans/roadmap-x/', tasks: [{ n: 1, title: 't', files: { create: [], modify: ['a.js'], test: [] }, external, externalDedupe: external ? 'checks outbox.log first' : null, score: scoreFor({ tier: 'sonnet' }), testFirst: true }],
+      evidence: [{ ac: 'AC1', kind: 'test', command: 'npm test -- a', testRef: null, blq: null, external: false, externalDedupe: null }] });
+    return exec({ cards: [card('E1')], deliverables: ['E1'], args: { authorizeExternal: ['E1:T1'] },
+      over: (l) => (l === 'E1:plan-load1' ? { checkExit: 0, checkStdout: '{}', emitExit: 0, emitStdout: JSON.stringify(emit), blob: B1, head: 'a1', clean: true } : l === 'E1:t1:impl' ? { status: 'DONE', summary: 's', checks: [{ command: 'node send.mjs', output: 'sent', exit: 0 }] } : undefined) });
+  };
+  const ex = await one(true);
+  assert.doesNotMatch(JSON.stringify(ex.r), /test-first without/);
+  assert.ok(ex.labels.includes('E1:t1:spec1'), ex.labels.join(' '));
+  const p = ex.calls.find((c) => c.label === 'E1:t1:impl').prompt;
+  assert.doesNotMatch(p, /test-first task/);
+  assert.match(p, /The effect is what the task changes or sends outside the branch/);
+  const inner = await one(false);
+  assert.match(JSON.stringify(inner.r), /test-first without/);
+  assert.ok(!inner.labels.includes('E1:t1:spec1'));
+});
+
 test('a replanned task with another number does not inherit the authorization', async () => {
   const tasks = [tk(1, false), tk(2, false), tk(3, true)];
   const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { authorizeExternal: ['E1:T2'] }, over: withPlan(tasks) });

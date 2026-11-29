@@ -45,7 +45,7 @@ If `planTool` is missing or unreadable, return the failure text literally and st
 - Never commit; the caller commits.
 - Never invent a credential, production data, an acceptance or an approval.
 - A credential is a `needsPerson` entry with `kind: credential`, named only by its environment variable (for example "provided through environment variable `NAME`"); never write a value.
-- An external effect is marked on the task (`external: true`, with `externalDedupe`), never performed.
+- An external effect is marked on the task (`external: true`, with `externalDedupe`), never performed. An external task declares `testFirst: { exempt: "<reason>" }`, because its effect runs once; if it delivers code, that code and its test go in an earlier internal task.
 - Write only to `output`; in `adopt` mode `source` is only read.
 - The plugin folder is the one two levels above `planTool`. Never Grep, Glob or Read anything in it except the format example `fixtures/plan-tool/plan.md` beside `planTool` (a checked `plan/1` file to copy the block's keys from) and, for `rulings` and `needsPerson` items (spec/1 keys), `fixtures/spec-tool/spec.md`; evidence `kind` is test, smoke, integration, human or blocked (`command` null for human and blocked), and `externalPatterns` is an optional list of regex strings; `planTool` itself is only run, never read or Grepped. The plan/1 format comes only from this file, that example and the tool's outputs (`check` errors included). This does not cover the code the work touches in the repository, which you still read.
 - Edit only with Edit or Write, never with `sed -i`.
