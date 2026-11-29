@@ -38,7 +38,7 @@ A pre-approval given by a caller or an orchestrator (an autonomy policy, "the ow
 
 The revision is not approved while an executor decision it cites is pending. The user first ratifies each one, `node "${CLAUDE_SKILL_DIR}/scripts/roadmap.mjs" ratify "<folder>" DEC-NNN [...]` (§ 18), and it moves to `Absorbs` in the approved proposal. Or the user rejects it per § 18 (`reject DEC-NNN --decision "<the owner's decision>"`; `--decision` is required): it leaves the proposal, which is redone. `reject` writes Contradicts `-`: classify the new row as § 1 (Decision) step 1 does (edit the cell); it joins the redone proposal only when that cell is filled.
 
-With no person present, or with `no questions`, nothing is ratified. While such a decision is pending, the approval item leaves its ID out and reads `approve strategy v<N+1> (absorbs DEC-…) after the pending ratify items`: `ratify` removes every pending item citing only decisions it ratifies, so one naming it would vanish unapproved. Its `ratify DEC-NNN: …` item already exists (§ 18 step 3): add no other.
+With no person present, or with `no questions`, nothing is ratified. While such a decision is pending, the approval item leaves its ID out and reads `approve strategy v<N+1> (absorbs DEC-…) after the pending ratify items`: `ratify` removes every pending item citing only decisions it ratifies, so one naming it would vanish unapproved. Add its `ratify DEC-NNN: …` item (§ 18 step 3) only if missing.
 
 ## 3. On approval, in this order
 
