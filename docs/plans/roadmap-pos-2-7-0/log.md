@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E59 | E59 spec and plan written, reviewed by opus and committed; execution started on e/pos-2.7.0-E59 | `4c52922` |
+| 2026-11-29 | E59 | delegado opus aprova na revisão da spec o teto do E59: +450 caracteres LF (roadmap-release.js até 278.753; acima de 278.843 volta ao delegado) | `docs/plans/pos-2-7-0-E59/spec.md` |
 | 2026-11-29 | E58 | branch e/pos-2.7.0-E58 deleted (merged at 17e2117) and worktree removed | `17e2117` |
 | 2026-11-29 | E58 | E58 criteria compared: none changed | `docs/plans/pos-2-7-0-E58/spec.md` |
 | 2026-11-29 | E58 | Paridade agy do E58: pendente, #32 (fora do escopo agy da DEC-009); spec-author.md é compartilhado; specRules, a regra comum e o bloqueio novo da revisão da spec sem porte no .py | `docs/plans/pos-2-7-0-E58/spec.md` |
