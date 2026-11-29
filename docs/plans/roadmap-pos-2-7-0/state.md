@@ -31,10 +31,9 @@ Estratégia v1.1 -- 2026-11-29
 |---|---|---|---|---|
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
-- (dono) decidir se as 17 issues abertas recebem um comentário com o estado medido nas triagens de 2026-11-29 (ruling R7 da publicação 2.7.0)
-- (executor) criar release/pos-2.7.0 a partir de bd516a1, em worktree, antes da primeira spec (DEC-002)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
+| release/pos-2.7.0 | viva | branch de release em worktree próprio, base bd516a1 (DEC-002); local, sem push |
 <!-- /roadmap:inflight -->
