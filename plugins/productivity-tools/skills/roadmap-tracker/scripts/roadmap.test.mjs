@@ -630,6 +630,66 @@ test('integrate --only filtra e sem git recusa', (t) => {
   refused(cli(g.dir, 'integrate', '--sha', 'abcdef1'), 'git-unavailable');
 });
 
+// Célula de evidência (coluna 3) da linha do painel.
+const evidenceOf = (f, id) => splitRow(lineSplit(f.read('state.md')).find((l) => l.startsWith(`| ${id} |`)))[2];
+const okRun = (r) => {
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  return r;
+};
+
+test('evidência: o SHA completo de um commit já citado curto não entra de novo', (t) => {
+  const f = makeFolder(t, { git: true });
+  const short = f.shas.main.slice(0, 7);
+  okRun(cli(f.dir, 'set-status', 'E1', 'plan', '--evidence', short));
+  const cell = `\`docs/spec-e1.md\`, \`${short}\``;
+  assert.equal(evidenceOf(f, 'E1'), cell);
+  const after = f.read('state.md');
+  const again = okRun(cli(f.dir, 'set-status', 'E1', 'plan', '--evidence', f.shas.main));
+  assert.equal(evidenceOf(f, 'E1'), cell);
+  assert.deepEqual(again.output.changed, []);
+  assert.equal(f.read('state.md'), after);
+});
+
+test('evidência: ordem inversa e as duas formas na mesma chamada deixam só a que entrou primeiro', (t) => {
+  const f = makeFolder(t, { git: true });
+  const full = f.shas.main;
+  const short = full.slice(0, 7);
+  okRun(cli(f.dir, 'set-status', 'E1', 'plan', '--evidence', full));
+  const again = okRun(cli(f.dir, 'set-status', 'E1', 'plan', '--evidence', short));
+  assert.equal(evidenceOf(f, 'E1'), `\`docs/spec-e1.md\`, \`${full}\``);
+  assert.deepEqual(again.output.changed, []);
+  okRun(cli(f.dir, 'set-status', 'E2', 'spec', '--evidence', short, '--evidence', full));
+  assert.equal(evidenceOf(f, 'E2'), `\`${short}\``);
+  okRun(cli(f.dir, 'set-status', 'E3', 'spec', '--evidence', full, '--evidence', short));
+  assert.equal(evidenceOf(f, 'E3'), `\`${full}\``);
+});
+
+test('C3: integrate com o SHA completo não repete o SHA curto da célula', (t) => {
+  const f = makeFolder(t, { git: true });
+  const short = f.shas.main.slice(0, 7);
+  f.write('state.md', f.read('state.md').replace('| E1 | spec | `docs/spec-e1.md` |', `| E1 | on-branch | \`${short}\` |`));
+  const r = okRun(cli(f.dir, 'integrate', '--sha', f.shas.main, '--date', '2026-01-04'));
+  assert.deepEqual(r.output.result.integrated, ['E1']);
+  assert.match(f.read('state.md'), /\| E1 \| integrated \|/);
+  assert.equal(evidenceOf(f, 'E1'), `\`${short}\``);
+});
+
+test('C4: célula com traço recebe o SHA e o traço some', (t) => {
+  const f = makeFolder(t, { git: true });
+  assert.equal(evidenceOf(f, 'E2'), '-');
+  okRun(cli(f.dir, 'set-status', 'E2', 'spec', '--evidence', f.shas.main));
+  assert.equal(evidenceOf(f, 'E2'), `\`${f.shas.main}\``);
+});
+
+test('evidência: commits diferentes ficam os dois e um caminho não se repete', (t) => {
+  const f = makeFolder(t, { git: true });
+  const main = f.shas.main;
+  const side = f.shas.side.slice(0, 7);
+  okRun(cli(f.dir, 'set-status', 'E1', 'plan',
+    '--evidence', main, '--evidence', side, '--evidence', 'docs/plan.md', '--evidence', 'docs/plan.md', '--evidence', 'docs/spec-e1.md'));
+  assert.equal(evidenceOf(f, 'E1'), `\`docs/spec-e1.md\`, \`${main}\`, \`${side}\`, \`docs/plan.md\``);
+});
+
 test('garantia: erro de checker novo recusa e nada é gravado', (t) => {
   const f = makeFolder(t);
   const before = snapshot(f.dir);

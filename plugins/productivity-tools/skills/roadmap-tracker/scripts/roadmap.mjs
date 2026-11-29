@@ -368,11 +368,18 @@ function segText(seg, word, note) {
   return `${seg.label ? `${seg.label}: ` : ''}${word}${tail}`;
 }
 
+// Appends the new items to an Evidence cell. A lone SHA is skipped when the cell already cites that
+// commit in a shorter or longer form; any other item is skipped when its text is already there.
 function mergeEvidence(existing, list) {
   const wrapped = list.map((e) => e.trim()).filter(Boolean).map(wrapTick);
   const e = (existing || '').trim();
   const base = e === '' || e === '-' ? [] : [e];
-  for (const w of wrapped) if (!base.join(', ').includes(w)) base.push(w);
+  for (const w of wrapped) {
+    const text = base.join(', ');
+    const sha = (w.match(/^`([0-9a-f]{7,40})`$/) || [])[1];
+    const cited = sha ? shasIn(text).some((s) => s.startsWith(sha) || sha.startsWith(s)) : text.includes(w);
+    if (!cited) base.push(w);
+  }
   return base.length ? base.join(', ') : (existing || '-');
 }
 
