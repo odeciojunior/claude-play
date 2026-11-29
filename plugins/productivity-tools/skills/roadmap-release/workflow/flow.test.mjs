@@ -6558,6 +6558,26 @@ test('E49 AC1: the integrationBranch as target errors after a valid early measur
   assert.ok(!bad.labels.some(isDisc), bad.labels.join(' '));
 });
 
+test('E59 AC3: the integrationBranch error after an early measure names the _integracao path and the removal command', async () => {
+  const cases = [{}, { early: { skipped: true } }];
+  for (const [i, over] of cases.entries()) {
+    const x = await earlyRun({ args: { targetBranch: 'main' }, ...over });
+    assert.equal(x.r.status, 'error', `case ${i}`);
+    for (const part of ['targetBranch (main) is the integrationBranch', 'If /wt/_integracao exists, the early measure may have left it', 'git -C "/r" worktree remove "/wt/_integracao"']) {
+      assert.ok(x.r.error.includes(part), `case ${i}: ${x.r.error}`);
+    }
+    assert.ok(!x.r.error.includes('--force'), `case ${i}: ${x.r.error}`);
+    assert.equal(x.labels[0], 'preflight-early', `case ${i}`);
+    assert.ok(x.labels.every((l) => l === 'preflight-early' || isDisc(l)), `case ${i}: ${x.labels.join(' ')}`);
+  }
+});
+
+test('E59 AC3: without the early measure the integrationBranch error is unchanged', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { targetBranch: 'main' } });
+  noEarly(x);
+  assert.equal(x.r.error, 'targetBranch (main) is the integrationBranch; pass allowIntegrationBranch: true to merge into it.');
+});
+
 test('E49 AC2: dry-run measures nothing early', async () => {
   const x = await earlyRun({ args: { mode: 'dry-run', targetBranch: 'integracao/x' } });
   noEarly(x);
