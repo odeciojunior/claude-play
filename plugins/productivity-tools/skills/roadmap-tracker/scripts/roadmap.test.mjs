@@ -1495,10 +1495,10 @@ test('AC5: close-from-state closes a completed plan from the JSON', (t) => {
   const cells = splitRow(e1Row(r.read('state.md')));
   assert.equal(cells[1], 'on-branch');
   assert.ok(cells[2].includes('docs/plans/roadmap-exemplo/progress.json'), cells[2]);
-  assert.ok(cells[2].includes(r.sha), cells[2]);
+  assert.ok(cells[2].includes(`\`${r.sha.slice(0, 12)}\``), cells[2]);
   const log = r.read('log.md');
   assert.equal(lineSplit(log).length, logBefore + 1);
-  assert.ok(lineSplit(log).some((l) => l.includes('| E1 |') && l.includes(r.sha) && l.includes('2026-01-05')));
+  assert.ok(lineSplit(log).some((l) => l.includes('| E1 |') && l.includes(`\`${r.sha.slice(0, 12)}\``) && l.includes('2026-01-05')));
 });
 
 test('AC5: contract -- STATE_SCHEMA and statuses match PROGRESS_CONTRACT', () => {
@@ -1570,6 +1570,171 @@ test('close-from-state refuses state-schema, roadmap-mismatch and deliverable-un
     refused(closeCli(r), code);
     assert.deepEqual(snapshot(r.dir), before, code);
   }
+});
+
+// ---------- close-from-state (E61): evidência com 12 hex, resumida dentro do limite ----------
+
+const STATE_REF = 'docs/plans/roadmap-exemplo/progress.json';
+const tick12 = (sha) => `\`${sha.slice(0, 12)}\``;
+const marker = (count, word = 'in', ref = STATE_REF) => `+${count} SHAs ${word} \`${ref}\``;
+
+// n commits vazios em sequência no ramo atual; devolve os SHAs completos, do mais antigo ao mais novo.
+const commitMany = (r, n, tag = 'c') => Array.from({ length: n }, (_, i) => {
+  sh(r.base, 'commit', '-q', '--allow-empty', '-m', `${tag}${i + 1}`);
+  return sh(r.base, 'rev-parse', 'HEAD');
+});
+
+// Estado concluído cujos passos são cópias sintéticas do primeiro, um por SHA.
+function stateWith(shas) {
+  const s = completedState(shas[0]);
+  s.steps = shas.map((sha, i) => ({ ...s.steps[0], n: i + 1, sha, status: 'pass', replacedBy: null }));
+  return s;
+}
+
+// Fecha e devolve a célula de evidência do painel e a da linha que o fecho acrescentou ao log.
+function closedEvidence(r) {
+  const before = new Set(lineSplit(r.read('log.md')));
+  const out = closeCli(r, '--date', '2026-01-05');
+  assert.equal(out.exitCode, 0, JSON.stringify(out.output.errors));
+  assert.equal(out.output.result.decision, 'closed');
+  const cells = splitRow(e1Row(r.read('state.md')));
+  assert.equal(cells[1], 'on-branch');
+  const added = lineSplit(r.read('log.md')).filter((l) => !before.has(l));
+  assert.equal(added.length, 1);
+  return { cell: cells[2], log: splitRow(added[0])[3] };
+}
+
+test('E61 AC1: close-from-state summarizes 20 commits within the cell limit, panel and log', (t) => {
+  const r = makeRepo6(t);
+  const shas = commitMany(r, 20);
+  r.writeState(stateWith(shas));
+  const { cell, log } = closedEvidence(r);
+  const tip = tick12(shas[19]);
+  assert.equal(cell, `\`docs/spec-e1.md\`, ${marker(19)}, ${tip}`);
+  assert.ok(cell.length <= 300, cell);
+  assert.equal(cell.split(STATE_REF).length, 2, cell);
+  assert.equal(log, `${marker(19)}, ${tip}`);
+  assert.ok(log.length <= 300, log);
+  assert.equal(log.split(STATE_REF).length, 2, log);
+  const chk = spawnSync(process.execPath, [CHECKER, r.dir, '--json'], { encoding: 'utf8' });
+  assert.equal(JSON.parse(chk.stdout).summary.errors, 0, chk.stdout);
+});
+
+test('E61: a second close-from-state leaves state.md as it is, the count does not double', (t) => {
+  const r = makeRepo6(t);
+  r.writeState(stateWith(commitMany(r, 20)));
+  const first = closedEvidence(r);
+  assert.ok(first.cell.includes(marker(19)), first.cell);
+  const state = r.read('state.md');
+  const again = closeCli(r, '--date', '2026-01-05');
+  assert.equal(again.exitCode, 0, JSON.stringify(again.output.errors));
+  assert.ok(!again.output.changed.includes('state.md'), JSON.stringify(again.output.changed));
+  assert.equal(r.read('state.md'), state);
+});
+
+test('E61 C5: the tip of a replacement step stays in the cell, the replaced SHA is never used', (t) => {
+  const r = makeRepo6(t);
+  const shas = commitMany(r, 20);
+  const state = stateWith(shas);
+  const missing = 'f'.repeat(40);
+  const newest = shas[19];
+  // passo 1 substituído pelo passo 20, que passa a valer na posição do 1: o último na ordem é o commit 19
+  state.steps = [
+    { ...state.steps[0], status: 'skip-manual', sha: missing, replacedBy: 21 },
+    ...shas.slice(0, 19).map((sha, i) => ({ ...state.steps[0], n: i + 2, sha })),
+    { ...state.steps[0], n: 21, sha: newest },
+  ];
+  r.writeState(state);
+  const { cell, log } = closedEvidence(r);
+  assert.equal(cell, `\`docs/spec-e1.md\`, ${marker(19)}, ${tick12(newest)}`);
+  assert.equal(log, `${marker(19)}, ${tick12(newest)}`);
+});
+
+test('E61: with two branch tips both stay in the cell', (t) => {
+  const r = makeRepo6(t);
+  sh(r.base, 'checkout', '-q', '-b', 'piece-a');
+  const a = commitMany(r, 10, 'a');
+  sh(r.base, 'checkout', '-q', '-b', 'piece-b', r.sha);
+  const b = commitMany(r, 10, 'b');
+  r.writeState(stateWith([...a, ...b]));
+  const { cell, log } = closedEvidence(r);
+  assert.equal(cell, `\`docs/spec-e1.md\`, ${marker(18)}, ${tick12(a[9])}, ${tick12(b[9])}`);
+  assert.equal(log, `${marker(18)}, ${tick12(a[9])}, ${tick12(b[9])}`);
+});
+
+test('E61: a Portuguese folder writes the marker with "em"', (t) => {
+  const r = makeRepo6(t);
+  const config = path.join(r.dir, 'roadmap.config.json');
+  fs.writeFileSync(config, fs.readFileSync(config, 'utf8').replace('"language": "en"', '"language": "pt-BR"'));
+  const shas = commitMany(r, 20);
+  r.writeState(stateWith(shas));
+  const { cell, log } = closedEvidence(r);
+  assert.equal(cell, `\`docs/spec-e1.md\`, ${marker(19, 'em')}, ${tick12(shas[19])}`);
+  assert.equal(log, `${marker(19, 'em')}, ${tick12(shas[19])}`);
+});
+
+// Casos em que o estado não prova os SHAs: `place` prepara o repositório e devolve o caminho do estado.
+const UNSUMMARIZABLE = [
+  ['ignored by git', (r) => {
+    fs.writeFileSync(path.join(r.base, '.gitignore'), 'progress.json\n');
+    return r.stateFile;
+  }],
+  ['outside the repository', (r, t) => {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'roadmap-state-'));
+    t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+    return path.join(out, 'progress.json');
+  }],
+];
+
+for (const [name, place] of UNSUMMARIZABLE) {
+  test(`E61: a state ${name} is not summarized: cell-too-long writes nothing, one commit closes`, (t) => {
+    const r = makeRepo6(t);
+    const file = place(r, t);
+    const shas = commitMany(r, 20);
+    const close = () => run(['close-from-state', r.dir, '--state', file, '--json']);
+    fs.writeFileSync(file, JSON.stringify(stateWith(shas)));
+    const before = snapshot(r.dir);
+    const refusal = close();
+    refused(refusal, 'cell-too-long');
+    assert.match(refusal.output.errors[0].message, /^E1 evidence has \d+ characters, limit 300$/);
+    assert.deepEqual(snapshot(r.dir), before);
+    fs.writeFileSync(file, JSON.stringify(stateWith([shas[19]])));
+    const out = close();
+    assert.equal(out.exitCode, 0, JSON.stringify(out.output.errors));
+    const cell = splitRow(e1Row(r.read('state.md')))[2];
+    assert.ok(cell.includes(tick12(shas[19])), cell);
+    assert.ok(!cell.includes(' SHAs '), cell);
+  });
+}
+
+test('E61: check-ignore exiting 128 refuses with git-unavailable and writes nothing', (t) => {
+  const r = makeRepo6(t);
+  const sub = path.join(r.base, 'sub');
+  fs.mkdirSync(sub);
+  sh(sub, 'init', '-q', '-b', 'main');
+  sh(sub, 'commit', '-q', '--allow-empty', '-m', 'sub');
+  sh(r.base, 'add', 'sub');
+  const file = path.join(sub, 'progress.json');
+  fs.writeFileSync(file, JSON.stringify(stateWith(commitMany(r, 20))));
+  const before = snapshot(r.dir);
+  const refusal = run(['close-from-state', r.dir, '--state', file, '--json']);
+  refused(refusal, 'git-unavailable');
+  assert.match(refusal.output.errors[0].message, /check-ignore/);
+  assert.deepEqual(snapshot(r.dir), before);
+});
+
+test('E61 R6: long SHAs already in the cell are shortened when that is enough, no marker', (t) => {
+  const r = makeRepo6(t);
+  const shas = commitMany(r, 6);
+  const old = shas.slice(0, 5);
+  const missing = 'e'.repeat(40); // o git não resolve: fica como está
+  const start = ['`docs/spec-e1.md`', ...[...old, missing].map((s) => `\`${s}\``)].join(', ');
+  assert.ok(start.length <= 300 && `${start}, \`${STATE_REF}\`, ${tick12(shas[5])}`.length > 300, String(start.length));
+  const file = path.join(r.dir, 'state.md');
+  fs.writeFileSync(file, r.read('state.md').replace('| E1 | spec | `docs/spec-e1.md` |', `| E1 | spec | ${start} |`));
+  r.writeState(stateWith([shas[5]]));
+  const { cell } = closedEvidence(r);
+  assert.equal(cell, ['`docs/spec-e1.md`', ...old.map(tick12), `\`${missing}\``, `\`${STATE_REF}\``, tick12(shas[5])].join(', '));
 });
 
 test('E32: SKILL.md names status --deliverable for one card', () => {
