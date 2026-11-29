@@ -6,6 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync, spawn } from 'node:child_process';
 import { canon, fnv1a } from '../../../lib/plan-digest.mjs';
+import { parseCimProcs } from './verify-run.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(HERE, 'verify-run.mjs');
@@ -617,6 +618,143 @@ test('E33 procs: win32 lists listeners with Get-NetTCPConnection; an unreadable 
   assert.deepEqual(bad.matched.map((m) => m.pid), [80]);
 });
 
+// ---- E62: wait for a process of the test to go, and end it only while it is still the same process ----
+
+const powershell = (run, script) => run('powershell.exe', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 30000 });
+
+// Creation date in ms of the process that holds the pid now; null when it cannot be told (query failed, pid absent, unreadable date).
+function createdOf(pid, { run = spawnSync } = {}) {
+  if (!Number.isInteger(pid)) return null;
+  try {
+    const r = powershell(run, `Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}' | Select-Object ProcessId,CreationDate | ConvertTo-Json -Compress`);
+    return parseCimProcs(r.stdout).find((q) => q.pid === pid)?.created ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// Compares and ends inside one PowerShell process; true only when it ended the process. The date is cut to ms, as in createdOf.
+function killIfSame(pid, created) {
+  if (!Number.isInteger(pid) || !Number.isFinite(created)) return false;
+  const r = powershell(spawnSync, `$p = Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}'; if ($p -and [DateTimeOffset]::new($p.CreationDate).ToUnixTimeMilliseconds() -eq ${created}) { try { Stop-Process -Id ${pid} -Force -ErrorAction Stop; 'killed' } catch { 'kept' } } else { 'kept' }`);
+  return r.status === 0 && String(r.stdout).trim() === 'killed';
+}
+
+// Without a recorded date nothing is ended: the pid may belong to someone else by now.
+const endIfSame = (pid, created, { kill = killIfSame } = {}) => (Number.isFinite(created) ? kill(pid, created) : false);
+
+// true once the process is gone (ESRCH, or the pid shows another creation date); false at the deadline, which is clock time.
+async function waitGone(pid, created, {
+  alive = (p) => process.kill(p, 0),
+  createdOf: dateOf = createdOf,
+  sleep = (ms) => new Promise((res) => setTimeout(res, ms)),
+  now = Date.now,
+  timeoutMs = 10000,
+  stepMs = 100,
+} = {}) {
+  const deadline = now() + timeoutMs;
+  for (;;) {
+    try {
+      alive(pid);
+    } catch (e) {
+      if (e?.code === 'ESRCH') return true;
+    }
+    // reached when alive found the process, or could not tell
+    const current = dateOf(pid);
+    if (Number.isFinite(created) && Number.isFinite(current) && current !== created) return true;
+    if (now() >= deadline) return false;
+    await sleep(stepMs);
+  }
+}
+
+test('E62 procs: waitGone waits until the process goes, endIfSame never ends without a creation date, createdOf never throws', async () => {
+  const PID = 4321;
+  const CREATED = 1700000000000;
+  const failWith = (code) => { throw Object.assign(new Error(code), { code }); };
+  // fake clock: only sleep (and a slow query, where one is set) moves it, so nothing really waits
+  const fake = ({ alive = () => true, createdOf: answer = () => CREATED, queryMs = 0, ...opts } = {}) => {
+    const seen = { t: 0, alive: 0, created: 0, sleeps: [] };
+    return {
+      seen,
+      deps: {
+        alive: (pid) => { assert.equal(pid, PID); seen.alive += 1; return alive(seen.alive); },
+        createdOf: (pid) => { assert.equal(pid, PID); seen.created += 1; seen.t += queryMs; return answer(); },
+        sleep: async (ms) => { seen.sleeps.push(ms); seen.t += ms; assert.ok(seen.sleeps.length <= 1000, 'waitGone does not stop at its deadline'); },
+        now: () => seen.t,
+        ...opts,
+      },
+    };
+  };
+
+  // slow to go: present in the first three queries
+  const slow = fake({ alive: (n) => (n <= 3 ? true : failWith('ESRCH')) });
+  assert.equal(await waitGone(PID, CREATED, slow.deps), true);
+  assert.ok(slow.seen.alive >= 4, `alive was asked ${slow.seen.alive} times`);
+
+  // the creation date is only read while alive says the process is there
+  const gone = fake({ alive: () => failWith('ESRCH') });
+  assert.equal(await waitGone(PID, CREATED, gone.deps), true);
+  assert.equal(gone.seen.created, 0);
+
+  // only ESRCH means gone; the defaults are a 10000 ms deadline and a 100 ms step
+  const denied = fake({ alive: () => failWith('EPERM') });
+  assert.equal(await waitGone(PID, CREATED, denied.deps), false);
+  assert.equal(denied.seen.t, 10000);
+  assert.ok(denied.seen.sleeps.every((ms) => ms === 100), String(denied.seen.sleeps));
+  assert.ok(denied.seen.created > 0);
+
+  // the pid now belongs to another process
+  const reused = fake({ createdOf: () => CREATED + 1, timeoutMs: 1000, stepMs: 100 });
+  assert.equal(await waitGone(PID, CREATED, reused.deps), true);
+  assert.ok(reused.seen.t < 1000, String(reused.seen.t));
+
+  // an unknown date, read now or recorded before, is neither "reused" nor "gone"
+  for (const [recorded, current] of [[CREATED, null], [null, CREATED]]) {
+    const unknown = fake({ createdOf: () => current, timeoutMs: 1000, stepMs: 100 });
+    assert.equal(await waitGone(PID, recorded, unknown.deps), false, `recorded ${recorded}, current ${current}`);
+    assert.equal(unknown.seen.t, 1000);
+  }
+
+  // the deadline is clock time, not a number of turns: slow queries leave room for fewer of them
+  const costly = fake({ queryMs: 470, timeoutMs: 1000, stepMs: 100 });
+  assert.equal(await waitGone(PID, CREATED, costly.deps), false);
+  assert.equal(costly.seen.alive, 2);
+
+  for (const answer of [true, false]) {
+    const calls = [];
+    assert.equal(endIfSame(PID, CREATED, { kill: (...args) => { calls.push(args); return answer; } }), answer);
+    assert.deepEqual(calls, [[PID, CREATED]]);
+  }
+  for (const recorded of [null, undefined, NaN]) {
+    const calls = [];
+    assert.equal(endIfSame(PID, recorded, { kill: (...args) => { calls.push(args); return true; } }), false, String(recorded));
+    assert.deepEqual(calls, []);
+  }
+
+  const answering = (stdout) => ({ run: () => ({ status: 0, stdout }) });
+  assert.equal(createdOf(PID, answering('Get-CimInstance : Access is denied.')), null);
+  assert.equal(createdOf(PID, answering('')), null);
+  assert.equal(createdOf(PID, { run: () => { throw new Error('spawn failed'); } }), null);
+  assert.equal(createdOf(PID, answering(`{"ProcessId":${PID + 1},"CreationDate":"\\/Date(${CREATED})\\/"}`)), null);
+  assert.equal(createdOf(PID, answering(`{"ProcessId":${PID},"CreationDate":null}`)), null);
+  assert.equal(createdOf(PID, answering(`{"ProcessId":${PID},"CreationDate":"\\/Date(${CREATED})\\/"}\r\n`)), CREATED);
+});
+
+test('E62 procs: on Windows a process is ended only while its creation date is still the recorded one', { skip: process.platform !== 'win32' }, async () => {
+  const child = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore' });
+  try {
+    const created = createdOf(child.pid);
+    assert.ok(Number.isFinite(created), `no creation date for pid ${child.pid}: ${created}`);
+    // another date (1 ms off the real one) stands for a reused pid
+    assert.equal(killIfSame(child.pid, created + 1), false);
+    assert.doesNotThrow(() => process.kill(child.pid, 0));
+    assert.equal(killIfSame(child.pid, created), true);
+    assert.equal(await waitGone(child.pid, created), true);
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+  }
+});
+
 test('E33 procs: on Windows a live listener reached only through its ancestor is ended by its own port kill, with its subtree', { skip: process.platform !== 'win32' }, async () => {
   const { runProcs } = await import('./verify-run.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'vr-procs6p-'));
@@ -627,12 +765,18 @@ test('E33 procs: on Windows a live listener reached only through its ancestor is
   const parent = spawn(process.execPath, ['-e', parentSrc, dir], { stdio: ['ignore', 'pipe', 'ignore'] });
   let childPid = 0;
   let grandPid = 0;
-  const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
+  let childCreated = null;
+  let grandCreated = null;
   try {
     const line = await new Promise((res, rej) => { let s = ''; parent.stdout.on('data', (d) => { s += d; if (s.includes('\n')) res(s.trim()); }); setTimeout(() => rej(new Error('no port within 10 s')), 10000); });
     const [cp, gp, port] = line.split(' ').map(Number);
     childPid = cp;
     grandPid = gp;
+    // both dates are read before either is asserted, so one that cannot be read does not leave the other process behind
+    childCreated = createdOf(childPid);
+    grandCreated = createdOf(grandPid);
+    assert.ok(Number.isFinite(childCreated), `no creation date for the listener, pid ${childPid}: without it the process is not ended and may stay orphaned`);
+    assert.ok(Number.isFinite(grandCreated), `no creation date for the detached grandchild, pid ${grandPid}: without it the process is not ended and may stay orphaned`);
     // the real listings and the real taskkill, recorded on the way
     const kills = [];
     const run = (cmd, args, opts) => { const r = spawnSync(cmd, args, opts); if (cmd === 'taskkill') kills.push({ args, status: r.status }); return r; };
@@ -645,12 +789,13 @@ test('E33 procs: on Windows a live listener reached only through its ancestor is
     assert.deepEqual(kills.find((k) => k.args[1] === String(parent.pid)), { args: ['/PID', String(parent.pid), '/T', '/F'], status: 0 }, JSON.stringify(kills));
     assert.ok(o.ended.includes(childPid) && o.ended.includes(parent.pid), JSON.stringify(o));
     assert.deepEqual(o.failed, []);
-    await new Promise((res) => setTimeout(res, 500));
-    assert.ok(gone(childPid), 'the listener is no longer running');
-    assert.ok(gone(grandPid), 'the detached grandchild of the listener is no longer running');
+    assert.ok(await waitGone(childPid, childCreated), 'the listener is no longer running');
+    assert.ok(await waitGone(grandPid, grandCreated), 'the detached grandchild of the listener is no longer running');
   } finally {
+    // grandchild, child, parent, so that none is left without someone to end it; each only while it is still the same process
+    endIfSame(grandPid, grandCreated);
+    endIfSame(childPid, childCreated);
     if (parent.exitCode === null && parent.signalCode === null) parent.kill();
-    for (const pid of [childPid, grandPid]) if (pid) { try { process.kill(pid); } catch { /* already gone */ } }
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -661,10 +806,13 @@ test('E33 procs: on Windows a listener on ::1 is found through its ancestor and 
   const parentSrc = `const c=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(childSrc)}],{stdio:['ignore','pipe','ignore']});c.stdout.on('data',d=>process.stdout.write(c.pid+' '+d+'\\n'));setInterval(()=>{},1000);`;
   const parent = spawn(process.execPath, ['-e', parentSrc, dir], { stdio: ['ignore', 'pipe', 'ignore'] });
   let childPid = 0;
+  let childCreated = null;
   try {
     const line = await new Promise((res, rej) => { let s = ''; parent.stdout.on('data', (d) => { s += d; if (s.includes('\n')) res(s.trim()); }); setTimeout(() => rej(new Error('no port within 10 s')), 10000); });
     const [cp, port] = line.split(' ').map(Number);
     childPid = cp;
+    childCreated = createdOf(childPid);
+    assert.ok(Number.isFinite(childCreated), `no creation date for the listener, pid ${childPid}: without it the process is not ended and may stay orphaned`);
     const o = await new Promise((res) => { const c = spawn(process.execPath, [SCRIPT, 'procs', enc(sign({ nonce: NONCE, wt: dir, ports: [port, port] }))], { stdio: ['ignore', 'pipe', 'pipe'] }); let s = ''; c.stdout.on('data', (d) => { s += d; }); c.on('close', (code) => res({ code, s })); });
     const json = JSON.parse(o.s);
     assert.equal(o.code, 0, o.s);
@@ -674,8 +822,8 @@ test('E33 procs: on Windows a listener on ::1 is found through its ancestor and 
     assert.ok(json.ended.includes(parent.pid) && json.ended.includes(childPid), o.s);
     assert.deepEqual(json.failed, [], o.s);
   } finally {
+    endIfSame(childPid, childCreated);
     if (parent.exitCode === null && parent.signalCode === null) parent.kill();
-    if (childPid) { try { process.kill(childPid); } catch { /* already gone */ } }
     rmSync(dir, { recursive: true, force: true });
   }
 });

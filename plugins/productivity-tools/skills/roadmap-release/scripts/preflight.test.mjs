@@ -1478,8 +1478,16 @@ function cloneFixture(cacheBytes = Buffer.from('cache copy\n')) {
   return { home, userBase: join(home, '.claude'), wf, run };
 }
 const aboutClone = (r) => ({ errors: r.errors.filter((e) => e.includes('release workflow clone')), warnings: r.warnings.filter((w) => w.includes('release workflow clone')) });
-const differs = (p, clone, wf, cache, loads) => `the release workflow clone ${p} differs from the cache copy ${wf} (${clone.length} vs ${cache.length} bytes, sha256 ${sha256(clone)} vs ${sha256(cache)}); launching by name loads ${loads}`;
-const loadedCopy = (loadedByName, p, wf) => ({ clone: `the clone copy ${p}`, cache: `the cache copy ${wf}`, both: `either copy (not confirmed): ${p} or ${wf}` }[loadedByName]);
+// `label` names the measured copy: 'cache copy' (in a version folder of the plugin cache) or 'local copy' (anywhere else).
+const differs = (label, p, clone, wf, cache, loads) => `the release workflow clone ${p} differs from the ${label} ${wf} (${clone.length} vs ${cache.length} bytes, sha256 ${sha256(clone)} vs ${sha256(cache)}); launching by name loads ${loads}`;
+const loadedCopy = (label, loadedByName, p, wf) => {
+  const local = label === 'local copy';
+  return {
+    clone: `the clone copy ${p}`,
+    cache: local ? 'the installed cache copy (not measured here)' : `the cache copy ${wf}`,
+    both: `either copy (not confirmed): ${p} or ${local ? 'the installed cache copy' : wf}`,
+  }[loadedByName];
+};
 
 test('E45 T4: LOADED_BY_NAME is one of clone, cache or both', () => {
   assert.ok(BY_NAME.includes(preflightModule.LOADED_BY_NAME), String(preflightModule.LOADED_BY_NAME));
@@ -1494,11 +1502,11 @@ test('E45 T4 AC3: a different clone of 524289 bytes is an error in clone and bot
   for (const [loadedByName, verb] of [['clone', 'will fail'], ['both', 'may fail']]) {
     const r = run({ loadedByName });
     assert.deepEqual(r.errors, [`${over}; launching productivity-tools:release-workflow by name ${verb} with 'not found'`], loadedByName);
-    assert.deepEqual(aboutClone(r).warnings, [differs(p, clone, wf, cache, loadedCopy(loadedByName, p, wf))], loadedByName);
+    assert.deepEqual(aboutClone(r).warnings, [differs('local copy', p, clone, wf, cache, loadedCopy('local copy', loadedByName, p, wf))], loadedByName);
   }
   const r = run({ loadedByName: 'cache' });
   assert.deepEqual(r.errors, []);
-  assert.deepEqual(aboutClone(r).warnings, [differs(p, clone, wf, cache, `the cache copy ${wf}`), `${over}; launching by name loads the cache copy`]);
+  assert.deepEqual(aboutClone(r).warnings, [differs('local copy', p, clone, wf, cache, 'the installed cache copy (not measured here)'), `${over}; launching by name loads the cache copy`]);
 });
 
 test('E45 T4 AC3: a different small clone, or one of exactly 524288 bytes, gives only the difference warning, naming the copy loaded by name', () => {
@@ -1510,7 +1518,7 @@ test('E45 T4 AC3: a different small clone, or one of exactly 524288 bytes, gives
     for (const loadedByName of BY_NAME) {
       const r = run({ loadedByName });
       assert.deepEqual(r.errors, [], loadedByName);
-      assert.deepEqual(aboutClone(r).warnings, [differs(p, clone, wf, cache, loadedCopy(loadedByName, p, wf))], loadedByName);
+      assert.deepEqual(aboutClone(r).warnings, [differs('local copy', p, clone, wf, cache, loadedCopy('local copy', loadedByName, p, wf))], loadedByName);
     }
   }
 });
@@ -1570,4 +1578,51 @@ test('E45 T4 AC3: the size error of the cache copy stays as it is in every outco
   putClone(userBase, 'mk', 'small clone\n');
   const own = `release workflow file exceeds 524.288 bytes (512 KiB): ${wf} has 524289 bytes (limit is 524288 bytes); launching productivity-tools:release-workflow by name will fail with 'not found'`;
   for (const loadedByName of BY_NAME) assert.deepEqual(run({ loadedByName }).errors, [own], loadedByName);
+});
+
+// ---- E62: the clone warning calls the measured copy a cache copy only when it is in the plugin cache ----
+
+// A plugin version folder of the cache of marketplace `mk`, with the tracker CLI stub the preflight looks for.
+function cachedPlugin(userBase) {
+  const plugin = join(userBase, 'plugins', 'cache', 'mk', 'productivity-tools', '9.9.9');
+  putFile(join(plugin, 'skills', 'roadmap-tracker', 'scripts', 'roadmap.mjs'), '// stub\n');
+  return { plugin, trackerFrom: join(plugin, 'skills', 'roadmap-release', 'scripts') };
+}
+
+test('E62 AC2: a measured file outside the plugin cache is called the local copy, never the cache copy', () => {
+  const cache = Buffer.from('cache copy\n');
+  const clone = Buffer.from('clone of mk\n');
+  const { userBase, wf, run } = cloneFixture(cache);
+  const p = putClone(userBase, 'mk', clone);
+  for (const loadedByName of BY_NAME) {
+    const r = run({ loadedByName });
+    assert.deepEqual(r.errors, [], loadedByName);
+    const { warnings } = aboutClone(r);
+    assert.equal(warnings.some((w) => w.includes(`cache copy ${wf}`)), false, loadedByName);
+    assert.deepEqual(warnings, [differs('local copy', p, clone, wf, cache, loadedCopy('local copy', loadedByName, p, wf))], loadedByName);
+  }
+  // C3: the tracker runs from the cache but the explicit workflowPath does not: only the clone of that marketplace, still a local copy.
+  putClone(userBase, 'other', 'clone of other\n');
+  const { trackerFrom } = cachedPlugin(userBase);
+  for (const loadedByName of BY_NAME) {
+    const r = run({ loadedByName, trackerFrom });
+    assert.deepEqual(r.errors, [], loadedByName);
+    assert.deepEqual(aboutClone(r).warnings, [differs('local copy', p, clone, wf, cache, loadedCopy('local copy', loadedByName, p, wf))], loadedByName);
+  }
+});
+
+test('E62 AC3: a measured file in the plugin cache is still called the cache copy', () => {
+  const cache = Buffer.from('cache copy\n');
+  const clone = Buffer.from('clone of mk\n');
+  const { userBase, run } = cloneFixture();
+  const { plugin, trackerFrom } = cachedPlugin(userBase);
+  const wf = slashed(putFile(join(plugin, 'skills', 'roadmap-release', 'workflow', 'roadmap-release.js'), cache));
+  const p = putClone(userBase, 'mk', clone);
+  for (const loadedByName of BY_NAME) {
+    const r = run({ loadedByName, trackerFrom, workflowPath: null });
+    assert.deepEqual(r.errors, [], loadedByName);
+    assert.deepEqual(aboutClone(r).warnings, [differs('cache copy', p, clone, wf, cache, loadedCopy('cache copy', loadedByName, p, wf))], loadedByName);
+  }
+  const [warning] = aboutClone(run({ loadedByName: 'cache', trackerFrom, workflowPath: null })).warnings;
+  assert.ok(warning.endsWith(`launching by name loads the cache copy ${wf}`), warning);
 });
