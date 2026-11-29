@@ -1838,7 +1838,7 @@ const gateTask = label => String(label).replace(/:.*/, '').replace(/[^A-Za-z0-9.
 const measureTxt = (defs, nonceOf, dir, task) => `${BEFORE_EVIDENCE.length && defs.some(d => lockList(d).length) ? `Before measuring the gates that need a lock, bring the state they depend on up, running in order: ${BEFORE_EVIDENCE.map(c => `"${c}"`).join('; ')}. If one fails, report ran=false for those gates.
 ` : ''}For each gate run the line under it${String(dir).startsWith('"<') ? `, with ${dir} replaced by the integration worktree path of step 2 (keep the double quotes) and nothing else changed` : ', unchanged'} (its exit is the gate's), and report { name, ran, exit, capture }, capture being the JSON line it prints, copied literally:\n${defs.map((d, i) => `- ${gateDesc(d)}${d.kind === 'tests' ? '' : ' (no test counts; the capture line is still required, copied literally)'}\n  node "${pluginRootOf(A.trackerCli)}/scripts/capture.mjs" run --nonce ${nonceOf(i)} --task ${task}${d.kind === 'tests' ? ' --tests' : ''} --cwd ${dir} --brief --bash ${shq(d.cmd)}`).join('\n')}\nFor "tests" gates also report total = tests executed, skipped = tests skipped, failedNames = each failing test as path/of/file::test name (a file that does not even load counts as path/of/file::(collect)); they only count when the output is not node:test or the gate ignores failures when files change. The capture line has no output: take them from the file at its path (Read, offset/limit). A non-zero exit requires failedNames and failedNames require a non-zero exit. ran=false only when the command cannot run at all. Real numbers, never estimates.`
 // A refused capture line, or a gate left out of the measure, is read back with capture.mjs line (no new measure, no lock); only capturedMeasure
-// accepts it. A refusal of line carrying the nonce asked ends the tries of that gate.
+// accepts it. A refusal of line carrying the nonce asked, or a literal line with that nonce, ends the tries of that gate.
 const rereadMeasure = async (defs, m, nonceOf, dir, task, label, ph) => {
   const first = capturedMeasure(defs, m, nonceOf)
   if (!first || typeof first !== 'object' || !Object.keys(first.gateWhy).length || !dir) return first
@@ -1864,7 +1864,7 @@ const rereadMeasure = async (defs, m, nonceOf, dir, task, label, ph) => {
       after[d.name] = seen.gateWhy[d.name]
       let o = null
       try { o = JSON.parse(raw) } catch {}
-      if (o && o.tool === 'capture' && o.command === 'line' && o.error !== undefined && o.nonce === nonceOf(i)) break
+      if (checkCapture(raw, { nonce: nonceOf(i) }).ok || (o && o.tool === 'capture' && o.command === 'line' && o.error !== undefined && o.nonce === nonceOf(i))) break
     }
   }
   const last = capturedMeasure(defs, work, nonceOf)
@@ -1950,7 +1950,7 @@ const STATUSES = {
 }
 disc.cards.forEach(c => { c.cell = c.status; c.status = cardStatus(c.status, STATUSES); c.onTarget = onTargetEffective(c, STATUSES) })
 const STATUS_AFTER_MERGE = TARGET === INTEG ? STATUSES.integrated[0] : STATUSES.onBranch
-if (TARGET === INTEG && !A.allowIntegrationBranch) return { status: 'error', error: `targetBranch (${TARGET}) is the integrationBranch; pass allowIntegrationBranch: true to merge into it.` }
+if (TARGET === INTEG && !A.allowIntegrationBranch) return { status: 'error', error: `targetBranch (${TARGET}) is the integrationBranch; pass allowIntegrationBranch: true to merge into it.${EARLY_ON ? ` If ${WT}/_integracao exists, the early measure may have left it; to remove it: git -C "${A.repo}" worktree remove "${WT}/_integracao"` : ''}` }
 if (disc.checkerExists === false) return { status: 'error', error: `checker ${disc.checker} does not exist` }
 
 // ---------------------------------------------------------------- selection

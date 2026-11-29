@@ -484,6 +484,98 @@ test('E43 AC2: the read-back stops on a refusal with its nonce and otherwise tri
   }
 });
 
+// E59: line reads back the same recorded line, so a literal one with the nonce asked ends the tries of its gate, accepted or refused.
+// preReread runs with unreadable preflight captures; back(prompt, def, retry) answers each read-back (retry is undefined on the first try).
+const preReread = (back) => exec({ cards: [card('E1')], deliverables: ['E1'], over: (l, p) => {
+  if (l === 'preflight') return preflightOf(unreadable(gm('abc1234')));
+  const m = /^preflight:reread-g(\d)(-retry\d)?$/.exec(l);
+  return m ? back(p, GATES[m[1]], m[2]) : undefined;
+} });
+// The right line of the read-back prompt with only the digest of the line changed: a copy that is not literal.
+const badDigest = (prompt, def) => {
+  const x = reread(prompt, def, UNIT_COUNTS);
+  return { ...x, stdout: JSON.stringify({ ...JSON.parse(x.stdout), digest: 'ffffffff' }) };
+};
+const PRE_REREADS = ['preflight:reread-g0', 'preflight:reread-g1'];
+const oneTryEach = (calls) => {
+  const back = rereads(calls);
+  assert.deepEqual(back.map((c) => c.label), PRE_REREADS);
+  assert.deepEqual(back.map((c) => `${c.opts.model}/${c.opts.effort}`), ['haiku/low', 'haiku/low']);
+};
+const fiveTriesEach = (calls) => {
+  const back = rereads(calls);
+  assert.deepEqual(back.map((c) => c.label), PRE_REREADS.flatMap((g) => [g, ...[2, 3, 4, 5].map((t) => `${g}-retry${t}`)]));
+  assert.deepEqual(back.map((c) => `${c.opts.model}/${c.opts.effort}`), PRE_REREADS.flatMap(() => ['haiku/low', 'haiku/low', 'sonnet/medium', 'sonnet/medium', 'sonnet/medium']));
+};
+
+test('E59 AC1: a literal read-back of another cmdDigest ends on the first try', async () => {
+  const { r, calls } = await preReread((p, def) => reread(p, def, UNIT_COUNTS, { bash: 'npm run other' }));
+  assert.equal(r.status, 'needs-operator');
+  oneTryEach(calls);
+  assert.match(invalidBaseline(r).what, /gate lint missing from the measure: the output is not JSON; reread: the output is not from the expected command, expected \w+, got \w+/);
+});
+
+test('E59 AC1: a literal read-back with an exit that is not an integer ends on the first try', async () => {
+  const { r, calls } = await preReread((p, def) => reread(p, def, { ...UNIT_COUNTS, exit: null }));
+  assert.equal(r.status, 'needs-operator');
+  oneTryEach(calls);
+  assert.match(invalidBaseline(r).what, /reread: the capture exit is not an integer/);
+});
+
+test('E59 AC1: on a branch gate the literal read-back of another cmdDigest ends on the first try and the retry measure runs', async () => {
+  const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l, p) => {
+    if (/^E1:gates1-2(-retry)?$/.test(l)) return unreadable(gm('a2'));
+    return /^E1:gates1-2(-retry)?:reread-g0(-retry\d)?$/.test(l) ? reread(p, GATES[1], UNIT_COUNTS, { bash: 'npm run other' }) : undefined;
+  } });
+  assert.deepEqual(rereads(calls).map((c) => c.label), ['E1:gates1-2:reread-g0', 'E1:gates1-2-retry:reread-g0']);
+  assert.ok(labels.includes('E1:gates1-2-retry'), labels.join(','));
+  assert.equal(r.results[0].merged, false);
+});
+
+test('E59 AC2: a read-back with a wrong line digest repeats up to five times', async () => {
+  const { r, calls } = await preReread((p, def) => badDigest(p, def));
+  assert.equal(r.status, 'needs-operator');
+  fiveTriesEach(calls);
+  assert.match(invalidBaseline(r).what, /reread: the digest of the output does not match/);
+});
+
+test('E59 AC2: a right line on the second read-back is accepted', async () => {
+  const { r, calls } = await preReread((p, def, retry) => (retry ? reread(p, def, UNIT_COUNTS) : badDigest(p, def)));
+  assert.equal(invalidBaseline(r), undefined, JSON.stringify(r.operatorActions));
+  assert.equal(r.results[0].merged, true);
+  assert.deepEqual(rereads(calls).map((c) => c.label), PRE_REREADS.flatMap((g) => [g, `${g}-retry2`]));
+});
+
+test('E59 AC2: a read-back of another nonce repeats up to five times', async () => {
+  const { r, calls } = await preReread((p, def) => reread(p, def, UNIT_COUNTS, { nonce: 'other:nonce' }));
+  assert.equal(r.status, 'needs-operator');
+  fiveTriesEach(calls);
+  assert.match(invalidBaseline(r).what, /reread: the nonce of the output is not the one of this run/);
+});
+
+// E59 AC4: a read-back agent that answers nothing (null) is a failed try: raw is '' and the line is not literal.
+test('E59 AC4: a read-back agent with no answer counts as a failed try up to five times', async () => {
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => {
+    if (l === 'preflight') return preflightOf(unreadable(gm('abc1234')));
+    return l.includes(':reread-') ? null : undefined;
+  } });
+  assert.equal(r.status, 'needs-operator');
+  fiveTriesEach(calls);
+  assert.match(invalidBaseline(r).what, /gate lint missing from the measure: the output is not JSON; reread: no capture line/);
+  assert.equal(calls.filter((c) => c.label === 'preflight').length, 1);
+});
+
+test('E59 AC4: on a branch gate a read-back with no answer goes on to the retry measure', async () => {
+  const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => {
+    if (/^E1:gates1-2(-retry)?$/.test(l)) return unreadable(gm('a2'));
+    return l.includes(':reread-') ? null : undefined;
+  } });
+  const bases = ['E1:gates1-2', 'E1:gates1-2-retry'];
+  assert.deepEqual(rereads(calls).map((c) => c.label), bases.flatMap((b) => [`${b}:reread-g0`, ...[2, 3, 4, 5].map((t) => `${b}:reread-g0-retry${t}`)]));
+  assert.ok(labels.includes('E1:gates1-2-retry'), labels.join(','));
+  assert.equal(r.results[0].merged, false);
+});
+
 test('E43 AC2: nothing is read back without a rejected capture', async () => {
   const none = (x, name) => assert.deepEqual(rereads(x.calls).map((c) => c.label), [], name);
   const happy = await exec({ cards: [card('E1')], deliverables: ['E1'] });
@@ -6487,6 +6579,26 @@ test('E49 AC1: the integrationBranch as target errors after a valid early measur
   assert.equal(bad.r.status, 'needs-operator');
   assert.ok(invalidBaseline(bad.r), JSON.stringify(bad.r.operatorActions));
   assert.ok(!bad.labels.some(isDisc), bad.labels.join(' '));
+});
+
+test('E59 AC3: the integrationBranch error after an early measure names the _integracao path and the removal command', async () => {
+  const cases = [{}, { early: { skipped: true } }];
+  for (const [i, over] of cases.entries()) {
+    const x = await earlyRun({ args: { targetBranch: 'main' }, ...over });
+    assert.equal(x.r.status, 'error', `case ${i}`);
+    for (const part of ['targetBranch (main) is the integrationBranch', 'If /wt/_integracao exists, the early measure may have left it', 'git -C "/r" worktree remove "/wt/_integracao"']) {
+      assert.ok(x.r.error.includes(part), `case ${i}: ${x.r.error}`);
+    }
+    assert.ok(!x.r.error.includes('--force'), `case ${i}: ${x.r.error}`);
+    assert.equal(x.labels[0], 'preflight-early', `case ${i}`);
+    assert.ok(x.labels.every((l) => l === 'preflight-early' || isDisc(l)), `case ${i}: ${x.labels.join(' ')}`);
+  }
+});
+
+test('E59 AC3: without the early measure the integrationBranch error is unchanged', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { targetBranch: 'main' } });
+  noEarly(x);
+  assert.equal(x.r.error, 'targetBranch (main) is the integrationBranch; pass allowIntegrationBranch: true to merge into it.');
 });
 
 test('E49 AC2: dry-run measures nothing early', async () => {
