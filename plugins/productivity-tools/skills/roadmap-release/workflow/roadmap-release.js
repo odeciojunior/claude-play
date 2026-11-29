@@ -2018,7 +2018,7 @@ const RULE_EXT = `- NEVER perform an external effect (production, deploy, push, 
 const RULE_CONFLICT = CFG.conflictRules ? `- Conflicts in generated files: ${CFG.conflictRules}\n` : ''
 const COMMON_BASE = `
 FIXED RULES:
-- Tracked roadmap in ${RM} (strategy: ${STRAT}). Registered decisions (${RM}decisions.md and those cited in the PROJECT block, or the file it points to) are NEVER reopened or contradicted.
+- Tracked roadmap in ${RM} (strategy: ${STRAT}). Registered decisions (${RM}decisions.md, as committed on ${TARGET}, and those cited in the PROJECT block, or the file it points to) are NEVER reopened or contradicted.
 - The owner PRE-APPROVED: when a skill asks for confirmation or a choice, take the recommended option, record it and go on, except a strategy revision or migration and any external effect. Asking the user is FORBIDDEN (do not use AskUserQuestion).
 - Inputs only humans can provide: do not invent the data; use a configurable placeholder or a marked synthetic fixture and report it in humanInputs. Authorization of an external effect is never a humanInput: the workflow asks the person for it when it reaches a plan task or an acceptance-evidence row declared external. Open roadmap blockers:
 ${blockersTxt}
@@ -2152,6 +2152,8 @@ const revAgent = (p, o) => agent(p, { agentType: 'productivity-tools:task-review
 const LANG = disc.language || ''
 const CELL_CHARS = Number.isInteger(disc.cellChars) && disc.cellChars > 0 ? disc.cellChars : 300
 const absFolder = INTWT.replace(/\/+$/, '') + '/' + RM.replace(/\/+$/, '')
+// Text of the decision action (spec and review stops).
+const DECIDE = `To keep the registered decision, say so in notes. To change it, first record the owner's decision with the roadmap-tracker in ${RM}decisions.md on ${TARGET} and commit it: a DEC of origin user, the replaced DEC marked as superseded by it. Then run again citing that DEC in notes. This run records only executor decisions: one given only in notes would be recorded as the executor's, pending ratification.`
 // Last status word written per deliverable (segment "code" when the cell has labels), starting from the discovery.
 const pieceOf = c => (statusSegments(c.cell).some(sg => sg.label) ? 'code' : '')
 const lastWord = new Map(disc.cards.map(c => {
@@ -2599,6 +2601,7 @@ ${ONE_CMD} ${NO_ASK}`,
 - Parts that are human acts: produce the artifacts and leave the acceptance to the human; invent no human data.
 - Delivery: there is no other delivery stage, so an external effect the card or the spec requires is performed by an external task of the plan (an external evidence row may check that effect, never replaces the task).
 - Record every external effect in externalEffects; never perform it.
+- A ruling against a registered decision or a canonical gate keeps contradicts filled. Only an owner instruction citing a DEC recorded by the roadmap-tracker resolves it; that DEC may exist only on ${TARGET} (git -C "${wt}" show ${TARGET}:${RM}decisions.md). Then cite it in the prose as the basis and drop the ruling of that choice, even one with an id. No ruling records a decision as the owner's, and no needsPerson item asks to ratify it.
 - ${R_WT}
 - ${R_NOCOMMIT}`
   // Loads by capture.mjs: one signed line per command; a cut line (tailCut > 0) is read back by capture.mjs slice, same --cwd. Returns the load result or { loadWhy }.
@@ -2669,8 +2672,8 @@ ${Cn()}`,
   const specLoop = specSkip ? { ok: true } : await reviewLoop('spec',
     (round, prev) => agent(`${C()}
 
-Review (read-only) the spec ${wt}/${AP.spec} of deliverable ${E} against the ${cardRef}, ${wt}/${RM}requirements.md, ${wt}/${RM}decisions.md and the decisions cited in the PROJECT block (or the file it points to).
-Blocks: an acceptance criterion of the card missing or altered (defeito); a REQ not met (defeito); an autonomous decision that contradicts a registered decision, or a canonical gate changed (decisao, critical); scope outside the card (defeito); a violation of the "do not" block (decisao, critical); invented human data (defeito); a human input marked blocking without need, or a blocking one handled as a placeholder (defeito); a design or autonomous decision that leaves an external effect the card requires to the workflow, the operator or a later stage instead of a task of the plan, except merging the target into the integration branch and pushing it, which are the owner's (a criterion that needs them is a human act) (defeito); a design or autonomous decision that has a task of the plan, or an external effect of the design, run after the merge, in the integration worktree or in the target (defeito); a design that is not viable in the current code (defeito; check the code).${prev ? `\nIssues from the previous round (${repeatRule()}):\n${prev}` : ''}
+Review (read-only) the spec ${wt}/${AP.spec} of deliverable ${E} against the ${cardRef}, ${wt}/${RM}requirements.md, ${wt}/${RM}decisions.md (the copy committed on the target branch wins) and the decisions cited in the PROJECT block (or the file it points to).
+Blocks: an acceptance criterion of the card missing or altered (defeito); a REQ not met (defeito); an autonomous decision that contradicts a registered decision, or a canonical gate changed (decisao, critical); a ruling that records a decision as the owner's, or one against a registered decision or gate that lost its contradicts without a roadmap-tracker DEC cited in the owner instruction (decisao, critical); scope outside the card (defeito); a violation of the "do not" block (decisao, critical); invented human data (defeito); a human input marked blocking without need, or a blocking one handled as a placeholder (defeito); a design or autonomous decision that leaves an external effect the card requires to the workflow, the operator or a later stage instead of a task of the plan, except merging the target into the integration branch and pushing it, which are the owner's (a criterion that needs them is a human act) (defeito); a design or autonomous decision that has a task of the plan, or an external effect of the design, run after the merge, in the integration worktree or in the target (defeito); a design that is not viable in the current code (defeito; check the code).${prev ? `\nIssues from the previous round (${repeatRule()}):\n${prev}` : ''}
 Measure: headSha, clean (status --porcelain empty), ${R_COUNT}.
 ${NO_ASK}`,
       { label: `${E}:spec-review${round}`, phase: 'Spec', schema: S_REVIEW, model: 'opus', effort: 'medium' }),
@@ -2712,7 +2715,7 @@ ${NO_ASK}`,
   }
   if (stopsOfKind('decisao').length) {
     const list = rulingList(stopsOfKind('decisao').map(x => x.id))
-    out.doNow = `The spec ${AP.spec} of ${E} holds ruling(s) that go against a registered decision or a canonical gate (${list}). Decide (a new DEC or a revision of the existing one) and run again with the decision in notes`
+    out.doNow = `The spec ${AP.spec} of ${E} holds ruling(s) that go against a registered decision or a canonical gate (${list}). ${DECIDE}`
     return fail('decisao', `spec ruling(s) contradict a registered decision or gate: ${list}`)
   }
   if (stopsOfKind('approve-ruling').length) {
@@ -3374,7 +3377,7 @@ order.forEach((id, idx) => {
         else if (r.failKind === 'infra') op('infra', id, r.error, 'Run again (the stages reuse spec, plan and commits)', { ...A, deliverables: [id] })
         else {
           if (r.failKind === 'conteudo') op('defect', id, r.error, `Read the review log on the branch ${r.branch}; adjust the spec or plan, or pass an instruction in notes, and run again`, { ...A, deliverables: [id], notes: { ...(A.notes || {}), [id]: A.notes && A.notes[id] && !NOTES_READ.includes(id) ? A.notes[id] : '<owner instruction>' } })
-          if (r.failKind === 'decisao') op('decision', id, r.error, r.doNow || 'Decide (a new DEC or a revision of the existing one) and run again with the decision in notes', { ...A, deliverables: [id], notes: { ...(A.notes || {}), [id]: '<owner decision>' } })
+          if (r.failKind === 'decisao') op('decision', id, r.error, r.doNow || DECIDE, { ...A, deliverables: [id], notes: { ...(A.notes || {}), [id]: '<DEC recorded by the roadmap-tracker, or keep the current one>' } })
           if (MODE !== 'plan-only') {
             // The full text of a cut goes to the review log of the branch (the file persistLog writes), so the source names that real file.
             const canLog = typeof r.logPath === 'function' && typeof r.persistLog === 'function'
