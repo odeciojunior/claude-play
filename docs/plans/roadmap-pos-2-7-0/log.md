@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E60 | branch e/pos-2.7.0-E60 deleted (merged at dbf0604) and worktree removed | `dbf0604` |
+| 2026-11-29 | E60 | E60 criteria compared: none changed | `docs/plans/pos-2-7-0-E60/spec.md` |
+| 2026-11-29 | E60 | E60 merged into release/pos-2.7.0; G1 a G4 e G6 verdes (2852 pass, 0 fail, 2 skipped, suíte agy rodada); G1 repetido depois do merge | `dbf0604` |
 | 2026-11-29 | E55 | branch e/pos-2.7.0-E55 deleted (merged at 20ce418) and worktree removed | `20ce418` |
 | 2026-11-29 | E55 | E55 criteria compared: none changed | `docs/plans/pos-2-7-0-E55/spec.md` |
 | 2026-11-29 | E55 | E55 merged into release/pos-2.7.0; G1 a G6 verdes (2834 pass, 0 fail, 2 skipped), workflow em 276370 de 276371 caracteres. Paridade agy: pendente, #30, E63 (REQ-041) | `20ce418` |
