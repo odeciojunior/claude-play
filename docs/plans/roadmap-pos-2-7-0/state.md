@@ -2,14 +2,14 @@ Estratégia v1.3 -- 2026-11-29
 
 <!-- roadmap:now -->
 1. Terminar o E61 (revisão final, gates, merge). Runs: executor. Approves: opus por delegação. Depends on: -.
-2. Revisar o plano do E56 e executar as 3 tarefas. Runs: executor. Approves: opus por delegação. Depends on: -.
+2. Executar as 3 tarefas do plano do E56. Runs: executor. Approves: opus por delegação. Depends on: -.
 3. Escrever spec e plano do E68 depois do merge do E61, por mexerem no mesmo checker. Runs: executor. Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
 | E55 | na-branch | `docs/plans/pos-2-7-0-E55/plan.md`, `20ce418` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E56 | nao-iniciado | - | - |
+| E56 | executando | `docs/plans/pos-2-7-0-E56/plan.md`, `e/pos-2.7.0-E56` | Executar as 3 tarefas do plano (docs/plans/pos-2-7-0-E56/plan.md); teto de 276.670 caracteres no workflow |
 | E57 | nao-iniciado | - | - |
 | E58 | nao-iniciado | - | - |
 | E59 | nao-iniciado | - | - |
@@ -41,4 +41,5 @@ Estratégia v1.3 -- 2026-11-29
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
 | e/pos-2.7.0-E61 | viva | - |
+| e/pos-2.7.0-E56 | viva | - |
 <!-- /roadmap:inflight -->
