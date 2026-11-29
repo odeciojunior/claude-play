@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E63 | DEC-019 recorded: na revisão da spec o delegado opus decide que o slice do critério 5 não se aplica ao agy (gatilho da DEC-016, critério inviável) | `decisions.md` |
 | 2026-11-29 | E59 | branch e/pos-2.7.0-E59 deleted (merged at 4a0d848) and worktree removed | `4a0d848` |
 | 2026-11-29 | E59 | E59 criteria compared: none changed | `docs/plans/pos-2-7-0-E59/spec.md` |
 | 2026-11-29 | E59 | efeito nas chamadas contadas (E66): linha literal recusada por cmdDigest ou exit cai de 5 releituras (2 haiku, 3 sonnet) para 1; demais casos e caminho feliz sem mudança; rótulos iguais | `docs/plans/pos-2-7-0-E59/plan.md` |
