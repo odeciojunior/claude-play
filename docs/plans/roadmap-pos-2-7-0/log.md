@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E56 | E56 spec e plano aprovados por revisão opus delegada; teto do workflow +300 caracteres; R7 estende a checagem ao plan-tool sob a issue #33; execução iniciada | `docs/plans/pos-2-7-0-E56/spec.md` |
 | 2026-11-29 | E60 | branch e/pos-2.7.0-E60 deleted (merged at dbf0604) and worktree removed | `dbf0604` |
 | 2026-11-29 | E60 | E60 criteria compared: none changed | `docs/plans/pos-2-7-0-E60/spec.md` |
 | 2026-11-29 | E60 | E60 merged into release/pos-2.7.0; G1 a G4 e G6 verdes (2852 pass, 0 fail, 2 skipped, suíte agy rodada); G1 repetido depois do merge | `dbf0604` |
