@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E55 | branch e/pos-2.7.0-E55 deleted (merged at 20ce418) and worktree removed | `20ce418` |
+| 2026-11-29 | E55 | E55 criteria compared: none changed | `docs/plans/pos-2-7-0-E55/spec.md` |
+| 2026-11-29 | E55 | E55 merged into release/pos-2.7.0; G1 a G6 verdes (2834 pass, 0 fail, 2 skipped), workflow em 276370 de 276371 caracteres. Paridade agy: pendente, #30, E63 (REQ-041) | `20ce418` |
+| 2026-11-29 | E61 | E61 execution started | `docs/plans/pos-2-7-0-E61/plan.md` |
 | 2026-11-29 | - | now: spec e plano de E55, E60, E61 e E62 escritos e revisados; E62 integrado primeiro | `docs/plans/roadmap-pos-2-7-0/state.md` |
 | 2026-11-29 | E62 | branch e/pos-2.7.0-E62 deleted (merged at 239a079) and worktree removed | `239a079` |
 | 2026-11-29 | E62 | E62 criteria compared: none changed | `docs/plans/pos-2-7-0-E62/spec.md` |
