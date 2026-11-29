@@ -1,9 +1,9 @@
 Estratégia v1.3 -- 2026-11-29
 
 <!-- roadmap:now -->
-1. Terminar o E61 (revisão final, gates, merge). Runs: executor. Approves: opus por delegação. Depends on: -.
-2. Executar as 3 tarefas do plano do E56. Runs: executor. Approves: opus por delegação. Depends on: -.
-3. Escrever spec e plano do E68 depois do merge do E61, por mexerem no mesmo checker. Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Fechar o E56 (revisão final, gates, merge). Runs: executor. Approves: opus por delegação. Depends on: -.
+2. Escrever spec e plano do E68 e executá-lo. Runs: executor. Approves: opus por delegação. Depends on: -.
+3. Escrever spec e plano do E57 depois do merge do E56, por mexerem no mesmo workflow. Runs: executor. Approves: opus por delegação. Depends on: E56.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -14,7 +14,7 @@ Estratégia v1.3 -- 2026-11-29
 | E58 | nao-iniciado | - | - |
 | E59 | nao-iniciado | - | - |
 | E60 | na-branch | `docs/plans/pos-2-7-0-E60/plan.md`, `dbf0604` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E61 | executando | `docs/plans/pos-2-7-0-E61/plan.md`, `e/pos-2.7.0-E61` | Executar as 3 tarefas do plano (docs/plans/pos-2-7-0-E61/plan.md); o E68 só depois do merge |
+| E61 | na-branch | `docs/plans/pos-2-7-0-E61/plan.md`, `be5f03a` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E62 | na-branch | `239a079` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E63 | nao-iniciado | - | - |
 | E64 | nao-iniciado | - | - |
@@ -35,11 +35,12 @@ Estratégia v1.3 -- 2026-11-29
 - (owner) E55 canto raro: plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js:2979 e :3014, a ação pode dizer 'to run before it on resume' para tarefa local sem arquivos já fechada por pessoa
 - (owner) E60 fora do escopo: CLI de plugins/productivity-tools/scripts/test-extract.mjs sem --exit descarta o argumento 0
 - (owner) E60 canto raro: em saída concatenada com vitest depois do node, allTestNames de plugins/productivity-tools/scripts/test-extract.mjs devolve lista vazia
+- (owner) E61 fora do escopo: plugins/productivity-tools/skills/roadmap-planner/references/formats.md:127 diverge da exceção do marcador de resumo em roadmap-tracker/references/events.md (DEC-014)
+- (owner) E61 melhoria futura: o JSON de close-from-state não diz se a evidência foi resumida (roadmap-tracker/references/events/14-plan-coordinator.md:6)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
-| e/pos-2.7.0-E61 | viva | - |
 | e/pos-2.7.0-E56 | viva | - |
 <!-- /roadmap:inflight -->
