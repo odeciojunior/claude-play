@@ -127,10 +127,10 @@ _PURE_TEXT = None
 
 
 def without_approve(a):
-    """Resume args: approveRulings is typed by the person and never goes back (withoutApprove of the .js)."""
+    """Resume args: approveRulings and parallelOk are typed by the person and never go back (withoutApprove of the .js)."""
     if not isinstance(a, dict):
         return a
-    return {k: v for k, v in a.items() if k != 'approveRulings'}
+    return {k: v for k, v in a.items() if k not in ('approveRulings', 'parallelOk')}
 
 
 def op(kind, deliverable, what, do_now, resume_with, extra=None):
@@ -2180,9 +2180,19 @@ class Deliverable(object):
         first_exp = await self.persist_merge_effects(first_exp)
         return await self.post_merge(merge_commit, conflicts, rollback, first_exp)
 
+    def prune_evidence(self, cwd):
+        """capture.mjs prune of the evidence of this deliverable in the git dir of `cwd`; a failure is a concern, never an error."""
+        try:
+            code = run_cli(['node', R.root + '/scripts/capture.mjs', 'prune', '--task-prefix', self.E + '-', '--cwd', cwd])['exit']
+        except Exception:
+            code = 'none'
+        if code != 0:
+            self.out['concerns'].append('capture evidence not pruned (exit %s)' % code)
+
     def cleanup(self):
-        """The cleanup of a merged deliverable, by subprocess: its processes (verify-run.mjs procs), its worktree (a dirty one is saved as a
-        patch first, and kept when the patch cannot be written), its _tmp entries (the -dirty folders stay) and its merged branch."""
+        """The cleanup of a merged deliverable, by subprocess: its processes (verify-run.mjs procs), its capture evidence (in its worktree,
+        before that goes with its git dir, and in the integration worktree), its worktree (a dirty one is saved as a patch first, and
+        kept when the patch cannot be written), its _tmp entries (the -dirty folders stay) and its merged branch."""
         E, wt = self.E, self.wt
         left = []
         nonce = '%s:%s:procs' % (R.run_tag, E)
@@ -2203,10 +2213,12 @@ class Deliverable(object):
                 else:
                     keep = True
                     left.append('%s: dirty and its patch could not be written, so it was not removed' % wt)
+            self.prune_evidence(wt)
             if not keep:
                 rm = git_in(R.repo, 'worktree', 'remove', '--force', wt)
                 if rm['exit'] != 0:
                     left.append('%s: %s' % (wt, rm['stderr'].strip()))
+        self.prune_evidence(R.int_wt)
         tmp = R.wt + '/_tmp'
         if os.path.isdir(tmp):
             for name in os.listdir(tmp):

@@ -1355,12 +1355,13 @@ pyTest('T7 conflict: the target moved after the last sync: the late sync (flash)
 pyTest('T7 resume: a run interrupted after the Plan goes on with the Tasks, without writing or reviewing the spec and the plan again', () => {
   const repo = makeRunRepo();
   try {
-    const first = runWorkflow(runArgs(repo), runResponses(repo, { implementer: null }));
+    const first = runWorkflow(runArgs(repo, { parallelOk: true }), runResponses(repo, { implementer: null }));
     assert.equal(first.result.results[0].failKind, 'infra');
     assert.match(first.result.results[0].error, /^task 1: null implementer/);
     const infra = first.result.operatorActions.find((a) => a.kind === 'infra');
     assert.deepEqual(infra.resumeWith.deliverables, ['E1']);
     assert.equal('runToken' in infra.resumeWith, false);
+    assert.equal('parallelOk' in infra.resumeWith, false);
     const again = runWorkflow({ ...infra.resumeWith, runToken: 'tok-agy-2', agyRequestedBy: 'owner' }, runResponses(repo));
     const rs = roles(again.calls);
     for (const stage of ['spec-author', 'spec-review', 'plan-author', 'plan-review']) assert.ok(!rs.includes(stage), `${stage} is not redone: ${rs.join(',')}`);
@@ -2305,6 +2306,158 @@ pyTest('E63 AC4 final: the package starts at the merge-base with the target, and
     assert.equal(r.snip.packageRaises, command(fork, file(6)));
     assert.deepEqual(packageRuns(r.procs).map((a) => [a[3], a[5]]), [[fork, file(1)]], 'no package is tried without a base and a git dir');
     for (const k of [2, 3, 4, 5, 6]) assert.ok(!fs.existsSync(file(k)), file(k));
+  } finally {
+    rmAll(repo);
+  }
+});
+
+// ---- the cleanup prunes the capture evidence of the deliverable, and parallelOk never goes back in resume args (E63)
+const RESTRICTED_GATE = { name: 'prod', cmd: 'echo prod', kind: 'exit', restricted: true };
+const fwd = (p) => p.replace(/\\/g, '/');
+const pruneRuns = (procs) => captureRuns(procs, 'prune');
+// A folder of capture evidence in the git dir of a linked worktree of the repository.
+const evidenceDir = (repo, worktree, task) => path.join(repo, '.git', 'worktrees', worktree, 'pt-evidence', task);
+// Neither the resume args nor the resumeWith of an operator action bring parallelOk back.
+const assertNoParallelOk = (result) => {
+  const given = [['resumeArgs', result.resumeArgs], ...(result.operatorActions || []).map((o) => [o.kind, o.resumeWith])].filter(([, a]) => a);
+  assert.ok(given.length > 0, JSON.stringify(result));
+  for (const [from, a] of given) assert.ok(!('parallelOk' in a), `${from}: ${JSON.stringify(a)}`);
+};
+
+pyTest('E63 AC2: a run to the merge prunes the capture evidence of the deliverable in both worktrees, before its worktree goes, and no resume args carry parallelOk', () => {
+  const repo = makeRunRepo();
+  try {
+    const own = evidenceDir(repo, 'E1', 'E1-T9');
+    const integration = evidenceDir(repo, '_integracao', 'E1-T9');
+    const another = evidenceDir(repo, '_integracao', 'E10-T9');
+    const [t1, t2] = runResponses(repo).implementer;
+    const plant = [own, integration, another].map((dir) => ({ write: path.join(dir, '0001-line.json'), text: '{}\n' }));
+    const implementer = [t1, { ...t2, $effects: [...t2.$effects, ...plant] }];
+    const config = { ...RUN_CONFIG, gates: [...RUN_CONFIG.gates, RESTRICTED_GATE] };
+    const r = runWorkflow(runArgs(repo, { config, parallelOk: true, maxParallel: 2 }), runResponses(repo, { implementer }));
+    const row = r.result.results[0];
+    assert.equal(row.merged, true, JSON.stringify(row));
+    assert.ok(fs.existsSync(path.join(repo, '.git', 'worktrees', '_integracao', 'gitdir')), 'the folders were planted in the git dir of the integration worktree');
+    assert.equal(fs.existsSync(integration), false, 'the evidence of E1 in the integration worktree is pruned');
+    assert.equal(fs.existsSync(another), true, 'E10 is another deliverable: the prefix is E1-');
+    const removal = r.procs.findIndex((a) => a[0] === 'git' && a.slice(-4, -1).join(' ') === 'worktree remove --force' && /-wt\/E1$/.test(fwd(a.at(-1))));
+    assert.ok(removal >= 0, 'the worktree of E1 was removed');
+    const wt = r.procs[removal].at(-1);
+    const prunes = pruneRuns(r.procs);
+    assert.deepEqual(prunes.map((a) => [...a.slice(2, -1), fwd(a.at(-1))]),
+      [wt, wt.replace(/E1$/, '_integracao')].map((cwd) => ['prune', '--task-prefix', 'E1-', '--cwd', fwd(cwd)]));
+    assert.ok(r.procs.indexOf(prunes[0]) < removal, 'the git dir of the worktree goes with it, so its prune runs first');
+    assert.ok(!row.concerns.some((c) => c.includes('capture evidence not pruned')), row.concerns.join('|'));
+    assert.ok(r.result.operatorActions.some((o) => o.resumeWith), JSON.stringify(r.result.operatorActions));
+    assert.ok(r.result.resumeArgs, JSON.stringify(r.result));
+    assertNoParallelOk(r.result);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E63 AC2: a prune that exits with an error or raises is a concern of the deliverable, never an error', () => {
+  const repo = makeRunRepo();
+  try {
+    // the first prune (worktree of E1) exits 2; the second one (integration worktree) raises
+    const snippet = [
+      'import subprocess',
+      '_orig = subprocess.run',
+      'seen = []',
+      'def _failing_prune(argv, *a, **k):',
+      "    if 'prune' in argv and str(argv[1]).endswith('/scripts/capture.mjs'):",
+      '        seen.append(argv[-1])',
+      '        if len(seen) == 1:',
+      "            return subprocess.CompletedProcess(argv, 2, b'', b'no')",
+      "        raise ValueError('boom')",
+      '    return _orig(argv, *a, **k)',
+      'async def snip():',
+      '    subprocess.run = _failing_prune',
+      '    return await main()',
+    ].join('\n');
+    const r = runWorkflow(runArgs(repo), runResponses(repo), WORKFLOW, snippet);
+    const res = r.snip;
+    assert.equal(res.status, 'done', JSON.stringify(res));
+    const row = res.results[0];
+    assert.equal(row.merged, true, JSON.stringify(row));
+    assert.deepEqual(row.concerns.filter((c) => c.includes('pruned')), ['capture evidence not pruned (exit 2)', 'capture evidence not pruned (exit none)']);
+    assert.ok(!row.concerns.some((c) => c.includes('incomplete cleanup')), row.concerns.join('|'));
+    assert.equal(fs.existsSync(path.join(`${repo}-wt`, 'E1')), false, 'the worktree is removed all the same');
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E63 AC2: a cleanup with no worktree of the deliverable registered prunes only the integration worktree', () => {
+  const { repo, sha } = makeInterruptedMerge();
+  try {
+    const r = runWorkflow(runArgs(repo, { acceptIntegrityAlerts: { E1: sha } }), { gates: GATE_READ, 'review-log': RESUME_LOG, report: reportWriter(repo) });
+    assert.equal(r.result.results[0].merged, true, JSON.stringify(r.result));
+    assert.equal(r.result.results[0].broken, false, JSON.stringify(r.result.operatorActions));
+    const prunes = pruneRuns(r.procs);
+    assert.equal(prunes.length, 1, JSON.stringify(prunes));
+    assert.deepEqual(prunes[0].slice(2, -1), ['prune', '--task-prefix', 'E1-', '--cwd']);
+    assert.match(fwd(prunes[0].at(-1)), /-wt\/_integracao$/);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E63 AC3: an early return, with a restricted gate in run mode and in dry-run, gives no resume args with parallelOk', () => {
+  const repo = makeRepo();
+  try {
+    const unit = { name: 'unit', cmd: 'node --version', kind: 'exit' };
+    const run = (extra, gates = [unit, RESTRICTED_GATE]) => runWorkflow(baseArgs(repo, { config: { gates }, parallelOk: true, maxParallel: 2, ...extra }));
+    // run mode with nothing to deliver: E3 waits for E1 and E2
+    const nothing = run({ mode: 'run', deliverables: ['E3'] });
+    assert.equal(nothing.result.status, 'partial', JSON.stringify(nothing.result));
+    assert.deepEqual(nothing.result.selection.order, []);
+    assert.deepEqual(nothing.result.operatorActions.map((o) => o.kind), ['authorize-external']);
+    assert.deepEqual(nothing.result.operatorActions[0].resumeWith.authorizeExternal, ['gate:prod']);
+    assert.equal(nothing.result.resumeArgs.maxParallel, 2, 'only the release of parallel is dropped');
+    assertNoParallelOk(nothing.result);
+    const dry = run({ deliverables: ['E1'] });
+    assert.equal(dry.result.status, 'done', JSON.stringify(dry.result));
+    assert.ok(dry.result.resumeArgs, JSON.stringify(dry.result));
+    assertNoParallelOk(dry.result);
+    // run mode with every gate restricted: the error result carries the operator action
+    const all = run({ mode: 'run', deliverables: ['E1'] }, [RESTRICTED_GATE]);
+    assert.equal(all.result.status, 'error', JSON.stringify(all.result));
+    assert.match(all.result.error, /^every gate is restricted/);
+    assert.deepEqual(all.result.operatorActions.map((o) => o.kind), ['authorize-external']);
+    assertNoParallelOk(all.result);
+    for (const r of [nothing, dry, all]) assert.deepEqual(r.calls, []);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E63 AC3: an unfinished merge outside the selection gives no resume args with parallelOk', () => {
+  const { repo } = makeInterruptedE2();
+  try {
+    const config = { ...RUN_CONFIG, gates: [...RUN_CONFIG.gates, RESTRICTED_GATE] };
+    const r = runWorkflow(runArgs(repo, { config, parallelOk: true }), runResponses(repo));
+    assert.equal(r.result.status, 'needs-operator', JSON.stringify(r.result));
+    assert.deepEqual(r.result.operatorActions.map((o) => o.kind), ['authorize-external', 'unfinished-merge']);
+    assert.ok(r.result.operatorActions.every((o) => o.resumeWith));
+    assert.deepEqual(r.result.resumeArgs.deliverables, ['E2', 'E1']);
+    assertNoParallelOk(r.result);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E63 AC3: a crash outside agent() (via $crash) gives no resume args with parallelOk', () => {
+  const repo = makeRepo(withDonot);
+  try {
+    const config = { gates: [{ name: 'unit', cmd: 'node --version', kind: 'exit' }, RESTRICTED_GATE] };
+    const r = runWorkflow(baseArgs(repo, { mode: 'run', config, parallelOk: true }), { 'discovery-donot': { $crash: 'boom' } });
+    assert.equal(r.result.status, 'error', JSON.stringify(r.result));
+    assert.match(r.result.error, /^RuntimeError: boom/);
+    assert.deepEqual(r.result.operatorActions.map((o) => o.kind), ['authorize-external', 'infra']);
+    assert.ok(r.result.operatorActions.every((o) => o.resumeWith));
+    assert.ok(r.result.resumeArgs, JSON.stringify(r.result));
+    assertNoParallelOk(r.result);
   } finally {
     rmAll(repo);
   }
