@@ -24,7 +24,7 @@ Estratégia v1.0 -- 2026-11-30
 | E82 | nao-iniciado | - | - |
 | E83 | nao-iniciado | - | - |
 | E84 | nao-iniciado | - | - |
-| E85 | executando | `docs/plans/roadmap-pos-2-8-0/decisions.md` | Fechar o card quando o commit desta pasta integrar a DEC-023 (critério 2 não se aplica) |
+| E85 | integrado | `docs/plans/roadmap-pos-2-8-0/decisions.md`, `86283a2` | - |
 | E86 | nao-iniciado | - | - |
 | E87 | nao-iniciado | - | - |
 | E88 | nao-iniciado | - | - |

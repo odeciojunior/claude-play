@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-30 | E85 | E85 fechado: critério 1 cumprido pela DEC-023; critério 2 não se aplica (divisão não autorizada); sem spec para comparar | `86283a2` |
 | 2026-11-30 | - | Retirado de não fazer agora: fase B antes da A integrada (sim do dono na DEC-024) | `state.md` |
 | 2026-11-30 | - | DEC-024, DEC-025 e DEC-026 recorded: fase B em paralelo, item 15 no E78, REQ-064 e REQ-105 fora; DEC-021 substituída | `decisions.md` |
 | 2026-11-30 | E85 | DEC-023 recorded: dono mantém não dividir o roadmap-release.js neste roadmap (P23) | `decisions.md` |
