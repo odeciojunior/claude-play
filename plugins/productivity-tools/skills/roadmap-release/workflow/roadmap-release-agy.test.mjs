@@ -3008,6 +3008,76 @@ pyTest('E64 AC3 clause absent: without removedTests no review of the plan or of 
   }
 });
 
+// ---- the fix of the plan updates the removedTests the reviews and the floor read (E70 AC4)
+// floorResponses with one fix round of the plan: the review of the author's text fails, plan-fix saves `fixed`, the next review passes.
+function planFixResponses(repo, authored, fixed) {
+  return {
+    ...floorResponses(repo, authored),
+    'plan-review': [
+      REVIEW_OK({ issues: [ISSUE('the removedTests of the plan are wrong')], measuredPlanBlob: gitBlob(authored) }),
+      REVIEW_OK({ measuredPlanBlob: gitBlob(fixed) }),
+    ],
+    'plan-fix': { $effects: [{ write: path.join(artDir(repo, 'E1'), 'plan.md'), text: fixed }], $value: { ok: true } },
+  };
+}
+const assertRetiredClause = (text) => {
+  const m = CLAUSE.exec(text);
+  assert.ok(m, text);
+  assert.deepEqual(JSON.parse(m[1]), [RETIRED]);
+};
+const assertNoClause = (text) => assert.ok(!text.includes('removedTests declared'), text);
+
+pyTest('E70 AC4 added: an entry added by the fix of the plan is in the next plan review and in every final reviewer, and discounts the floor of the branch gates', () => {
+  const repo = makeFloorRepo();
+  try {
+    const r = runWorkflow(runArgs(repo, { config: TAP_CONFIG }), planFixResponses(repo, plan2Text(), removingPlan()));
+    const row = r.result.results[0];
+    const plans = planReviews(r.calls).map((c) => c.prompt);
+    const finals = finalCalls(r.calls).map((c) => stagePrompt(c.prompt));
+    assert.equal(plans.length, 2, `${roles(r.calls).join('|')} ${JSON.stringify(row)}`);
+    assertNoClause(plans[0]);
+    assertRetiredClause(plans[1]);
+    assert.equal(finals.length, 2, `${roles(r.calls).join('|')} ${JSON.stringify(row)}`);
+    for (const text of finals) assertRetiredClause(text);
+    assert.equal(row.merged, true, JSON.stringify(row));
+    assert.equal(removedRuns(r.procs).length, 1, JSON.stringify(removedRuns(r.procs)));
+    const notes = row.concerns.filter((c) => c.includes('removed tests: '));
+    assert.equal(notes.length, 1, row.concerns.join('|'));
+    const m = /^removed tests: only the total fell: tests: baseline (\d+), branch (\d+), verified 1$/.exec(notes[0]);
+    assert.ok(m, notes[0]);
+    assert.equal(Number(m[2]), Number(m[1]) - 1, notes[0]);
+    assert.ok(!roles(r.calls).some((x) => x === 'gates-fix' || x === 'merge-fix'), roles(r.calls).join('|'));
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E70 AC4 removed: an entry removed by the fix of the plan leaves the next plan review and every final reviewer, and the floor stops with no extractor call', () => {
+  const repo = makeFloorRepo();
+  try {
+    const r = runWorkflow(runArgs(repo, { config: TAP_CONFIG }), planFixResponses(repo, removingPlan(), plan2Text()));
+    const row = r.result.results[0];
+    const plans = planReviews(r.calls).map((c) => c.prompt);
+    const finals = finalCalls(r.calls).map((c) => stagePrompt(c.prompt));
+    assert.equal(plans.length, 2, `${roles(r.calls).join('|')} ${JSON.stringify(row)}`);
+    assertRetiredClause(plans[0]);
+    assertNoClause(plans[1]);
+    assert.equal(finals.length, 2, `${roles(r.calls).join('|')} ${JSON.stringify(row)}`);
+    for (const text of finals) assertNoClause(text);
+    assert.equal(row.merged, false, JSON.stringify(row));
+    assert.equal(row.failKind, 'conteudo', JSON.stringify(row));
+    const m = /^only the total fell: tests: baseline (\d+), branch (\d+), /.exec(row.error);
+    assert.ok(m, row.error);
+    assert.equal(row.error, `${m[0]}verified 0 (none)${FLOOR_REFUSED}`);
+    assert.equal(Number(m[2]), Number(m[1]) - 1, row.error);
+    assert.deepEqual(removedRuns(r.procs), []);
+    assert.ok(!roles(r.calls).includes('gates-fix'), roles(r.calls).join('|'));
+    assert.ok(!isAncestor(repo, 'feat/E1', 'release/sample'));
+  } finally {
+    rmAll(repo);
+  }
+});
+
 // ---- the frozen plan read with --no-spec and the review skips tied to the blob (E64 REQ-029, REQ-057)
 // A snippet preamble: a Deliverable of E1 whose worktree is `cwd`, with the attributes the spec and plan loads read.
 const loadSnippet = (cwd) => [
