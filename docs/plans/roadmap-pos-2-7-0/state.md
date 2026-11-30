@@ -1,4 +1,4 @@
-Estratégia v1.3 -- 2026-11-29
+Estratégia v1.4 -- 2026-11-30
 
 <!-- roadmap:now -->
 1. Executar as 6 tarefas do plano do E64. Runs: executor. Approves: opus por delegação. Depends on: -.
@@ -21,6 +21,7 @@ Estratégia v1.3 -- 2026-11-29
 | E67 | nao-iniciado | - | - |
 | E68 | na-branch | `docs/plans/pos-2-7-0-E68/plan.md`, `2768f15` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E69 | nao-iniciado | - | - |
+| E70 | nao-iniciado | - | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |

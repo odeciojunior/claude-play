@@ -61,4 +61,5 @@
 | REQ-056 | O resultado de um portão agy lido da captura traz outPath e outSha | functional | SRC-03 | E64 | coberto |
 | REQ-057 | No agy, o pulo da spec compara o blob da spec | functional | SRC-03, SRC-14 | E64 | a-esclarecer |
 | REQ-058 | O run-batch recusa chave de API herdada sem a opção que a permite | functional | SRC-25 | E69 | coberto |
+| REQ-059 | A correção do plano atualiza os testes removidos declarados usados pelas revisões e pelo piso, no js e no agy | functional | DEC-021 | E70 | coberto |
 <!-- /roadmap:requirements -->
