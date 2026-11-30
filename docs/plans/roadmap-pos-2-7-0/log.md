@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E63 | DEC-020 recorded: coordinator-agy final reviewer also reads the uncommitted diff of noCommit steps with files (regression found in task 5 review) | `decisions.md` |
 | 2026-11-29 | E63 | E63 spec and plan written, reviewed by opus and committed; execution started on e/pos-2.7.0-E63 | `523a6fc` |
 | 2026-11-29 | E63 | DEC-019 recorded: na revisão da spec o delegado opus decide que o slice do critério 5 não se aplica ao agy (gatilho da DEC-016, critério inviável) | `decisions.md` |
 | 2026-11-29 | E59 | branch e/pos-2.7.0-E59 deleted (merged at 4a0d848) and worktree removed | `4a0d848` |
