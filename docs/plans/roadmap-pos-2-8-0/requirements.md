@@ -62,7 +62,7 @@
 | REQ-057 | O preflight acusa a ausência do diretório tests/ (P57, PT-004) | functional | SRC-02, SRC-08 | E96 | coberto |
 | REQ-058 | As permissões já declaradas persistem, sem --declare-permissions à mão em toda execução que contorna a permissão (P58, PT-008) | functional | SRC-02, SRC-08 | E96 | coberto |
 | REQ-059 | O checklist de entrega do roadmap-release inclui a checagem de paridade .js x .py (P59, #15 item 3) | functional | SRC-02, SRC-06 | E94 | coberto |
-| REQ-060 | A ação decision pede o ID da DEC em notes para manter a decisão registrada (pendência 15, #32) | functional | SRC-03, SRC-06, SRC-09, DEC-021 | - | a-esclarecer |
+| REQ-060 | A ação decision pede o ID da DEC em notes para manter a decisão registrada (pendência 15, #32) | functional | SRC-03, SRC-06, SRC-09, DEC-021, DEC-025 | E78 | coberto |
 | REQ-061 | A CAPTURE do coordinator.js usa --brief (pendência 17, R7) | functional | SRC-03, SRC-07, SRC-09, DEC-014 | E83 | coberto |
 | REQ-062 | Cada card que toca roadmap-release.js deixa o arquivo dentro da trava de 284.500 caracteres LF (decisão 006 do pós-2.7.0, DEC-005) | constraint | SRC-04, SRC-05, SRC-09, SRC-10, DEC-005 | E77, E78, E79, E80, E81, E86, E87, E88, E89, E90, E91, E92 | coberto |
 | REQ-063 | Nenhum critério de aceite depende de porte agy (DEC-004) | constraint | SRC-01, DEC-004 | E77, E78, E79, E80, E83 | coberto |

@@ -22,7 +22,7 @@
 - SRC-02 vs SRC-03: P14 diz não ter achado committed_before; a triagem o aponta em roadmap-release-agy.py:1322, e SRC-09 confere -> DEC-013
 - SRC-02 vs SRC-03: P14 mira o git log -p da linha 671; a triagem aponta o diff cru da revisão final (linha 3131); SRC-09: a 671 só cai no git log -p fora da rodada restrita -> DEC-013
 - SRC-02 vs SRC-03: P13 cita só -C e o git-dir; a triagem põe no C3a também --brief, tailOf sobre JSON, diff de passo noCommit e final-reviewer.md -> DEC-014
-- SRC-02 vs SRC-03: P12 omite o item 15 (DECIDE sem pedir o ID da DEC), que a triagem anexou à #32 -> DEC-021
+- SRC-02 vs SRC-03: P12 omite o item 15 (DECIDE sem pedir o ID da DEC), que a triagem anexou à #32 -> DEC-025
 - SRC-02 vs SRC-09: P6 está na onda A, fora do .js, mas o sync merge do workflow fica em roadmap-release.js:3107 -> DEC-015
 - SRC-02 vs SRC-04: P30 passa o comando longo a arquivo; a decisão 010 do pós-2.7.0 e a decisão 015 do pós-2.6.0 descartaram payload em arquivo sem falha reproduzida -> DEC-010
 - SRC-02 vs SRC-04: P28 revê a escada haiku/sonnet; a decisão 009 do pós-2.7.0 deixa a #20 fora até o gatilho medido -> DEC-011
@@ -30,9 +30,9 @@
 - SRC-02 vs SRC-09: P47 mexe em lib/external-auth.mjs, embutido no roadmap-release.js e no coordinator.js; o plano não conta esse tamanho -> DEC-016
 - SRC-02 vs SRC-07: P2 cita US$ 2,6212 de papéis sonnet; o diagnóstico dá ao haiku US$ 0,0540 e põe o sonnet no roadmap-release -> DEC-018
 - SRC-02 vs SRC-04: P55 fica condicional ao dono; a decisão 012 do pós-2.7.0 manda revisitar no próximo roadmap do tracker -> DEC-017
-- SRC-08 vs SRC-03: o relatório de métricas manda modularizar o .js antes de tudo; a triagem e o plano deixam a divisão ao dono -> open question: P23
+- SRC-08 vs SRC-03: o relatório de métricas manda modularizar o .js antes de tudo; a triagem e o plano deixam a divisão ao dono -> DEC-023
 - SRC-02 vs SRC-04: a decisão 006 do pós-2.7.0 deixa o delegado subir a trava até 290.000; o plano devolve ao dono a spec que passar da folga -> DEC-005
 - SRC-02 vs SRC-04: a decisão 023 do pós-2.7.0 (dono) deixa os itens 3, 14, 15 e 16 nas issues #41, #32 e #34; o plano os põe em P53, P12 e P50 -> DEC-020
-- SRC-02 vs SRC-09: o plano dá o caminho notes da ação decision (#32, item 15) como coberto pela 2.8.0; o DECIDE (roadmap-release.js:2156) não pede o ID da DEC que :2604 exige -> DEC-021
-- SRC-01 vs DEC-006: o dono pediu "siga a ordem: onda A, depois B, C e D"; a DEC-006 deixava a série do .js (fase B) começar junto com a fase A -> DEC-006 e pendência do dono
+- SRC-02 vs SRC-09: o plano dá o caminho notes da ação decision (#32, item 15) como coberto pela 2.8.0; o DECIDE (roadmap-release.js:2156) não pede o ID da DEC que :2604 exige -> DEC-025
+- SRC-01 vs DEC-006: o dono pediu "siga a ordem: onda A, depois B, C e D"; a DEC-006 deixava a série do .js (fase B) começar junto com a fase A -> DEC-006, DEC-024
 <!-- /roadmap:conflicts -->

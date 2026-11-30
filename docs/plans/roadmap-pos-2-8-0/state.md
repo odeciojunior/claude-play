@@ -1,4 +1,4 @@
-Estratégia v1.0 -- 2026-11-30
+Estratégia v1.1 -- 2026-11-30
 
 <!-- roadmap:now -->
 1. Criar release/pos-2.8.0 de base explícita e medir G1 na base. Runs: executor. Approves: -. Depends on: -.
@@ -43,7 +43,6 @@ Estratégia v1.0 -- 2026-11-30
 |---|---|---|---|---|
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
-- (dono) Aprovar a estratégia v1.1 antes de o E78 começar: absorve DEC-024, DEC-025 e DEC-026
 - (dono) O plano de entrada (SRC-02) e as fontes SRC-07 e SRC-08 ficam fora do git: worktrees não os enxergam; limpar e commitar se um card precisar deles
 - (dono) Acoplamento agy: pedir explicitamente se quiser portar C1, C2, C3a, C3b e C4 (DEC-004)
 <!-- /roadmap:pending -->
