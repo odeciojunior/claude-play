@@ -1,7 +1,7 @@
 Estratégia v1.3 -- 2026-11-29
 
 <!-- roadmap:now -->
-1. Escrever spec e plano do E64 (paridade agy no release: itens do E60 e lacunas de #15). Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Executar as 6 tarefas do plano do E64. Runs: executor. Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -15,7 +15,7 @@ Estratégia v1.3 -- 2026-11-29
 | E61 | na-branch | `docs/plans/pos-2-7-0-E61/plan.md`, `be5f03a` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E62 | na-branch | `239a079` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E63 | na-branch | `docs/plans/pos-2-7-0-E63/plan.md`, `22ffebf` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E64 | nao-iniciado | - | - |
+| E64 | executando | `docs/plans/pos-2-7-0-E64/plan.md`, `e/pos-2.7.0-E64` | Executar as 6 tarefas do plano (docs/plans/pos-2-7-0-E64/plan.md); roadmap-release.js não muda |
 | E65 | nao-iniciado | - | - |
 | E66 | nao-iniciado | - | - |
 | E67 | nao-iniciado | - | - |
@@ -50,4 +50,5 @@ Estratégia v1.3 -- 2026-11-29
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
+| e/pos-2.7.0-E64 | viva | - |
 <!-- /roadmap:inflight -->
