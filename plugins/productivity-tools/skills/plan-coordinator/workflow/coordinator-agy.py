@@ -735,8 +735,9 @@ def prelaunch_prompt(s):
 
 
 def final_diff_text(base):
-    """The diff lines of the final review (R6): the script writes the review package (and, with commits none, the diff of the
-    worktree). A failure gives the command for the reviewer to run, never a diff to read in an output, and never ends the run."""
+    """The diff lines of the final review (R6): the script writes the review package (and the diff of what stays uncommitted:
+    the whole worktree with commits none, otherwise the files of the noCommit steps). A failure gives the command for the
+    reviewer to run, never a diff to read in an output, and never ends the run."""
     tid = task_id()
     name = tid + '-final.txt'
     untracked = 'git -C %s ls-files --others --exclude-standard' % shq(ROOT)
@@ -761,13 +762,21 @@ def final_diff_text(base):
             lines.append('First run git -C %s rev-parse --absolute-git-dir and use its literal output where the next line says <git-dir>.' % shq(ROOT))
         lines.append('Diff: run node "%s/scripts/review-package.mjs" %s %s HEAD "%s" and read that file with Read offset/limit (never git diff in a Bash output), and %s.'
                      % (PLUGIN, shq(ROOT), base, review_file(d or '<git-dir>', name), untracked))
+    # The package holds base..HEAD only: what no commit takes needs its own diff (DEC-020).
+    held = sorted((s for s in S['steps'] if s.get('noCommit') is True and files_of(s)), key=lambda s: s['n'])
+    label, paths = None, []
     if S['run'].get('commits') == 'none':
-        diff = save_diff(tid + '-worktree.diff', [])
+        label = 'commits: none'
+    elif held:
+        label = 'noCommit steps %s' % ', '.join('T%s' % s['n'] for s in held)
+        paths = sorted(set(f for s in held for f in files_of(s)))
+    if label:
+        diff = save_diff(tid + '-worktree.diff', paths)
         if diff:
-            lines.append('Uncommitted changes (commits: none): git diff HEAD is in %s (sha256 %s, %d lines): read that file with Read offset/limit.'
-                         % (diff['path'], diff['sha256'], diff['lines']))
+            lines.append('Uncommitted changes (%s): git diff HEAD is in %s (sha256 %s, %d lines): read that file with Read offset/limit.'
+                         % (label, diff['path'], diff['sha256'], diff['lines']))
         else:
-            lines.append('Uncommitted changes (commits: none): the diff file could not be written. List them with git -C %s status --porcelain and read each changed file.' % shq(ROOT))
+            lines.append('Uncommitted changes (%s): the diff file could not be written. List them with git -C %s status --porcelain and read each changed file.' % (label, shq(ROOT)))
     return '\n'.join(lines)
 
 

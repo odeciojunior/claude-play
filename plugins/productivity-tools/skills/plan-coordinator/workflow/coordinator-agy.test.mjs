@@ -41,8 +41,8 @@ const pyTest = (name, fn) => (PY ? test(name, { timeout: 280000 }, fn) : test(na
 // sequencia. scenario: impl {n: resposta | {tamper}}, review {mutate: 'file'|'commit', defectsOnce}, noBash,
 // capture: true | 'tamper' | 'foreign' | 'nbsp' (o implementador roda a linha CAPTURE: do proprio prompt com o capture.mjs real),
 // prune: 'exit' | 'raise' (o capture.mjs prune sai com 1 ou o subprocess.run dele levanta).
-// Cada chamada de agente grava files: [{ path, size }] de cada arquivo de pt-evidence/review citado no prompt, medido na hora
-// (-1: nao existe).
+// Cada chamada de agente grava files: [{ path, size, text }] de cada arquivo de pt-evidence/review citado no prompt, medido na
+// hora (size -1: nao existe; text: o conteudo, so dos .diff).
 const HARNESS = String.raw`
 import ast, asyncio, json, os, re, shlex, subprocess, sys
 cfg = json.loads(sys.stdin.buffer.read().decode('utf-8'))
@@ -62,8 +62,14 @@ subprocess.run = _run
 
 REVIEW_FILE = re.compile(r"""(?:[A-Za-z]:)?/[^\s"'()]*pt-evidence/review/[A-Za-z0-9._-]+\.(?:txt|diff)""")
 
+def text_of(p):
+    if not p.endswith('.diff') or not os.path.isfile(p):
+        return None
+    with open(p, encoding='utf-8', errors='replace') as f:
+        return f.read()
+
 def cited_files(prompt):
-    return [{'path': p, 'size': os.path.getsize(p) if os.path.isfile(p) else -1} for p in REVIEW_FILE.findall(prompt)]
+    return [{'path': p, 'size': os.path.getsize(p) if os.path.isfile(p) else -1, 'text': text_of(p)} for p in REVIEW_FILE.findall(prompt)]
 
 if sc.get('noBash'):
     _isfile = os.path.isfile
@@ -597,6 +603,50 @@ pyTest('E63 AC1 package: with commits none the final reviewer also reads the wor
   assertNoRawDiff(stageOf(agents(run, 'task-reviewer')[0]));
   for (const f of final.files) assert.ok(!fs.existsSync(f.path), `${f.path} is pruned after done`);
 }, { seed: SEED, commits: 'none' }));
+
+// O plano do roteamento com T4 (noCommit) reescrevendo um arquivo rastreado do seed.
+function noCommitFilesPlan(file) {
+  const text = routingPlan();
+  const m = /```json data\n([\s\S]*?)\n```/.exec(text);
+  const data = JSON.parse(m[1]);
+  data.tasks[3].files = { create: [], modify: [file], test: [] };
+  return text.replace(m[1], JSON.stringify(data, null, 2));
+}
+
+pyTest('E63 AC1 package: per-step with a noCommit step on a tracked file cites the worktree diff', () => withSandbox(async (sb) => {
+  const gitDir = gitDirOf(sb);
+  const id = planId(sb);
+  const root = rootOf(sb);
+  const run = runScript(launchArgs(sb));
+  assert.equal(run.result.status, 'done', JSON.stringify(run.result) + run.stderr);
+  assert.equal(sh(sb.dir, 'git', ['status', '--porcelain', '--', 'src/d.mjs']), 'M src/d.mjs', 'the file of the noCommit step is changed and not committed');
+  const [final] = agents(run, 'final-reviewer');
+  const worktree = `${gitDir}/pt-evidence/review/${id}-worktree.diff`;
+  assert.deepEqual(final.files.map((f) => f.path), [`${gitDir}/pt-evidence/review/${id}-final.txt`, worktree]);
+  assert.ok(final.files[1].size > 0, JSON.stringify(final.files));
+  assert.match(stageOf(final), /\nUncommitted changes \(noCommit steps T\d+\): git diff HEAD is in [^ \n]+-worktree\.diff \(sha256 [0-9a-f]{64}, [1-9]\d* lines\)/);
+  assert.ok(stageOf(final).includes('\nUncommitted changes (noCommit steps T4): '), stageOf(final));
+  assert.ok(final.files[1].text.includes('diff --git a/src/d.mjs b/src/d.mjs'), final.files[1].text);
+  assert.ok(procs(run).some((p) => p.argv.join(' ') === `git -C ${root} diff HEAD -- src/d.mjs`), 'only the files of the noCommit steps');
+  assertNoRawDiff(stageOf(final));
+  assert.ok(!fs.existsSync(worktree), `${worktree} is pruned after done`);
+}, { plan: noCommitFilesPlan('src/d.mjs'), seed: ['src/d.mjs'] }));
+
+pyTest('E63 AC1 package: a step with only new files cites a diff of 0 lines and still says to list and read each file', () => withSandbox(async (sb) => {
+  const gitDir = gitDirOf(sb);
+  const id = planId(sb);
+  const root = rootOf(sb);
+  const run = runScript(launchArgs(sb));
+  assert.equal(run.result.status, 'done', JSON.stringify(run.result) + run.stderr);
+  const [task] = agents(run, 'task-reviewer');
+  const file = `${gitDir}/pt-evidence/review/${id}-T1.diff`;
+  assert.deepEqual(task.files.map((f) => [f.path, f.size]), [[file, 0]], 'git diff HEAD holds nothing of an untracked file');
+  const empty = createHash('sha256').update('').digest('hex');
+  assert.ok(stageOf(task).includes(`\nRange: the step is not committed yet. Its diff against HEAD is in ${file} (sha256 ${empty}, 0 lines): `), stageOf(task));
+  const paths = "'src/a.mjs' 'tests/a.test.mjs'";
+  assert.ok(stageOf(task).includes(`List new files with git -C ${shq(root)} status --porcelain -- ${paths}, then read each file of the step.\n`), stageOf(task));
+  assertNoRawDiff(stageOf(task));
+}));
 
 pyTest('E63 AC1 package: when pt-evidence/review cannot be a folder the run ends done with the fallback texts', async () => {
   for (const commits of ['per-step', 'none']) {
