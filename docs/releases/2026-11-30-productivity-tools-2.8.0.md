@@ -42,6 +42,11 @@ Os formatos continuam: `format 1`, `spec/1` e `plan/1`. Duas checagens ficam mai
 - Uma spec ou um plano com conector em prosa na evidência executável agora é recusado (`evidence-connector`): `e`, `ou`, `and`, `or` ou `+` soltos no meio do comando. Una os comandos com `&&`; um conector que é argumento vai entre aspas.
 - Um plano com `testFirst: true` em tarefa externa agora é recusado (`external-test-first`) e passa a precisar de `testFirst: { exempt: "<motivo>" }`. Se a tarefa entrega código, ele e o teste dele vão numa tarefa interna anterior.
 
+**Execuções em andamento.** Um plano gravado pela 2.7.0 numa dessas formas (o exemplo de formato da 2.7.0 tinha uma tarefa externa com `testFirst: true`) é recusado na retomada. Se puder, termine as execuções em andamento antes de atualizar. Se não:
+
+- No `roadmap-release`, o entregável para como `infra` com `plan load: integrity digest not confirmed (…)`, com o erro do `plan-tool` entre parênteses. Rodar de novo repete a parada: corrija o plano no branch do entregável, faça o commit e retome.
+- No `plan-coordinator`, a parada é `plan-changed`, mesmo sem o plano ter mudado. Corrija o plano; a saída é `init --restart`, que descarta o progresso.
+
 ## Medição
 
 - Pela `DEC-022` não houve lote pago: a sequência de chamadas contadas do caminho medido (`parada-retomada` sem antecipação) é a da 2.7.0.
