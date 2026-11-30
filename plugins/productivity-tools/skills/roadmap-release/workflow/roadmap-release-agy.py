@@ -1262,6 +1262,13 @@ class Deliverable(object):
         """declared() of the .js: removedTests of the spec followed by removedTests of the plan."""
         return list(self.spec_data.get('removedTests') or []) + self.plan_removed
 
+    def rm_clause(self):
+        """RM_CLAUSE() of the .js, for the reviews of the plan and of the branch; empty when nothing is declared."""
+        declared = self.declared()
+        if not declared:
+            return ''
+        return '\nremovedTests declared (%s): check each entry against the diff; a test declared removed that was renamed, moved or still covers live behavior is a defeito.' % pure('JSON.stringify(p)', declared)
+
     def plan_gaps(self):
         return pure(PURE_PLAN_GAPS_JS, {'plan': {'tasks': self.plan['tasks'], 'ac': self.plan['ac']}, 'cardAc': self.card_ac, 'blq': R.blq, 'taskLocks': R.task_locks})
 
@@ -1776,9 +1783,9 @@ class Deliverable(object):
             rs = []
             diff = self.final_diff(rnd)  # one package per round, read by every lens
             for lens in (['correctness', 'security'] if card.get('critical') else ['all']):
-                prompt = '%s\n\nMode: review, lens: %s. %s\nSpec %s, plan %s, %s.%s%s' % (
+                prompt = '%s\n\nMode: review, lens: %s. %s\nSpec %s, plan %s, %s.%s%s%s' % (
                     self.C(), lens, diff, self.spec['specPath'], self.plan['planPath'], self.card_ref,
-                    ('\nAlerts: %s.' % '; '.join(alerts)) if alerts else '', ('\nPrevious issues (%s):\n%s' % (repeat_rule(), prev)) if prev else '')
+                    ('\nAlerts: %s.' % '; '.join(alerts)) if alerts else '', self.rm_clause(), ('\nPrevious issues (%s):\n%s' % (repeat_rule(), prev)) if prev else '')
                 x = await self.ask_ro('final-reviewer', prompt, 'S_REVIEW', body=body)
                 if not x:
                     return None
@@ -2667,10 +2674,10 @@ class Deliverable(object):
             pl = self.plan
             prompt = ('%s\n\nReview (read-only) the plan %s/%s against the spec %s/%s and the %s.\n'
                       'Blocks (defeito): an acceptance criterion with no task or no test; a task with no verification command; a command that does not exist or does not run in the MEASURED ENVIRONMENT (check scripts, paths and flags in the repository); wrong needsLock; wrong task order; a missing "**Roadmap:** %s" line in the header; a task that edits the roadmap folder %s; an evidence command that does not prove its criterion; a testable criterion labelled human or blocked; a {verify: ...} command of the card replaced instead of kept; a task tier or reviewTier that contradicts the blast radius (opus reviewTier is only for blast radius 2); a task with no boolean external declaration, or an external task with no externalDedupe (how running it twice avoids a duplicate effect); a task whose steps touch anything outside the branch but which declares external false; a task with noCommit true whose steps change or commit a file; an evidence row whose command touches anything outside the branch but which declares external false; an evidence row with a command and no boolean external, or an external one with no externalDedupe; an external effect that the card or the spec requires (a delivery, a send, a deploy) and that no task declared external performs, except merging the target into the integration branch and pushing it, which are the owner\'s (a criterion that needs them is a human act) (defeito, critical); a task of the plan, or an external effect, marked to run after the merge, in the integration worktree or in the target (defeito, critical); a canonical gate changed (decisao, critical).\n'
-                      'THE TASKS THE CODE ACTS ON (read by the script from the plan-tool emit, whose integrity digest it checked; these external and noCommit flags and the files lists decide what is held and how many commits a task must leave, so compare each one with the plan file, and a flag or list that differs from the file is a defect): %s%s\n'
+                      'THE TASKS THE CODE ACTS ON (read by the script from the plan-tool emit, whose integrity digest it checked; these external and noCommit flags and the files lists decide what is held and how many commits a task must leave, so compare each one with the plan file, and a flag or list that differs from the file is a defect): %s%s%s\n'
                       'Measure: headSha, clean, %s, measuredPlanBlob = the output of git -C "%s" rev-parse "HEAD:%s", run by you; do not copy it from the plan load.\n%s') % (
                 self.C(), wt, pl['planPath'], wt, self.spec['specPath'], self.card_ref, R.rm, R.rm, json.dumps({'tasks': pl['tasks']}, ensure_ascii=True),
-                ('\nIssues from the previous round (%s):\n%s' % (repeat_rule(), prev)) if prev else '', r_count, wt, pl['planPath'], NO_ASK)
+                ('\nIssues from the previous round (%s):\n%s' % (repeat_rule(), prev)) if prev else '', self.rm_clause(), r_count, wt, pl['planPath'], NO_ASK)
             return await self.ask_ro('plan-review', prompt, 'S_PLANREVIEW')
 
         async def plan_fix(iss, k, tier):

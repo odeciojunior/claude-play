@@ -2952,3 +2952,58 @@ pyTest('E64 AC1 resume refused: a merge without the spec and the plan is refused
     rmAll(repo);
   }
 });
+
+// ---- the clause of removed tests in the reviews of the plan and of the branch (E64 AC3)
+const SPEC_REMOVED = { file: 'tests/y.test.mjs', name: 'caso antigo', why: 'o caso não existe mais: a opção saiu' };
+const planReviews = (calls) => calls.filter((c) => c.role === 'plan-review');
+const CLAUSE = /\nremovedTests declared \((.*)\): check each entry against the diff; a test declared removed that was renamed, moved or still covers live behavior is a defeito\./;
+
+pyTest('E64 AC3 clause declared: the removedTests of the spec followed by those of the plan are in the plan review and in every final reviewer, and green gates run no extractor', () => {
+  const repo = makeRunRepo();
+  try {
+    const spec = dataDoc('Spec E1', { ...SPEC_OBJ, removedTests: [SPEC_REMOVED] });
+    const implementer = [runResponses(repo).implementer[0], greenT2(path.join(`${repo}-wt`, 'E1'))];
+    const r = runWorkflow(runArgs(repo), runResponses(repo, {
+      ...planAnswers(repo, removingPlan()), 'spec-author': authorWrites(path.join(artDir(repo, 'E1'), 'spec.md'), spec), implementer,
+    }));
+    const row = r.result.results[0];
+    assert.equal(row.merged, true, JSON.stringify(row));
+    const plans = planReviews(r.calls).map((c) => c.prompt);
+    const finals = finalCalls(r.calls).map((c) => stagePrompt(c.prompt));
+    assert.equal(plans.length, 1, roles(r.calls).join('|'));
+    assert.equal(finals.length, 2, 'E1 is CRITICAL: the correctness and the security lens');
+    for (const text of [...plans, ...finals]) {
+      assert.ok(text.includes('removedTests declared ('), text);
+      const m = CLAUSE.exec(text);
+      assert.ok(m, text);
+      assert.deepEqual(JSON.parse(m[1]), [SPEC_REMOVED, RETIRED]);
+      assert.ok(m[1].includes(SPEC_REMOVED.why), `the non-ASCII text is not escaped: ${m[1]}`);
+    }
+    for (const text of plans) {
+      const [at, tasks, measure] = ['removedTests declared (', 'THE TASKS THE CODE ACTS ON', '\nMeasure:'].map((s) => text.indexOf(s));
+      assert.ok(tasks >= 0 && measure >= 0, text);
+      assert.ok(at > tasks && at < measure, `clause at ${at}, tasks at ${tasks}, Measure at ${measure}`);
+    }
+    for (const text of finals) {
+      const [at, alerts] = ['removedTests declared (', '\nAlerts:'].map((s) => text.indexOf(s));
+      assert.ok(alerts >= 0, text);
+      assert.ok(at > alerts, `clause at ${at}, Alerts at ${alerts}`);
+    }
+    assert.ok(row.concerns.includes('removedTests declared, not needed'), row.concerns.join('|'));
+    assert.deepEqual(removedRuns(r.procs), []);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 AC3 clause absent: without removedTests no review of the plan or of the branch carries the clause', () => {
+  const repo = makeRunRepo();
+  try {
+    const r = runWorkflow(runArgs(repo), runResponses(repo));
+    const reviews = [...planReviews(r.calls), ...finalCalls(r.calls)];
+    assert.equal(reviews.length, 3, roles(r.calls).join('|'));
+    for (const c of reviews) assert.ok(!c.prompt.includes('removedTests declared'), c.prompt);
+  } finally {
+    rmAll(repo);
+  }
+});
