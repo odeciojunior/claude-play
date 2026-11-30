@@ -92,6 +92,7 @@ No teste: o `HARNESS` ganha o cenário `capture`, em que o implementador simulad
 - `node <PLUGIN>/scripts/review-package.mjs <ROOT> <base> HEAD <git-dir>/pt-evidence/review/<task_id>-final.txt` por subprocesso, `base = S['run'].get('base') or 'HEAD'`. A linha: `Diff: the review package <path> (written by review-package.mjs: read it with Read offset/limit, never git diff in a Bash output), and git -C <raiz> ls-files --others --exclude-standard.` Saem as frases `git -C ... diff <base>` e `log -p`.
 - Exit diferente de 0 ou qualquer `Exception`: `Diff: run node "<PLUGIN>/scripts/review-package.mjs" <raiz> <base> HEAD "<path>" and read that file with Read offset/limit (never git diff in a Bash output), and git -C <raiz> ls-files --others --exclude-standard.` Se o git-dir não foi resolvido, o caminho usa `<git-dir>` e o prompt manda rodar antes `git -C <raiz> rev-parse --absolute-git-dir` e usar a saída literal.
 - Com `commits: none`: gravar também o `git diff HEAD` em `<task_id>-worktree.diff`, com a mesma proteção, e citar o caminho; na falha, mandar listar por `git status --porcelain` e ler cada arquivo alterado.
+- DEC-020: sem `commits: none`, com algum passo `noCommit: true` que tem arquivos, gravar e citar o mesmo `-worktree.diff` só desses arquivos (união ordenada), com o rótulo `noCommit steps T<n>[, T<m>]` no lugar de `commits: none`.
 
 Fim `done` (R7): depois do `finish`, e só com resultado `done`, `node <PLUGIN>/scripts/capture.mjs prune --task-prefix <task_id>- --cwd <ROOT>` dentro de um `try`; falha ou exceção não muda o resultado.
 
@@ -99,6 +100,7 @@ Testes (o `HARNESS` grava em cada chamada `files` = caminho citado de `pt-eviden
 
 - `E63 AC1 package: ...` fluxo completo: `task-reviewer` e `final-reviewer` citam arquivos que existiam com tamanho maior que zero; sem `diff HEAD --`, `git -C <raiz> diff <base>` nem `log -p`; depois do `done` os arquivos sumiram.
 - `E63 AC1 package: ...` com `commits: none`: o prompt final cita o `-worktree.diff`, que existia com tamanho maior que zero.
+- `E63 AC1 package: ...` (DEC-020): `commits: per-step` com um passo `noCommit: true` que altera arquivo rastreado do seed: o prompt final cita o `-worktree.diff` com o rótulo `noCommit steps T<n>`, o arquivo contém o caminho alterado e some depois do `done`.
 - `E63 AC1 package: ...` (C3): `pt-evidence/review` criado como arquivo no git-dir; a execução termina `done`, o revisor de tarefa recebe o texto sem diff gravado e o final recebe o comando do pacote.
 - `E63 AC1 package: ...` passo sem arquivos: chamada direta de `review_prompt` por um trecho Python no molde do teste `main() resets` (com a bridge carregada); o texto diz que o passo não grava arquivo e nenhum `.diff` é criado.
 
