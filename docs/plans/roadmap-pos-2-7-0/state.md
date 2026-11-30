@@ -1,4 +1,4 @@
-Estratégia v1.4 -- 2026-11-30
+Estratégia v1.5 -- 2026-11-30
 
 <!-- roadmap:now -->
 1. Registrar a decisão do E66 e aplicar a revisão v1.5. Runs: executor. Approves: opus por delegação. Depends on: -.
@@ -20,7 +20,7 @@ Estratégia v1.4 -- 2026-11-30
 | E66 | nao-iniciado | - | - |
 | E67 | nao-iniciado | - | - |
 | E68 | na-branch | `docs/plans/pos-2-7-0-E68/plan.md`, `2768f15` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E69 | nao-iniciado | - | - |
+| E69 | descartado | DEC-022 | - |
 | E70 | na-branch | `docs/plans/pos-2-7-0-E70/plan.md`, `9e7669d` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->

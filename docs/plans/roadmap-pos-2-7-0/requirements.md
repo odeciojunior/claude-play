@@ -38,8 +38,8 @@
 | REQ-033 | A spec mantém o texto específico do agy fora dos SKILL.md | constraint | SRC-04 | E65 | coberto |
 | REQ-034 | A spec define como o roadmap-release é invocado explicitamente no agy | functional | SRC-04 | E65 | coberto |
 | REQ-035 | Antes de publicar, uma decisão registrada diz se o lote pago entra, pela mudança na sequência de chamadas contadas | measurement | SRC-11, DEC-005 | E66 | coberto |
-| REQ-036 | Com lote pago, a conferência do lote acusa subpasta fora do padrão e pasta sem transcrições em vez de custo zero | functional | SRC-10, DEC-004, SRC-25, DEC-013 | E69 | coberto |
-| REQ-037 | Com lote pago, o caminho com medida antecipada é medido ou fica registrado como não coberto | measurement | SRC-10, SRC-12, SRC-17 | E69 | coberto |
+| REQ-036 | Com lote pago, a conferência do lote acusa subpasta fora do padrão e pasta sem transcrições em vez de custo zero | functional | SRC-10, DEC-004, SRC-25, DEC-013 | E69 | fora-de-escopo: DEC-022: lote dispensado; a conferência só serve ao lote (DEC-013) |
+| REQ-037 | Com lote pago, o caminho com medida antecipada é medido ou fica registrado como não coberto | measurement | SRC-10, SRC-12, SRC-17 | E69 | fora-de-escopo: DEC-022: sem lote; a medida antecipada fica registrada como não coberta pelos limites (decisão 042 do pós-2.6.0) |
 | REQ-038 | A versão nova do productivity-tools é publicada com os gates verdes e autorização do dono para main, push e tag | constraint | DEC-005, DEC-007, SRC-16 | E67 | coberto |
 | REQ-039 | As issues resolvidas pelo roadmap são comentadas e fechadas com o sim do dono | functional | SRC-01, DEC-007 | E67 | coberto |
 | REQ-040 | O roadmap-release.js fica em até 284.500 caracteres LF | constraint | SRC-11, SRC-15, DEC-006 | E55, E56, E57, E58, E59 | coberto |
@@ -50,9 +50,9 @@
 | REQ-045 | Impedir por código que o arnês grave um commit diferente do candidato exigido pela conferência do lote | functional | SRC-13, SRC-25 | - | fora-de-escopo: DEC-017, mitigado por procedimento (SRC-13); reavaliar com a DEC-005 se houver lote |
 | REQ-046 | O checker não conta marcadores dentro de Changelog e Histórico de versões | functional | SRC-21 | E68 | coberto |
 | REQ-047 | A referência de revisão do tracker manda ratificar a decisão do executor que a revisão cita | functional | SRC-21 | E68 | coberto |
-| REQ-048 | A conferência do lote recebe o entregável por argumento | functional | SRC-25 | E69 | coberto |
-| REQ-049 | O run-batch monta o ambiente do claude: tira uma lista fechada de variáveis herdadas, mantém o login e define CLAUDE_CONFIG_DIR | functional | SRC-25 | E69 | coberto |
-| REQ-050 | O run-batch registra as sessões extras no aggregate.json | functional | SRC-25 | E69 | coberto |
+| REQ-048 | A conferência do lote recebe o entregável por argumento | functional | SRC-25 | E69 | fora-de-escopo: DEC-022: lote dispensado (DEC-013) |
+| REQ-049 | O run-batch monta o ambiente do claude: tira uma lista fechada de variáveis herdadas, mantém o login e define CLAUDE_CONFIG_DIR | functional | SRC-25 | E69 | fora-de-escopo: DEC-022: lote dispensado (DEC-013) |
+| REQ-050 | O run-batch registra as sessões extras no aggregate.json | functional | SRC-25 | E69 | fora-de-escopo: DEC-022: lote dispensado (DEC-013) |
 | REQ-051 | Mudar a cópia do comando de grupo e as aspas pedidas na #36 | functional | SRC-19 | - | fora-de-escopo: DEC-010 |
 | REQ-052 | Vitest com dois blocos dá formato desconhecido e o portão usa o total do vitest | functional | SRC-22 | - | fora-de-escopo: DEC-010 |
 | REQ-053 | Subcomandos do tracker para medições, publicações, remoção de pendência e lista do agora | functional | SRC-21 | - | fora-de-escopo: DEC-012 |
@@ -60,6 +60,6 @@
 | REQ-055 | Perto do limite de célula, o fecho pelo estado e o integrate resumem a evidência com referência à lista completa | functional | SRC-10, SRC-20, DEC-014 | E61 | coberto |
 | REQ-056 | O resultado de um portão agy lido da captura traz outPath e outSha | functional | SRC-03 | E64 | coberto |
 | REQ-057 | No agy, o pulo da spec compara o blob da spec | functional | SRC-03, SRC-14 | E64 | a-esclarecer |
-| REQ-058 | O run-batch recusa chave de API herdada sem a opção que a permite | functional | SRC-25 | E69 | coberto |
+| REQ-058 | O run-batch recusa chave de API herdada sem a opção que a permite | functional | SRC-25 | E69 | fora-de-escopo: DEC-022: lote dispensado (DEC-013) |
 | REQ-059 | A correção do plano atualiza os testes removidos declarados usados pelas revisões e pelo piso, no js e no agy | functional | DEC-021 | E70 | coberto |
 <!-- /roadmap:requirements -->
