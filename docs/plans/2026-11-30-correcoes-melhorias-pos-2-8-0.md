@@ -4,6 +4,28 @@ Data: 2026-11-30. Árvore lida: `plugins/productivity-tools` com `"version": "2.
 
 O plano agenda correções e melhorias. Não altera o plugin, não cria roadmap, não sobe versão e não autoriza o acoplamento do agy. Esse acoplamento só entra com pedido direto do dono (regra de 2026-11-22). Onde um item tem par agy, o lado JS está agendado e o porte agy fica marcado.
 
+## Comentário de 2026-11-30: decisões tomadas depois deste plano
+
+O texto das demais seções é o retrato anterior ao roadmap e não foi reescrito. Onde ele divergir, vale o roadmap: a [estratégia v1.1](2026-11-30-roadmap-pos-2-8-0.md) e as [decisões](roadmap-pos-2-8-0/decisions.md).
+
+Decisões do dono:
+
+- **P23, dividir `roadmap-release.js`:** respondida. O arquivo não é dividido nem extraído neste roadmap (DEC-023). A [sonda de `workflow()`](../reports/2026-11-30-sonda-composicao-workflows.md) achou a composição viável com condições; ela vira candidata a um roadmap próprio quando o tamanho medido mais os tetos restantes passar de 289.999.
+- **Ordem das ondas:** a onda B está liberada em paralelo com a A; dentro do `.js` a série segue na ordem dos IDs (DEC-024).
+- **Item 15 da triagem:** entra no E78, junto do P12: a ação `decision` passa a pedir o ID da DEC. Vale no lugar do trecho que dá o caminho `notes` como coberto pela 2.8.0 (DEC-025).
+- **Paralelismo de tarefas e fila de integração dentro do `.js`,** parte ligada ao P6: fora do escopo (DEC-026). A fila de integração do modo Agent segue no E74 (DEC-015).
+
+Decisões do delegado (opus) que mudam itens deste plano:
+
+- **Fora do escopo:** P28 (DEC-011), P51 (DEC-012) e a parte `add-decision --decision` do P19, que já existe (DEC-022).
+- **P2 (E72):** aceito por número de chamadas, sem meta em dólar (DEC-018).
+- **P11 (E77):** para quando a correção muda o conteúdo ou o número de uma tarefa commitada (DEC-013).
+- **P13 (E83):** inclui também `--brief`, `tailOf` sobre JSON, o diff de passo `noCommit` e `final-reviewer.md` (DEC-014).
+- **P14 (E79):** mira o diff cru da revisão final e o `git log -p` de reserva; `committed_before` já existe no agy (DEC-013).
+- **P30 (E89):** payload em arquivo só se a falha for reproduzida neste repositório (DEC-010).
+- **P55 (E95):** entra com prioridade Could, depois do C5 no E93 (DEC-017).
+- **Publicação e agy:** duas versões, no E84 e no E97 (DEC-008); o acoplamento agy segue não autorizado (DEC-004).
+
 ## Fontes
 
 As notas abaixo estão na ordem em que foram produzidas: quatro análises, a consolidação e a priorização. Ficavam num diretório temporário e não existem mais; aqui ficam só os nomes.
