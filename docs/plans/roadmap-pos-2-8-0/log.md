@@ -1,0 +1,11 @@
+# Log
+
+<!-- roadmap:log -->
+| Data | Entregável | O que aconteceu | Evidência |
+|---|---|---|---|
+| 2026-11-30 | - | Retirado de não fazer agora: fase B antes da A integrada (sim do dono na DEC-024) | `state.md` |
+| 2026-11-30 | - | DEC-024, DEC-025 e DEC-026 recorded: fase B em paralelo, item 15 no E78, REQ-064 e REQ-105 fora; DEC-021 substituída | `decisions.md` |
+| 2026-11-30 | E85 | DEC-023 recorded: dono mantém não dividir o roadmap-release.js neste roadmap (P23) | `decisions.md` |
+| 2026-11-30 | E85 | Sonda paga de workflow() autorizada pelo dono: viável com condições, 16 sessões, US$ 0,0416 de teto US$ 2 | `docs/reports/2026-11-30-sonda-composicao-workflows.md` |
+| 2026-11-30 | - | Roadmap criado | `../2026-11-30-roadmap-pos-2-8-0.md` |
+<!-- /roadmap:log -->
