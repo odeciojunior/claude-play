@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-30 | E66 | BLQ-1 aberto: Aceite do dono no critério 2 do E66 (DEC-022 como DEC de lote dispensado) | `state.md` |
 | 2026-11-30 | - | strategy v1.5: absorbs DEC-022 (revisão aprovada com ajustes por opus delegado: IDs do pós-2.6.0 por extenso e E65 fora do caminho crítico) | `docs/plans/2026-11-29-roadmap-pos-2-7-0.md` |
 | 2026-11-30 | E69 | E69 descartado pela DEC-022; REQ-036, REQ-037, REQ-048, REQ-049, REQ-050 e REQ-058 fora de escopo; item da #42 não atendido nesta versão | `docs/plans/roadmap-pos-2-7-0/decisions.md:27` |
 | 2026-11-30 | E66 | E66 AC1 (human) accepted by delegated opus: a DEC-022 diz que a sequência do caminho medido não mudou, que o lote não entra e que o E69 sai; premissa conferida por um segundo delegado opus no diff do roadmap-release.js | `docs/plans/roadmap-pos-2-7-0/decisions.md:27` |

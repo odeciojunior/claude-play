@@ -1,7 +1,7 @@
 Estratégia v1.5 -- 2026-11-30
 
 <!-- roadmap:now -->
-1. Registrar a decisão do E66 e aplicar a revisão v1.5. Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Preparar a parte local do E67 (versão, branch de volta, gates, revisão final e roteiro) e parar para o dono. Runs: executor. Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -17,7 +17,7 @@ Estratégia v1.5 -- 2026-11-30
 | E63 | na-branch | `docs/plans/pos-2-7-0-E63/plan.md`, `22ffebf` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E64 | na-branch | `docs/plans/pos-2-7-0-E64/plan.md`, `673583b` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E65 | na-branch | `docs/plans/pos-2-7-0-E65/spec.md`, `1420ae7` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E66 | nao-iniciado | - | - |
+| E66 | code: na-branch; acceptance: bloqueado (BLQ-1) | `docs/plans/roadmap-pos-2-7-0/decisions.md`, `c975e56` | O dono aceita o critério 2 do E66 (a DEC-022 como DEC de lote dispensado) antes da publicação do E67 |
 | E67 | nao-iniciado | - | - |
 | E68 | na-branch | `docs/plans/pos-2-7-0-E68/plan.md`, `2768f15` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E69 | descartado | DEC-022 | - |
@@ -26,6 +26,7 @@ Estratégia v1.5 -- 2026-11-30
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
 |---|---|---|---|---|
+| BLQ-1 | Aceite do dono no critério 2 do E66 (DEC-022 como DEC de lote dispensado) | E66 | 2026-11-30 | O dono confirmar o aceite do critério 2 do E66; restaura E66 (acceptance) para executando |
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
 - (owner) E62 fora do escopo: plugins/productivity-tools/skills/roadmap-release/references/config.md:54 usa 'cache copy' de forma imprecisa no ciclo de desenvolvimento
