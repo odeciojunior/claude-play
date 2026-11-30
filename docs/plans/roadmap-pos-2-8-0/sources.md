@@ -4,7 +4,7 @@
 | ID | Fonte | O que é | Lida em | Confiabilidade |
 |---|---|---|---|---|
 | SRC-01 | `Pedido do dono de 2026-11-30 (abertura deste roadmap)` | Pedido literal do dono: seguir o plano na ordem A, B, C, D; P23 é decisão dele; agy não autorizado | 2026-11-30 | Primária: o dono |
-| SRC-02 | `docs/plans/2026-11-30-correcoes-melhorias-pos-2-8-0.md` | Plano priorizado de 59 itens em quatro ondas (não rastreado no checkout em a9ef99d) | 2026-11-30, inteiro | Secundária: consolidação de outra sessão; as 6 notas da seção Fontes não existem mais no diretório temporário (conferido em 2026-11-30) |
+| SRC-02 | `docs/plans/2026-11-30-correcoes-melhorias-pos-2-8-0.md` | Plano priorizado de 59 itens em quatro ondas (commitado em 2026-11-30, sem caminhos de perfil nem o nome do outro projeto; leitura feita antes disso) | 2026-11-30, inteiro | Secundária: consolidação de outra sessão; as 6 notas da seção Fontes não existem mais no diretório temporário (conferido em 2026-11-30) |
 | SRC-03 | `docs/reports/2026-11-30-triagem-pendencias-owner.md` | Triagem das 20 pendências do pós-2.7.0 e candidatos C1 a C6 | 2026-11-30, inteiro | Primária: leitura do código em 28bbcf1 e duas reproduções |
 | SRC-04 | `docs/plans/roadmap-pos-2-7-0/decisions.md` | Decisões 001 a 023 do pós-2.7.0 (em especial 006, 007, 008, 010, 011, 022 e 023) | 2026-11-30, inteiro | Primária: registro de decisões |
 | SRC-05 | `docs/plans/2026-11-29-roadmap-pos-2-7-0.md` | Estratégia v1.5 do pós-2.7.0: gates, tese, entregáveis 55 a 58 | 2026-11-30, parcial: changelog, objetivo, entregáveis 55 a 58, gates | Primária |

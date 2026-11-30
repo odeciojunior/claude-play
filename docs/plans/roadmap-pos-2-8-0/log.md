@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-30 | - | Plano de entrada (SRC-02) commitado sem caminhos de perfil nem o nome do outro projeto | `../2026-11-30-correcoes-melhorias-pos-2-8-0.md` |
 | 2026-11-30 | - | strategy v1.1 aprovada pelo dono: absorve DEC-023, DEC-024, DEC-025 e DEC-026 | `../2026-11-30-roadmap-pos-2-8-0.md` |
 | 2026-11-30 | E85 | E85 fechado: critério 1 cumprido pela DEC-023; critério 2 não se aplica (divisão não autorizada); sem spec para comparar | `86283a2` |
 | 2026-11-30 | - | Retirado de não fazer agora: fase B antes da A integrada (sim do dono na DEC-024) | `state.md` |

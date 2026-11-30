@@ -43,7 +43,7 @@ Estratégia v1.1 -- 2026-11-30
 |---|---|---|---|---|
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
-- (dono) O plano de entrada (SRC-02) e as fontes SRC-07 e SRC-08 ficam fora do git: worktrees não os enxergam; limpar e commitar se um card precisar deles
+- (dono) As fontes SRC-07 e SRC-08 ficam fora do git: worktrees não as enxergam; limpar e commitar se um card precisar delas
 - (dono) Acoplamento agy: pedir explicitamente se quiser portar C1, C2, C3a, C3b e C4 (DEC-004)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
