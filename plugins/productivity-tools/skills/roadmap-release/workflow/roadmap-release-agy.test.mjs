@@ -2603,3 +2603,177 @@ pyTest('E63 AC6: committed_before and op_tasks leave a local task with no files 
     `${t4}tasks already committed on feat/E1: T1; to run before it on resume: T2; each also awaits its own authorization: T3, T5`,
   ]);
 });
+
+// ---- the floor of removed tests (E64): a real node:test gate over tests/, removedTests in the plan, test-extract removed run for real
+// Without env -u the nested node --test inherits NODE_TEST_CONTEXT and runs no file at all.
+const TAP_GATE = { name: 'tests', cmd: 'env -u NODE_TEST_CONTEXT node --test --test-reporter=tap tests/', kind: 'tests' };
+const TAP_CONFIG = { gates: [TAP_GATE], projectContext: 'sample' };
+const RETIRED = { file: 'tests/x.test.mjs', name: 'retired', why: 'retired on purpose', gate: 'tests' };
+const FLOOR_REFUSED = '. Declare them in removedTests and resume, or restore them';
+const SHA_REFUSED = 'test-extract refused: o sha256 de --output nao e o de --sha';
+// The run repository whose main also holds the test of the evidence of AC1 and a test file with the test T1 retires.
+function makeFloorRepo() {
+  const repo = makeRunRepo();
+  fs.writeFileSync(path.join(repo, 'tests', 'e1.test.mjs'), "import test from 'node:test';\ntest('x', () => {});\n");
+  fs.writeFileSync(path.join(repo, 'tests', 'x.test.mjs'), "import test from 'node:test';\ntest('kept', () => {});\ntest('retired', () => {});\n");
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'floor tests');
+  return repo;
+}
+const removingPlan = () => dataDoc('Plan E1', { ...PLAN2_OBJ(), removedTests: [RETIRED] })
+  .replace('```json data', '## Tarefas\n\n### Tarefa 1: Store\n\nx\n\n### Tarefa 2: Reload\n\nx\n\n```json data');
+// T2 of the scripted implementer without BROKEN.txt: no gate of the branch turns red because of it.
+const greenT2 = (wt) => ({ $effects: tfCommit(wt, 'src/s2.mjs', { 'scripts/smoke.mjs': 'process.exit(0);\n', 'src/s2.mjs': 'export default 2;\n' }, 'E1 T2: reload'), $value: IMPL_DONE() });
+// T1 only removes the test `retired` and adds none, so the total of the gate really falls by one.
+function floorResponses(repo, plan) {
+  const wt = path.join(`${repo}-wt`, 'E1');
+  const files = { 'src/s1.mjs': 'export default 1;\n', 'tests/x.test.mjs': "import test from 'node:test';\ntest('kept', () => {});\n" };
+  return runResponses(repo, { ...planAnswers(repo, plan), implementer: [{ $effects: tfCommit(wt, 'src/s1.mjs', files, 'E1 T1: store'), $value: IMPL_DONE() }, greenT2(wt)] });
+}
+const removedRuns = (procs) => procs.filter((a) => a[0] === 'node' && a[1].endsWith('/scripts/test-extract.mjs') && a[2] === 'removed');
+const flag = (argv, name) => argv[argv.indexOf(name) + 1];
+
+pyTest('E64 AC1 floor declared: a test removed and declared in removedTests passes the branch gates and the merge with the floor discounted', () => {
+  const repo = makeFloorRepo();
+  try {
+    const snippet = [
+      '_floor = Deliverable.removed_floor',
+      'seen = []',
+      'def _watched(self, g, tag, k):',
+      "    gate = next(x for x in g['m']['gates'] if x['name'] == 'tests')",
+      "    with open(gate['outPath'], 'rb') as f:",
+      '        digest = hashlib.sha256(f.read()).hexdigest()',
+      '    res = _floor(self, g, tag, k)',
+      "    seen.append({'gate': gate, 'digest': digest, 'res': res})",
+      '    return res',
+      'async def snip():',
+      '    Deliverable.removed_floor = _watched',
+      '    result = await main()',
+      "    return {'result': result, 'seen': seen, 'removedN': R.deliv['E1'].out.get('removedN')}",
+    ].join('\n');
+    const r = runWorkflow(runArgs(repo, { config: TAP_CONFIG }), floorResponses(repo, removingPlan()), WORKFLOW, snippet);
+    const { result, seen, removedN } = r.snip;
+    const row = result.results[0];
+    assert.equal(row.merged, true, JSON.stringify(row));
+    assert.ok(!roles(r.calls).some((x) => x === 'gates-fix' || x === 'merge-fix'), roles(r.calls).join('|'));
+    assert.equal(seen.length, 1, JSON.stringify(seen));
+    const [{ gate, digest, res }] = seen;
+    assert.equal(digest, gate.outSha, 'the bytes of outPath at the moment of the call');
+    assert.deepEqual([res.ok, res.n], [true, { tests: 1 }], JSON.stringify(res));
+    assert.deepEqual(removedN, { tests: 1 });
+    assert.deepEqual(row.concerns.filter((c) => c.includes('removed tests: ')),
+      [`removed tests: only the total fell: tests: baseline ${gate.total + 1}, branch ${gate.total}, verified 1`]);
+    assert.ok(!row.concerns.some((c) => c.includes('removedTests declared, not needed')), row.concerns.join('|'));
+    const runs = removedRuns(r.procs);
+    assert.equal(runs.length, 1, JSON.stringify(runs));
+    assert.match(flag(runs[0], '--nonce'), /^[0-9a-f]{8}:E1:removed:tests:1$/);
+    assert.deepEqual(['--output', '--sha', '--gate'].map((f) => flag(runs[0], f)), [gate.outPath, gate.outSha, 'tests']);
+    assert.ok(runs[0].includes('--single-tests-gate'), runs[0].join(' '));
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 AC1 floor undeclared: the same removal without removedTests stops at the branch gates, with no gates-fix and no extractor call', () => {
+  const repo = makeFloorRepo();
+  try {
+    const r = runWorkflow(runArgs(repo, { config: TAP_CONFIG }), floorResponses(repo, plan2Text()));
+    const row = r.result.results[0];
+    assert.equal(row.merged, false, JSON.stringify(row));
+    assert.equal(row.failKind, 'conteudo', JSON.stringify(row));
+    const m = /^only the total fell: tests: baseline (\d+), branch (\d+), verified 0 \(none\)\. Declare them in removedTests and resume, or restore them$/.exec(row.error);
+    assert.ok(m, row.error);
+    assert.equal(Number(m[2]), Number(m[1]) - 1, row.error);
+    assert.ok(!roles(r.calls).includes('gates-fix'), roles(r.calls).join('|'));
+    assert.deepEqual(removedRuns(r.procs), []);
+    assert.ok(!isAncestor(repo, 'feat/E1', 'release/sample'));
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 C1 tampered output: a saved gate output changed after the measure is refused by test-extract removed, and nothing is merged', () => {
+  const repo = makeFloorRepo();
+  try {
+    // a later exit gate appends one byte to every saved output; on the baseline the folder does not exist
+    const tamper = { name: 'tamper', cmd: `for f in "${fwd(repo)}-wt/_tmp/E1-gates/"*.out; do if [ -f "$f" ]; then printf x >> "$f"; fi; done; true`, kind: 'exit' };
+    const r = runWorkflow(runArgs(repo, { config: { ...TAP_CONFIG, gates: [TAP_GATE, tamper] } }), floorResponses(repo, removingPlan()));
+    const row = r.result.results[0];
+    assert.equal(row.merged, false, JSON.stringify(row));
+    assert.equal(row.failKind, 'conteudo', JSON.stringify(row));
+    assert.match(row.error, /^only the total fell: tests: baseline \d+, branch \d+, verified 0 \(/);
+    assert.ok(row.error.endsWith(`verified 0 (${SHA_REFUSED})${FLOOR_REFUSED}`), row.error);
+    assert.equal(removedRuns(r.procs).length, 1, JSON.stringify(removedRuns(r.procs)));
+    assert.ok(!roles(r.calls).includes('gates-fix'), roles(r.calls).join('|'));
+    assert.ok(!isAncestor(repo, 'feat/E1', 'release/sample'));
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 AC2 refusal: removed_floor counts 0 for a saved output with another sha256 and for a gate with no output file, which runs no extractor', () => {
+  const repo = makeRepo();
+  try {
+    const cwd = fwd(repo);
+    fs.writeFileSync(path.join(repo, 'tests.out'), GREEN_TAP);
+    const gate = { name: 'tests', ran: true, exit: 0, total: 3, skipped: 0, failedNames: [], outPath: `${cwd}/tests.out`, outSha: createHash('sha256').update('another output').digest('hex') };
+    const { outPath, outSha, ...bare } = gate;
+    const snippet = [
+      `ROOT = ${JSON.stringify(fwd(PLUGIN))}`,
+      '_load_bridge(ROOT)',
+      "R.root, R.run_tag = ROOT, 'deadbeef'",
+      "R.gates = [{'name': 'tests', 'kind': 'tests', 'cmd': 'x'}]",
+      'D = Deliverable.__new__(Deliverable)',
+      `D.E, D.wt, D.sync_at = 'E1', ${JSON.stringify(cwd)}, ${JSON.stringify(git(repo, 'rev-parse', 'HEAD'))}`,
+      "D.spec_abs, D.plan_abs = D.wt + '/spec.md', D.wt + '/plan.md'",
+      "D.my_base = {'tests': {'total': 4, 'skipped': 0, 'failedNames': [], 'exit': 0}}",
+      "D.spec_data, D.plan_removed = {}, [{'file': 'tests/x.test.mjs', 'name': 'retired', 'why': 'retired on purpose', 'gate': 'tests'}]",
+      'async def snip():',
+      `    gates = json.loads(${JSON.stringify(JSON.stringify([gate, bare]))})`,
+      "    return [D.removed_floor({'m': {'gates': [x], 'changedFiles': []}, 'failures': ['tests']}, '', 0) for x in gates]",
+    ].join('\n');
+    const r = runWorkflow(undefined, {}, WORKFLOW, snippet);
+    const refused = (why) => ({ ok: false, msg: `only the total fell: tests: baseline 4, branch 3, verified 0 (${why})${FLOOR_REFUSED}` });
+    assert.deepEqual(r.snip, [refused(SHA_REFUSED), refused('no output file')]);
+    const runs = removedRuns(r.procs);
+    assert.equal(runs.length, 1, JSON.stringify(runs));
+    assert.deepEqual(['--nonce', '--output', '--sha'].map((f) => flag(runs[0], f)), ['deadbeef:E1:removed:tests:1', outPath, outSha]);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 C2 flash read: a lower total read by the flash reader goes to gates-fix and runs no extractor', () => {
+  const repo = makeRunRepo();
+  try {
+    const wt = path.join(`${repo}-wt`, 'E1');
+    const config = { ...RUN_CONFIG, gates: [RUN_CONFIG.gates[1]] }; // only the tests gate, of an unknown format
+    const r = runWorkflow(runArgs(repo, { config }), runResponses(repo, {
+      ...planAnswers(repo, removingPlan()),
+      gates: [{ ...GATE_READ }, { ...GATE_READ, total: 2 }, { ...GATE_READ }], // baseline, branch, after the fix
+      'gates-fix': { $effects: commitEffects(wt, { 'src/fix.mjs': 'export default 0;\n' }, 'E1 gates-fix: x'), $value: IMPL_DONE() },
+      'gates-fix-review': REVIEW_OK({ commitsInRange: 1 }),
+    }));
+    const row = r.result.results[0];
+    assert.equal(row.merged, true, JSON.stringify(row));
+    assert.equal(roles(r.calls).filter((x) => x === 'gates-fix').length, 1, roles(r.calls).join('|'));
+    assert.deepEqual(removedRuns(r.procs), []);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 C3 declared: removedTests declared with green gates is a concern and runs no extractor', () => {
+  const repo = makeRunRepo();
+  try {
+    const implementer = [runResponses(repo).implementer[0], greenT2(path.join(`${repo}-wt`, 'E1'))];
+    const r = runWorkflow(runArgs(repo), runResponses(repo, { ...planAnswers(repo, removingPlan()), implementer }));
+    const row = r.result.results[0];
+    assert.equal(row.merged, true, JSON.stringify(row));
+    assert.deepEqual(row.concerns.filter((c) => c.includes('removed')), ['removedTests declared, not needed']);
+    assert.ok(!roles(r.calls).includes('gates-fix'), roles(r.calls).join('|'));
+    assert.deepEqual(removedRuns(r.procs), []);
+  } finally {
+    rmAll(repo);
+  }
+});

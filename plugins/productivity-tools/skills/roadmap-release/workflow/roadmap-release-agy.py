@@ -773,6 +773,12 @@ def base_txt():
     return pure("p.d.map(g => g.name + ': ' + resultTxt(p.b[g.name])).join(' | ')", {'d': R.gates, 'b': R.baseline})
 
 
+def unv_txt(d):
+    """unvTxt of the .js, which lives outside the pure block: the declared tests a test-extract removed line did not verify."""
+    cut = d.get('unverifiedCut') or 0
+    return ''.join('; %s::%s (%s)' % (x.get('file'), x.get('name'), x.get('reason')) for x in (d.get('unverified') or [])) + ('; %s more' % cut if cut > 0 else '')
+
+
 def measure_integrity(program, repo, tmp_dir, rev, base):
     """test-integrity (the program of roadmap-release.js) on a temporary detached worktree of `rev`, against `base`. The worktree is
     always removed, also when the program fails or raises. The result is the bridge's: removedAsserts -1 when unmeasured."""
@@ -1053,6 +1059,8 @@ class Deliverable(object):
         self.plan = None
         self.spec_ref = None
         self.plan_ref = None
+        self.spec_data = {}  # the data of the last spec load that worked
+        self.plan_removed = []  # removedTests of the plan in use
         self.setup_ok = False
         self.card_ac = pure('p.map(a => ({ id: a.id, text: a.text, tag: parseVerifyTag(a.text) }))', self.card.get('acceptance') or [])
         self.card_ref = 'card %s in %s (section %s; REQs %s; depends on %s%s)' % (E, R.strat, E, ', '.join(self.card.get('reqs') or []), ', '.join(self.card.get('deps') or []) or '-', '; CRITICAL' if self.card.get('critical') else '')
@@ -1231,6 +1239,8 @@ class Deliverable(object):
         t = {'checkExit': ck['exit'], 'checkStdout': ck['stdout'], 'emitExit': em['exit'], 'emitStdout': em['stdout'], 'head': head, 'clean': clean}
         v = pure('checkSpecLoad(p.t, p.E, p.card)', {'t': t, 'E': self.E, 'card': self.card})
         v['head'] = head
+        if v.get('ok'):
+            self.spec_data = v.get('data') or {}
         return v
 
     def load_plan(self, use_spec=True):
@@ -1245,7 +1255,12 @@ class Deliverable(object):
         return v
 
     def plan_from(self, ld, blob, reused):
+        self.plan_removed = ld['plan'].get('removedTests') or []
         return {'planPath': self.ap['plan'], 'planBlob': blob, 'reused': reused, 'tasks': pure('tasksFromPlan(p)', ld['plan']), 'ac': pure('evidenceFromPlan(p)', ld['plan'])}
+
+    def declared(self):
+        """declared() of the .js: removedTests of the spec followed by removedTests of the plan."""
+        return list(self.spec_data.get('removedTests') or []) + self.plan_removed
 
     def plan_gaps(self):
         return pure(PURE_PLAN_GAPS_JS, {'plan': {'tasks': self.plan['tasks'], 'ac': self.plan['ac']}, 'cardAc': self.card_ac, 'blq': R.blq, 'taskLocks': R.task_locks})
@@ -1836,6 +1851,41 @@ class Deliverable(object):
         self.annotate_human()
         return {'ok': not problems, 'summary': '\n'.join(problems)}
 
+    def removed_floor(self, g, tag, k):
+        """removedFloor of the .js, for tests gates failing only by a lower total: each one is discounted by what test-extract removed verifies
+        in the saved output of its gate (0, without running it, when nothing is declared for the gate or it has no output file), and allPass
+        judges the gates again over those numbers. Returns { ok, n, msg } or { ok: False, msg }."""
+        one = pure("p.filter(d => d.kind === 'tests' && !d.invariant && !d.ignoreFailuresWhenChanged).length === 1", R.gates)
+        n = {}
+        notes = []
+        for name in g['failures']:
+            r = pure('gateResult(p.m, p.g)', {'m': g['m'], 'g': name})
+            nonce = re.sub(r'[^A-Za-z0-9:._@-]', '_', '%s:%s:removed:%s%s:%d' % (R.run_tag, self.E, tag, name, k + 1))
+            d = {}
+            if not any('gate' not in e or e['gate'] == name for e in self.declared()):
+                why = 'none'
+            elif not r.get('outPath') or not r.get('outSha'):
+                why = 'no output file'
+            else:
+                argv = ['node', R.root + '/scripts/test-extract.mjs', 'removed', '--nonce', nonce, '--spec', self.spec_abs, '--plan', self.plan_abs,
+                        '--base', self.sync_at, '--cwd', self.wt, '--output', r['outPath'], '--sha', r['outSha'], '--gate', name]
+                if one:
+                    argv.append('--single-tests-gate')
+                v = _check_run(run_cli(argv)['stdout'], 'test-extract', nonce)
+                if not v.get('ok'):
+                    why = v.get('why')
+                else:
+                    d = v['data']
+                    own = d.get('outputSha') == r['outSha'] and d.get('gate') == name and d.get('base') == self.sync_at and type(d.get('verified')) is int
+                    why = '' if own else 'wrong line'
+            n[name] = 0 if why else d['verified']
+            notes.append('%s: baseline %s, branch %s, verified %s%s' % (name, self.my_base[name].get('total'), r.get('total'), n[name], ' (%s)' % why if why else unv_txt(d)))
+        msg = 'only the total fell: %s' % ' | '.join(notes)
+        verdict = pure('allPass(p.d, p.m, p.b, p.c, p.n)', {'d': R.gates, 'm': g['m'], 'b': self.my_base, 'c': g['m']['changedFiles'], 'n': n})
+        if verdict['ok']:
+            return {'ok': True, 'n': n, 'msg': msg}
+        return {'ok': False, 'msg': '%s. Declare them in removedTests and resume, or restore them' % msg}
+
     async def branch_gates(self, tag, first_exp):
         E, o, wt = self.E, self.out, self.wt
         exp = first_exp
@@ -1843,8 +1893,18 @@ class Deliverable(object):
         while True:
             g = await run_gates(wt, self.my_base, exp, out_dir='%s/_tmp/%s-gates' % (R.wt, E))
             o['gates'] = g['summary']
+            o['removedN'] = {}
             if g['nullAgent']:
                 return {'ok': False, 'kind': 'infra', 'msg': 'gates: %s' % g['summary']}
+            if not g['ok'] and set(g['failures']) <= set(pure('totalOnlyGates(p.d, p.m, p.b, p.c)', {'d': R.gates, 'm': g['m'], 'b': self.my_base, 'c': g['m']['changedFiles']})):
+                rf = self.removed_floor(g, tag, k)
+                if not rf['ok']:
+                    return {'ok': False, 'kind': 'conteudo', 'msg': rf['msg']}
+                o['removedN'] = rf['n']
+                o['concerns'].append('%sremoved tests: %s' % (tag, rf['msg']))
+                g = dict(g, ok=True)
+            elif g['ok'] and self.declared():
+                o['concerns'].append('%sremovedTests declared, not needed' % tag)
             fail_text = 'gates not green (%s): %s' % (', '.join(g['failures']), g['summary'])
             if g['ok']:
                 o['brM'] = g['m']
@@ -2083,7 +2143,7 @@ class Deliverable(object):
         exp = first_exp
         k = 0
         while True:
-            floor = pure('mergeFloor(p.b, p.m)', {'b': R.baseline, 'm': o.get('brM')})
+            floor = pure('mergeFloor(p.b, p.m, p.n)', {'b': R.baseline, 'm': o.get('brM'), 'n': o.get('removedN')})
             g = await run_gates(iw, floor, exp, '%s^1..HEAD' % merge_commit)
             if g['ok']:
                 break
