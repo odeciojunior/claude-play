@@ -1,7 +1,7 @@
 Estratégia v1.4 -- 2026-11-30
 
 <!-- roadmap:now -->
-1. Integrar a spec do E65, concluir o E70 e decidir o E66. Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Concluir o E70 e decidir o E66. Runs: executor. Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -16,12 +16,12 @@ Estratégia v1.4 -- 2026-11-30
 | E62 | na-branch | `239a079` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E63 | na-branch | `docs/plans/pos-2-7-0-E63/plan.md`, `22ffebf` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E64 | na-branch | `docs/plans/pos-2-7-0-E64/plan.md`, `673583b` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E65 | nao-iniciado | - | - |
+| E65 | na-branch | `docs/plans/pos-2-7-0-E65/spec.md`, `1420ae7` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E66 | nao-iniciado | - | - |
 | E67 | nao-iniciado | - | - |
 | E68 | na-branch | `docs/plans/pos-2-7-0-E68/plan.md`, `2768f15` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E69 | nao-iniciado | - | - |
-| E70 | nao-iniciado | - | - |
+| E70 | executando | `docs/plans/pos-2-7-0-E70/plan.md`, `e/pos-2.7.0-E70` | Executar as 2 tarefas do plano (docs/plans/pos-2-7-0-E70/plan.md) |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -51,4 +51,5 @@ Estratégia v1.4 -- 2026-11-30
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
+| e/pos-2.7.0-E70 | viva | - |
 <!-- /roadmap:inflight -->
