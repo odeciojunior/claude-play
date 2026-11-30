@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-30 | E67 | E67 spec aprovada: revisão opus pediu correções B1 a B4 e O1 a O10, aplicadas; versão 2.8.0, volta 2.8.1; sem plano separado, a spec fixa arquivos e ordem (como o E54) | `e/pos-2.7.0-E67` |
 | 2026-11-30 | E67 | E67 spec iniciada no worktree E67 (base c1246eb); a parte local roda sem o dono, main, tag, push, cache e issues ficam para o sim do dono (DEC-007) | `e/pos-2.7.0-E67` |
 | 2026-11-30 | - | strategy v1.5 emendada (aprovada pelo mesmo delegado opus): card E69 com priority Won't, como manda o formats.md para entregável descartado | `docs/plans/2026-11-29-roadmap-pos-2-7-0.md` |
 | 2026-11-30 | E66 | BLQ-1 aberto: Aceite do dono no critério 2 do E66 (DEC-022 como DEC de lote dispensado) | `state.md` |
