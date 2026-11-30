@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-30 | - | strategy v1.4: absorbs DEC-021 (revisão aprovada por opus delegado com quatro ajustes; card E70, REQ-059, E66 depende do E70) | `docs/plans/2026-11-29-roadmap-pos-2-7-0.md` |
+| 2026-11-30 | - | DEC-021 recorded: delegado opus decide corrigir declared() do roadmap-release.js no card novo E70, depois do E64 e antes do E66 | `decisions.md` |
 | 2026-11-29 | E64 | E64 spec and plan written, reviewed by opus and committed; execution started on e/pos-2.7.0-E64 | `a63b41f` |
 | 2026-11-29 | E63 | branch e/pos-2.7.0-E63 deleted (merged at 22ffebf) and worktree removed | `22ffebf` |
 | 2026-11-29 | E63 | E63 criteria compared: none changed (6/6 igual; 5 met by capture.mjs line and pairs, DEC-019); remaining agy gaps in README: #15, #16, advance base measure, #32, simulated runtime only | `docs/plans/pos-2-7-0-E63/spec.md` |
