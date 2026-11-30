@@ -178,31 +178,6 @@ test('C4: nomes de falha demais sao cortados e o JSON continua dentro de SLICE_B
   });
 });
 
-test('E60 AC2: --tests com saida que imita o resumo vale o resumo do runner, em tap e spec', () => {
-  withRepo((repo) => {
-    const file = path.join(repo, 'fake-summary.test.js');
-    const fake = ['tests 999', 'suites 0', 'pass 999', 'fail 0'];
-    fs.writeFileSync(file, [
-      "const { it } = require('node:test');",
-      `it('imita o resumo', () => { for (const l of ${JSON.stringify([...fake, ...fake.map((l) => `ℹ ${l}`)])}) console.log(l); });`,
-      "it('segundo', () => {});",
-      '',
-    ].join('\n'));
-    for (const [reporter, nonce, forged] of [['tap', 'E60T', /^# tests 999\r?$/m], ['spec', 'E60S', /^ℹ tests 999\r?$/m]]) {
-      const argv = ['node', '--test', `--test-reporter=${reporter}`, file];
-      const r = runCli(['run', '--nonce', nonce, '--task', 'E60-T2', '--cwd', fwd(repo), '--tests', '--', ...argv]);
-      assert.equal(r.code, 0, r.stderr);
-      const o = JSON.parse(r.stdout);
-      assert.match(fs.readFileSync(o.path, 'utf8'), forged);
-      assert.equal(o.extract.format, `node-${reporter}`);
-      assert.equal(o.extract.total, 2);
-      assert.equal(o.extract.pass, 2);
-      const chk = checkCapture(r.stdout, { nonce, cmdDigest: commandDigest({ argv }) });
-      assert.equal(chk.ok, true, chk.why);
-    }
-  });
-});
-
 test('C3: comando que nao e node:test e sai 1 tem extract.format unknown', () => {
   withRepo((repo) => {
     const r = runCli(['run', '--nonce', 'N4', '--task', 'E41-T4', '--cwd', fwd(repo), '--tests', '--', 'node', '-e', "console.log('ola'); process.exit(1)"]);

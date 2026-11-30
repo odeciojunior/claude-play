@@ -19,9 +19,6 @@ import {
   compareVersions,
   findNewerPluginCopy,
 } from './check-roadmap.mjs';
-// Namespace import: a missing export fails its own test instead of the whole file.
-import * as checker from './check-roadmap.mjs';
-import { HEADINGS } from '../../roadmap-planner/scripts/scaffold.mjs';
 import * as fmt from '../../../lib/roadmap-format.mjs';
 import { embedText, embedFile, checkPureSource } from '../../../scripts/embed.mjs';
 
@@ -153,9 +150,9 @@ function keepOneLogRow(files) {
 
 test('script header and constants', () => {
   const first = fs.readFileSync(SCRIPT, 'utf8').split(/\r?\n/)[0];
-  assert.equal(first, '// check-roadmap 2.8.0 format 1');
+  assert.equal(first, '// check-roadmap 2.7.0 format 1');
   assert.equal(FORMAT_VERSION, 1);
-  assert.equal(CHECKER_VERSION, '2.8.0');
+  assert.equal(CHECKER_VERSION, '2.7.0');
 });
 
 test('script imports only node: modules', () => {
@@ -321,150 +318,6 @@ test('markers warning counts markers', () => {
   assert.match(problems.find((p) => p.code === 'markers').message, /2/);
 });
 
-// The level-2 history sections record the past, so their markers are not open claims.
-const CHANGELOG_LINE = '- v1.0 (2026-01-01): first version.';
-const HISTORY_ROW = '| 1.0 | 2026-01-01 | First version |';
-const markInChangelog = (f) => rep(f, 'strategy.md', CHANGELOG_LINE, `${CHANGELOG_LINE} ASSUMPTION: past.`);
-const markInHistory = (f) => rep(f, 'strategy.md', HISTORY_ROW, '| 1.0 | 2026-01-01 | First version, UNSOURCED |');
-
-const markersOf = (problems) => problems.filter((p) => p.code === 'markers').map((p) => p.message);
-
-function expectMarkers(problems, count) {
-  expectCode(problems, 'markers', 'warning');
-  assert.deepEqual(markersOf(problems), [`${count} ASSUMPTION/UNSOURCED marker(s) in the strategy`]);
-}
-
-test('markers: one only in the Changelog is not counted', () =>
-  assert.deepEqual(markersOf(run(fixture(markInChangelog))), []));
-
-test('markers: one only in the Version history table is not counted', () =>
-  assert.deepEqual(markersOf(run(fixture(markInHistory))), []));
-
-test('markers: the pt-BR history heading is recognized next to Changelog', () => {
-  const problems = run(
-    fixture((f) => {
-      rep(f, 'strategy.md', '## Version history', '## Histórico de versões');
-      markInChangelog(f);
-      markInHistory(f);
-    }),
-  );
-  assert.deepEqual(markersOf(problems), []);
-});
-
-test('markers: only the one outside the Changelog is counted', () =>
-  expectMarkers(
-    run(
-      fixture((f) => {
-        rep(f, 'strategy.md', 'None recorded.', 'ASSUMPTION: the owner agrees.');
-        markInChangelog(f);
-      }),
-    ),
-    1,
-  ));
-
-test('markers: one under Premissas is still counted', () =>
-  expectMarkers(
-    run(
-      fixture((f) => {
-        rep(f, 'strategy.md', '## Assumptions', '## Premissas');
-        rep(f, 'strategy.md', 'None recorded.', 'ASSUMPTION: the owner agrees.');
-      }),
-    ),
-    1,
-  ));
-
-// A fenced example inside the last card, followed by a marker before the next real heading.
-const fencedExample = (fence, inside) => (f) =>
-  rep(
-    f,
-    'strategy.md',
-    '- Piece 1: a list of items per user.\n',
-    `- Piece 1: a list of items per user.\n\n${fence}\n## Changelog\n${inside}${fence}\n\nUNSOURCED: a number.\n`,
-  );
-
-for (const fence of ['```', '~~~']) {
-  test(`markers: a Changelog heading inside a ${fence} block opens no history section`, () =>
-    expectMarkers(run(fixture(fencedExample(fence, ''))), 1));
-
-  test(`markers: one inside a ${fence} block outside the history is still counted`, () =>
-    expectMarkers(run(fixture(fencedExample(fence, 'ASSUMPTION: in the example.\n'))), 2));
-}
-
-test('markers: a level-3 Changelog heading opens no history section', () =>
-  expectMarkers(
-    run(
-      fixture((f) =>
-        rep(f, 'strategy.md', '- Piece 1: a list of items per user.', '- Piece 1: a list of items per user.\n\n### Changelog\n\nUNSOURCED: a number.'),
-      ),
-    ),
-    1,
-  ));
-
-for (const heading of ['## changelog', '##   Changelog   ']) {
-  test(`markers: the history heading "${heading}" is recognized`, () => {
-    const problems = run(
-      fixture((f) => {
-        rep(f, 'strategy.md', '## Changelog', heading);
-        markInChangelog(f);
-      }),
-    );
-    assert.deepEqual(markersOf(problems), []);
-  });
-}
-
-test('markers: CRLF strategy with one only in the Version history', () =>
-  assert.deepEqual(
-    markersOf(
-      run(
-        fixture((f) => {
-          markInHistory(f);
-          toCRLF(f);
-        }),
-      ),
-    ),
-    [],
-  ));
-
-// loadRoadmap normalizes line endings, so CRLF is put back to make '\r' reach the history cut.
-test('markers: CRLF text handed to checkRoadmap with one only in the Version history', () => {
-  const rm = loadRoadmap(fixture(markInHistory));
-  rm.strategy = rm.strategy.replace(/\n/g, '\r\n');
-  assert.ok(rm.strategy.includes('## Version history\r\n'));
-  assert.deepEqual(markersOf(checkRoadmap(rm, okGit)), []);
-});
-
-test('markers: an unclosed fence in the Changelog hides nothing', () =>
-  expectMarkers(
-    run(
-      fixture((f) => {
-        rep(f, 'strategy.md', CHANGELOG_LINE, `${CHANGELOG_LINE}\n\n\`\`\``);
-        rep(f, 'strategy.md', 'None recorded.', 'ASSUMPTION: the owner agrees.');
-      }),
-    ),
-    1,
-  ));
-
-for (const indent of [1, 2, 3]) {
-  test(`markers: a heading indented by ${indent} closes the history section`, () =>
-    expectMarkers(
-      run(
-        fixture((f) => {
-          rep(f, 'strategy.md', '## Objective', `${' '.repeat(indent)}## Objective`);
-          rep(f, 'strategy.md', 'Ship a small sample service.', 'ASSUMPTION: Ship a small sample service.');
-        }),
-      ),
-      1,
-    ));
-}
-
-test('markers: HISTORY_HEADINGS covers the history headings of the scaffold', () => {
-  const { HISTORY_HEADINGS } = checker;
-  assert.ok(HISTORY_HEADINGS instanceof Set, 'check-roadmap.mjs must export HISTORY_HEADINGS');
-  const wanted = Object.values(HEADINGS).flatMap((h) => [h.changelog, h.history]);
-  assert.ok(wanted.length >= 4);
-  for (const title of wanted) assert.ok(HISTORY_HEADINGS.has(title.toLowerCase()), `HISTORY_HEADINGS lacks: ${title}`);
-});
-
 test('req-card-asymmetry', () =>
   expectCode(run(fixture((f) => rep(f, 'requirements.md', '| E2, E3 | covered |', '| E2 | covered |'))), 'req-card-asymmetry', 'warning'));
 
@@ -572,7 +425,7 @@ test('git: neither local nor origin branch gives one warning, no false error', (
 test('cli --version', () => {
   const r = cli(['--version']);
   assert.equal(r.status, 0);
-  assert.equal(r.stdout.trim(), '2.8.0 format 1');
+  assert.equal(r.stdout.trim(), '2.7.0 format 1');
 });
 
 test('cli exit 0 on the valid fixture, with summary', () => {
@@ -682,7 +535,7 @@ test('fix2: CRLF fixture and CRLF script run through the CLI; CRLF header is rea
   const r = spawnScript(path.join(dir, 'check-roadmap.mjs'), os.tmpdir());
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /check-roadmap: 0 error\(s\)/);
-  assert.equal(spawnSync(process.execPath, [path.join(dir, 'check-roadmap.mjs'), '--version'], { encoding: 'utf8' }).stdout.trim(), '2.8.0 format 1');
+  assert.equal(spawnSync(process.execPath, [path.join(dir, 'check-roadmap.mjs'), '--version'], { encoding: 'utf8' }).stdout.trim(), '2.7.0 format 1');
   const cache = tmp('roadmap-cache-');
   const scripts = path.join(cache, 'mkt', 'productivity-tools', '1.3.0', 'skills', 'roadmap-tracker', 'scripts');
   fs.mkdirSync(scripts, { recursive: true });
@@ -1900,7 +1753,7 @@ test('AC3: --json matches text mode counts and exit code', async (t) => {
     const r = cli([VALID, '--json']);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     const o = JSON.parse(r.stdout);
-    assert.equal(o.checker, '2.8.0');
+    assert.equal(o.checker, '2.7.0');
     assert.equal(o.format, 1);
     assert.deepEqual(o.summary, { errors: 0, warnings: 0, exitCode: 0 });
   });
@@ -1958,7 +1811,7 @@ test('AC3: --json matches text mode counts and exit code', async (t) => {
   await t.test('--version --json stays text', () => {
     const r = cli(['--version', '--json']);
     assert.equal(r.status, 0);
-    assert.equal(r.stdout.trim(), '2.8.0 format 1');
+    assert.equal(r.stdout.trim(), '2.7.0 format 1');
   });
 });
 

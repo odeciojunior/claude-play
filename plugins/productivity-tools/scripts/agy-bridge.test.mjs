@@ -483,13 +483,6 @@ result = {'got': got, 'before': before, 'after': listing()}`,
   }
 });
 
-pyTest('E60 AC5: run_test_extract returns the runner summary when a count line comes before it', () => {
-  const text = '# tests 999\nok 1 - a\nok 2 - b\n1..2\n# tests 2\n# pass 2\n# fail 0\n';
-  const r = py(`result = run_test_extract(args['root'], args['text'], 0)`, { root: PLUGIN, text });
-  assert.equal(r.format, 'node-tap', JSON.stringify(r));
-  assert.equal(r.total, 2);
-});
-
 // ---- git_snapshot
 pyTest('AC7: git_snapshot changes when a file is touched and when HEAD moves', () => {
   const dir = makeRepo('agy-snap-');

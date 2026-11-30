@@ -464,54 +464,11 @@ test('external task without dedupe -> external-dedupe-missing', () => {
   }
 });
 
-test('external task with testFirst true -> external-test-first', () => {
-  const r = check(mutate((d) => (d.tasks[4].testFirst = true)));
-  const e = find(r, 'external-test-first');
-  assert.ok(e, 'external-test-first ausente');
-  assert.equal(e.ref, 'T5');
-  assert.match(e.message, /exempt/);
-  assert.match(e.message, /tarefa interna anterior/);
-});
-
-test('external task exempt from test-first -> no external-test-first', () => {
-  const r = check(mutate((d) => (d.tasks[4].testFirst = { exempt: 'efeito externo' })));
-  assert.equal(find(r, 'external-test-first'), undefined);
-});
-
-test('internal task with testFirst true -> no external-test-first', () => {
-  const r = check(mutate((d) => {
-    assert.equal(d.tasks[0].testFirst, true);
-    assert.equal(d.tasks[0].external, false);
-  }));
-  assert.equal(r.errors.find((e) => e.code === 'external-test-first' && e.ref === 'T1'), undefined);
-});
-
 test('evidence-kind-differs and evidence-command-differs', () => {
   assert.equal(find(check(mutate((d) => (d.evidence[0].kind = 'smoke'))), 'evidence-kind-differs').ref, 'AC1');
   assert.equal(find(check(mutate((d) => (d.evidence[0].command = 'node --test tests/other.test.mjs'))), 'evidence-command-differs').ref, 'AC1');
   const spaced = check(mutate((d) => (d.evidence[0].command = 'node  --test   tests/e1.test.mjs')));
   assert.equal(find(spaced, 'evidence-command-differs'), undefined);
-});
-
-test('E56: linha de evidência executável com conector em prosa -> evidence-connector no ac da linha', () => {
-  const row = (command, kind = 'test') => check(mutate((d) => d.evidence.push({ ac: 'C1', kind, command, external: false })));
-  const bad = row('node --test a.test.mjs and node --test b.test.mjs');
-  assert.deepEqual(codes(bad), ['evidence-connector']);
-  const e = find(bad, 'evidence-connector');
-  assert.equal(e.ref, 'C1');
-  assert.match(e.message, /conector "and"/);
-  assert.match(e.message, /&&/);
-  assert.doesNotMatch(e.message, /card/);
-  assert.deepEqual(row('node --test a.test.mjs && node --test b.test.mjs').errors, []);
-  // kind não executável: o comando não é rodado, então não há conector a acusar
-  assert.deepEqual(row('dono e revisor confirmam', 'human').errors, []);
-});
-
-test('E56: conector na marca de AC1 do spec -> spec-invalid com evidence-connector em inner', () => {
-  const specText = mutateSpec((d) => (d.acceptance[0].text = 'Critério. {verify: test; evidence: node --test a.test.mjs and node --test b.test.mjs}'));
-  const e = find(check(PLAN_TEXT, { specText }), 'spec-invalid');
-  assert.ok(e);
-  assert.deepEqual(e.inner, [{ code: 'evidence-connector', ref: 'AC1' }]);
 });
 
 test('cover-unknown for a task and for an evidence row', () => {

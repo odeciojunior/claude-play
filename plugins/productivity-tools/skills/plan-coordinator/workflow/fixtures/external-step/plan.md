@@ -79,7 +79,7 @@ Só conferir o resultado de T2; não escreve arquivo nem commita.
       "produces": [],
       "consumes": [{ "task": 1, "sig": "a() -> number" }],
       "covers": [],
-      "testFirst": { "exempt": "passo externo: o efeito roda uma vez, sem execução vermelha antes da verde" },
+      "testFirst": true,
       "checks": [{ "cmd": "node --test tests/c.test.mjs", "expect": "exit 0" }],
       "locks": [],
       "external": true,

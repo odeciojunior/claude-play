@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readDataBlock } from '../lib/data-block.mjs';
-import { norm, parseVerifyTag, parseRoadmapTexts, EXECUTABLE_KINDS } from '../lib/roadmap-format.mjs';
+import { norm, parseVerifyTag, parseRoadmapTexts } from '../lib/roadmap-format.mjs';
 
 export const SCHEMA = 'spec/1';
 const MODES = ['unattended', 'interactive'];
@@ -146,35 +146,6 @@ export function checkRemovedTests(list, err, warn, ref = 'removedTests') {
   });
 }
 
-// E56: acha o conector em prosa de uma evidência executável ("cmd a e cmd b"): o shell entregaria o resto
-// como argumento do primeiro comando. Devolve o token como está escrito, ou null.
-export function proseConnector(evidence) {
-  // par de crases externo: só quando envolve a evidência inteira
-  const wrapped = evidence.length > 1 && evidence.startsWith('`') && evidence.indexOf('`', 1) === evidence.length - 1;
-  const src = wrapped ? evidence.slice(1, -1) : evidence;
-  // varredura de shell simples: trecho entre aspas ou crases e caractere escapado ficam no token em que estão
-  const tokens = [];
-  let token = '';
-  let quote = null;
-  for (let i = 0; i < src.length; i++) {
-    const ch = src[i];
-    if (ch === '\\' && quote !== "'") {
-      token += src.slice(i, i + 2);
-      i++;
-    } else if (quote === null && /\s/.test(ch)) {
-      if (token) tokens.push(token);
-      token = '';
-    } else {
-      token += ch;
-      if (ch === quote) quote = null;
-      else if (quote === null && (ch === "'" || ch === '"' || ch === '`')) quote = ch;
-    }
-  }
-  if (token) tokens.push(token);
-  const isConnector = (t) => t === 'e' || t === '+' || /^(and|or|ou)$/i.test(t);
-  return tokens.slice(1, -1).find(isConnector) ?? null;
-}
-
 export function checkSpec(text, { roadmap = null } = {}) {
   const errors = [];
   const warnings = [];
@@ -237,12 +208,6 @@ export function checkSpec(text, { roadmap = null } = {}) {
       else {
         const p = parseVerifyTag(item.text);
         if (p.problem) err('acceptance-tag-invalid', ref, `marca {verify: ...} inválida: ${p.problem}`);
-        if (p.tag && !p.problem && EXECUTABLE_KINDS.includes(p.tag.kind)) {
-          const found = proseConnector(p.tag.evidence);
-          if (found !== null) {
-            err('evidence-connector', ref, `evidência com o conector "${found}" fora de aspas: o comando depois dele não rodaria; una os comandos com &&; um conector que é argumento vai entre aspas ('or', '+'); se a marca vem do card, corrija o card da estratégia`);
-          }
-        }
       }
       for (const k of Object.keys(item)) {
         if (k !== 'id' && k !== 'text') warn('field-unknown', `acceptance[${pos}].${k}`, `campo desconhecido "${k}"`);

@@ -628,7 +628,7 @@ function lockNote(locks) {
 function externalNote(authorizedExternal, task, mark) {
   const first = mark && mark.E && mark.target ? `Immediately before the effect (before its duplicate check, after any code, test or lock need, so a BLOCKED for a lock writes nothing): in ${mark.target}..HEAD, if a commit whose subject starts "${mark.E} T${task.n} started" is newer than the newest one starting "${mark.E} T${task.n} launching", return NEEDS_HUMAN at once, say the effect may have started in an earlier run, and do not run the effect. Otherwise commit --allow-empty "${mark.E} T${task.n} started" (git reset -q first) and only then run the duplicate check and the effect. ` : ''
   return authorizedExternal
-    ? `${first}This task is external and the person AUTHORIZED it (authorizeExternal): perform the effect at most once, first applying its duplicate check: ${task.externalDedupe}. That authorization is already given: do not return a humanInput asking for it. If you need a person, return NEEDS_HUMAN and say in the summary whether the effect started; report DONE or DONE_WITH_CONCERNS only when the effect finished. Run it from the deliverable worktree you work in: the integration worktree does not have this branch's code until the merge. Before the effect, only read (the duplicate check is a read); never run the effect command itself, nor a script that runs it against the real target, as a pre-check or a test. Tests on a fixture or a fake target are not the effect. The effect is what the task changes or sends outside the branch (the real target). A task check that runs the effect, or a script that runs it against the real target, is not a pre-check or a test but the single run of the effect: run it once, after the duplicate check; its output is that check's result. Never repeat it, not even to confirm or after a failure (then return NEEDS_HUMAN). Checks that only read, or that run on a fixture or a fake target, may run as often as needed. This task is exempt from test-first.`
+    ? `${first}This task is external and the person AUTHORIZED it (authorizeExternal): perform the effect at most once, first applying its duplicate check: ${task.externalDedupe}. That authorization is already given: do not return a humanInput asking for it. If you need a person, return NEEDS_HUMAN and say in the summary whether the effect started; report DONE or DONE_WITH_CONCERNS only when the effect finished. Run it from the deliverable worktree you work in: the integration worktree does not have this branch's code until the merge. Before the effect, only read (the duplicate check is a read); never run the effect command itself, nor a script that runs it against the real target, as a pre-check or a test. Tests on a fixture or a fake target are not the effect.`
     : 'Do NOT perform any external effect in this task.'
 }
 // A task whose plan says it changes no file and makes no commit (noCommit, checked by the plan review, and an empty files list)
@@ -642,7 +642,7 @@ function buildImplPrompt(ctx, task) {
 WORKING DIRECTORY: the deliverable worktree ${ctx.wt}. Your shell does not start there and cd does not carry to the next call: run every command with absolute paths under ${ctx.wt} or git -C "${ctx.wt}" (a check written with relative paths runs with them made absolute there); a command that depends on the current directory uses the tool's own directory flag (npm --prefix ${ctx.wt}, make -C ${ctx.wt}, go -C ${ctx.wt}, node --test ${ctx.wt}/tests/...); never cd, never chain with &&.
 Implement ONLY Task ${task.n} ("${task.title}") of the plan ${ctx.wt}/${ctx.planPath}, in that worktree (no task of the plan runs in the integration worktree). STOP after this task: do not start the next one. ${lockNote(ctx.locks)}
 ${externalNote(ctx.authorizedExternal, task, { E: ctx.E, target: ctx.target })}
-Run the task's checks; a failure is pre-existing only if it is in the BASELINE or listed as expected in the plan. ${noFiles(task) ? 'This task changes no file: make no commit of your own (the plan lists no files for it).' : `Commit "${ctx.E} T${task.n}: ..." with only the task's files (plan list: ${(task.files || []).join(', ') || 'see the plan'}).`}${task.testFirst === true && !ctx.authorizedExternal ? '\nThis is a test-first task: write the test, run it and report the failure before implementing.' : task.testFirst && task.testFirst.exempt ? `\nThis task is exempt from test-first: ${task.testFirst.exempt}.` : ''}${ctx.capture ? `\nCAPTURE: node "${ctx.capture.path}" run --nonce ${ctx.capture.noncePrefix}<k> --task ${ctx.capture.task} --cwd ${shq(ctx.wt)} --brief -- <command>` : ''}`
+Run the task's checks; a failure is pre-existing only if it is in the BASELINE or listed as expected in the plan. ${noFiles(task) ? 'This task changes no file: make no commit of your own (the plan lists no files for it).' : `Commit "${ctx.E} T${task.n}: ..." with only the task's files (plan list: ${(task.files || []).join(', ') || 'see the plan'}).`}${task.testFirst === true ? '\nThis is a test-first task: write the test, run it and report the failure before implementing.' : task.testFirst && task.testFirst.exempt ? `\nThis task is exempt from test-first: ${task.testFirst.exempt}.` : ''}${ctx.capture ? `\nCAPTURE: node "${ctx.capture.path}" run --nonce ${ctx.capture.noncePrefix}<k> --task ${ctx.capture.task} --cwd ${shq(ctx.wt)} --brief -- <command>` : ''}`
 }
 // Failures show at the end of the output, so a long output keeps its tail.
 function tailOf(output) {
@@ -864,7 +864,7 @@ function commandKey(s) {
 // A test-first task must report a failing check, then the same check passing.
 // With cap.noncePrefix a pair counts only as capture lines that check out (prefix, digest) of the same cmdDigest, red first.
 function testFirstGap(task, impl, resumed, cap) {
-  if (resumed || !task || task.testFirst !== true || task.external === true || noFiles(task) || !impl || !/^DONE/.test(impl.status)) return ''
+  if (resumed || !task || task.testFirst !== true || noFiles(task) || !impl || !/^DONE/.test(impl.status)) return ''
   const c = impl.checks || []
   if (cap && cap.noncePrefix !== undefined) {
     const k = c.map(a => { const o = captureLine(a.output); return o && checkCapture(String(a.output), { nonce: o.nonce, noncePrefix: cap.noncePrefix }).ok ? o : null })
@@ -1838,7 +1838,7 @@ const gateTask = label => String(label).replace(/:.*/, '').replace(/[^A-Za-z0-9.
 const measureTxt = (defs, nonceOf, dir, task) => `${BEFORE_EVIDENCE.length && defs.some(d => lockList(d).length) ? `Before measuring the gates that need a lock, bring the state they depend on up, running in order: ${BEFORE_EVIDENCE.map(c => `"${c}"`).join('; ')}. If one fails, report ran=false for those gates.
 ` : ''}For each gate run the line under it${String(dir).startsWith('"<') ? `, with ${dir} replaced by the integration worktree path of step 2 (keep the double quotes) and nothing else changed` : ', unchanged'} (its exit is the gate's), and report { name, ran, exit, capture }, capture being the JSON line it prints, copied literally:\n${defs.map((d, i) => `- ${gateDesc(d)}${d.kind === 'tests' ? '' : ' (no test counts; the capture line is still required, copied literally)'}\n  node "${pluginRootOf(A.trackerCli)}/scripts/capture.mjs" run --nonce ${nonceOf(i)} --task ${task}${d.kind === 'tests' ? ' --tests' : ''} --cwd ${dir} --brief --bash ${shq(d.cmd)}`).join('\n')}\nFor "tests" gates also report total = tests executed, skipped = tests skipped, failedNames = each failing test as path/of/file::test name (a file that does not even load counts as path/of/file::(collect)); they only count when the output is not node:test or the gate ignores failures when files change. The capture line has no output: take them from the file at its path (Read, offset/limit). A non-zero exit requires failedNames and failedNames require a non-zero exit. ran=false only when the command cannot run at all. Real numbers, never estimates.`
 // A refused capture line, or a gate left out of the measure, is read back with capture.mjs line (no new measure, no lock); only capturedMeasure
-// accepts it. A refusal of line carrying the nonce asked, or a literal line with that nonce, ends the tries of that gate.
+// accepts it. A refusal of line carrying the nonce asked ends the tries of that gate.
 const rereadMeasure = async (defs, m, nonceOf, dir, task, label, ph) => {
   const first = capturedMeasure(defs, m, nonceOf)
   if (!first || typeof first !== 'object' || !Object.keys(first.gateWhy).length || !dir) return first
@@ -1864,7 +1864,7 @@ const rereadMeasure = async (defs, m, nonceOf, dir, task, label, ph) => {
       after[d.name] = seen.gateWhy[d.name]
       let o = null
       try { o = JSON.parse(raw) } catch {}
-      if (checkCapture(raw, { nonce: nonceOf(i) }).ok || (o && o.tool === 'capture' && o.command === 'line' && o.error !== undefined && o.nonce === nonceOf(i))) break
+      if (o && o.tool === 'capture' && o.command === 'line' && o.error !== undefined && o.nonce === nonceOf(i)) break
     }
   }
   const last = capturedMeasure(defs, work, nonceOf)
@@ -1950,7 +1950,7 @@ const STATUSES = {
 }
 disc.cards.forEach(c => { c.cell = c.status; c.status = cardStatus(c.status, STATUSES); c.onTarget = onTargetEffective(c, STATUSES) })
 const STATUS_AFTER_MERGE = TARGET === INTEG ? STATUSES.integrated[0] : STATUSES.onBranch
-if (TARGET === INTEG && !A.allowIntegrationBranch) return { status: 'error', error: `targetBranch (${TARGET}) is the integrationBranch; pass allowIntegrationBranch: true to merge into it.${EARLY_ON ? ` If ${WT}/_integracao exists, the early measure may have left it; to remove it: git -C "${A.repo}" worktree remove "${WT}/_integracao"` : ''}` }
+if (TARGET === INTEG && !A.allowIntegrationBranch) return { status: 'error', error: `targetBranch (${TARGET}) is the integrationBranch; pass allowIntegrationBranch: true to merge into it.` }
 if (disc.checkerExists === false) return { status: 'error', error: `checker ${disc.checker} does not exist` }
 
 // ---------------------------------------------------------------- selection
@@ -2018,7 +2018,7 @@ const RULE_EXT = `- NEVER perform an external effect (production, deploy, push, 
 const RULE_CONFLICT = CFG.conflictRules ? `- Conflicts in generated files: ${CFG.conflictRules}\n` : ''
 const COMMON_BASE = `
 FIXED RULES:
-- Tracked roadmap in ${RM} (strategy: ${STRAT}). Registered decisions (${RM}decisions.md, as committed on ${TARGET}, and those cited in the PROJECT block, or the file it points to) are NEVER reopened or contradicted.
+- Tracked roadmap in ${RM} (strategy: ${STRAT}). Registered decisions (${RM}decisions.md and those cited in the PROJECT block, or the file it points to) are NEVER reopened or contradicted.
 - The owner PRE-APPROVED: when a skill asks for confirmation or a choice, take the recommended option, record it and go on, except a strategy revision or migration and any external effect. Asking the user is FORBIDDEN (do not use AskUserQuestion).
 - Inputs only humans can provide: do not invent the data; use a configurable placeholder or a marked synthetic fixture and report it in humanInputs. Authorization of an external effect is never a humanInput: the workflow asks the person for it when it reaches a plan task or an acceptance-evidence row declared external. Open roadmap blockers:
 ${blockersTxt}
@@ -2152,8 +2152,6 @@ const revAgent = (p, o) => agent(p, { agentType: 'productivity-tools:task-review
 const LANG = disc.language || ''
 const CELL_CHARS = Number.isInteger(disc.cellChars) && disc.cellChars > 0 ? disc.cellChars : 300
 const absFolder = INTWT.replace(/\/+$/, '') + '/' + RM.replace(/\/+$/, '')
-// Text of the decision action (spec and review stops).
-const DECIDE = `To keep the registered decision, say so in notes. To change it, first record the owner's decision with the roadmap-tracker in ${RM}decisions.md on ${TARGET} and commit it: a DEC of origin user, the replaced DEC marked as superseded by it. Then run again citing that DEC in notes. This run records only executor decisions: one given only in notes would be recorded as the executor's, pending ratification.`
 // Last status word written per deliverable (segment "code" when the cell has labels), starting from the discovery.
 const pieceOf = c => (statusSegments(c.cell).some(sg => sg.label) ? 'code' : '')
 const lastWord = new Map(disc.cards.map(c => {
@@ -2601,7 +2599,6 @@ ${ONE_CMD} ${NO_ASK}`,
 - Parts that are human acts: produce the artifacts and leave the acceptance to the human; invent no human data.
 - Delivery: there is no other delivery stage, so an external effect the card or the spec requires is performed by an external task of the plan (an external evidence row may check that effect, never replaces the task).
 - Record every external effect in externalEffects; never perform it.
-- A ruling against a registered decision or a canonical gate keeps contradicts filled. Only an owner instruction citing a DEC recorded by the roadmap-tracker resolves it; that DEC may exist only on ${TARGET} (git -C "${wt}" show ${TARGET}:${RM}decisions.md). Then cite it in the prose as the basis and drop the ruling of that choice, even one with an id. No ruling records a decision as the owner's, and no needsPerson item asks to ratify it.
 - ${R_WT}
 - ${R_NOCOMMIT}`
   // Loads by capture.mjs: one signed line per command; a cut line (tailCut > 0) is read back by capture.mjs slice, same --cwd. Returns the load result or { loadWhy }.
@@ -2672,8 +2669,8 @@ ${Cn()}`,
   const specLoop = specSkip ? { ok: true } : await reviewLoop('spec',
     (round, prev) => agent(`${C()}
 
-Review (read-only) the spec ${wt}/${AP.spec} of deliverable ${E} against the ${cardRef}, ${wt}/${RM}requirements.md, ${wt}/${RM}decisions.md (the copy committed on the target branch wins) and the decisions cited in the PROJECT block (or the file it points to).
-Blocks: an acceptance criterion of the card missing or altered (defeito); a REQ not met (defeito); an autonomous decision that contradicts a registered decision, or a canonical gate changed (decisao, critical); a ruling that records a decision as the owner's, or one against a registered decision or gate that lost its contradicts without a roadmap-tracker DEC cited in the owner instruction (decisao, critical); scope outside the card (defeito); a violation of the "do not" block (decisao, critical); invented human data (defeito); a human input marked blocking without need, or a blocking one handled as a placeholder (defeito); a design or autonomous decision that leaves an external effect the card requires to the workflow, the operator or a later stage instead of a task of the plan, except merging the target into the integration branch and pushing it, which are the owner's (a criterion that needs them is a human act) (defeito); a design or autonomous decision that has a task of the plan, or an external effect of the design, run after the merge, in the integration worktree or in the target (defeito); a design that is not viable in the current code (defeito; check the code).${prev ? `\nIssues from the previous round (${repeatRule()}):\n${prev}` : ''}
+Review (read-only) the spec ${wt}/${AP.spec} of deliverable ${E} against the ${cardRef}, ${wt}/${RM}requirements.md, ${wt}/${RM}decisions.md and the decisions cited in the PROJECT block (or the file it points to).
+Blocks: an acceptance criterion of the card missing or altered (defeito); a REQ not met (defeito); an autonomous decision that contradicts a registered decision, or a canonical gate changed (decisao, critical); scope outside the card (defeito); a violation of the "do not" block (decisao, critical); invented human data (defeito); a human input marked blocking without need, or a blocking one handled as a placeholder (defeito); a design or autonomous decision that leaves an external effect the card requires to the workflow, the operator or a later stage instead of a task of the plan, except merging the target into the integration branch and pushing it, which are the owner's (a criterion that needs them is a human act) (defeito); a design or autonomous decision that has a task of the plan, or an external effect of the design, run after the merge, in the integration worktree or in the target (defeito); a design that is not viable in the current code (defeito; check the code).${prev ? `\nIssues from the previous round (${repeatRule()}):\n${prev}` : ''}
 Measure: headSha, clean (status --porcelain empty), ${R_COUNT}.
 ${NO_ASK}`,
       { label: `${E}:spec-review${round}`, phase: 'Spec', schema: S_REVIEW, model: 'opus', effort: 'medium' }),
@@ -2715,7 +2712,7 @@ ${NO_ASK}`,
   }
   if (stopsOfKind('decisao').length) {
     const list = rulingList(stopsOfKind('decisao').map(x => x.id))
-    out.doNow = `The spec ${AP.spec} of ${E} holds ruling(s) that go against a registered decision or a canonical gate (${list}). ${DECIDE}`
+    out.doNow = `The spec ${AP.spec} of ${E} holds ruling(s) that go against a registered decision or a canonical gate (${list}). Decide (a new DEC or a revision of the existing one) and run again with the decision in notes`
     return fail('decisao', `spec ruling(s) contradict a registered decision or gate: ${list}`)
   }
   if (stopsOfKind('approve-ruling').length) {
@@ -2860,7 +2857,6 @@ ${NO_ASK}`,
       if (!fx) return null
       const again = await loadPlan()
       if (!again.ok) { planLoadErr = again.why; return null }
-      planLoad = again
       plan = planFrom(again, again.blob, false)
       return { status: 'DONE' }
     },
@@ -2941,12 +2937,9 @@ ${NO_ASK}`,
     out.failKind = 'humano'; out.branch = br; out.worktree = wt
     return out
   }
-  const nums = f => plan.tasks.filter(f).map(x => x.n)
-  const tl = (label, ns) => ns.length ? `${label}: T${ns.join(', T')}` : ''
-  const opTasks = (held, committed, alsoHeld) => {
-    const hs = held.map(h => h.x.n)
+  const opTasks = held => {
     for (const h of held) op('authorize-external', E, `task ${h.x.n} ("${h.x.title}") of ${E} is external and not authorized: it was not run`,
-      `Authorize it by running again with authorizeExternal including "${h.item}" (externalDedupe: ${h.x.externalDedupe || 'none declared'}); ${tl(`tasks already committed on ${br}`, committed) || `no task of ${E} is ${awaitingPerson.length ? 'complete' : 'committed'} yet on ${br}${tl('; marked by a stopped run, to rerun', awaitingPerson)}`}${tl('; to run before it on resume', nums(x => x.n < h.x.n && ![...committed, ...hs].includes(x.n)))}${tl('; each also awaits its own authorization', nums(x => alsoHeld.includes(x.n) || x.n < h.x.n && hs.includes(x.n)))}`,
+      `Authorize it by running again with authorizeExternal including "${h.item}" (externalDedupe: ${h.x.externalDedupe || 'none declared'}); the tasks before it are already committed on ${br}`,
       { ...A, authorizeExternal: [...boundItems(E), h.item], deliverables: [E] }, { item: h.item })
   }
   const holdOf = xs => xs.map(x => ({ x, item: externalHold(x, E, AUTH.items, fp) })).filter(h => h.item)
@@ -2956,7 +2949,7 @@ ${NO_ASK}`,
     for (const h of lateExternal) op('authorize-external', E, `task ${h.x.n} ("${h.x.title}") of ${E} is already committed on ${br}, but the current plan declares it external and it is not authorized`,
       `Check its commits on ${br}. It is already committed and will not run again: authorizing "${h.item}" accepts that work as it is and lets the deliverable go on. If the effect must not stand or never happened, revert those commits first (externalDedupe: ${h.x.externalDedupe || 'none declared'})`,
       { ...A, authorizeExternal: [...boundItems(E), h.item], deliverables: [E] }, { item: h.item })
-    opTasks(holdOf(plan.tasks.filter(x => !doneMap[x.n])), nums(x => doneMap[x.n]), lateExternal.map(h => h.x.n))
+    opTasks(holdOf(plan.tasks.filter(x => !doneMap[x.n])))
     opEvidence(heldEvidence())
     out.held = lateExternal[0].item
     return fail('externo', `committed task ${lateExternal[0].x.n} is now declared external and awaits authorization (${lateExternal[0].item})`)
@@ -3015,7 +3008,7 @@ ${NO_ASK}`,
     if (!resumed) {
       const held = plan.tasks.filter(x => !doneMap[x.n] && x.n >= t.n).map(x => ({ x, item: externalHold(x, E, AUTH.items, fp) })).filter(h => h.item)
       if (held.length && held[0].x.n === t.n) {
-        opTasks(held, nums(x => doneMap[x.n] || x.n < t.n && !(noFiles(x) && x.external === false)), [])
+        opTasks(held)
         opEvidence(heldEvidence())  // one question lists every external item of the plan
         out.held = held[0].item
         return fail('externo', `external task ${t.n} awaits authorization (${held[0].item})`)
@@ -3168,7 +3161,7 @@ ${fmt(iss)}`, { label: `${E}:final-fix${k}`, phase: 'Final review', model: tier,
 ${lockNote(TASK_LOCKS)} Fix nothing. In the worktree ${wt}:
 1. BEFORE any command: clean (git status --porcelain empty) and headSha (the full output of git rev-parse HEAD, 40 hex).
 2. ${BEFORE_EVIDENCE.length ? `Bring the state up, in order: ${BEFORE_EVIDENCE.map(c => `"${c}"`).join('; ')}. beforeOk=true only if every command exited 0.` : 'No state to prepare (beforeOk=true).'}
-3. Run each command below in the resulting state and return results [{ac, command, exit, log (excerpt)}], in order, copying ac and command verbatim from its line ("<ac>: <command>"). Run each line as written; never read prose into it. A line joined by && is one line: run it whole, in one call (exception to one simple command per call). A line that is not one shell command (two joined by a word such as "and" or "e"): do not run it; return exit 2 and why in log. Lines:
+3. Run each command below in the resulting state and return results [{ac, command, exit, log (excerpt)}], in order, copying ac and command verbatim from its line ("<ac>: <command>"):
 ${rows.map(p => `${p.ac}: ${p.command}`).join('\n') || '(none)'}${rows.some(p => p.external !== false) ? `\nThe person AUTHORIZED the external effect of these criteria; for each one, first apply its duplicate check: ${rows.filter(p => p.external !== false).map(p => `${p.ac}: ${p.externalDedupe || 'none declared'}`).join('; ')}` : ''}`,
       { label, phase: 'Gates', schema: S_EVID, model: 'sonnet', effort: 'medium' }))
     let ev = await once(`${E}:evidence${++evRound}`)
@@ -3378,7 +3371,7 @@ order.forEach((id, idx) => {
         else if (r.failKind === 'infra') op('infra', id, r.error, 'Run again (the stages reuse spec, plan and commits)', { ...A, deliverables: [id] })
         else {
           if (r.failKind === 'conteudo') op('defect', id, r.error, `Read the review log on the branch ${r.branch}; adjust the spec or plan, or pass an instruction in notes, and run again`, { ...A, deliverables: [id], notes: { ...(A.notes || {}), [id]: A.notes && A.notes[id] && !NOTES_READ.includes(id) ? A.notes[id] : '<owner instruction>' } })
-          if (r.failKind === 'decisao') op('decision', id, r.error, r.doNow || DECIDE, { ...A, deliverables: [id], notes: { ...(A.notes || {}), [id]: '<DEC recorded by the roadmap-tracker, or keep the current one>' } })
+          if (r.failKind === 'decisao') op('decision', id, r.error, r.doNow || 'Decide (a new DEC or a revision of the existing one) and run again with the decision in notes', { ...A, deliverables: [id], notes: { ...(A.notes || {}), [id]: '<owner decision>' } })
           if (MODE !== 'plan-only') {
             // The full text of a cut goes to the review log of the branch (the file persistLog writes), so the source names that real file.
             const canLog = typeof r.logPath === 'function' && typeof r.persistLog === 'function'

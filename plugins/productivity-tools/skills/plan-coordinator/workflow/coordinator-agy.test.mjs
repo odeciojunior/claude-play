@@ -7,9 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { canon, fnv1a } from '../../../lib/plan-digest.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(HERE, '..', '..', '..');
@@ -38,13 +36,9 @@ const pyTest = (name, fn) => (PY ? test(name, { timeout: 280000 }, fn) : test(na
 
 // ---- o runtime simulado (Python). stdin: { script, args, scenario, out }.
 // agent(prompt, schema, role=, type_name=, model=) grava a chamada; subprocess.run grava cada processo (argv, shell) na mesma
-// sequencia. scenario: impl {n: resposta | {tamper}}, review {mutate: 'file'|'commit', defectsOnce}, noBash,
-// capture: true | 'tamper' | 'foreign' | 'nbsp' (o implementador roda a linha CAPTURE: do proprio prompt com o capture.mjs real),
-// prune: 'exit' | 'raise' (o capture.mjs prune sai com 1 ou o subprocess.run dele levanta).
-// Cada chamada de agente grava files: [{ path, size, text }] de cada arquivo de pt-evidence/review citado no prompt, medido na
-// hora (size -1: nao existe; text: o conteudo, so dos .diff).
+// sequencia. scenario: impl {n: resposta | {tamper}}, review {mutate: 'file'|'commit', defects: {n: [issues]}}, noBash.
 const HARNESS = String.raw`
-import ast, asyncio, json, os, re, shlex, subprocess, sys
+import ast, asyncio, json, os, re, subprocess, sys
 cfg = json.loads(sys.stdin.buffer.read().decode('utf-8'))
 args = cfg['args']
 sc = cfg['scenario']
@@ -53,23 +47,8 @@ _orig_run = subprocess.run
 
 def _run(argv, *a, **k):
     log_events.append({'kind': 'proc', 'argv': [str(x) for x in argv] if isinstance(argv, (list, tuple)) else str(argv), 'shell': bool(k.get('shell')), 'cwd': k.get('cwd')})
-    if sc.get('prune') and isinstance(argv, (list, tuple)) and 'prune' in argv:
-        if sc['prune'] == 'raise':
-            raise RuntimeError('prune boom')
-        return subprocess.CompletedProcess(argv, 1, b'', b'prune refused')
     return _orig_run(argv, *a, **k)
 subprocess.run = _run
-
-REVIEW_FILE = re.compile(r"""(?:[A-Za-z]:)?/[^\s"'()]*pt-evidence/review/[A-Za-z0-9._-]+\.(?:txt|diff)""")
-
-def text_of(p):
-    if not p.endswith('.diff') or not os.path.isfile(p):
-        return None
-    with open(p, encoding='utf-8', errors='replace') as f:
-        return f.read()
-
-def cited_files(prompt):
-    return [{'path': p, 'size': os.path.getsize(p) if os.path.isfile(p) else -1, 'text': text_of(p)} for p in REVIEW_FILE.findall(prompt)]
 
 if sc.get('noBash'):
     _isfile = os.path.isfile
@@ -92,29 +71,8 @@ def step_no(prompt):
     m = re.findall(r'[Ss]tep T(\d+) of plan', prompt)
     return int(m[-1]) if m else None
 
-def run_capture(prompt, mode):
-    lines = re.findall(r'^CAPTURE: (node .+)$', prompt, re.M)
-    if not lines:
-        raise RuntimeError('the prompt has no CAPTURE line')
-    argv = []
-    for tok in shlex.split(lines[-1]):
-        if tok == '<command>':
-            argv += ['node', '-e', 'process.exit(0)']
-            continue
-        tok = tok.replace('<k>', '1')
-        if mode == 'foreign' and tok.endswith(':1'):  # the nonce of another run: a real line outside the prefix
-            tok = 'deadbeef' + tok[tok.index(':'):]
-        argv.append(tok)
-    r = _orig_run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    line = r.stdout.decode('utf-8').rstrip()
-    if mode == 'tamper':
-        line = line.replace('"path":"', '"path":"X')
-    if mode == 'nbsp':  # a no-break space after the line: JavaScript trims it, json.loads does not
-        line += '\u00a0'
-    return {'command': 'node -e "process.exit(0)"', 'output': line, 'exit': r.returncode}
-
 async def agent(prompt, schema, role=None, type_name=None, model=None, **extra):
-    rec = {'kind': 'agent', 'role': role, 'model': model, 'type_name': type_name, 'prompt': prompt, 'extra': sorted(extra.keys()), 'schema': sorted((schema or {}).get('properties', {}).keys()), 'snap': step_statuses(), 'step': step_no(prompt), 'files': cited_files(prompt)}
+    rec = {'kind': 'agent', 'role': role, 'model': model, 'type_name': type_name, 'prompt': prompt, 'extra': sorted(extra.keys()), 'schema': sorted((schema or {}).get('properties', {}).keys()), 'snap': step_statuses(), 'step': step_no(prompt)}
     log_events.append(rec)
     st, root = root_of_state()
     if role == 'implementer':
@@ -134,10 +92,7 @@ async def agent(prompt, schema, role=None, type_name=None, model=None, **extra):
             os.makedirs(os.path.dirname(p), exist_ok=True)
             with open(p, 'w', encoding='utf-8') as f:
                 f.write('// step %d, written by the simulated implementer\n' % n)
-        checks = [{'command': 'node --test t%d' % n, 'output': 'ok', 'exit': 0}]
-        if sc.get('capture'):
-            checks = [run_capture(prompt, sc['capture'])]
-        return {'status': 'DONE', 'summary': 'T%d done: %s' % (n, ' '.join(step.get('files') or [])), 'checks': checks}
+        return {'status': 'DONE', 'summary': 'T%d done: %s' % (n, ' '.join(step.get('files') or [])), 'checks': [{'command': 'node --test t%d' % n, 'output': 'ok', 'exit': 0}]}
     if role == 'task-reviewer':
         if (sc.get('review') or {}).get('raise'):
             raise RuntimeError('reviewer boom')
@@ -152,8 +107,6 @@ async def agent(prompt, schema, role=None, type_name=None, model=None, **extra):
                 f.write('// rewritten by the reviewer\n')
         elif mut == 'commit':
             _orig_run(['git', '-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-m', 'rogue'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        if (sc.get('review') or {}).get('defectsOnce') and len([e for e in log_events if e.get('role') == 'task-reviewer']) == 1:
-            return {'issues': [{'severity': 'important', 'description': 'fix me'}], 'headSha': 'abc', 'clean': True, 'commitsInRange': 0, 'spec': 'fail', 'quality': 'pass'}
         return {'issues': [], 'headSha': 'abc', 'clean': True, 'commitsInRange': 0, 'spec': 'pass', 'quality': 'pass'}
     if role == 'final-reviewer':
         return {'issues': [], 'headSha': 'abc', 'clean': True, 'commitsInRange': 0}
@@ -226,24 +179,19 @@ function sh(cwd, cmd, a) {
 }
 const GIT = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false'];
 
-// seed: arquivos ja commitados no init; um passo que os reescreve tem um diff contra HEAD que nao e vazio.
-function sandbox({ plan = routingPlan(), commits = 'per-step', seed = [] } = {}) {
+function sandbox({ plan = routingPlan() } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coordagy-'));
   const planDir = path.join(dir, 'docs', 'plans', 'fx');
   fs.mkdirSync(planDir, { recursive: true });
   fs.writeFileSync(path.join(planDir, 'plan.md'), plan);
   fs.writeFileSync(path.join(planDir, 'spec.md'), SPEC);
   fs.writeFileSync(path.join(dir, 'check.mjs'), CHECK);
-  for (const rel of seed) {
-    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
-    fs.writeFileSync(path.join(dir, rel), '// seed\n');
-  }
   sh(dir, 'git', ['init', '-q', '-b', 'main']);
   for (const [k, v] of [['core.autocrlf', 'false'], ['user.name', 't'], ['user.email', 't@t'], ['commit.gpgsign', 'false']]) sh(dir, 'git', ['config', k, v]);
   sh(dir, 'git', [...GIT, 'add', '-A']);
   sh(dir, 'git', [...GIT, 'commit', '-q', '-m', 'init']);
   const planFile = path.join(planDir, 'plan.md');
-  const init = spawnSync(process.execPath, [PROGRESS, 'init', planFile, '--commits', commits, '--json'], { cwd: dir, encoding: 'utf8' });
+  const init = spawnSync(process.execPath, [PROGRESS, 'init', planFile, '--commits', 'per-step', '--json'], { cwd: dir, encoding: 'utf8' });
   assert.equal(init.status, 0, init.stderr + init.stdout);
   return {
     dir,
@@ -388,388 +336,6 @@ pyTest('C3: progress.json keeps only Claude tiers and progress.mjs refuses a Gem
     assert.equal(readState(sb2).steps[0].status, 'pending', 'nothing was written');
   });
 }));
-
-// ---- linha CAPTURE e checks conferidos
-// O prompt do estagio: a partir do ultimo "Mode: " (o corpo do agente fica de fora).
-const stageOf = (e) => e.prompt.slice(e.prompt.lastIndexOf('\nMode: '));
-const READ_PHRASE = 'output: read the file at path (Read, offset/limit)';
-
-pyTest('E63 AC1 capture: the implementer gets the brief CAPTURE line and the task reviewer sees path and sha256 of the real line', () => withSandbox(async (sb) => {
-  const args = launchArgs(sb);
-  const run = runScript(args, { capture: true, review: { defectsOnce: true } });
-  assert.equal(run.result.status, 'done', JSON.stringify(run.result) + run.stderr);
-  // taskId()/nonceId() of coordinator.js: the sanitized plan id plus fnv1a(id|path); the nonce prefix carries the hash of the run token
-  const id = `FX_${fnv1a(`FX|${readState(sb).plan.path}`)}`;
-  const impls = agents(run, 'implementer');
-  assert.equal(impls.filter((e) => e.step === 1).length, 2, 'T1 runs once and once more in fix mode');
-  assert.ok(impls.some((e) => /\nFix mode\. Step T1 of plan FX/.test(e.prompt)), 'the fix round is one of the prompts checked');
-  for (const e of impls) {
-    const lines = e.prompt.split('\n');
-    const at = lines.findIndex((l) => l.startsWith('CAPTURE: node '));
-    assert.ok(at > 0, `T${e.step} has a CAPTURE line`);
-    assert.match(lines[at - 1], /^HANDOFF/, 'right after the HANDOFF');
-    const head = `CAPTURE: node "${PLUGIN.replace(/\\/g, '/')}/scripts/capture.mjs" run --nonce ${fnv1a(args.runToken)}:${id}:T${e.step}:<k> --task ${id}-T${e.step} --cwd '`;
-    assert.ok(lines[at].startsWith(head), `${lines[at]}\n  does not start with\n${head}`);
-    assert.ok(lines[at].endsWith("' --brief -- <command>"), lines[at]);
-  }
-  const reviews = agents(run, 'task-reviewer');
-  assert.equal(reviews.length, 2);
-  for (const e of reviews) {
-    const stage = stageOf(e);
-    // the sha256 of the empty stdout of node -e "process.exit(0)"
-    assert.match(stage, new RegExp(`\\n\\$ node -e "process\\.exit\\(0\\)"\\nexit 0\\npath: [^\\n]*/pt-evidence/${id}-T1/\\d+-stdout\\.txt\\nsha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\\noutput: read the file at path \\(Read, offset/limit\\)\\n`));
-    assert.ok(!stage.includes('"tool":"capture"'), 'the JSON line is not pasted into the prompt');
-  }
-}));
-
-pyTest('E63 AC1 capture: a check without a line of this step that checks out keeps its command, exit and output', async () => {
-  for (const capture of [undefined, 'tamper', 'foreign']) {
-    await withSandbox(async (sb) => {
-      const run = runScript(launchArgs(sb), { capture });
-      assert.equal(run.result.status, 'done', `${capture}: ${JSON.stringify(run.result)}${run.stderr}`);
-      const stage = stageOf(agents(run, 'task-reviewer')[0]);
-      assert.ok(!stage.includes(READ_PHRASE), `${capture}: ${stage}`);
-      if (!capture) assert.ok(stage.includes('\n$ node --test t1\nexit 0\nok\n'), stage);
-      else assert.match(stage, /\n\$ node -e "process\.exit\(0\)"\nexit 0\n\{"tool":"capture",[^\n]*\}\n/, `${capture}: the line is shown as it came`);
-    });
-  }
-});
-
-// review_prompt chamado direto (no molde do teste main() resets, com a bridge carregada): um relatorio por nome, e o que cada um
-// devolveu (o prompt, ou a excecao). stdin: { script, bridge, plugin, root, reports: { nome: checks }, libFails }.
-const REVIEW_PY = String.raw`
-import json, sys
-cfg = json.loads(sys.stdin.buffer.read().decode('utf-8'))
-logs = []
-ns = {'__name__': '__agy_workflow__', 'args': {}, 'phase': lambda *a, **k: None, 'log': logs.append}
-src = open(cfg['script'], encoding='utf-8').read().split('try:\n    result = await main()')[0]
-exec(compile(src, cfg['script'], 'exec'), ns)
-exec(compile(open(cfg['bridge'], encoding='utf-8').read(), cfg['bridge'], 'exec'), ns)
-ns.update({'PLUGIN': cfg['plugin'], 'RUN_TAG': 'tag', 'ROOT': cfg['root'], 'S': {'plan': {'id': 'FX', 'path': 'docs/plans/fx/plan.md'}}})
-if cfg.get('libFails'):
-    real = ns['lib']
-    def failing(expr, payload=None):
-        if 'checkCapture' in expr:
-            raise RuntimeError('lib boom')
-        return real(expr, payload)
-    ns['lib'] = failing
-step = {'n': 1, 'title': 'a', 'brief': 'briefs/T1.md', 'files': ['a.txt']}
-out = {}
-for name, checks in cfg['reports'].items():
-    try:
-        out[name] = {'prompt': ns['review_prompt'](step, {'summary': 's', 'checks': checks})}
-    except Exception as e:
-        out[name] = {'error': '%s: %s' % (type(e).__name__, str(e)[:200])}
-print(json.dumps({'reports': out, 'logs': logs}))
-`;
-function reviewPrompts(root, reports, extra = {}) {
-  const plugin = PLUGIN.replace(/\\/g, '/');
-  const r = spawnSync(PY.cmd, [...PY.pre, '-I', '-X', 'utf8', '-c', REVIEW_PY], {
-    input: JSON.stringify({ script: SCRIPT, bridge: `${plugin}/scripts/agy-bridge.py`, plugin, root: root.replace(/\\/g, '/'), reports, ...extra }),
-    encoding: 'utf8',
-    timeout: 120000,
-  });
-  assert.equal(r.status, 0, r.stderr);
-  return JSON.parse(r.stdout.trim());
-}
-// Linhas reais do capture.mjs no repositorio do sandbox, com o prefixo que o review_prompt acima espera.
-const STEP_ID = `FX_${fnv1a('FX|docs/plans/fx/plan.md')}`;
-const STEP_PREFIX = `tag:${STEP_ID}:T1:`;
-const captureCli = (sb, ...a) => sh(sb.dir, process.execPath, [path.join(PLUGIN, 'scripts', 'capture.mjs'), ...a, '--cwd', sb.dir]);
-const runLine = (sb) => sh(sb.dir, process.execPath, [path.join(PLUGIN, 'scripts', 'capture.mjs'), 'run', '--nonce', `${STEP_PREFIX}1`, '--task', `${STEP_ID}-T1`,
-  '--cwd', sb.dir, '--brief', '--', process.execPath, '-e', 'process.exit(0)']);
-const check = (command, output) => ({ command, output, exit: 3 }); // exit 3: o exit mostrado diz se veio da linha (0) ou do relato
-
-pyTest('E63 AC1 capture: a line followed by a space that only JavaScript trims is read and the run ends done', () => withSandbox(async (sb) => {
-  const run = runScript(launchArgs(sb), { capture: 'nbsp' });
-  assert.equal(run.result.status, 'done', JSON.stringify(run.result) + run.stderr);
-  const stage = stageOf(agents(run, 'task-reviewer')[0]);
-  assert.match(stage, /\nexit 0\npath: [^\n]*-stdout\.txt\nsha256: [0-9a-f]{64}\n/);
-  assert.ok(stage.includes(READ_PHRASE), stage);
-}));
-
-pyTest('E63 AC1 capture: review_prompt reads each check with the parser of the lib and never raises on what the implementer sent', () => withSandbox(async (sb) => {
-  const line = runLine(sb);
-  const { path: file, sha256 } = JSON.parse(line);
-  const suffixes = { nbsp: '\u00a0', formFeed: '\f', verticalTab: '\v', bom: '\ufeff', lineSeparator: '\u2028' };
-  const notText = { list: [line], toStringNull: { toString: null }, nothing: null, number: 7 };
-  const reports = {};
-  for (const [name, s] of Object.entries(suffixes)) reports[name] = [check(name, line + s)];
-  for (const [name, output] of Object.entries(notText)) reports[name] = [check(name, output)];
-  const { reports: got } = reviewPrompts(sb.dir, reports);
-  for (const name of Object.keys(reports)) assert.equal(got[name].error, undefined, `${name}: ${got[name].error}`);
-  for (const name of Object.keys(suffixes)) assert.ok(got[name].prompt.includes(`\n$ ${name}\nexit 0\npath: ${file}\nsha256: ${sha256}\n${READ_PHRASE}\n`), `${name}: ${got[name].prompt}`);
-  for (const name of Object.keys(notText)) {
-    assert.ok(got[name].prompt.includes(`\n$ ${name}\nexit 3\n`), `${name}: ${got[name].prompt}`);
-    assert.ok(!got[name].prompt.includes(READ_PHRASE), `${name}: only a text output is a capture line`);
-  }
-}));
-
-pyTest('E63 AC1 capture: a signed line that is not the line of a run keeps its output', () => withSandbox(async (sb) => {
-  const line = runLine(sb);
-  const sign = (o) => JSON.stringify({ ...o, digest: fnv1a(JSON.stringify(canon(o))) });
-  const run = { tool: 'capture', nonce: `${STEP_PREFIX}9`, exit: 0, path: '/x/stdout.txt', sha256: 'ab' };
-  const others = {
-    pairs: captureCli(sb, 'pairs', '--nonce', `${STEP_PREFIX}pairs`, '--task', `${STEP_ID}-T1`, '--prefix', STEP_PREFIX),
-    list: captureCli(sb, 'list', '--nonce', `${STEP_PREFIX}list`),
-    withCommand: sign({ ...run, command: 'slice' }),
-    textExit: sign({ ...run, exit: '0' }),
-    noPath: sign({ ...run, path: undefined }),
-    numberSha: sign({ ...run, sha256: 1 }),
-  };
-  const { reports: got } = reviewPrompts(sb.dir, { all: [check('run', line), ...Object.entries(others).map(([name, o]) => check(name, o))] });
-  const { prompt, error } = got.all;
-  assert.equal(error, undefined);
-  assert.ok(prompt.includes(`\n$ run\nexit 0\npath: ${JSON.parse(line).path}\n`), prompt);
-  for (const [name, output] of Object.entries(others)) assert.ok(prompt.includes(`\n$ ${name}\nexit 3\n${output.slice(-600)}\n`), `${name}: ${prompt}`);
-  assert.ok(!prompt.includes('None'), prompt);
-}));
-
-pyTest('E63 AC1 capture: when the lib call of the checks fails, review_prompt logs it and shows every output', () => withSandbox(async (sb) => {
-  const line = runLine(sb);
-  const { reports: got, logs } = reviewPrompts(sb.dir, { all: [check('first', line), check('second', 'plain output')] }, { libFails: true });
-  const { prompt, error } = got.all;
-  assert.equal(error, undefined);
-  assert.ok(prompt.includes(`\n$ first\nexit 3\n${line.slice(-600)}\n$ second\nexit 3\nplain output\n`), prompt);
-  assert.ok(logs.some((l) => /lib boom/.test(l)), JSON.stringify(logs));
-}));
-
-pyTest('E63 AC1 capture: a check item that is not an object is left out and never raises', () => withSandbox(async (sb) => {
-  const { reports: got } = reviewPrompts(sb.dir, {
-    mixed: ['a text', null, 7, ['a', 'list'], check('kept', 'plain output')],
-    nothingLeft: ['a text', null],
-  });
-  for (const name of ['mixed', 'nothingLeft']) assert.equal(got[name].error, undefined, `${name}: ${got[name].error}`);
-  assert.ok(got.mixed.prompt.includes('\nSummary: s\n$ kept\nexit 3\nplain output\nMeasure: '), got.mixed.prompt);
-  assert.ok(got.nothingLeft.prompt.includes('\nSummary: s\n(no checks reported)\nMeasure: '), got.nothingLeft.prompt);
-}));
-
-// ---- diff do passo, pacote do revisor final e prune
-// Os arquivos dos passos 1 e 2 (T1 tem portao de revisao), ja commitados: o diff de cada um contra HEAD tem conteudo.
-const SEED = ['src/a.mjs', 'tests/a.test.mjs', 'src/b.mjs', 'tests/b.test.mjs'];
-const PLUGIN_FWD = PLUGIN.replace(/\\/g, '/');
-const gitDirOf = (sb) => sh(sb.dir, 'git', ['rev-parse', '--absolute-git-dir']);
-const rootOf = (sb) => sh(sb.dir, 'git', ['rev-parse', '--show-toplevel']);
-const planId = (sb) => `FX_${fnv1a(`FX|${readState(sb).plan.path}`)}`;
-const pruneProcs = (run) => procs(run).filter((p) => p.argv.includes('prune'));
-const BLOCK_REVIEW_DIR = (sb) => {
-  fs.mkdirSync(path.join(gitDirOf(sb), 'pt-evidence'), { recursive: true });
-  fs.writeFileSync(path.join(gitDirOf(sb), 'pt-evidence', 'review'), 'a file where the folder should be\n');
-};
-// Nenhum prompt de revisor manda ler um diff numa saida de terminal.
-const assertNoRawDiff = (stage) => {
-  assert.ok(!stage.includes('diff HEAD --'), stage);
-  assert.doesNotMatch(stage, /git -C [^\n]*? diff /);
-  assert.ok(!stage.includes('log -p'), stage);
-};
-
-pyTest('E63 AC1 package: the reviewers read files of pt-evidence/review that exist at the call and the done run prunes them', () => withSandbox(async (sb) => {
-  const gitDir = gitDirOf(sb);
-  const id = planId(sb);
-  const root = rootOf(sb);
-  const run = runScript(launchArgs(sb));
-  assert.equal(run.result.status, 'done', JSON.stringify(run.result) + run.stderr);
-  const [task] = agents(run, 'task-reviewer');
-  const [final] = agents(run, 'final-reviewer');
-  for (const [e, name] of [[task, `${id}-T1.diff`], [final, `${id}-final.txt`]]) {
-    assert.ok(e.files.length >= 1, `${e.role} cites a file: ${stageOf(e)}`);
-    assert.deepEqual(e.files.map((f) => f.path), [`${gitDir}/pt-evidence/review/${name}`]);
-    assert.ok(e.files.every((f) => f.size > 0), `${e.role}: ${JSON.stringify(e.files)}`);
-    assertNoRawDiff(stageOf(e));
-    for (const f of e.files) assert.ok(!fs.existsSync(f.path), `${f.path} is pruned after done`);
-  }
-  const paths = "'src/a.mjs' 'tests/a.test.mjs'";
-  assert.match(stageOf(task), /\nRange: the step is not committed yet\. Its diff against HEAD is in [^ \n]+-T1\.diff \(sha256 [0-9a-f]{64}, [1-9]\d* lines\): read that file \(Read, offset\/limit\), never git diff in a Bash output\. /);
-  assert.ok(stageOf(task).includes(`never git diff in a Bash output. List new files with git -C ${shq(root)} status --porcelain -- ${paths}, then read each file of the step.\n`), stageOf(task));
-  assert.ok(stageOf(final).includes(`\nDiff: the review package ${gitDir}/pt-evidence/review/${id}-final.txt (written by review-package.mjs: read it with Read offset/limit, never git diff in a Bash output), and git -C ${shq(root)} ls-files --others --exclude-standard.\nSteps:\n`), stageOf(final));
-  assert.ok(!stageOf(final).includes('worktree.diff'), 'per-step commits need no worktree diff');
-  const base = readState(sb).run.base;
-  assert.ok(procs(run).some((p) => p.argv.join(' ') === `node ${PLUGIN_FWD}/scripts/review-package.mjs ${root} ${base} HEAD ${gitDir}/pt-evidence/review/${id}-final.txt`), 'the script writes the package from the base of the run');
-  assert.deepEqual(pruneProcs(run).map((p) => p.argv.join(' ')), [`node ${PLUGIN_FWD}/scripts/capture.mjs prune --task-prefix ${id}- --cwd ${root}`]);
-  assert.ok(run.events.indexOf(pruneProcs(run)[0]) > run.events.findLastIndex((p) => p.kind === 'proc' && p.argv.includes('apply')), 'the prune runs after the last write of the state');
-}, { seed: SEED }));
-
-pyTest('E63 AC1 package: with commits none the final reviewer also reads the worktree diff', () => withSandbox(async (sb) => {
-  const gitDir = gitDirOf(sb);
-  const id = planId(sb);
-  const run = runScript(launchArgs(sb));
-  assert.equal(run.result.status, 'done', JSON.stringify(run.result) + run.stderr);
-  const [final] = agents(run, 'final-reviewer');
-  const worktree = `${gitDir}/pt-evidence/review/${id}-worktree.diff`;
-  assert.deepEqual(final.files.map((f) => f.path), [`${gitDir}/pt-evidence/review/${id}-final.txt`, worktree]);
-  assert.ok(final.files.every((f) => f.size > 0), JSON.stringify(final.files));
-  assert.match(stageOf(final), /\nUncommitted changes \(commits: none\): git diff HEAD is in [^ \n]+-worktree\.diff \(sha256 [0-9a-f]{64}, [1-9]\d* lines\): read that file with Read offset\/limit/);
-  assertNoRawDiff(stageOf(final));
-  assertNoRawDiff(stageOf(agents(run, 'task-reviewer')[0]));
-  for (const f of final.files) assert.ok(!fs.existsSync(f.path), `${f.path} is pruned after done`);
-}, { seed: SEED, commits: 'none' }));
-
-// O plano do roteamento com T4 (noCommit) reescrevendo um arquivo rastreado do seed.
-function noCommitFilesPlan(file) {
-  const text = routingPlan();
-  const m = /```json data\n([\s\S]*?)\n```/.exec(text);
-  const data = JSON.parse(m[1]);
-  data.tasks[3].files = { create: [], modify: [file], test: [] };
-  return text.replace(m[1], JSON.stringify(data, null, 2));
-}
-
-pyTest('E63 AC1 package: per-step with a noCommit step on a tracked file cites the worktree diff', () => withSandbox(async (sb) => {
-  const gitDir = gitDirOf(sb);
-  const id = planId(sb);
-  const root = rootOf(sb);
-  const run = runScript(launchArgs(sb));
-  assert.equal(run.result.status, 'done', JSON.stringify(run.result) + run.stderr);
-  assert.equal(sh(sb.dir, 'git', ['status', '--porcelain', '--', 'src/d.mjs']), 'M src/d.mjs', 'the file of the noCommit step is changed and not committed');
-  const [final] = agents(run, 'final-reviewer');
-  const worktree = `${gitDir}/pt-evidence/review/${id}-worktree.diff`;
-  assert.deepEqual(final.files.map((f) => f.path), [`${gitDir}/pt-evidence/review/${id}-final.txt`, worktree]);
-  assert.ok(final.files[1].size > 0, JSON.stringify(final.files));
-  assert.match(stageOf(final), /\nUncommitted changes \(noCommit steps T\d+\): git diff HEAD is in [^ \n]+-worktree\.diff \(sha256 [0-9a-f]{64}, [1-9]\d* lines\)/);
-  assert.ok(stageOf(final).includes('\nUncommitted changes (noCommit steps T4): '), stageOf(final));
-  assert.ok(final.files[1].text.includes('diff --git a/src/d.mjs b/src/d.mjs'), final.files[1].text);
-  assert.ok(procs(run).some((p) => p.argv.join(' ') === `git -C ${root} diff HEAD -- src/d.mjs`), 'only the files of the noCommit steps');
-  assertNoRawDiff(stageOf(final));
-  assert.ok(!fs.existsSync(worktree), `${worktree} is pruned after done`);
-}, { plan: noCommitFilesPlan('src/d.mjs'), seed: ['src/d.mjs'] }));
-
-pyTest('E63 AC1 package: a step with only new files cites a diff of 0 lines and still says to list and read each file', () => withSandbox(async (sb) => {
-  const gitDir = gitDirOf(sb);
-  const id = planId(sb);
-  const root = rootOf(sb);
-  const run = runScript(launchArgs(sb));
-  assert.equal(run.result.status, 'done', JSON.stringify(run.result) + run.stderr);
-  const [task] = agents(run, 'task-reviewer');
-  const file = `${gitDir}/pt-evidence/review/${id}-T1.diff`;
-  assert.deepEqual(task.files.map((f) => [f.path, f.size]), [[file, 0]], 'git diff HEAD holds nothing of an untracked file');
-  const empty = createHash('sha256').update('').digest('hex');
-  assert.ok(stageOf(task).includes(`\nRange: the step is not committed yet. Its diff against HEAD is in ${file} (sha256 ${empty}, 0 lines): `), stageOf(task));
-  const paths = "'src/a.mjs' 'tests/a.test.mjs'";
-  assert.ok(stageOf(task).includes(`List new files with git -C ${shq(root)} status --porcelain -- ${paths}, then read each file of the step.\n`), stageOf(task));
-  assertNoRawDiff(stageOf(task));
-}));
-
-pyTest('E63 AC1 package: when pt-evidence/review cannot be a folder the run ends done with the fallback texts', async () => {
-  for (const commits of ['per-step', 'none']) {
-    await withSandbox(async (sb) => {
-      BLOCK_REVIEW_DIR(sb);
-      const gitDir = gitDirOf(sb);
-      const id = planId(sb);
-      const root = rootOf(sb);
-      const run = runScript(launchArgs(sb));
-      assert.equal(run.result.status, 'done', `${commits}: ${JSON.stringify(run.result)}${run.stderr}`);
-      const task = agents(run, 'task-reviewer')[0];
-      const paths = "'src/a.mjs' 'tests/a.test.mjs'";
-      assert.ok(stageOf(task).includes(`\nRange: the step is not committed yet and its diff file could not be written. Run git -C ${shq(root)} status --porcelain -- ${paths}, then read each file of the step.\n`), stageOf(task));
-      assert.deepEqual(task.files, [], 'no file is cited');
-      const [final] = agents(run, 'final-reviewer');
-      const base = readState(sb).run.base;
-      assert.ok(stageOf(final).includes(`\nDiff: run node "${PLUGIN_FWD}/scripts/review-package.mjs" ${shq(root)} ${base} HEAD "${gitDir}/pt-evidence/review/${id}-final.txt" and read that file with Read offset/limit (never git diff in a Bash output), and git -C ${shq(root)} ls-files --others --exclude-standard.\n`), stageOf(final));
-      assert.ok(!stageOf(final).includes('<git-dir>'), 'the git dir was resolved');
-      const none = `\nUncommitted changes (commits: none): the diff file could not be written. List them with git -C ${shq(root)} status --porcelain and read each changed file.\n`;
-      assert.equal(stageOf(final).includes(none), commits === 'none', `${commits}: ${stageOf(final)}`);
-      assert.ok(!stageOf(final).includes('worktree.diff'), stageOf(final));
-      assertNoRawDiff(stageOf(task));
-      assertNoRawDiff(stageOf(final));
-    }, { seed: SEED, commits });
-  }
-});
-
-// Um trecho Python sobre o modulo (sem o ponto de entrada, com a bridge carregada); o trecho preenche out.
-const SNIPPET_PY = String.raw`
-import json, sys
-cfg = json.loads(sys.stdin.buffer.read().decode('utf-8'))
-logs = []
-ns = {'__name__': '__agy_workflow__', 'args': {}, 'phase': lambda *a, **k: None, 'log': logs.append}
-src = open(cfg['script'], encoding='utf-8').read().split('try:\n    result = await main()')[0]
-exec(compile(src, cfg['script'], 'exec'), ns)
-exec(compile(open(cfg['bridge'], encoding='utf-8').read(), cfg['bridge'], 'exec'), ns)
-ns.update({'PLUGIN': cfg['plugin'], 'RUN_TAG': 'tag', 'ROOT': cfg['root'], 'S': cfg['state'], 'out': {}})
-exec(cfg['body'], ns)
-print(json.dumps({'out': ns['out'], 'logs': logs}))
-`;
-function snippet(root, state, body) {
-  const r = spawnSync(PY.cmd, [...PY.pre, '-I', '-X', 'utf8', '-c', SNIPPET_PY], {
-    input: JSON.stringify({ script: SCRIPT, bridge: `${PLUGIN_FWD}/scripts/agy-bridge.py`, plugin: PLUGIN_FWD, root: root.replace(/\\/g, '/'), state, body: body.join('\n') }),
-    encoding: 'utf8',
-    timeout: 120000,
-  });
-  assert.equal(r.status, 0, r.stderr);
-  return JSON.parse(r.stdout.trim());
-}
-const SNIPPET_STATE = (over = {}) => ({ plan: { id: 'FX', path: 'docs/plans/fx/plan.md' }, run: { base: 'HEAD', commits: 'per-step', baseline: null }, steps: [], ...over });
-const STEP = (files) => `{'n': 1, 'title': 'a', 'brief': 'briefs/T1.md', 'files': ${JSON.stringify(files)}}`;
-
-pyTest('E63 AC1 package: a step without files gets no diff file and the review prompt says there is no diff', () => withSandbox(async (sb) => {
-  const { out } = snippet(sb.dir, SNIPPET_STATE(), [`out['prompt'] = review_prompt(${STEP([])}, None)`]);
-  assert.ok(out.prompt.includes('\nRange: this step writes no file: there is no diff to read.\n'), out.prompt);
-  assert.ok(!out.prompt.includes('pt-evidence'), out.prompt);
-  assertNoRawDiff(out.prompt);
-  assert.ok(!fs.existsSync(path.join(sb.dir, '.git', 'pt-evidence')), 'nothing is written');
-}));
-
-pyTest('E63 AC1 package: the step diff file holds git diff HEAD of the step files, with its sha256 and number of lines', () => withSandbox(async (sb) => {
-  fs.writeFileSync(path.join(sb.dir, 'src', 'a.mjs'), '// changed\n// twice\n');
-  fs.writeFileSync(path.join(sb.dir, 'src', 'b.mjs'), '// another step\n');
-  const { out } = snippet(sb.dir, SNIPPET_STATE(), [`out['prompt'] = review_prompt(${STEP(['src/a.mjs'])}, None)`]);
-  const file = `${gitDirOf(sb).replace(/\\/g, '/')}/pt-evidence/review/${STEP_ID}-T1.diff`;
-  const text = fs.readFileSync(file, 'utf8');
-  assert.equal(text.trimEnd(), sh(sb.dir, 'git', ['diff', 'HEAD', '--', 'src/a.mjs']));
-  assert.ok(!text.includes('another step'), 'only the files of the step');
-  const sha = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-  assert.ok(out.prompt.includes(`/pt-evidence/review/${STEP_ID}-T1.diff (sha256 ${sha}, ${text.split('\n').length - 1} lines): `), out.prompt);
-}, { seed: SEED }));
-
-pyTest('E63 AC1 package: a git failure, an invalid base or an exception give the fallback text and never raise', () => withSandbox(async (sb) => {
-  const state = SNIPPET_STATE({ run: { base: 'HEAD', commits: 'none', baseline: null } });
-  // um diretorio que nao existe: git nao resolve o git-dir nem o diff
-  const missing = `${sb.dir.replace(/\\/g, '/')}/missing`;
-  const lost = snippet(missing, state, [`out['review'] = review_prompt(${STEP(['a.txt'])}, None)`, "out['final'] = final_prompt()"]);
-  assert.ok(lost.out.review.includes(`\nRange: the step is not committed yet and its diff file could not be written. Run git -C ${shq(missing)} status --porcelain -- 'a.txt', then read each file of the step.\n`), lost.out.review);
-  assert.ok(lost.out.final.includes(`\nFirst run git -C ${shq(missing)} rev-parse --absolute-git-dir and use its literal output where the next line says <git-dir>.\nDiff: run node "${PLUGIN_FWD}/scripts/review-package.mjs" ${shq(missing)} HEAD HEAD "<git-dir>/pt-evidence/review/${STEP_ID}-final.txt" and read that file with Read offset/limit (never git diff in a Bash output), and git -C ${shq(missing)} ls-files --others --exclude-standard.\n`), lost.out.final);
-  assert.ok(lost.out.final.includes(`\nUncommitted changes (commits: none): the diff file could not be written. List them with git -C ${shq(missing)} status --porcelain and read each changed file.\n`), lost.out.final);
-  assertNoRawDiff(lost.out.final);
-  assert.ok(lost.logs.length >= 3, JSON.stringify(lost.logs));
-  // base que nao resolve (exit do pacote) e excecao ao gerar o pacote: o caminho do git-dir sai literal
-  const root = rootOf(sb);
-  const literal = (base) => `\nDiff: run node "${PLUGIN_FWD}/scripts/review-package.mjs" ${shq(root)} ${base} HEAD "${gitDirOf(sb)}/pt-evidence/review/${STEP_ID}-final.txt" and read that file with Read offset/limit`;
-  const zero = '0'.repeat(40);
-  const bad = snippet(root, SNIPPET_STATE({ run: { base: zero, commits: 'per-step', baseline: null } }), ["out['final'] = final_prompt()"]);
-  assert.ok(bad.out.final.includes(literal(zero)), bad.out.final);
-  assert.ok(!bad.out.final.includes('<git-dir>'), bad.out.final);
-  const boom = snippet(root, state, [
-    'real = run_cli',
-    'def failing(argv, *a, **k):',
-    "    if any('review-package' in str(x) or 'createHash' in str(x) for x in argv):",
-    "        raise RuntimeError('package boom')",
-    '    return real(argv, *a, **k)',
-    'run_cli = failing',
-    "out['review'] = review_prompt(" + STEP(['check.mjs']) + ', None)',
-    "out['final'] = final_prompt()",
-  ]);
-  assert.ok(boom.out.review.includes('and its diff file could not be written.'), boom.out.review);
-  assert.ok(boom.out.final.includes(literal('HEAD')), boom.out.final);
-  assert.ok(boom.out.final.includes('the diff file could not be written. List them with'), boom.out.final);
-  assert.ok(boom.logs.some((l) => /package boom/.test(l)), JSON.stringify(boom.logs));
-}));
-
-pyTest('E63 AC1 package: a prune that exits with an error or raises keeps the run done', async () => {
-  for (const prune of ['exit', 'raise']) {
-    await withSandbox(async (sb) => {
-      const run = runScript(launchArgs(sb), { prune });
-      assert.equal(run.result.status, 'done', `${prune}: ${JSON.stringify(run.result)}${run.stderr}`);
-      assert.equal(pruneProcs(run).length, 1, `${prune}: the prune ran once`);
-      assert.equal(readState(sb).run.status, 'completed');
-    });
-  }
-});
-
-pyTest('E63 AC1 package: a run that does not end done keeps its review files', () => withSandbox(async (sb) => {
-  const run = runScript(launchArgs(sb), { review: { raise: true } });
-  assert.equal(run.result.status, 'stopped', JSON.stringify(run.result) + run.stderr);
-  assert.equal(pruneProcs(run).length, 0, 'no prune');
-  const { path: file } = agents(run, 'task-reviewer')[0].files[0];
-  assert.ok(fs.existsSync(file), file);
-}, { seed: SEED }));
 
 // ---- guarda read-only
 for (const mutate of ['file', 'commit', 'dirty']) {

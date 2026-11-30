@@ -300,19 +300,6 @@ test('externalNote: an authorized external task runs in the deliverable worktree
   assert.doesNotMatch(p, /any part of it/);
 });
 
-test('E57: an authorized external task gets the definition of the effect and no test-first order', () => {
-  const build = (testFirst) => P.buildImplPrompt({ ...ctx, authorizedExternal: true }, { ...task, external: true, externalDedupe: 'checks outbox.log first', testFirst });
-  const effect = /The effect is what the task changes or sends outside the branch/;
-  const p = build(true);
-  assert.doesNotMatch(p, /test-first task/);
-  assert.match(p, effect);
-  assert.match(p, /Never repeat it, not even to confirm or after a failure \(then return NEEDS_HUMAN\)/);
-  const ex = build({ exempt: 'only the effect' });
-  assert.match(ex, /This task is exempt from test-first: only the effect/);
-  assert.match(ex, effect);
-  assert.doesNotMatch(ex, /test-first task/);
-});
-
 test('SKILL.md: the authorization message names the git show; the resume takes the items from the operator actions; reportPath null is handled', () => {
   const skill = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'SKILL.md'), 'utf8');
   assert.match(skill, /End the authorization message with one sentence, in the person's language, that names the exact command with the real values/);

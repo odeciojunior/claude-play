@@ -369,31 +369,26 @@ export function workflowFilePath(from = HERE) {
 // productivity-tools 2.6.0 installed from git).
 export const LOADED_BY_NAME = 'cache';
 
-// A path (with /) inside a version folder of the plugin cache; group 1 is the marketplace.
-const CACHE_VERSION_DIR = /\/plugins\/cache\/([^/]+)\/productivity-tools\/[^/]+(?=\/|$)/;
-
 // Compares each marketplace clone of the workflow with the copy in `wfPath`: a different one is a warning, and one over the launch
 // limit is an error unless the cache copy is the one loaded by name. From a cache install only that marketplace is measured.
-// The warning calls `wfPath` the cache copy only when it is in the plugin cache; else it is the local copy, not the one loaded.
 function checkMarketplaceClones({ userBase, trackerFrom, wfPath, loadedByName, errors, warnings }) {
   const marketplaces = join(userBase, 'plugins', 'marketplaces');
-  const cached = CACHE_VERSION_DIR.exec(resolve(trackerFrom).split(sep).join('/'));
+  const cached = /\/plugins\/cache\/([^/]+)\/productivity-tools\/[^/]+(?=\/|$)/.exec(resolve(trackerFrom).split(sep).join('/'));
   const names = cached ? [cached[1]] : existsSync(marketplaces) ? readdirSync(marketplaces).sort() : [];
   const measure = (p) => {
     const bytes = readFileSync(p);
     return { size: bytes.length, sha: createHash('sha256').update(bytes).digest('hex') };
   };
   const cache = measure(wfPath);
-  const inCache = CACHE_VERSION_DIR.test(wfPath);
   for (const name of names) {
     const path = join(marketplaces, name, 'plugins', 'productivity-tools', 'skills', 'roadmap-release', 'workflow', 'roadmap-release.js').split(sep).join('/');
     if (!existsSync(path)) continue;
     const clone = measure(path);
     if (clone.size === cache.size && clone.sha === cache.sha) continue;
     const loads = loadedByName === 'clone' ? `the clone copy ${path}`
-      : loadedByName === 'cache' ? (inCache ? `the cache copy ${wfPath}` : 'the installed cache copy (not measured here)')
-        : `either copy (not confirmed): ${path} or ${inCache ? wfPath : 'the installed cache copy'}`;
-    warnings.push(`the release workflow clone ${path} differs from the ${inCache ? 'cache' : 'local'} copy ${wfPath} (${clone.size} vs ${cache.size} bytes, sha256 ${clone.sha} vs ${cache.sha}); launching by name loads ${loads}`);
+      : loadedByName === 'cache' ? `the cache copy ${wfPath}`
+        : `either copy (not confirmed): ${path} or ${wfPath}`;
+    warnings.push(`the release workflow clone ${path} differs from the cache copy ${wfPath} (${clone.size} vs ${cache.size} bytes, sha256 ${clone.sha} vs ${cache.sha}); launching by name loads ${loads}`);
     if (clone.size <= MAX_WORKFLOW_LAUNCH_BYTES) continue;
     const over = `release workflow clone exceeds 524.288 bytes (512 KiB): ${path} has ${clone.size} bytes (limit is ${MAX_WORKFLOW_LAUNCH_BYTES} bytes)`;
     if (loadedByName === 'cache') warnings.push(`${over}; launching by name loads the cache copy`);
@@ -701,7 +696,7 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   const covered = missingD.length === 0;
   if (!wtExists) missingD.splice(0, missingD.length, wt);
   const missingDirsHint = wtExists && covered ? null : (wtExists ? `add the absolute path ${wt} to permissions.additionalDirectories in .claude/settings.local.json, or state in the request how it is granted (for example --add-dir)` : `create ${wt} before starting Claude Code: a folder granted by additionalDirectories or --add-dir counts only if it exists when the session starts${covered ? "" : `, and add the absolute path ${wt} to permissions.additionalDirectories in .claude/settings.local.json`}`);
-  // New on every call, never inside config: the workflow puts it in its first agent call (the early measure when it runs, otherwise the discovery read), so a resume reads git again instead of a cached answer.
+  // New on every call, never inside config: the workflow puts it in its discovery read (the first agent call) so a resume reads git again instead of a cached answer.
   const runToken = `${new Date().toISOString()}-${randomBytes(6).toString('hex')}`;
   return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, permissionsDeclared: typeof declarePermissions === 'string' && declarePermissions.trim() !== '' ? declarePermissions : null };
 }

@@ -484,98 +484,6 @@ test('E43 AC2: the read-back stops on a refusal with its nonce and otherwise tri
   }
 });
 
-// E59: line reads back the same recorded line, so a literal one with the nonce asked ends the tries of its gate, accepted or refused.
-// preReread runs with unreadable preflight captures; back(prompt, def, retry) answers each read-back (retry is undefined on the first try).
-const preReread = (back) => exec({ cards: [card('E1')], deliverables: ['E1'], over: (l, p) => {
-  if (l === 'preflight') return preflightOf(unreadable(gm('abc1234')));
-  const m = /^preflight:reread-g(\d)(-retry\d)?$/.exec(l);
-  return m ? back(p, GATES[m[1]], m[2]) : undefined;
-} });
-// The right line of the read-back prompt with only the digest of the line changed: a copy that is not literal.
-const badDigest = (prompt, def) => {
-  const x = reread(prompt, def, UNIT_COUNTS);
-  return { ...x, stdout: JSON.stringify({ ...JSON.parse(x.stdout), digest: 'ffffffff' }) };
-};
-const PRE_REREADS = ['preflight:reread-g0', 'preflight:reread-g1'];
-const oneTryEach = (calls) => {
-  const back = rereads(calls);
-  assert.deepEqual(back.map((c) => c.label), PRE_REREADS);
-  assert.deepEqual(back.map((c) => `${c.opts.model}/${c.opts.effort}`), ['haiku/low', 'haiku/low']);
-};
-const fiveTriesEach = (calls) => {
-  const back = rereads(calls);
-  assert.deepEqual(back.map((c) => c.label), PRE_REREADS.flatMap((g) => [g, ...[2, 3, 4, 5].map((t) => `${g}-retry${t}`)]));
-  assert.deepEqual(back.map((c) => `${c.opts.model}/${c.opts.effort}`), PRE_REREADS.flatMap(() => ['haiku/low', 'haiku/low', 'sonnet/medium', 'sonnet/medium', 'sonnet/medium']));
-};
-
-test('E59 AC1: a literal read-back of another cmdDigest ends on the first try', async () => {
-  const { r, calls } = await preReread((p, def) => reread(p, def, UNIT_COUNTS, { bash: 'npm run other' }));
-  assert.equal(r.status, 'needs-operator');
-  oneTryEach(calls);
-  assert.match(invalidBaseline(r).what, /gate lint missing from the measure: the output is not JSON; reread: the output is not from the expected command, expected \w+, got \w+/);
-});
-
-test('E59 AC1: a literal read-back with an exit that is not an integer ends on the first try', async () => {
-  const { r, calls } = await preReread((p, def) => reread(p, def, { ...UNIT_COUNTS, exit: null }));
-  assert.equal(r.status, 'needs-operator');
-  oneTryEach(calls);
-  assert.match(invalidBaseline(r).what, /reread: the capture exit is not an integer/);
-});
-
-test('E59 AC1: on a branch gate the literal read-back of another cmdDigest ends on the first try and the retry measure runs', async () => {
-  const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l, p) => {
-    if (/^E1:gates1-2(-retry)?$/.test(l)) return unreadable(gm('a2'));
-    return /^E1:gates1-2(-retry)?:reread-g0(-retry\d)?$/.test(l) ? reread(p, GATES[1], UNIT_COUNTS, { bash: 'npm run other' }) : undefined;
-  } });
-  assert.deepEqual(rereads(calls).map((c) => c.label), ['E1:gates1-2:reread-g0', 'E1:gates1-2-retry:reread-g0']);
-  assert.ok(labels.includes('E1:gates1-2-retry'), labels.join(','));
-  assert.equal(r.results[0].merged, false);
-});
-
-test('E59 AC2: a read-back with a wrong line digest repeats up to five times', async () => {
-  const { r, calls } = await preReread((p, def) => badDigest(p, def));
-  assert.equal(r.status, 'needs-operator');
-  fiveTriesEach(calls);
-  assert.match(invalidBaseline(r).what, /reread: the digest of the output does not match/);
-});
-
-test('E59 AC2: a right line on the second read-back is accepted', async () => {
-  const { r, calls } = await preReread((p, def, retry) => (retry ? reread(p, def, UNIT_COUNTS) : badDigest(p, def)));
-  assert.equal(invalidBaseline(r), undefined, JSON.stringify(r.operatorActions));
-  assert.equal(r.results[0].merged, true);
-  assert.deepEqual(rereads(calls).map((c) => c.label), PRE_REREADS.flatMap((g) => [g, `${g}-retry2`]));
-});
-
-test('E59 AC2: a read-back of another nonce repeats up to five times', async () => {
-  const { r, calls } = await preReread((p, def) => reread(p, def, UNIT_COUNTS, { nonce: 'other:nonce' }));
-  assert.equal(r.status, 'needs-operator');
-  fiveTriesEach(calls);
-  assert.match(invalidBaseline(r).what, /reread: the nonce of the output is not the one of this run/);
-});
-
-// E59 AC4: a read-back agent that answers nothing (null) is a failed try: raw is '' and the line is not literal.
-test('E59 AC4: a read-back agent with no answer counts as a failed try up to five times', async () => {
-  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => {
-    if (l === 'preflight') return preflightOf(unreadable(gm('abc1234')));
-    return l.includes(':reread-') ? null : undefined;
-  } });
-  assert.equal(r.status, 'needs-operator');
-  fiveTriesEach(calls);
-  assert.match(invalidBaseline(r).what, /gate lint missing from the measure: the output is not JSON; reread: no capture line/);
-  assert.equal(calls.filter((c) => c.label === 'preflight').length, 1);
-});
-
-test('E59 AC4: on a branch gate a read-back with no answer goes on to the retry measure', async () => {
-  const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => {
-    if (/^E1:gates1-2(-retry)?$/.test(l)) return unreadable(gm('a2'));
-    return l.includes(':reread-') ? null : undefined;
-  } });
-  const bases = ['E1:gates1-2', 'E1:gates1-2-retry'];
-  assert.deepEqual(rereads(calls).map((c) => c.label), bases.flatMap((b) => [`${b}:reread-g0`, ...[2, 3, 4, 5].map((t) => `${b}:reread-g0-retry${t}`)]));
-  assert.ok(labels.includes('E1:gates1-2-retry'), labels.join(','));
-  assert.equal(r.results[0].merged, false);
-});
-
 test('E43 AC2: nothing is read back without a rejected capture', async () => {
   const none = (x, name) => assert.deepEqual(rereads(x.calls).map((c) => c.label), [], name);
   const happy = await exec({ cards: [card('E1')], deliverables: ['E1'] });
@@ -1056,19 +964,6 @@ test('I1: a plan row "AC1: text" is run as AC1 and an agent echo with spaces sti
   assert.match(p, /verbatim/i);
 });
 
-test('E56 AC2: the evidence agent is told not to run a line that is not one shell command, and its exit 2 fails the criterion', async () => {
-  const command = 'npm test -- a e npm test -- b';
-  const cards = [card('E1', { acceptance: [{ id: 'AC1', text: `works {verify: test; evidence: ${command}}` }] })];
-  const { r, calls } = await exec({ cards, deliverables: ['E1'], args: { maxFixRounds: 0 }, over: both(planAc('AC1', command), (l) => (/:evidence/.test(l) ? { headSha: 'a2', clean: true, results: [{ ac: 'AC1', command, exit: 2 }] } : undefined)) });
-  const p = calls.find((c) => c.label === 'E1:evidence1').prompt;
-  assert.match(p, /^AC1: npm test -- a e npm test -- b$/m);
-  assert.match(p, /not one shell command/i);
-  assert.match(p, /\bexit 2\b/);
-  assert.match(p, /&&[^\n]*(one line|single line|in one call)/i);
-  assert.equal(r.results[0].merged, false);
-  assert.match(r.results[0].error, /exited 2/);
-});
-
 test('I1: a command that was not run still fails the evidence', async () => {
   const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { maxFixRounds: 0 }, over: (l) => (/:evidence/.test(l) ? { headSha: 'a2', clean: true, results: [{ ac: 'AC1', command: 'something else', exit: 0 }] } : undefined) });
   assert.equal(r.results[0].merged, false);
@@ -1453,24 +1348,6 @@ test('authorized external task runs and the authorization survives fix rounds', 
   assert.doesNotMatch(fix, /\$\{/);
   assert.match(calls.find((c) => c.label === 'E1:t2:impl').prompt, /checks outbox\.log first/);
   assert.match(calls.find((c) => c.label === 'E1:t1:impl').prompt, /Do NOT perform any external effect/);
-});
-
-test('E57: an authorized external task is not failed by test-first for running the effect once; the internal task still is', async () => {
-  const one = (external) => {
-    const emit = planEmitOf({ id: 'E1', roadmap: 'docs/plans/roadmap-x/', tasks: [{ n: 1, title: 't', files: { create: [], modify: ['a.js'], test: [] }, external, externalDedupe: external ? 'checks outbox.log first' : null, score: scoreFor({ tier: 'sonnet' }), testFirst: true }],
-      evidence: [{ ac: 'AC1', kind: 'test', command: 'npm test -- a', testRef: null, blq: null, external: false, externalDedupe: null }] });
-    return exec({ cards: [card('E1')], deliverables: ['E1'], args: { authorizeExternal: ['E1:T1'] },
-      over: (l) => (l === 'E1:plan-load1' ? { checkExit: 0, checkStdout: '{}', emitExit: 0, emitStdout: JSON.stringify(emit), blob: B1, head: 'a1', clean: true } : l === 'E1:t1:impl' ? { status: 'DONE', summary: 's', checks: [{ command: 'node send.mjs', output: 'sent', exit: 0 }] } : undefined) });
-  };
-  const ex = await one(true);
-  assert.doesNotMatch(JSON.stringify(ex.r), /test-first without/);
-  assert.ok(ex.labels.includes('E1:t1:spec1'), ex.labels.join(' '));
-  const p = ex.calls.find((c) => c.label === 'E1:t1:impl').prompt;
-  assert.doesNotMatch(p, /test-first task/);
-  assert.match(p, /The effect is what the task changes or sends outside the branch/);
-  const inner = await one(false);
-  assert.match(JSON.stringify(inner.r), /test-first without/);
-  assert.ok(!inner.labels.includes('E1:t1:spec1'));
 });
 
 test('a replanned task with another number does not inherit the authorization', async () => {
@@ -2348,48 +2225,6 @@ test('ledger: a finished code segment counts with mergeFound false', async () =>
   assert.ok(!r.selection.order.includes('E3'));
 });
 
-test('ledger: a held first task is told that nothing is committed yet', async () => {
-  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan([tk(1, true), tk(2, false)]) });
-  const a = ext(r);
-  assert.equal(a.length, 1);
-  assert.doesNotMatch(a[0].doNow, /already committed/);
-  assert.match(a[0].doNow, /no task of E1 is committed yet/);
-  assert.doesNotMatch(a[0].doNow, /before it on resume|also awaits/);
-});
-
-test('ledger: a held task names the tasks this run committed before it', async () => {
-  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan([tk(1, false), tk(2, true)]) });
-  assert.match(ext(r)[0].doNow, /tasks already committed on [^;:]*: T1/);
-});
-
-test('ledger: a held task marked by a stopped run is not told that nothing is committed', async () => {
-  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan(ext1, pendingProgress) });
-  const a = ext(r).find((o) => o.item === 'E1:T1@' + fpOf(ext1));
-  assert.doesNotMatch(a.doNow, /no task of E1 is committed yet/);
-  assert.match(a.doNow, /no task of E1 is complete yet on [^;]*; marked by a stopped run, to rerun: T1/);
-});
-
-const heldT1T3 = [tk(1, true), tk(2, false), tk(3, true)];
-const actionsT1T3 = (r) => [1, 3].map((n) => ext(r).find((o) => o.item === `E1:T${n}@${fpOf(heldT1T3)}`));
-
-test('ledger: a held later task names what runs first and what else is held', async () => {
-  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan(heldT1T3) });
-  const [t1, t3] = actionsT1T3(r);
-  assert.match(t3.doNow, /to run before it on resume: T2/);
-  assert.match(t3.doNow, /each also awaits its own authorization: T1/);
-  assert.doesNotMatch(t1.doNow, /before it on resume|also awaits/);
-  for (const a of [t1, t3]) assert.doesNotMatch(a.doNow, /already committed/);
-});
-
-test('ledger: a committed task that a replan made external is also listed as held', async () => {
-  const { r } = await resumedRun(withPlan(heldT1T3));
-  const [t1, t3] = actionsT1T3(r);
-  assert.match(t3.doNow, /tasks already committed on [^;:]*: T1;/);
-  assert.match(t3.doNow, /to run before it on resume: T2/);
-  assert.match(t3.doNow, /each also awaits its own authorization: T1/);
-  assert.match(t1.doNow, /already committed[^.]*not run again/);
-});
-
 // ---- bloco A, fix round 1
 test('fix 2: a fix on a committed external task is told not to perform the effect', async () => {
   const tasks = [tk(1, true), tk(2, false)];
@@ -2836,15 +2671,6 @@ test('B5: a local task with no files passes with an empty range; a task with fil
   assert.ok(!none.labels.some((l) => /^E1:t1:.*fix/.test(l)));
   const some = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan([tk(1, false, { files: ['src/a.js'] })], (l) => (/^E1:t1:(spec|quality)\d$/.test(l) ? rev(0) : l === 'E1:t1:spec-fix1' ? { status: 'BLOCKED', summary: 'x', checks: [] } : undefined)) });
   assert.ok(some.labels.includes('E1:t1:spec-fix1'));
-});
-
-test('ledger: a local task with no files that ran leaves no commit to name', async () => {
-  const { r, labels } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan([tk(1, false, { files: [], noCommit: true }), tk(2, true)], (l) => (/^E1:t1:(spec|quality)\d$/.test(l) ? rev(0) : undefined)) });
-  assert.ok(labels.includes('E1:t1:impl'));
-  const a = ext(r)[0];
-  assert.equal(a.item.split('@')[0], 'E1:T2');
-  assert.match(a.doNow, /no task of E1 is committed yet/);
-  assert.doesNotMatch(a.doNow, /already committed/);
 });
 
 test('B5: the count finding says what was expected, marks included, and a task fix may not edit the spec or the plan', async () => {
@@ -4255,7 +4081,7 @@ test('E25 AC3: plugin.json registers the release workflow file', () => {
   assert.ok(Array.isArray(p.workflows));
   assert.ok(p.workflows.includes('./skills/roadmap-release/workflow/roadmap-release.js'));
   assert.ok(existsSync(join(PLUGIN_ROOT3, 'skills/roadmap-release/workflow/roadmap-release.js')));
-  assert.equal(p.version, '2.8.0');
+  assert.equal(p.version, '2.8.1');
 });
 
 test('E25 AC3: the workflow name is release-workflow and is no skill\'s name', async () => {
@@ -4635,102 +4461,6 @@ test('AC5: a ruling that contradicts a registered decision stops the deliverable
   assert.ok(r.operatorActions.some((o) => o.kind === 'decision' && o.deliverable === 'E1'));
   assert.ok(labels.includes('E1:spec-commit'));
   assert.ok(!labels.includes('E1:plan'));
-});
-
-// ---- E58: the owner's decision goes into the roadmap through the roadmap-tracker before the resume.
-const DECIDE_NOTES = '<DEC recorded by the roadmap-tracker, or keep the current one>';
-const decisionOf = (r) => r.operatorActions.find((o) => o.kind === 'decision' && o.deliverable === 'E1');
-const specDecisionStop = () => exec({ cards: [card('E1')], deliverables: ['E1'], over: specWith({ rulings: [ruling({ contradicts: 'DEC-12' })] }) });
-const assertDecideStep = (act) => {
-  assert.doesNotMatch(act.doNow, /run again with the decision in notes/);
-  assert.match(act.doNow, /roadmap-tracker/);
-  assert.match(act.doNow, /docs\/plans\/roadmap-x\/decisions\.md on integracao\/x and commit it/);
-  assert.match(act.doNow, /records only executor decisions/);
-  assert.equal(act.resumeWith.notes.E1, DECIDE_NOTES);
-};
-
-test('E58 AC2: the spec stop shows the roadmap-tracker registration step, never a decision given only in notes', async () => {
-  const { r } = await specDecisionStop();
-  assertDecideStep(decisionOf(r));
-});
-
-test('E58 AC2: a review stop without its own doNow shows the same decision text', async () => {
-  const issue = { severity: 'critical', category: 'decisao', description: 'contradicts DEC-12' };
-  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { maxFixRounds: 0 },
-    over: (l) => (l === 'E1:plan-review1' ? { issues: [issue], headSha: 'a1', clean: true, commitsInRange: 2, measuredPlanBlob: B1 } : undefined) });
-  assert.equal(r.results[0].failKind, 'decisao');
-  const act = decisionOf(r);
-  assertDecideStep(act);
-  const spec = await specDecisionStop();
-  assert.ok(decisionOf(spec.r).doNow.endsWith(act.doNow), decisionOf(spec.r).doNow); // one source for both stops
-});
-
-test('E58 AC2: the decision notes template is refused while unfilled', async () => {
-  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: DECIDE_NOTES } } });
-  assert.equal(r.status, 'error');
-  assert.match(r.error, /template text/);
-});
-
-test('E58 AC2: operator.md gives the same decision step', () => {
-  const guide = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'references', 'operator.md'), 'utf8');
-  const row = guide.split('\n').find((l) => l.startsWith('| `decision` |'));
-  assert.match(row, /roadmap-tracker/);
-  assert.match(row, /commit/);
-  assert.match(row, /citing that DEC in `notes`/);
-  assert.doesNotMatch(row, /Decide \(new DEC or revision\)/);
-});
-
-// The commands of the record calls of E1 (status writes and docs); the read prompts carry no command.
-const recordRuns = (calls) => calls.filter((c) => /^E1:(status-[a-z]+|docs\d+)$/.test(c.label)).flatMap((c) => promptCommands(c.prompt));
-
-test('E58 AC1: the first run stops with the registration step and the blocked record adds no decision', async () => {
-  const { r, calls } = await specDecisionStop();
-  assert.match(decisionOf(r).doNow, /roadmap-tracker/);
-  const cmds = recordRuns(calls.filter((c) => /^E1:status-/.test(c.label)));
-  assert.ok(cmds.length > 0);
-  assert.ok(cmds.every((c) => !/ add-decision /.test(c)), cmds.join('\n'));
-});
-
-test('E58 AC1: a resume citing the recorded DEC records no decision and asks no ratification', async () => {
-  const note = 'DEC-20, registered by the roadmap-tracker, replaces DEC-12';
-  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: note } } });
-  assert.equal(r.results[0].merged, true);
-  const cmds = recordRuns(calls);
-  assert.ok(cmds.length > 0);
-  assert.ok(cmds.every((c) => !/ add-decision /.test(c)), cmds.join('\n'));
-  assert.ok(cmds.every((c) => !(/ add-pending /.test(c) && /ratif/i.test(c))), cmds.join('\n'));
-  const P = (l) => { const c = calls.find((x) => x.label === l); assert.ok(c, l); return c.prompt; };
-  const has = (l, text) => assert.ok(P(l).includes(text), `${l}: ${text}`);
-  has('E1:spec', 'A ruling against a registered decision or a canonical gate keeps contradicts filled');
-  has('E1:spec', 'git -C "/wt/E1" show integracao/x:docs/plans/roadmap-x/decisions.md');
-  has('E1:spec-review1', note);
-  has('E1:spec-review1', '(the copy committed on the target branch wins)');
-  has('E1:spec-review1', "records a decision as the owner's");
-  has('E1:spec-review1', 'lost its contradicts without a roadmap-tracker DEC cited in the owner instruction (decisao, critical)');
-  for (const l of ['E1:spec-review1', 'E1:plan-review1', 'E1:t1:spec1', 'E1:final-1-r1']) has(l, 'docs/plans/roadmap-x/decisions.md, as committed on integracao/x, and those cited in the PROJECT block');
-});
-
-test('E58 AC1: a resume without a recorded DEC stops again and records no decision', async () => {
-  const issue = { severity: 'critical', category: 'decisao', description: 'the ruling lost its contradicts' };
-  const dropped = specWith({ rulings: [ruling({})] });
-  const paths = [
-    { over: specWith({ rulings: [ruling({ contradicts: 'DEC-12' })] }) },
-    { args: { maxFixRounds: 0 }, over: (l) => (l === 'E1:spec-review1' ? { issues: [issue], headSha: 'a1', clean: true, commitsInRange: 2 } : dropped(l)) },
-  ];
-  for (const { args = {}, over } of paths) {
-    const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { ...args, notes: { E1: 'Drop the gate, as the owner wants.' } }, over });
-    assert.match(decisionOf(r).doNow, /roadmap-tracker/);
-    assert.ok(!labels.includes('E1:plan'), labels.join(' '));
-    const cmds = recordRuns(calls);
-    assert.ok(cmds.length > 0);
-    assert.ok(cmds.every((c) => !/ add-decision /.test(c)), cmds.join('\n'));
-  }
-});
-
-test('E58 AC1: spec-author.md drops only the ruling a recorded DEC resolves', () => {
-  const agent = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'agents', 'spec-author.md'), 'utf8');
-  assert.ok(agent.includes('keep the ruling ids already registered; never renumber one, and drop only a ruling that a DEC recorded by the roadmap-tracker and cited in the `ownerNote` resolves.'));
-  assert.ok(!agent.includes('never renumber or drop one'));
 });
 
 test('AC6: a common ruling is recorded as pending ratification and the run goes on', async () => {
@@ -6175,57 +5905,6 @@ test('E36 R12: a refusal without this call nonce is an invalid copy and is repea
   assert.equal(rmCalls(calls).length, 2);
 });
 
-// ---- E70: the plan fix reloads the plan, so the reviews and the floor that follow read the corrected removedTests
-// The 1st plan review rejects and the plan fixer answers `fixed`; the harness keeps it and the next plan load returns it.
-const planRedo = (fixed) => (l) => {
-  if (l === 'E1:plan-review1') return { issues: [{ severity: 'critical', category: 'defeito', description: 'fix the plan' }], headSha: 'a1', clean: true, commitsInRange: 2, measuredPlanBlob: B1 };
-  return l === 'E1:plan-fix1' ? fixed : undefined;
-};
-const clauseOf = (entries) => `removedTests declared (${JSON.stringify(entries)})`;
-const promptOf = (calls, label) => calls.find((c) => c.label === label).prompt;
-const finalReviews = (calls) => calls.filter((c) => /^E1:final-\d+-r\d+$/.test(c.label));
-
-test('E70 AC1 clause added: an entry added by the plan fix reaches the next plan review and the final review', async () => {
-  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: planRedo({ ...OLD_DEFAULT_PLAN, removedTests: RM_ENT }) });
-  assert.equal(r.results[0].merged, true, r.results[0].error);
-  assert.ok(!promptOf(calls, 'E1:plan-review1').includes('removedTests declared'));
-  assert.ok(promptOf(calls, 'E1:plan-review2').includes(clauseOf(RM_ENT)), 'plan-review2 lacks the clause of the corrected plan');
-  const finals = finalReviews(calls);
-  assert.ok(finals.length >= 1, 'no final review ran');
-  for (const c of finals) assert.ok(c.prompt.includes(clauseOf(RM_ENT)), `${c.label} lacks the clause of the corrected plan`);
-});
-
-test('E70 AC2 clause removed: the only entry removed by the plan fix leaves the next plan review and the final review', async () => {
-  const author = (l) => (l === 'E1:plan' ? { ...OLD_DEFAULT_PLAN, removedTests: RM_ENT } : undefined);
-  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(author, planRedo(OLD_DEFAULT_PLAN)) });
-  assert.equal(r.results[0].merged, true, r.results[0].error);
-  assert.ok(promptOf(calls, 'E1:plan-review1').includes(clauseOf(RM_ENT)));
-  assert.ok(!promptOf(calls, 'E1:plan-review2').includes('removedTests declared'), 'plan-review2 still lists the removed entry');
-  const finals = finalReviews(calls);
-  assert.ok(finals.length >= 1, 'no final review ran');
-  for (const c of finals) assert.ok(!c.prompt.includes('removedTests declared'), `${c.label} still lists the removed entry`);
-});
-
-test('E70 AC3 floor added: an entry added by the plan fix lifts the total-only floor in the same run', async () => {
-  const { r, calls, labels } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(planRedo({ ...OLD_DEFAULT_PLAN, removedTests: RM_ENT }), removedOver()) });
-  assert.equal(r.results[0].merged, true, r.results[0].error);
-  assert.ok(labels.includes('E1:removed-unit'), labels.join(','));
-  assert.equal(rmCalls(calls).length, 1);
-  assert.ok(!labels.some((l) => /gates-fix/.test(l)), labels.join(','));
-  assert.ok(r.results[0].concerns.some((x) => x.includes('removed tests: only the total fell: unit: baseline 10, branch 8, verified 2')), r.results[0].concerns.join('|'));
-});
-
-test('E70 C3 clause order: the clause lists the spec entries followed by those of the corrected plan', async () => {
-  const own = [{ file: 'src/spec.test.js', name: 'spec old test', why: 'obsolete in the spec' }];
-  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(specWith({ removedTests: own }), planRedo({ ...OLD_DEFAULT_PLAN, removedTests: RM_ENT })) });
-  assert.equal(r.results[0].merged, true, r.results[0].error);
-  const clause = clauseOf([...own, ...RM_ENT]);
-  assert.ok(promptOf(calls, 'E1:plan-review2').includes(clause), 'plan-review2 lacks the spec then plan entries');
-  const finals = finalReviews(calls);
-  assert.ok(finals.length >= 1, 'no final review ran');
-  for (const c of finals) assert.ok(c.prompt.includes(clause), `${c.label} lacks the spec then plan entries`);
-});
-
 // ---- E39 DEC-056: a test-first pair the implementer copy lost is read from the capture files by `capture.mjs pairs`
 const TF_PRE = `${fnv1a('pf-test')}:E1:T1:`;
 const tfPlanLoad = () => {
@@ -6630,26 +6309,6 @@ test('E49 AC1: the integrationBranch as target errors after a valid early measur
   assert.equal(bad.r.status, 'needs-operator');
   assert.ok(invalidBaseline(bad.r), JSON.stringify(bad.r.operatorActions));
   assert.ok(!bad.labels.some(isDisc), bad.labels.join(' '));
-});
-
-test('E59 AC3: the integrationBranch error after an early measure names the _integracao path and the removal command', async () => {
-  const cases = [{}, { early: { skipped: true } }];
-  for (const [i, over] of cases.entries()) {
-    const x = await earlyRun({ args: { targetBranch: 'main' }, ...over });
-    assert.equal(x.r.status, 'error', `case ${i}`);
-    for (const part of ['targetBranch (main) is the integrationBranch', 'If /wt/_integracao exists, the early measure may have left it', 'git -C "/r" worktree remove "/wt/_integracao"']) {
-      assert.ok(x.r.error.includes(part), `case ${i}: ${x.r.error}`);
-    }
-    assert.ok(!x.r.error.includes('--force'), `case ${i}: ${x.r.error}`);
-    assert.equal(x.labels[0], 'preflight-early', `case ${i}`);
-    assert.ok(x.labels.every((l) => l === 'preflight-early' || isDisc(l)), `case ${i}: ${x.labels.join(' ')}`);
-  }
-});
-
-test('E59 AC3: without the early measure the integrationBranch error is unchanged', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { targetBranch: 'main' } });
-  noEarly(x);
-  assert.equal(x.r.error, 'targetBranch (main) is the integrationBranch; pass allowIntegrationBranch: true to merge into it.');
 });
 
 test('E49 AC2: dry-run measures nothing early', async () => {

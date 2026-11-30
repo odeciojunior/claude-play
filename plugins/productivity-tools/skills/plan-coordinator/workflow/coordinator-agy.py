@@ -25,8 +25,6 @@ PROGRESS_SUFFIX = '/skills/plan-coordinator/scripts/progress.mjs'
 GATE_Q_CAP = 600
 NAMES_CAP = 50
 CMD_CAP = 6000
-# Node program: the sha256 of the file named in argv[1] (hashes are never computed in Python).
-SHA_JS = "process.stdout.write(require('crypto').createHash('sha256').update(require('fs').readFileSync(process.argv[1])).digest('hex'))"
 
 # JS helpers that run inside call_lib next to the lib/*.mjs exports (canon and fnv1a come from plan-digest.mjs).
 JS_PRELUDE = r"""
@@ -83,11 +81,6 @@ for (const ev of p.events) {
 const big = chunks.map((c) => len(c)).find((n) => n > p.cap);
 return { chunks, big: big === undefined ? null : big };
 """
-
-# The line of each check output that checkCapture accepts, parsed here and only here: a text output, trimmed as the lib trims
-# it. null for anything else.
-JS_CAPTURE_LINES = r"""p.outputs.map((o) => typeof o === 'string' && checkCapture(o, { noncePrefix: p.prefix }).ok
-  ? JSON.parse(o.replace(/\s+$/, '')) : null)"""
 
 # ---------------------------------------------------------------- run-wide state (module globals)
 PLUGIN = None
@@ -332,27 +325,6 @@ def nonce_of():
     global SEQ
     SEQ += 1
     return '%s-%d' % (RUN_TAG, SEQ)
-
-
-def _proofs_prefix(pattern):
-    # pfx of coordinator.js, the whole expression in Node: the plan id sanitized and cut at 55, plus fnv1a(id|path).
-    return lib("String(p.id).replace(%s, '_').slice(0, 55) + '_' + fnv1a(String(p.id) + '|' + p.path)" % pattern,
-               {'id': S['plan']['id'], 'path': S['plan']['path']})
-
-
-def task_id():
-    """The task id of the capture files (taskId of coordinator.js): unique per plan."""
-    return _proofs_prefix('/[^A-Za-z0-9._-]/g')
-
-
-def nonce_id():
-    """The plan part of a capture nonce (nonceId of coordinator.js)."""
-    return _proofs_prefix('/[^A-Za-z0-9:._@-]/g')
-
-
-def capture_prefix(s):
-    """The nonce prefix of the captures of a step in this run: those of another run or step do not count."""
-    return '%s:%s:T%s:' % (RUN_TAG, nonce_id(), s['n'])
 
 
 def progress_read(nonce, page=None):
@@ -613,7 +585,6 @@ def impl_prompt(s, defects):
         'Repository: %s. Read the brief of the step first: %s (plan constraints, files, checks and the interfaces this step consumes). Never read the plan file.' % (ROOT, brief_of(s)),
         'Files of this step: %s.' % (', '.join(files_of(s)) if files_of(s) else 'none (this step writes no file)'),
         '\n'.join(handoffs) if handoffs else 'HANDOFF: none (no dependency of this step left a handoff).',
-        'CAPTURE: node "%s/scripts/capture.mjs" run --nonce %s<k> --task %s-T%s --cwd %s --brief -- <command>' % (PLUGIN, capture_prefix(s), task_id(), s['n'], shq(ROOT)),
         'This step is external and the owner authorized it (plan:T%s@%s): perform the external effect exactly as the brief says, once, and report what happened.' % (s['n'], S['plan']['digest']) if s.get('external') else '',
         prev,
         'Rules:',
@@ -623,90 +594,12 @@ def impl_prompt(s, defects):
     return '\n'.join([p for p in parts if p])
 
 
-def is_run_line(line):
-    """True for the line of a capture.mjs run: no command field and its exit, path and sha256. The lines of pairs, list, slice and
-    prune and the error reply of line have a command field; a successful line reprint is the run line again, without it."""
-    return (isinstance(line, dict) and 'command' not in line and type(line.get('exit')) is int
-            and isinstance(line.get('path'), str) and isinstance(line.get('sha256'), str))
-
-
-def checks_text(s, checks):
-    """The checks of a report for the reviewer (a small port of fmtChecks): the line of a run of this execution and step that
-    checkCapture accepts shows its exit, path and sha256; any other output shows its tail. An item that is not an object is left
-    out ('' when none is left). The report never ends the run."""
-    checks = [c for c in checks if isinstance(c, dict)]
-    if not checks:
-        return ''
-    try:
-        lines = lib(JS_CAPTURE_LINES, {'outputs': [c.get('output') for c in checks], 'prefix': capture_prefix(s)})
-    except Exception as e:
-        _log('the capture lines of step T%s could not be checked: %s: %s' % (s['n'], type(e).__name__, str(e)[:300]))
-        lines = [None] * len(checks)
-    shown = []
-    for c, line in zip(checks, lines):
-        if is_run_line(line):
-            shown.append('$ %s\nexit %s\npath: %s\nsha256: %s\noutput: read the file at path (Read, offset/limit)'
-                         % (c.get('command'), line['exit'], line['path'], line['sha256']))
-        else:
-            shown.append('$ %s\nexit %s\n%s' % (c.get('command'), c.get('exit'), tail_of(c.get('output'), 600)))
-    return '\n'.join(shown)
-
-
-def git_dir():
-    """The absolute git dir of the repository (its own one in a linked worktree); None when git does not give it."""
-    r = git('rev-parse', '--absolute-git-dir')
-    d = r['stdout'].strip()
-    return slash(d) if r['exit'] == 0 and d else None
-
-
-def review_file(gitdir, name):
-    return '%s/pt-evidence/review/%s' % (gitdir, name)
-
-
-def save_diff(name, paths):
-    """git diff HEAD of `paths` (of the whole tree when empty), written by the script to pt-evidence/review/<name> of the git
-    dir, so that no reviewer reads a diff in a terminal output. {path, sha256, lines}, or None after a log(): it never ends
-    the run."""
-    try:
-        d = git_dir()
-        diff = git('diff', 'HEAD', '--', *paths)
-        if d is None or diff['exit'] != 0:
-            why = 'git gave no git dir or no diff (diff exit %s)' % diff['exit']
-        else:
-            out = review_file(d, name)
-            os.makedirs(os.path.dirname(out), exist_ok=True)
-            text = diff['stdout']
-            with open(out, 'w', encoding='utf-8', newline='') as fh:
-                fh.write(text)
-            sha = run_cli(['node', '-e', SHA_JS, out])
-            if sha['exit'] == 0:
-                lines = text.count('\n') + (0 if not text or text.endswith('\n') else 1)
-                return {'path': out, 'sha256': sha['stdout'].strip(), 'lines': lines}
-            why = 'the sha256 of the file failed (exit %s)' % sha['exit']
-    except Exception as e:
-        why = '%s: %s' % (type(e).__name__, str(e)[:300])
-    _log('the diff file %s could not be written: %s' % (name, why))
-    return None
-
-
-def range_text(s):
-    """The Range line of the task review (R4): the diff of the step is a file, never the output of a command."""
-    files = files_of(s)
-    if not files:  # git diff HEAD without paths would take the whole wave
-        return 'Range: this step writes no file: there is no diff to read.'
-    status = 'git -C %s status --porcelain -- %s' % (shq(ROOT), ' '.join(shq(f) for f in files))
-    diff = save_diff('%s-T%s.diff' % (task_id(), s['n']), files)
-    if diff is None:
-        return 'Range: the step is not committed yet and its diff file could not be written. Run %s, then read each file of the step.' % status
-    return ('Range: the step is not committed yet. Its diff against HEAD is in %s (sha256 %s, %d lines): read that file (Read, offset/limit), '
-            'never git diff in a Bash output. List new files with %s, then read each file of the step.' % (diff['path'], diff['sha256'], diff['lines'], status))
-
-
 def review_prompt(s, rep):
-    checks = ''
-    if isinstance(rep, dict) and isinstance(rep.get('checks'), list):
-        checks = checks_text(s, rep['checks'])
-    checks = checks or '(no checks reported)'
+    paths = ' '.join(shq(f) for f in files_of(s))
+    if isinstance(rep, dict) and isinstance(rep.get('checks'), list) and rep['checks']:
+        checks = '\n'.join('$ %s\nexit %s\n%s' % (c.get('command'), c.get('exit'), tail_of(c.get('output'), 600)) for c in rep['checks'])
+    else:
+        checks = '(no checks reported)'
     if not isinstance(rep, dict):
         summary = 'resumed from a previous run: the implementer report of this step was lost with that run; run the step verification commands from the plan yourself'
     else:
@@ -715,7 +608,7 @@ def review_prompt(s, rep):
         'Mode: review',
         'Review step T%s of plan %s: %s, in %s. Read-only: never edit, stage or commit.' % (s['n'], S['plan']['id'], s['title'], ROOT),
         'Brief of the step (what it must do): %s.' % brief_of(s),
-        range_text(s),
+        'Range: the step is not committed yet. Run git -C %s status --porcelain -- %s and git -C %s diff HEAD -- %s, then read each file of the step.' % (shq(ROOT), paths, shq(ROOT), paths),
         'Summary: %s' % summary,
         checks,
         'Measure: headSha = git rev-parse HEAD; clean = git status --porcelain empty (false is expected while the step is uncommitted); commitsInRange = 0.',
@@ -734,52 +627,6 @@ def prelaunch_prompt(s):
     ])
 
 
-def final_diff_text(base):
-    """The diff lines of the final review (R6): the script writes the review package (and the diff of what stays uncommitted:
-    the whole worktree with commits none, otherwise the files of the noCommit steps). A failure gives the command for the
-    reviewer to run, never a diff to read in an output, and never ends the run."""
-    tid = task_id()
-    name = tid + '-final.txt'
-    untracked = 'git -C %s ls-files --others --exclude-standard' % shq(ROOT)
-    d = None
-    why = 'git gave no git dir'
-    written = False
-    try:
-        d = git_dir()
-        if d:
-            r = run_cli(['node', PLUGIN + '/scripts/review-package.mjs', ROOT, base, 'HEAD', review_file(d, name)])
-            written = r['exit'] == 0
-            why = 'exit %s: %s' % (r['exit'], tail_of(r['stdout'] or r['stderr'], 300))
-    except Exception as e:
-        why = '%s: %s' % (type(e).__name__, str(e)[:300])
-    lines = []
-    if written:
-        lines.append('Diff: the review package %s (written by review-package.mjs: read it with Read offset/limit, never git diff in a Bash output), and %s.'
-                     % (review_file(d, name), untracked))
-    else:
-        _log('the review package %s was not written: %s' % (name, why))
-        if not d:
-            lines.append('First run git -C %s rev-parse --absolute-git-dir and use its literal output where the next line says <git-dir>.' % shq(ROOT))
-        lines.append('Diff: run node "%s/scripts/review-package.mjs" %s %s HEAD "%s" and read that file with Read offset/limit (never git diff in a Bash output), and %s.'
-                     % (PLUGIN, shq(ROOT), base, review_file(d or '<git-dir>', name), untracked))
-    # The package holds base..HEAD only: what no commit takes needs its own diff (DEC-020).
-    held = sorted((s for s in S['steps'] if s.get('noCommit') is True and files_of(s)), key=lambda s: s['n'])
-    label, paths = None, []
-    if S['run'].get('commits') == 'none':
-        label = 'commits: none'
-    elif held:
-        label = 'noCommit steps %s' % ', '.join('T%s' % s['n'] for s in held)
-        paths = sorted(set(f for s in held for f in files_of(s)))
-    if label:
-        diff = save_diff(tid + '-worktree.diff', paths)
-        if diff:
-            lines.append('Uncommitted changes (%s): git diff HEAD is in %s (sha256 %s, %d lines): read that file with Read offset/limit.'
-                         % (label, diff['path'], diff['sha256'], diff['lines']))
-        else:
-            lines.append('Uncommitted changes (%s): the diff file could not be written. List them with git -C %s status --porcelain and read each changed file.' % (label, shq(ROOT)))
-    return '\n'.join(lines)
-
-
 def final_prompt():
     base = S['run'].get('base') or 'HEAD'
     steps = '\n'.join('- T%s %s [%s]%s: %s' % (s['n'], s['title'], s['status'], ' (no commit)' if s.get('noCommit') else '', ', '.join(files_of(s)) or 'no files') for s in S['steps'])
@@ -792,7 +639,7 @@ def final_prompt():
     return '\n'.join([
         'Mode: review, lens: all',
         'Final review of the whole change of plan %s (%s/%s), read-only, in %s.' % (S['plan']['id'], ROOT, S['plan']['path'], ROOT),
-        final_diff_text(base),
+        'Diff: git -C %s diff %s and git -C %s ls-files --others --exclude-standard (the steps are committed one by one: git -C %s log -p %s..HEAD shows them).' % (shq(ROOT), base, shq(ROOT), shq(ROOT), base),
         'Steps:\n%s' % steps,
         bl_text,
         'Look for broken contracts between steps, regressions outside the changed files and acceptance criteria with no test. Give each finding its file.',
@@ -939,16 +786,6 @@ def summary_of():
         'finalGate': S['finalGate'],
         'open': [m for m in S['manual'] if m.get('open')],
     }
-
-
-def prune_captures():
-    """Removes the capture and review files of this plan after a done run (R7). A failed cleanup never changes done."""
-    try:
-        r = run_cli(['node', PLUGIN + '/scripts/capture.mjs', 'prune', '--task-prefix', task_id() + '-', '--cwd', ROOT])
-        if r['exit'] != 0:
-            _log('capture evidence not pruned (exit %s)' % r['exit'])
-    except Exception as e:
-        _log('capture evidence not pruned (exit none): %s: %s' % (type(e).__name__, str(e)[:300]))
 
 
 def read_only_violation(role, what):
@@ -1193,10 +1030,7 @@ async def main():
                 question = act.get('question') or S['run'].get('question') or ' | '.join('T%s: %s' % (m['step'], m['text']) for m in manual)
                 return finish(stop_with('ask', question=question, manual=manual))
             elif kind == 'done':
-                result = finish(dict({'status': 'done'}, **summary_of()))
-                if result.get('status') == 'done':  # the last write may fail: only a done run loses its evidence
-                    prune_captures()
-                return result
+                return finish(dict({'status': 'done'}, **summary_of()))
             elif kind == 'prelaunch-review':  # external steps are reviewed before the person is asked, read-only on the brief
                 phase('Review')
                 before = guard_snapshot()

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { readDataBlock } from '../lib/data-block.mjs';
 import { norm, parseVerifyTag, EXECUTABLE_KINDS } from '../lib/roadmap-format.mjs';
-import { checkSpec, checkRecords, checkRemovedTests, proseConnector, SUMMARY_LANGS, mdTable, stopsOf, formatRecords } from './spec-tool.mjs';
+import { checkSpec, checkRecords, checkRemovedTests, SUMMARY_LANGS, mdTable, stopsOf, formatRecords } from './spec-tool.mjs';
 import { route } from '../lib/routing.mjs';
 import { canon, fnv1a, planDigest } from '../lib/plan-digest.mjs';
 
@@ -433,9 +433,6 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
       } else if (!isStr(t.externalDedupe)) {
         err('external-dedupe-missing', ref, 'tarefa externa sem "externalDedupe" (como evitar repetir o efeito)');
       }
-      if (t.external === true && t.testFirst === true) {
-        err('external-test-first', ref, 'tarefa externa com "testFirst": true: o efeito roda uma vez, então não há execução vermelha antes da verde; declare "testFirst": { "exempt": "<motivo>" }; se a tarefa entrega código, ele e o teste dele vão numa tarefa interna anterior');
-      }
       if (isStr(data.roadmap)) {
         const root = normPath(data.roadmap).replace(/\/+$/, '') + '/';
         const inside = [...writeSet(t)].filter((p) => (p + '/').startsWith(root));
@@ -453,13 +450,6 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
         }
         if (typeof row.command === 'string' && row.external === true && !isStr(row.externalDedupe)) {
           err('external-dedupe-missing', row.ac, 'linha de evidência externa sem "externalDedupe"');
-        }
-        // E56: linhas de caso de borda e de efeito externo levam comando livre, sem marca do spec que as confira
-        if (typeof row.command === 'string' && EXECUTABLE_KINDS.includes(row.kind)) {
-          const found = proseConnector(row.command);
-          if (found !== null) {
-            err('evidence-connector', row.ac, `evidência com o conector "${found}" fora de aspas: o comando depois dele não rodaria; una os comandos com &&; um conector que é argumento vai entre aspas ('or', '+')`);
-          }
         }
       }
     }
