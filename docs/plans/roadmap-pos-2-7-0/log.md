@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-30 | E67 | E67 roteiro de publicação gravado, com 16 textos de issue em pos-2-7-0-E67/issues; parte local concluída; item 0 e autorizações A e B aguardam o dono (DEC-007); nada saiu da máquina | `docs/reports/2026-11-30-E67-roteiro-publicacao.md` |
+| 2026-11-30 | E67 | E67 revisão final opus high de bd516a1..732b128: publicável, sem bloqueante; N1 (nota) e N2 (texto da #37) corrigidos em docs; N3 vai ao roteiro; N4 já é pendência do E63; 16 asserts reescritos, nenhum enfraquece teste | `732b128` |
+| 2026-11-30 | E67 | E67 portões: ponta 732b128 G1 3007/3005/0/2, G2 a G6 verdes; volta/productivity-tools-2.8.1 81870f1 G1 2826/2824/0/2, G2 a G6 verdes, numstat contra a tag só plugin.json e flow.test.mjs | `732b128`, `81870f1` |
 | 2026-11-30 | E67 | branch e/pos-2.7.0-E67 deleted (merged at 7591fb2) and worktree removed | `7591fb2` |
 | 2026-11-30 | E67 | E67 bump 2.8.0 (1014d06) e nota (2e6d9fc) integrados no release em 7591fb2; AC1 provado em a6d8a3c: lint 58 OK, check-roadmap.test 207/207, cmp igual; spec corrigida: #15 fica aberta, texto da #13 reescrito | `a6d8a3c` |
 | 2026-11-30 | - | checker atualizado 2.7.0 -> 2.8.0 | `check-roadmap.mjs` |

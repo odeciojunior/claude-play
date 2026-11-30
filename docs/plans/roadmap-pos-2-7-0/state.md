@@ -1,7 +1,7 @@
 Estratégia v1.5 -- 2026-11-30
 
 <!-- roadmap:now -->
-1. Preparar a parte local do E67 (portões, branch de volta, revisão final e roteiro) e parar para o dono. Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Responder ao item 0 (BLQ-1) e às autorizações A e B do roteiro do E67; a parte local está pronta. Runs: dono. Approves: dono. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -18,7 +18,7 @@ Estratégia v1.5 -- 2026-11-30
 | E64 | na-branch | `docs/plans/pos-2-7-0-E64/plan.md`, `673583b` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E65 | na-branch | `docs/plans/pos-2-7-0-E65/spec.md`, `1420ae7` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E66 | code: na-branch; acceptance: bloqueado (BLQ-1) | `docs/plans/roadmap-pos-2-7-0/decisions.md`, `c975e56` | O dono aceita o critério 2 do E66 (a DEC-022 como DEC de lote dispensado) antes da publicação do E67 |
-| E67 | executando | `docs/plans/pos-2-7-0-E67/spec.md`, `a6d8a3c` | Portões na ponta, branch de volta 2.8.1, revisão final em opus high e roteiro; depois, o sim do dono |
+| E67 | executando | `docs/plans/pos-2-7-0-E67/spec.md`, `a6d8a3c`, `docs/reports/2026-11-30-E67-roteiro-publicacao.md` | O dono responde ao item 0 (BLQ-1) e às autorizações A e B do roteiro |
 | E68 | na-branch | `docs/plans/pos-2-7-0-E68/plan.md`, `2768f15` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E69 | descartado | DEC-022 | - |
 | E70 | na-branch | `docs/plans/pos-2-7-0-E70/plan.md`, `9e7669d` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
@@ -48,6 +48,7 @@ Estratégia v1.5 -- 2026-11-30
 - (owner) E63 achados no js (fora do escopo, nenhum .js mudou): coordinator.js sem --brief na CAPTURE, diff bruto no revisor e no final, tailOf sobre JSON, passo noCommit invisível ao final (DEC-020); roadmap-release.js:3130 diff bruto; committed_before conta NEEDS_HUMAN sem commit (nos dois)
 - (owner) E63 menores no agy (revisão final): passo sem arquivos sem status da árvore; pacote antigo legível no fallback; reread_checks não confere o command; agents/final-reviewer.md:35 e :48 desatualizados
 - (owner) E70 achado fora do escopo: a correção do plano (roadmap-release.js:2861 e plan_fix do roadmap-release-agy.py) recarrega o plano sem frozenTaskDiffs e sem avisar das tarefas congeladas; numa retomada com nota, pode mudar ou renumerar tarefa já commitada sem parar
+- (owner) E67 revisão final: retomada de plano da 2.7.0 com test-first em tarefa externa para como infra e a ação manda rodar de novo (roadmap-release.js:2741); no plan-coordinator vira plan-changed (progress.mjs:123); mensagem melhor fica para depois (nota 2.8.0 avisa)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
