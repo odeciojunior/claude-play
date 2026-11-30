@@ -1036,7 +1036,8 @@ pyTest('T6 run: test-integrity runs by subprocess on a detached temporary worktr
     const r = runWorkflow(runArgs(repo), runResponses(repo));
     const fin = r.calls.find((c) => c.role === 'final-reviewer');
     assert.match(fin.prompt, /Alerts: .*1 assertions removed without replacement/);
-    assert.match(fin.prompt, /Mode: review, lens: correctness\. Diff: git -C ".*E1" diff release\/sample\.\.\.HEAD/);
+    assert.match(fin.prompt, /Mode: review, lens: correctness\. Diff: the review package .*E1-final1\.txt/);
+    assert.doesNotMatch(fin.prompt, /diff release\/sample\.\.\.HEAD/);
     assert.ok(!roles(r.calls).includes('test-integrity'));
     assert.equal(fs.existsSync(path.join(`${repo}-wt`, '_tmp', 'E1-integrity-wt')), false, 'the temporary worktree is gone');
     assert.doesNotMatch(git(repo, 'worktree', 'list', '--porcelain'), /integrity/);
@@ -2175,4 +2176,136 @@ test('E63 AC5 DEC-019: spec, plan and gates are read by subprocess, nothing asks
   assert.equal(looseSlices(call("'--sha', sha, ")).length, 1);
   assert.equal(looseSlices(call('')).length, 1);
   assert.deepEqual(looseSlices(src), []);
+});
+
+// ---- the final reviewer reads a review package written by the script, one per round (E63)
+const packageRuns = (procs) => procs.filter((a) => a[0] === 'node' && a[1].endsWith('/scripts/review-package.mjs'));
+const finalCalls = (calls) => calls.filter((c) => c.role === 'final-reviewer');
+
+pyTest('E63 AC4 final: every final review reads the package of its round, written once before the lenses, and no prompt names the raw diff', () => {
+  const repo = makeRunRepo();
+  try {
+    const wt = path.join(`${repo}-wt`, 'E1');
+    const r = runWorkflow(runArgs(repo), runResponses(repo, {
+      'final-reviewer': [REVIEW_OK({ commitsInRange: 3, issues: [ISSUE('a final defect')] }), REVIEW_OK({ commitsInRange: 3 })],
+      'final-fix': { $effects: commitEffects(wt, { 'src/final.mjs': 'export default 3;\n' }, 'E1 final-fix: the defect'), $value: { status: 'DONE', summary: 'fixed', checks: [] } },
+    }));
+    assert.equal(r.result.results[0].merged, true, JSON.stringify(r.result.results[0]));
+    const fin = finalCalls(r.calls);
+    assert.equal(fin.length, 4, 'two rounds of two lenses: ' + JSON.stringify(roles(r.calls)));
+    const cited = fin.map((c) => {
+      const prompt = stagePrompt(c.prompt);
+      const m = /Mode: review, lens: \w+\. Diff: the review package (\S+) \(written by review-package\.mjs: read it with Read offset\/limit, never git diff in a Bash output\)\nSpec /.exec(prompt);
+      assert.ok(m, prompt);
+      assert.deepEqual(c.files.map((f) => f.path), [m[1]]);
+      assert.ok(c.files[0].size > 0, `the package exists at the call: ${JSON.stringify(c.files)}`);
+      assert.doesNotMatch(c.prompt, /diff release\/sample\.\.\.HEAD/);
+      return m[1];
+    });
+    assert.deepEqual(cited.map((p) => p.replace(/^.*\/worktrees\/E1\/pt-evidence\/review\//, '')), ['E1-final1.txt', 'E1-final1.txt', 'E1-final2.txt', 'E1-final2.txt']);
+    const runs = packageRuns(r.procs);
+    assert.deepEqual(runs.map((a) => [a[4], a[5]]), [['HEAD', cited[0]], ['HEAD', cited[2]]], 'one package per round, not one per lens');
+    for (const a of runs) {
+      assert.match(a[2], /-wt\/E1$/);
+      assert.match(a[3], /^[0-9a-f]{40,64}$/);
+      assert.ok(isAncestor(repo, a[3], 'release/sample'), 'the base is a commit of the target');
+    }
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E63 AC4 final: a package that cannot be written leaves the review-package.mjs command in the prompt and the delivery goes on to the merge (C3)', () => {
+  const repo = makeRunRepo();
+  try {
+    // the folder of the packages is a file: review-package.mjs cannot create it and exits with an error
+    const blocked = path.join(repo, '.git', 'worktrees', 'E1', 'pt-evidence', 'review');
+    const [t1, t2] = runResponses(repo).implementer;
+    const implementer = [t1, { ...t2, $effects: [...t2.$effects, { write: blocked, text: 'x\n' }] }];
+    const r = runWorkflow(runArgs(repo), runResponses(repo, { implementer }));
+    assert.equal(r.result.results[0].merged, true, JSON.stringify(r.result.results[0]));
+    assert.equal(r.result.status, 'done', JSON.stringify(r.result.operatorActions));
+    const fin = finalCalls(r.calls);
+    assert.equal(fin.length, 2);
+    for (const c of fin) {
+      const prompt = stagePrompt(c.prompt);
+      assert.match(prompt, /Mode: review, lens: \w+\. Diff: run node "[^"]+\/scripts\/review-package\.mjs" "[^"]+-wt\/E1" [0-9a-f]{40,64} HEAD "[^"]+\/worktrees\/E1\/pt-evidence\/review\/E1-final1\.txt" and read that file with Read offset\/limit \(never git diff in a Bash output\)\nSpec /);
+      assert.deepEqual(c.files.map((f) => f.size), [-1]);
+      assert.doesNotMatch(c.prompt, /diff release\/sample\.\.\.HEAD/);
+    }
+    assert.equal(packageRuns(r.procs).length, 1, 'the package was tried once for the round');
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E63 AC4 final: the package starts at the merge-base with the target, and a base or git dir the script cannot get leaves a placeholder with its git command, never an error', () => {
+  const repo = makeRepo();
+  try {
+    const cwd = repo.replace(/\\/g, '/');
+    const gitDir = git(repo, 'rev-parse', '--absolute-git-dir');
+    const fork = git(repo, 'rev-parse', 'HEAD');
+    const commit = (file) => {
+      fs.writeFileSync(path.join(repo, file), 'x\n');
+      git(repo, 'add', file);
+      git(repo, 'commit', '-q', '-m', file);
+    };
+    git(repo, 'checkout', '-q', '-b', 'b');
+    commit('on-branch.txt');
+    git(repo, 'checkout', '-q', 'main');
+    commit('on-target.txt');
+    git(repo, 'checkout', '-q', 'b');
+    const root = PLUGIN.replace(/\\/g, '/');
+    const snippet = [
+      `ROOT = ${JSON.stringify(root)}`,
+      '_load_bridge(ROOT)',
+      'R.root = ROOT',
+      'D = Deliverable.__new__(Deliverable)',
+      `D.E, D.wt = 'E1', ${JSON.stringify(cwd)}`,
+      'async def snip():',
+      '    real_git, real_cli = git_in, run_cli',
+      '    def answer_for(word, answer):',
+      '        def fake(d, *argv):',
+      '            return answer() if word in argv else real_git(d, *argv)',
+      "        globals()['git_in'] = fake",
+      '    def boom():',
+      "        raise ValueError('boom')",
+      '    out = {}',
+      "    R.target = 'main'",
+      "    out['ok'] = D.final_diff(1)",
+      "    R.target = 'no-such-ref'",
+      "    out['noBase'] = D.final_diff(2)",
+      "    R.target = 'main'",
+      "    answer_for('merge-base', lambda: {'exit': 0, 'stdout': 'HEAD\\n', 'stderr': ''})",
+      "    out['badBase'] = D.final_diff(3)",
+      "    answer_for('--absolute-git-dir', lambda: {'exit': 128, 'stdout': '', 'stderr': 'no'})",
+      "    out['noGitDir'] = D.final_diff(4)",
+      "    answer_for('merge-base', boom)",
+      "    out['gitRaises'] = D.final_diff(5)",
+      "    globals()['git_in'] = real_git",
+      '    def package_raises(argv, *a, **k):',
+      "        return boom() if any('review-package' in str(x) for x in argv) else real_cli(argv, *a, **k)",
+      "    globals()['run_cli'] = package_raises",
+      "    out['packageRaises'] = D.final_diff(6)",
+      '    return out',
+    ].join('\n');
+    const r = runWorkflow(undefined, {}, WORKFLOW, snippet);
+    const file = (k) => `${gitDir}/pt-evidence/review/E1-final${k}.txt`;
+    const command = (base, out) => `Diff: run node "${root}/scripts/review-package.mjs" "${cwd}" ${base} HEAD "${out}" and read that file with Read offset/limit (never git diff in a Bash output)`;
+    const baseHow = (target) => `. First run git -C "${cwd}" merge-base ${target} HEAD and use its literal output as <base>.`;
+    const dirHow = `. First run git -C "${cwd}" rev-parse --absolute-git-dir and use its literal output as <git-dir>.`;
+    assert.equal(r.snip.ok, `Diff: the review package ${file(1)} (written by review-package.mjs: read it with Read offset/limit, never git diff in a Bash output)`);
+    const pack = fs.readFileSync(file(1), 'utf8');
+    assert.ok(pack.includes(`Base: ${fork}`), pack);
+    assert.ok(pack.includes('on-branch.txt') && !pack.includes('on-target.txt'), 'the diff of target...HEAD: ' + pack);
+    assert.equal(r.snip.noBase, command('<base>', file(2)) + baseHow('no-such-ref'));
+    assert.equal(r.snip.badBase, command('<base>', file(3)) + baseHow('main'));
+    assert.equal(r.snip.noGitDir, command(fork, '<git-dir>/pt-evidence/review/E1-final4.txt') + dirHow);
+    assert.equal(r.snip.gitRaises, command('<base>', file(5)) + baseHow('main'));
+    assert.equal(r.snip.packageRaises, command(fork, file(6)));
+    assert.deepEqual(packageRuns(r.procs).map((a) => [a[3], a[5]]), [[fork, file(1)]], 'no package is tried without a base and a git dir');
+    for (const k of [2, 3, 4, 5, 6]) assert.ok(!fs.existsSync(file(k)), file(k));
+  } finally {
+    rmAll(repo);
+  }
 });

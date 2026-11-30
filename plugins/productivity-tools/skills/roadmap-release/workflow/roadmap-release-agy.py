@@ -1663,6 +1663,36 @@ class Deliverable(object):
         self.accept_risks(label, bl)
         return {'ok': True}
 
+    def final_diff(self, rnd):
+        """The Diff of one round of the final review: the review package of the branch since its merge-base with the target (the
+        diff of target...HEAD), written by the script so that no reviewer reads a diff in a terminal output. A failure gives the
+        command for the reviewer to run, with <base> or <git-dir> and the git command that gives it when the script does not have
+        it; it never ends the run."""
+        wt = self.wt
+        name = '%s-final%s.txt' % (self.E, rnd)
+        base = path = None
+        why = 'git gave no git dir or no merge-base'
+        try:
+            d = git_in(wt, 'rev-parse', '--absolute-git-dir')
+            if d['exit'] == 0 and d['stdout'].strip():
+                path = '%s/pt-evidence/review/%s' % (slash(d['stdout'].strip()), name)
+            m = git_in(wt, 'merge-base', R.target, 'HEAD')
+            if m['exit'] == 0 and re.fullmatch(r'[0-9a-f]{40,64}', m['stdout'].strip()):
+                base = m['stdout'].strip()
+            if base and path:
+                r = run_cli(['node', R.root + '/scripts/review-package.mjs', wt, base, 'HEAD', path])
+                if r['exit'] == 0:
+                    return 'Diff: the review package %s (written by review-package.mjs: read it with Read offset/limit, never git diff in a Bash output)' % path
+                why = 'exit %s: %s' % (r['exit'], tail_text(r['stdout'] or r['stderr'], 300))
+        except Exception as e:
+            why = '%s: %s' % (type(e).__name__, str(e)[:300])
+        _log('the review package %s was not written: %s' % (name, why))
+        text = 'Diff: run node "%s/scripts/review-package.mjs" "%s" %s HEAD "%s" and read that file with Read offset/limit (never git diff in a Bash output)' % (
+            R.root, wt, base or '<base>', path or '<git-dir>/pt-evidence/review/' + name)
+        missing = ([] if base else [('merge-base %s HEAD' % R.target, '<base>')]) + ([] if path else [('rev-parse --absolute-git-dir', '<git-dir>')])
+        how = ''.join(' First run git -C "%s" %s and use its literal output as %s.' % (wt, cmd, mark) for cmd, mark in missing)
+        return text + ('.' + how if how else '')
+
     async def final_stage(self):
         """Sync with the last validated tip, test-integrity and the final review of the whole branch (pro), fixes up the ladder from flash."""
         E, o, wt = self.E, self.out, self.wt
@@ -1693,9 +1723,10 @@ class Deliverable(object):
 
         async def review(rnd, prev, rv=None, was=None):
             rs = []
+            diff = self.final_diff(rnd)  # one package per round, read by every lens
             for lens in (['correctness', 'security'] if card.get('critical') else ['all']):
-                prompt = '%s\n\nMode: review, lens: %s. Diff: git -C "%s" diff %s...HEAD\nSpec %s, plan %s, %s.%s%s' % (
-                    self.C(), lens, wt, R.target, self.spec['specPath'], self.plan['planPath'], self.card_ref,
+                prompt = '%s\n\nMode: review, lens: %s. %s\nSpec %s, plan %s, %s.%s%s' % (
+                    self.C(), lens, diff, self.spec['specPath'], self.plan['planPath'], self.card_ref,
                     ('\nAlerts: %s.' % '; '.join(alerts)) if alerts else '', ('\nPrevious issues (%s):\n%s' % (repeat_rule(), prev)) if prev else '')
                 x = await self.ask_ro('final-reviewer', prompt, 'S_REVIEW', body=body)
                 if not x:
