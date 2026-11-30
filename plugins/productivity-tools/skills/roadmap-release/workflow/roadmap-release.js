@@ -2860,6 +2860,7 @@ ${NO_ASK}`,
       if (!fx) return null
       const again = await loadPlan()
       if (!again.ok) { planLoadErr = again.why; return null }
+      planLoad = again
       plan = planFrom(again, again.blob, false)
       return { status: 'DONE' }
     },

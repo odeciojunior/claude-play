@@ -6175,6 +6175,57 @@ test('E36 R12: a refusal without this call nonce is an invalid copy and is repea
   assert.equal(rmCalls(calls).length, 2);
 });
 
+// ---- E70: the plan fix reloads the plan, so the reviews and the floor that follow read the corrected removedTests
+// The 1st plan review rejects and the plan fixer answers `fixed`; the harness keeps it and the next plan load returns it.
+const planRedo = (fixed) => (l) => {
+  if (l === 'E1:plan-review1') return { issues: [{ severity: 'critical', category: 'defeito', description: 'fix the plan' }], headSha: 'a1', clean: true, commitsInRange: 2, measuredPlanBlob: B1 };
+  return l === 'E1:plan-fix1' ? fixed : undefined;
+};
+const clauseOf = (entries) => `removedTests declared (${JSON.stringify(entries)})`;
+const promptOf = (calls, label) => calls.find((c) => c.label === label).prompt;
+const finalReviews = (calls) => calls.filter((c) => /^E1:final-\d+-r\d+$/.test(c.label));
+
+test('E70 AC1 clause added: an entry added by the plan fix reaches the next plan review and the final review', async () => {
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: planRedo({ ...OLD_DEFAULT_PLAN, removedTests: RM_ENT }) });
+  assert.equal(r.results[0].merged, true, r.results[0].error);
+  assert.ok(!promptOf(calls, 'E1:plan-review1').includes('removedTests declared'));
+  assert.ok(promptOf(calls, 'E1:plan-review2').includes(clauseOf(RM_ENT)), 'plan-review2 lacks the clause of the corrected plan');
+  const finals = finalReviews(calls);
+  assert.ok(finals.length >= 1, 'no final review ran');
+  for (const c of finals) assert.ok(c.prompt.includes(clauseOf(RM_ENT)), `${c.label} lacks the clause of the corrected plan`);
+});
+
+test('E70 AC2 clause removed: the only entry removed by the plan fix leaves the next plan review and the final review', async () => {
+  const author = (l) => (l === 'E1:plan' ? { ...OLD_DEFAULT_PLAN, removedTests: RM_ENT } : undefined);
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(author, planRedo(OLD_DEFAULT_PLAN)) });
+  assert.equal(r.results[0].merged, true, r.results[0].error);
+  assert.ok(promptOf(calls, 'E1:plan-review1').includes(clauseOf(RM_ENT)));
+  assert.ok(!promptOf(calls, 'E1:plan-review2').includes('removedTests declared'), 'plan-review2 still lists the removed entry');
+  const finals = finalReviews(calls);
+  assert.ok(finals.length >= 1, 'no final review ran');
+  for (const c of finals) assert.ok(!c.prompt.includes('removedTests declared'), `${c.label} still lists the removed entry`);
+});
+
+test('E70 AC3 floor added: an entry added by the plan fix lifts the total-only floor in the same run', async () => {
+  const { r, calls, labels } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(planRedo({ ...OLD_DEFAULT_PLAN, removedTests: RM_ENT }), removedOver()) });
+  assert.equal(r.results[0].merged, true, r.results[0].error);
+  assert.ok(labels.includes('E1:removed-unit'), labels.join(','));
+  assert.equal(rmCalls(calls).length, 1);
+  assert.ok(!labels.some((l) => /gates-fix/.test(l)), labels.join(','));
+  assert.ok(r.results[0].concerns.some((x) => x.includes('removed tests: only the total fell: unit: baseline 10, branch 8, verified 2')), r.results[0].concerns.join('|'));
+});
+
+test('E70 C3 clause order: the clause lists the spec entries followed by those of the corrected plan', async () => {
+  const own = [{ file: 'src/spec.test.js', name: 'spec old test', why: 'obsolete in the spec' }];
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(specWith({ removedTests: own }), planRedo({ ...OLD_DEFAULT_PLAN, removedTests: RM_ENT })) });
+  assert.equal(r.results[0].merged, true, r.results[0].error);
+  const clause = clauseOf([...own, ...RM_ENT]);
+  assert.ok(promptOf(calls, 'E1:plan-review2').includes(clause), 'plan-review2 lacks the spec then plan entries');
+  const finals = finalReviews(calls);
+  assert.ok(finals.length >= 1, 'no final review ran');
+  for (const c of finals) assert.ok(c.prompt.includes(clause), `${c.label} lacks the spec then plan entries`);
+});
+
 // ---- E39 DEC-056: a test-first pair the implementer copy lost is read from the capture files by `capture.mjs pairs`
 const TF_PRE = `${fnv1a('pf-test')}:E1:T1:`;
 const tfPlanLoad = () => {
