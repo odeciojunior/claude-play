@@ -1,7 +1,7 @@
 Estratégia v1.4 -- 2026-11-30
 
 <!-- roadmap:now -->
-1. Concluir o E70 e decidir o E66. Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Registrar a decisão do E66 e aplicar a revisão v1.5. Runs: executor. Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -21,7 +21,7 @@ Estratégia v1.4 -- 2026-11-30
 | E67 | nao-iniciado | - | - |
 | E68 | na-branch | `docs/plans/pos-2-7-0-E68/plan.md`, `2768f15` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E69 | nao-iniciado | - | - |
-| E70 | executando | `docs/plans/pos-2-7-0-E70/plan.md`, `e/pos-2.7.0-E70` | Executar as 2 tarefas do plano (docs/plans/pos-2-7-0-E70/plan.md) |
+| E70 | na-branch | `docs/plans/pos-2-7-0-E70/plan.md`, `9e7669d` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -46,10 +46,10 @@ Estratégia v1.4 -- 2026-11-30
 - (owner) E59 nota não bloqueante: o erro do alvo igual ao integrationBranch não diz que o _integracao é do alvo; medida antecipada inválida com alvo main também deixa o worktree sem aviso
 - (owner) E63 achados no js (fora do escopo, nenhum .js mudou): coordinator.js sem --brief na CAPTURE, diff bruto no revisor e no final, tailOf sobre JSON, passo noCommit invisível ao final (DEC-020); roadmap-release.js:3130 diff bruto; committed_before conta NEEDS_HUMAN sem commit (nos dois)
 - (owner) E63 menores no agy (revisão final): passo sem arquivos sem status da árvore; pacote antigo legível no fallback; reread_checks não confere o command; agents/final-reviewer.md:35 e :48 desatualizados
+- (owner) E70 achado fora do escopo: a correção do plano (roadmap-release.js:2861 e plan_fix do roadmap-release-agy.py) recarrega o plano sem frozenTaskDiffs e sem avisar das tarefas congeladas; numa retomada com nota, pode mudar ou renumerar tarefa já commitada sem parar
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
-| e/pos-2.7.0-E70 | viva | - |
 <!-- /roadmap:inflight -->

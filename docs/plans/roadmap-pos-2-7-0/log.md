@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-30 | E70 | branch e/pos-2.7.0-E70 deleted (merged at 9e7669d) and worktree removed; achado frozenTaskDiffs virou pendência do dono por decisão do delegado opus | `9e7669d` |
+| 2026-11-30 | E70 | E70 integrado no release (planLoad = again, +23 caracteres); gates em 3347e04, árvore igual à do merge: G1 3007/3005/0/2, G2 a G6 verdes, agy py312 199/199; revisão final opus sem bloqueio; nenhum teste ou assert removido | `9e7669d` |
 | 2026-11-30 | E70 | E70 spec e plano aprovados por revisão opus delegada; tarefa 1 (planLoad = again, +23 caracteres) aprovada e commitada; em execução | `docs/plans/pos-2-7-0-E70/plan.md` |
 | 2026-11-30 | E65 | branch e/pos-2.7.0-E65 deleted (merged at 1420ae7) and worktree removed | `1420ae7` |
 | 2026-11-30 | E65 | E65 criteria compared: none changed (2/2 igual) | `docs/plans/pos-2-7-0-E65/spec.md` |
