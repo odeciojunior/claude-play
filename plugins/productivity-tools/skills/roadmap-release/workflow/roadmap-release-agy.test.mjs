@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { loadPure } from './load-pure.mjs';
 
@@ -1837,7 +1838,7 @@ async def snip():
 `;
 const UNIT_GATE = { name: 'unit', cmd: 'node --test', kind: 'tests' };
 const gateRead = (stdout, exit = 0, d = UNIT_GATE) => runWorkflow(undefined, { gates: GATE_READ }, WORKFLOW, GATE_SNIPPET(d, { exit, stdout, stderr: '', ran: true }));
-const FLASH_ANSWER = { total: 3, skipped: 0, failedNames: [] };
+const FLASH_ANSWER = { total: 3, skipped: 0, failedNames: [], fallback: true };
 const okLines = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => `ok ${from + i} - passing test number ${from + i}\n`).join('');
 const tapSummary = (tests, fail) => `# tests ${tests}\n# pass ${tests - fail}\n# fail ${fail}\n# skipped 0\n`;
 const GREEN_TAP = `TAP version 13\n${okLines(1, 5)}${tapSummary(5, 0)}`;
@@ -1879,6 +1880,60 @@ pyTest('E52 AC2: an extract that contradicts the exit stands and does not go to 
   assert.deepEqual(r.snip, { total: 5, skipped: 0, failedNames: [] });
   assert.deepEqual(r.calls, []);
 });
+
+// ---- the output of a tests gate kept for test-extract removed (E64 AC4): read_tests_gate with an out_dir, once per call of `times`.
+const OUT_SNIPPET = (d, r, outDir, times) => `${GATE_SNIPPET(d, r)}
+async def snip():
+    d = json.loads(${JSON.stringify(JSON.stringify(d))})
+    r = json.loads(${JSON.stringify(JSON.stringify(r))})
+    return [await read_tests_gate(d, r, ${JSON.stringify(outDir)}) for _ in range(${times})]
+`;
+const gateKeep = (stdout, outDir, d = UNIT_GATE, times = 1) => runWorkflow(undefined, { gates: GATE_READ }, WORKFLOW, OUT_SNIPPET(d, { exit: 0, stdout, stderr: '', ran: true }, outDir, times));
+const withTmp = (fn) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agyout-'));
+  try {
+    return fn(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+pyTest('E64 AC4 outPath: the output the extractor read is saved under out_dir, one file per call, and the result carries its path and sha256', () => withTmp((dir) => {
+  const outDir = path.join(dir, 'E1-gates'); // it does not exist yet
+  const r = gateKeep(GREEN_TAP, outDir, { ...UNIT_GATE, name: 'unit tests' }, 2);
+  assert.deepEqual(r.calls, []);
+  assert.equal(r.snip.length, 2);
+  for (const g of r.snip) {
+    const { outPath, outSha, ...figures } = g;
+    assert.deepEqual(figures, { total: 5, skipped: 0, failedNames: [] });
+    assert.ok(typeof outPath === 'string' && !outPath.includes('\\'), JSON.stringify(g));
+    assert.equal(path.posix.dirname(outPath), outDir.replace(/\\/g, '/'));
+    assert.match(path.posix.basename(outPath), /^\d+-unit_tests\.out$/);
+    const bytes = fs.readFileSync(outPath);
+    assert.deepEqual(bytes, Buffer.from(GREEN_TAP, 'utf8'));
+    assert.equal(outSha, createHash('sha256').update(bytes).digest('hex'));
+  }
+  assert.notEqual(r.snip[0].outPath, r.snip[1].outPath);
+}));
+
+pyTest('E64 AC4 fallback: the figures of the flash reader are marked fallback, without outPath and with nothing saved', () => withTmp((dir) => {
+  const outDir = path.join(dir, 'E1-gates');
+  for (const [stdout, d] of [['tests 3 pass 3\n', UNIT_GATE], [GREEN_TAP, { ...UNIT_GATE, ignoreFailuresWhenChanged: true }]]) {
+    const r = gateKeep(stdout, outDir, d);
+    assert.deepEqual(roles(r.calls), ['gates']);
+    assert.deepEqual(r.snip, [FLASH_ANSWER]);
+    assert.deepEqual(fs.existsSync(outDir) ? fs.readdirSync(outDir) : [], []);
+  }
+}));
+
+pyTest('E64 AC4 write: an out_dir that cannot be written keeps the figures, without outPath or outSha', () => withTmp((dir) => {
+  const outDir = path.join(dir, 'E1-gates');
+  fs.writeFileSync(outDir, 'a file where the folder would go\n');
+  const r = gateKeep(GREEN_TAP, outDir);
+  assert.deepEqual(r.snip, [{ total: 5, skipped: 0, failedNames: [] }]);
+  assert.deepEqual(r.calls, []);
+  assert.equal(fs.readFileSync(outDir, 'utf8'), 'a file where the folder would go\n');
+}));
 
 // ---- the driver on its own: real captures during a simulated answer, the cited review files and the log of subprocesses (E63)
 pyTest('E63 driver: the capture effect runs capture.mjs from the CAPTURE line, each call records the cited review files and procs holds only the subprocesses of the script', () => {

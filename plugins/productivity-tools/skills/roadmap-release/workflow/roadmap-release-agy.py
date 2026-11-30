@@ -20,6 +20,7 @@
 # (flash), committed by the script, and in run mode the git truth of verify-run.mjs check (run by subprocess).
 # Resume needs no replay: each deliverable rebuilds its progress from the roadmap, its branch and its worktree (the run record skips
 # the reviews of an unchanged spec and plan, the task commits mark the tasks done, an interrupted merge is validated and documented).
+import hashlib
 import inspect
 import json
 import os
@@ -664,17 +665,35 @@ def tail_text(s, n=3000):
 
 
 # ---------------------------------------------------------------- gates: measured by run_shell, judged by the script
-async def read_tests_gate(d, r):
+def keep_output(out_dir, name, text):
+    """The output the extractor read, saved for test-extract removed: { outPath, outSha } (the sha256 of the bytes written). {} when it
+    cannot be written: the measure stands and the gate has no output file."""
+    R.out_seq = getattr(R, 'out_seq', 0) + 1
+    path = '%s/%d-%s.out' % (slash(out_dir), R.out_seq, re.sub(r'[^A-Za-z0-9._-]', '_', str(name)))
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+    except OSError:
+        return {}
+    return {'outPath': path, 'outSha': hashlib.sha256(text.encode('utf-8')).hexdigest()}
+
+
+async def read_tests_gate(d, r, out_dir=None):
     """A tests gate: the exit is the script's own; the numbers of its output come first from the deterministic extractor (run_test_extract
     over the whole stdout), before the flash reader, and the extract stands even when it contradicts the exit (validMeasure refuses it
     later), as in gateFromCapture of the .js. The flash reader (no tools) runs only for an unknown format, a failed extractor, an extract
-    without total or failedNames, or a gate with ignoreFailuresWhenChanged. None when unreadable."""
+    without total or failedNames, or a gate with ignoreFailuresWhenChanged. With out_dir, an extract that stands comes with outPath and
+    outSha of the saved output; the figures of the flash reader are marked fallback and never carry them. None when unreadable."""
     e = run_test_extract(ROOT, r['stdout'], r['exit'])
     ign = d.get('ignoreFailuresWhenChanged')
     if ((ign is None or ign is False) and isinstance(e, dict) and e.get('format') != 'unknown'
             and type(e.get('total')) is int and isinstance(e.get('failedNames'), list)):
         sk = e.get('skipped')
-        return {'total': e['total'], 'skipped': sk if type(sk) is int else 0, 'failedNames': [str(x) for x in e['failedNames']]}
+        out = {'total': e['total'], 'skipped': sk if type(sk) is int else 0, 'failedNames': [str(x) for x in e['failedNames']]}
+        if out_dir:
+            out.update(keep_output(out_dir, d.get('name'), r['stdout']))
+        return out
     text = tail_text(r['stdout'] + (('\n' + r['stderr']) if r['stderr'].strip() else ''), 4000)
     prompt = ('GATE OUTPUT READER (read-only; run nothing, change nothing, no tools needed). The gate "%s" (kind tests) ran `%s` and exited %s. '
               'Read its output below and return { name, ran: true, exit: %s, total, skipped, failedNames }: total = tests executed, skipped = tests skipped, '
@@ -685,11 +704,11 @@ async def read_tests_gate(d, r):
         g = await call_agent('gates', prompt, SCHEMAS['S_GATE'])
         if isinstance(g, dict) and type(g.get('total')) is int:
             sk = g.get('skipped')
-            return {'total': g['total'], 'skipped': sk if type(sk) is int else 0, 'failedNames': [str(x) for x in (g.get('failedNames') or [])]}
+            return {'total': g['total'], 'skipped': sk if type(sk) is int else 0, 'failedNames': [str(x) for x in (g.get('failedNames') or [])], 'fallback': True}
     return None
 
 
-async def measure_defs(defs, wt, rng):
+async def measure_defs(defs, wt, rng, out_dir=None):
     """One group of gates in `wt`: headSha and clean BEFORE any command, the state preparation of the gates that need a lock, then every
     command by run_shell. Returns { headSha, clean, gates, changedFiles, log } or None when a tests gate could not be read."""
     head = git_in(wt, 'rev-parse', 'HEAD')['stdout'].strip()
@@ -709,7 +728,7 @@ async def measure_defs(defs, wt, rng):
         r = sh(d['cmd'], wt)
         g = {'name': d['name'], 'ran': r['ran'], 'exit': r['exit']}
         if r['ran'] and d.get('kind') == 'tests':
-            t = await read_tests_gate(d, r)
+            t = await read_tests_gate(d, r, out_dir)
             if t is None:
                 return None
             g.update(t)
@@ -720,12 +739,12 @@ async def measure_defs(defs, wt, rng):
     return {'headSha': head, 'clean': clean, 'gates': res, 'changedFiles': changed, 'log': '\n---\n'.join(logs)}
 
 
-async def measure_all(wt, exp=None, rng=None):
+async def measure_all(wt, exp=None, rng=None, out_dir=None):
     """Every gate of the run, one group after the other (the unlocked group first). A group that does not make a valid measure (dirty tree,
     wrong commit, a gate missing, exit and failing names in disagreement) makes the whole measure None."""
     parts = []
     for g in pure('gateGroups(p)', R.gates):
-        m = await measure_defs(g['defs'], wt, rng)
+        m = await measure_defs(g['defs'], wt, rng, out_dir)
         if not m or not pure('validMeasure(p.m, p.e, p.d)', {'m': m, 'e': exp, 'd': g['defs']}):
             return None
         m['headSha'] = str(m['headSha']).strip().lower()
@@ -740,9 +759,9 @@ async def measure_all(wt, exp=None, rng=None):
     return {'headSha': parts[0]['headSha'], 'clean': True, 'gates': [g for x in parts for g in x['gates']], 'changedFiles': changed, 'log': '\n---\n'.join(x['log'] for x in parts)}
 
 
-async def run_gates(wt, base=None, exp=None, rng=None):
+async def run_gates(wt, base=None, exp=None, rng=None, out_dir=None):
     """gates() of the .js: { m, ok, nullAgent, failures, summary }. The verdict is the script's, over the numbers it measured."""
-    m = await measure_all(wt, exp, rng or '%s...HEAD' % R.target)
+    m = await measure_all(wt, exp, rng or '%s...HEAD' % R.target, out_dir)
     if not m:
         return {'m': None, 'ok': False, 'nullAgent': True, 'failures': [], 'summary': 'measurement null or invalid (dirty tree, wrong commit, a missing gate or exit and failing names in disagreement)'}
     b = base if base is not None else R.baseline
@@ -1822,7 +1841,7 @@ class Deliverable(object):
         exp = first_exp
         k = 0
         while True:
-            g = await run_gates(wt, self.my_base, exp)
+            g = await run_gates(wt, self.my_base, exp, out_dir='%s/_tmp/%s-gates' % (R.wt, E))
             o['gates'] = g['summary']
             if g['nullAgent']:
                 return {'ok': False, 'kind': 'infra', 'msg': 'gates: %s' % g['summary']}
