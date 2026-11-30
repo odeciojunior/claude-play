@@ -52,7 +52,6 @@ Roadmap pós-2.7.0 concluído: productivity-tools 2.8.0 (`productivity-tools--v2
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
-| release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); em main desde 2026-11-30; o branch não vai ao remoto; worktree pos-2-7-0 no próprio branch (DEC-018) |
 | volta/productivity-tools-2.8.1 | viva | branch de volta 2.8.1 (conteúdo da 2.7.0), 81870f1, no remoto desde 2026-11-30; não mesclado |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
