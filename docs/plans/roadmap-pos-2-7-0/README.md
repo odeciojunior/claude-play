@@ -23,4 +23,5 @@ Rode `node <pasta-do-roadmap>/check-roadmap.mjs` (Node 18 ou mais novo). Sai com
 | Uma peça ou passo fecha | `log.md` e o painel em `state.md` |
 | Uma branch é integrada ou removida | "em andamento" em `state.md` e `log.md` |
 | Um bloqueio abre ou fecha | `state.md` e `critical-path.md` |
+| Um pacote é publicado | `releases` e painel em `state.md` e `log.md` |
 | Uma peça ou fase termina | propor uma revisão da estratégia |

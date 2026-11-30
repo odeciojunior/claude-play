@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-30 | E67 | E67 passos 1 a 6: main avançado por ff-only, tag e push atômico; cache ~/.claude/plugins/cache/claude-play/productivity-tools/2.8.0 com version 2.8.0 e plugin list 2.8.0; falta o passo 7 (issues) | `0bcc802` |
+| 2026-11-30 | - | pacote productivity-tools 2.8.0 publicado no marketplace claude-play: main 0bcc802, tag productivity-tools--v2.8.0 (8adcaab), volta 81870f1, push atômico, cache 2.8.0 conferido; E55 a E66, E68 e E70 publicados | `0bcc802` |
 | 2026-11-30 | E66 | BLQ-1 resolvido: Dono em 2026-11-30: 'aceito o item 0, autorizo A e B' (aceite do critério 2 do E66, a DEC-022 como DEC de lote dispensado) | `docs/reports/2026-11-30-E67-roteiro-publicacao.md` |
 | 2026-11-30 | E67 | E67 autorização do dono em 2026-11-30, literal: 'aceito o item 0, autorizo A e B' (item 0, autorização A: passos 1 a 6 e 8; autorização B: passo 7). Conferências antes do passo 1 sem mudança | `docs/reports/2026-11-30-E67-roteiro-publicacao.md` |
 | 2026-11-30 | E67 | E67 roteiro de publicação gravado, com 16 textos de issue em pos-2-7-0-E67/issues; parte local concluída; item 0 e autorizações A e B aguardam o dono (DEC-007); nada saiu da máquina | `docs/reports/2026-11-30-E67-roteiro-publicacao.md` |

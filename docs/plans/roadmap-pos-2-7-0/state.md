@@ -1,27 +1,27 @@
 Estratégia v1.5 -- 2026-11-30
 
 <!-- roadmap:now -->
-1. Executar os passos 0 a 8 do roteiro do E67, autorizados pelo dono em 2026-11-30. Runs: orquestrador. Approves: dono. Depends on: -.
+1. Executar os passos 7 e 8 do roteiro do E67 (issues e fecho), autorizados pelo dono em 2026-11-30. Runs: orquestrador. Approves: dono. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E55 | na-branch | `docs/plans/pos-2-7-0-E55/plan.md`, `20ce418` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E56 | na-branch | `docs/plans/pos-2-7-0-E56/plan.md`, `a3fee33` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E57 | na-branch | `docs/plans/pos-2-7-0-E57/plan.md`, `b261a41` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E58 | na-branch | `docs/plans/pos-2-7-0-E58/plan.md`, `17e2117` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E59 | na-branch | `docs/plans/pos-2-7-0-E59/plan.md`, `4a0d848` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E60 | na-branch | `docs/plans/pos-2-7-0-E60/plan.md`, `dbf0604` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E61 | na-branch | `docs/plans/pos-2-7-0-E61/plan.md`, `be5f03a` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E62 | na-branch | `239a079` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E63 | na-branch | `docs/plans/pos-2-7-0-E63/plan.md`, `22ffebf` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E64 | na-branch | `docs/plans/pos-2-7-0-E64/plan.md`, `673583b` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E65 | na-branch | `docs/plans/pos-2-7-0-E65/spec.md`, `1420ae7` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E66 | code: na-branch; acceptance: executando | `docs/plans/roadmap-pos-2-7-0/decisions.md`, `c975e56` | Aceito pelo dono; vira publicado no passo 6 do roteiro do E67 |
-| E67 | executando | `docs/plans/pos-2-7-0-E67/spec.md`, `a6d8a3c`, `docs/reports/2026-11-30-E67-roteiro-publicacao.md` | Passos 1 a 8 do roteiro, autorizados pelo dono em 2026-11-30 |
-| E68 | na-branch | `docs/plans/pos-2-7-0-E68/plan.md`, `2768f15` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
+| E55 | publicado | `docs/plans/pos-2-7-0-E55/plan.md`, `20ce418`, `0bcc802` | - |
+| E56 | publicado | `docs/plans/pos-2-7-0-E56/plan.md`, `a3fee33`, `0bcc802` | - |
+| E57 | publicado | `docs/plans/pos-2-7-0-E57/plan.md`, `b261a41`, `0bcc802` | - |
+| E58 | publicado | `docs/plans/pos-2-7-0-E58/plan.md`, `17e2117`, `0bcc802` | - |
+| E59 | publicado | `docs/plans/pos-2-7-0-E59/plan.md`, `4a0d848`, `0bcc802` | - |
+| E60 | publicado | `docs/plans/pos-2-7-0-E60/plan.md`, `dbf0604`, `0bcc802` | - |
+| E61 | publicado | `docs/plans/pos-2-7-0-E61/plan.md`, `be5f03a`, `0bcc802` | - |
+| E62 | publicado | `239a079`, `0bcc802` | - |
+| E63 | publicado | `docs/plans/pos-2-7-0-E63/plan.md`, `22ffebf`, `0bcc802` | - |
+| E64 | publicado | `docs/plans/pos-2-7-0-E64/plan.md`, `673583b`, `0bcc802` | - |
+| E65 | publicado | `docs/plans/pos-2-7-0-E65/spec.md`, `1420ae7`, `0bcc802` | - |
+| E66 | code: publicado; acceptance: publicado | `docs/plans/roadmap-pos-2-7-0/decisions.md`, `c975e56`, `0bcc802` | - |
+| E67 | executando | `docs/plans/pos-2-7-0-E67/spec.md`, `a6d8a3c`, `docs/reports/2026-11-30-E67-roteiro-publicacao.md` | Passos 7 e 8 do roteiro: comentar e fechar as issues e marcar publicado |
+| E68 | publicado | `docs/plans/pos-2-7-0-E68/plan.md`, `2768f15`, `0bcc802` | - |
 | E69 | descartado | DEC-022 | - |
-| E70 | na-branch | `docs/plans/pos-2-7-0-E70/plan.md`, `9e7669d` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
+| E70 | publicado | `docs/plans/pos-2-7-0-E70/plan.md`, `9e7669d`, `0bcc802` | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -52,5 +52,11 @@ Estratégia v1.5 -- 2026-11-30
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
-| release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
+| release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); em main desde 2026-11-30; o branch não vai ao remoto; worktree pos-2-7-0 no próprio branch (DEC-018) |
+| volta/productivity-tools-2.8.1 | viva | branch de volta 2.8.1 (conteúdo da 2.7.0), 81870f1, no remoto desde 2026-11-30; não mesclado |
 <!-- /roadmap:inflight -->
+<!-- roadmap:releases -->
+| Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
+|---|---|---|---|---|---|
+| productivity-tools 2.8.0 (tag `productivity-tools--v2.8.0`) | E55 E56 E57 E58 E59 E60 E61 E62 E63 E64 E65 E66 E67 E68 E70 | publicado; sem lote pago (DEC-022); aceite do E66 pelo dono; cache 2.8.0 conferido | `0bcc802` | 2026-11-30 | marketplace claude-play (GitHub) |
+<!-- /roadmap:releases -->
