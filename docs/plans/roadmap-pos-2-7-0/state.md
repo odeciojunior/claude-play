@@ -44,6 +44,7 @@ Estratégia v1.3 -- 2026-11-29
 - (owner) E58 caso sem teste: manter a DEC sem citá-la em notes pode repetir a parada, porque specRules só trata DEC citada (roadmap-release.js:2604)
 - (owner) E59 nota não bloqueante: o erro do alvo igual ao integrationBranch não diz que o _integracao é do alvo; medida antecipada inválida com alvo main também deixa o worktree sem aviso
 - (owner) E63 fora do escopo agy: coordinator.js sem --brief na linha CAPTURE, com git diff HEAD bruto no revisor e tailOf sobre linha JSON (spec do E63, Achados para o dono)
+- (owner) coordinator.js: com commits per-step, o revisor final não vê alterações de passo noCommit em arquivo rastreado; o agy passa a cobrir (DEC-020)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
