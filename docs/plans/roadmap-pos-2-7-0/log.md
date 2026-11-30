@@ -3,6 +3,23 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-30 | E67 | E67 publicado: tag productivity-tools--v2.8.0, cache 2.8.0 conferido, 16 issues comentadas e #13, #30, #31, #33, #35, #37, #40 fechadas (URLs nas linhas do passo 7); AC2 cumprido | `0bcc802` |
+| 2026-11-30 | E67 | E67 passo 7: issue #42 comentada, segue aberta | `https://github.com/odeciojunior/claude-play/issues/42#issuecomment-7275748109` |
+| 2026-11-30 | E67 | E67 passo 7: issue #41 comentada, segue aberta | `https://github.com/odeciojunior/claude-play/issues/41#issuecomment-7275746815` |
+| 2026-11-30 | E67 | E67 passo 7: issue #40 comentada e fechada | `https://github.com/odeciojunior/claude-play/issues/40#issuecomment-7275744848` |
+| 2026-11-30 | E67 | E67 passo 7: issue #39 comentada, segue aberta | `https://github.com/odeciojunior/claude-play/issues/39#issuecomment-7275743617` |
+| 2026-11-30 | E67 | E67 passo 7: issue #38 comentada, segue aberta | `https://github.com/odeciojunior/claude-play/issues/38#issuecomment-7275742536` |
+| 2026-11-30 | E67 | E67 passo 7: issue #37 comentada e fechada | `https://github.com/odeciojunior/claude-play/issues/37#issuecomment-7275740615` |
+| 2026-11-30 | E67 | E67 passo 7: issue #36 comentada, segue aberta | `https://github.com/odeciojunior/claude-play/issues/36#issuecomment-7275739120` |
+| 2026-11-30 | E67 | E67 passo 7: issue #35 comentada e fechada | `https://github.com/odeciojunior/claude-play/issues/35#issuecomment-7275737113` |
+| 2026-11-30 | E67 | E67 passo 7: issue #34 comentada, segue aberta | `https://github.com/odeciojunior/claude-play/issues/34#issuecomment-7275735909` |
+| 2026-11-30 | E67 | E67 passo 7: issue #33 comentada e fechada | `https://github.com/odeciojunior/claude-play/issues/33#issuecomment-7275733747` |
+| 2026-11-30 | E67 | E67 passo 7: issue #32 comentada, segue aberta | `https://github.com/odeciojunior/claude-play/issues/32#issuecomment-7275732514` |
+| 2026-11-30 | E67 | E67 passo 7: issue #31 comentada e fechada | `https://github.com/odeciojunior/claude-play/issues/31#issuecomment-7275730302` |
+| 2026-11-30 | E67 | E67 passo 7: issue #30 comentada e fechada | `https://github.com/odeciojunior/claude-play/issues/30#issuecomment-7275728155` |
+| 2026-11-30 | E67 | E67 passo 7: issue #16 comentada, segue aberta | `https://github.com/odeciojunior/claude-play/issues/16#issuecomment-7275726782` |
+| 2026-11-30 | E67 | E67 passo 7: issue #15 comentada, segue aberta | `https://github.com/odeciojunior/claude-play/issues/15#issuecomment-7275725373` |
+| 2026-11-30 | E67 | E67 passo 7: issue #13 comentada e fechada | `https://github.com/odeciojunior/claude-play/issues/13#issuecomment-7275723126` |
 | 2026-11-30 | E67 | E67 passos 1 a 6: main avançado por ff-only, tag e push atômico; cache ~/.claude/plugins/cache/claude-play/productivity-tools/2.8.0 com version 2.8.0 e plugin list 2.8.0; falta o passo 7 (issues) | `0bcc802` |
 | 2026-11-30 | - | pacote productivity-tools 2.8.0 publicado no marketplace claude-play: main 0bcc802, tag productivity-tools--v2.8.0 (8adcaab), volta 81870f1, push atômico, cache 2.8.0 conferido; E55 a E66, E68 e E70 publicados | `0bcc802` |
 | 2026-11-30 | E66 | BLQ-1 resolvido: Dono em 2026-11-30: 'aceito o item 0, autorizo A e B' (aceite do critério 2 do E66, a DEC-022 como DEC de lote dispensado) | `docs/reports/2026-11-30-E67-roteiro-publicacao.md` |

@@ -1,7 +1,7 @@
 Estratégia v1.5 -- 2026-11-30
 
 <!-- roadmap:now -->
-1. Executar os passos 7 e 8 do roteiro do E67 (issues e fecho), autorizados pelo dono em 2026-11-30. Runs: orquestrador. Approves: dono. Depends on: -.
+Roadmap pós-2.7.0 concluído: productivity-tools 2.8.0 (`productivity-tools--v2.8.0`) publicado em `0bcc802` (E55 a E68 e E70; E69 descartado), nada em execução.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -18,7 +18,7 @@ Estratégia v1.5 -- 2026-11-30
 | E64 | publicado | `docs/plans/pos-2-7-0-E64/plan.md`, `673583b`, `0bcc802` | - |
 | E65 | publicado | `docs/plans/pos-2-7-0-E65/spec.md`, `1420ae7`, `0bcc802` | - |
 | E66 | code: publicado; acceptance: publicado | `docs/plans/roadmap-pos-2-7-0/decisions.md`, `c975e56`, `0bcc802` | - |
-| E67 | executando | `docs/plans/pos-2-7-0-E67/spec.md`, `a6d8a3c`, `docs/reports/2026-11-30-E67-roteiro-publicacao.md` | Passos 7 e 8 do roteiro: comentar e fechar as issues e marcar publicado |
+| E67 | publicado | `docs/plans/pos-2-7-0-E67/spec.md`, `a6d8a3c`, `docs/reports/2026-11-30-E67-roteiro-publicacao.md`, `0bcc802` | - |
 | E68 | publicado | `docs/plans/pos-2-7-0-E68/plan.md`, `2768f15`, `0bcc802` | - |
 | E69 | descartado | DEC-022 | - |
 | E70 | publicado | `docs/plans/pos-2-7-0-E70/plan.md`, `9e7669d`, `0bcc802` | - |
