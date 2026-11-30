@@ -3,6 +3,14 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-30 | E70 | E70 spec e plano aprovados por revisão opus delegada; tarefa 1 (planLoad = again, +23 caracteres) aprovada e commitada; em execução | `docs/plans/pos-2-7-0-E70/plan.md` |
+| 2026-11-30 | E65 | branch e/pos-2.7.0-E65 deleted (merged at 1420ae7) and worktree removed | `1420ae7` |
+| 2026-11-30 | E65 | E65 criteria compared: none changed (2/2 igual) | `docs/plans/pos-2-7-0-E65/spec.md` |
+| 2026-11-30 | E65 | E65 integrado no release: só a spec do gerador de pacote agy (sem código, #16); sonda do agy fica na spec (H1, não bloqueia); G1 a G6 verdes após o merge (G1 3001/2999/0/2) | `1420ae7` |
+| 2026-11-30 | E65 | E65 AC1 (human) accepted by delegated opus: spec.md linhas 38, 40, 46, 61 e 63 decidem agentes fora do pacote, leitura do disco, origem em estrutura, texto fora dos SKILL.md e invocação explícita | `docs/plans/pos-2-7-0-E65/spec.md:38` |
+| 2026-11-30 | E64 | branch e/pos-2.7.0-E64 deleted (merged at 673583b) and worktree removed | `673583b` |
+| 2026-11-30 | E64 | E64 criteria compared: none changed (4/4 igual); remaining agy gaps in README: #16, advance base measure, #32, no parity checklist item, simulated runtime only | `docs/plans/pos-2-7-0-E64/spec.md` |
+| 2026-11-30 | E64 | E64 integrado no release: 6 tarefas; revisão final sem bloqueio; G1 a G6 verdes (G1 3001/2999/0/2) e agy py312 197/197; G1 e G5 verdes após o merge; paridade agy: testes removidos, piso, cláusula nas revisões e pulo por blob; só em runtime simulado | `673583b` |
 | 2026-11-30 | - | strategy v1.4: absorbs DEC-021 (revisão aprovada por opus delegado com quatro ajustes; card E70, REQ-059, E66 depende do E70) | `docs/plans/2026-11-29-roadmap-pos-2-7-0.md` |
 | 2026-11-30 | - | DEC-021 recorded: delegado opus decide corrigir declared() do roadmap-release.js no card novo E70, depois do E64 e antes do E66 | `decisions.md` |
 | 2026-11-29 | E64 | E64 spec and plan written, reviewed by opus and committed; execution started on e/pos-2.7.0-E64 | `a63b41f` |
