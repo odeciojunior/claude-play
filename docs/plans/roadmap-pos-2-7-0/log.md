@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-30 | - | DEC-023: 20 pendências (owner) retiradas: 12 ao próximo roadmap, 5 comentadas nas issues #32, #34, #39 e #41, 3 descartadas | `docs/reports/2026-11-30-triagem-pendencias-owner.md` |
 | 2026-11-30 | - | branch release/pos-2.7.0 apagado (local; mesclado em main em 28bbcf1; nunca foi ao remoto); worktrees pos-2-7-0 e do branch de volta removidos | `28bbcf1` |
 | 2026-11-30 | E67 | E67 publicado: tag productivity-tools--v2.8.0, cache 2.8.0 conferido, 16 issues comentadas e #13, #30, #31, #33, #35, #37, #40 fechadas (URLs nas linhas do passo 7); AC2 cumprido | `0bcc802` |
 | 2026-11-30 | E67 | E67 passo 7: issue #42 comentada, segue aberta | `https://github.com/odeciojunior/claude-play/issues/42#issuecomment-7275748109` |
