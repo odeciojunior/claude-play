@@ -2743,6 +2743,52 @@ pyTest('E64 AC2 refusal: removed_floor counts 0 for a saved output with another 
   }
 });
 
+pyTest('E64 AC2 wrong line: removed_floor counts 0 for a signed line of another gate, output or base, or whose verified is not an integer', () => {
+  const repo = makeRepo();
+  try {
+    const { canon, fnv1a } = loadPure();
+    const cwd = fwd(repo);
+    const base = git(repo, 'rev-parse', 'HEAD');
+    const outSha = createHash('sha256').update(GREEN_TAP).digest('hex');
+    const gate = { name: 'tests', ran: true, exit: 0, total: 3, skipped: 0, failedNames: [], outPath: `${cwd}/tests.out`, outSha };
+    const head = { tool: 'test-extract', command: 'removed', nonce: 'deadbeef:E1:removed:tests:1', gate: 'tests', base, outputSha: outSha, verified: 1, unverified: [], unverifiedCut: 0 };
+    const signed = (over) => {
+      const rest = { ...head, ...over };
+      return JSON.stringify({ ...rest, digest: fnv1a(JSON.stringify(canon(rest))) });
+    };
+    // the first line is the one of this gate: it shows that the signature and the nonce of the others pass
+    const lines = [{}, { gate: 'other' }, { outputSha: createHash('sha256').update('another output').digest('hex') }, { base: '0'.repeat(40) }, { verified: '1' }].map(signed);
+    const snippet = [
+      `ROOT = ${JSON.stringify(fwd(PLUGIN))}`,
+      '_load_bridge(ROOT)',
+      "R.root, R.run_tag = ROOT, 'deadbeef'",
+      "R.gates = [{'name': 'tests', 'kind': 'tests', 'cmd': 'x'}]",
+      'D = Deliverable.__new__(Deliverable)',
+      `D.E, D.wt, D.sync_at = 'E1', ${JSON.stringify(cwd)}, ${JSON.stringify(base)}`,
+      "D.spec_abs, D.plan_abs = D.wt + '/spec.md', D.wt + '/plan.md'",
+      "D.my_base = {'tests': {'total': 4, 'skipped': 0, 'failedNames': [], 'exit': 0}}",
+      "D.spec_data, D.plan_removed = {}, [{'file': 'tests/x.test.mjs', 'name': 'retired', 'why': 'retired on purpose', 'gate': 'tests'}]",
+      `LINES = json.loads(${JSON.stringify(JSON.stringify(lines))})`,
+      '_real_cli = run_cli',
+      'def run_cli(argv, *a, **kw):', // only the extractor is simulated: the pure block still runs in node
+      "    if len(argv) > 2 and argv[2] == 'removed':",
+      "        return {'exit': 0, 'stdout': LINES.pop(0), 'stderr': ''}",
+      '    return _real_cli(argv, *a, **kw)',
+      'async def snip():',
+      `    gate = json.loads(${JSON.stringify(JSON.stringify(gate))})`,
+      "    results = [D.removed_floor({'m': {'gates': [gate], 'changedFiles': []}, 'failures': ['tests']}, '', 0) for _ in range(len(LINES))]",
+      "    return {'results': results, 'left': len(LINES)}",
+    ].join('\n');
+    const r = runWorkflow(undefined, {}, WORKFLOW, snippet);
+    const [own, ...others] = r.snip.results;
+    assert.deepEqual(own, { ok: true, n: { tests: 1 }, msg: 'only the total fell: tests: baseline 4, branch 3, verified 1' });
+    const refused = { ok: false, msg: `only the total fell: tests: baseline 4, branch 3, verified 0 (wrong line)${FLOOR_REFUSED}` };
+    assert.deepEqual(others, [refused, refused, refused, refused]);
+  } finally {
+    rmAll(repo);
+  }
+});
+
 pyTest('E64 C2 flash read: a lower total read by the flash reader goes to gates-fix and runs no extractor', () => {
   const repo = makeRunRepo();
   try {
@@ -2773,6 +2819,135 @@ pyTest('E64 C3 declared: removedTests declared with green gates is a concern and
     assert.deepEqual(row.concerns.filter((c) => c.includes('removed')), ['removedTests declared, not needed']);
     assert.ok(!roles(r.calls).includes('gates-fix'), roles(r.calls).join('|'));
     assert.deepEqual(removedRuns(r.procs), []);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+// ---- the finish-merge resume of a merge that deleted a test file (E64): test-extract removed --merge run for real
+// makeInterruptedMerge with another merge: feat/E1 only deletes tests/x.test.mjs and, with `docs`, commits the spec and the plan, which
+// declare the removed test when `declared`. tests/old.test.mjs stays as it is: the alert of its weakening would not be discounted.
+function makeInterruptedRemoval({ docs = true, declared = true } = {}) {
+  const repo = makeRunRepo();
+  fs.writeFileSync(path.join(repo, 'tests', 'x.test.mjs'), "import test from 'node:test';\ntest('retired', () => {});\n");
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'retired test');
+  git(repo, 'branch', 'release/sample', 'main');
+  git(repo, 'checkout', '-q', '-b', 'feat/E1', 'release/sample');
+  git(repo, 'rm', '-q', 'tests/x.test.mjs');
+  if (docs) {
+    const dir = path.join(repo, 'docs', 'plans', 'x-E1');
+    const removed = declared ? { removedTests: [{ file: 'tests/x.test.mjs', name: 'retired', why: 'retired on purpose' }] } : {};
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'spec.md'), dataDoc('Spec E1', { ...SPEC_OBJ, ...removed }));
+    fs.writeFileSync(path.join(dir, 'plan.md'), dataDoc('Plan E1', { ...PLAN_OBJ, ...removed }));
+    git(repo, 'add', 'docs/plans/x-E1');
+  }
+  git(repo, 'commit', '-q', '-m', 'E1 T1: retire');
+  git(repo, 'checkout', '-q', 'release/sample');
+  git(repo, 'merge', '-q', '--no-ff', 'feat/E1', '-m', 'merge: E1 in release/sample');
+  const sha = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'checkout', '-q', 'main');
+  return { repo, sha };
+}
+const resumeRemoval = (repo) => runWorkflow(runArgs(repo), { gates: GATE_READ, 'review-log': RESUME_LOG, report: reportWriter(repo) });
+
+pyTest('E64 AC1 resume covered: a deleted test file declared in removedTests and verified at the merge leaves the hard alerts, and the resume goes on to the post-merge', () => {
+  const { repo, sha } = makeInterruptedRemoval();
+  try {
+    const r = resumeRemoval(repo);
+    assert.equal(r.result.results.length, 1, JSON.stringify(r.result));
+    const row = r.result.results[0];
+    assert.equal(row.broken, false, JSON.stringify(r.result.operatorActions));
+    assert.equal(row.merged, true, JSON.stringify(row));
+    assert.deepEqual(row.concerns.filter((c) => c.includes('deleted test files')),
+      [`resume: deleted test files declared in removedTests and verified at the merge ${sha}: tests/x.test.mjs`]);
+    assert.ok(!roles(r.calls).includes('spec-author'), roles(r.calls).join('|'));
+    assert.match(stateRow(repo), /^\| E1 \| on-branch \|/);
+    const runs = removedRuns(r.procs);
+    assert.equal(runs.length, 1, JSON.stringify(runs));
+    assert.deepEqual(runs[0].slice(2, 5), ['removed', '--merge', sha]);
+    assert.match(flag(runs[0], '--nonce'), /^[0-9a-f]{8}:E1:removed-merge$/);
+    assert.deepEqual(['--spec', '--plan'].map((f) => flag(runs[0], f)), ['docs/plans/x-E1/spec.md', 'docs/plans/x-E1/plan.md']);
+    assert.match(fwd(flag(runs[0], '--cwd')), /-wt\/_integracao$/);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 AC1 resume undeclared: the same deletion without removedTests in the spec and the plan of the merge stays broken', () => {
+  const { repo, sha } = makeInterruptedRemoval({ declared: false });
+  try {
+    const r = resumeRemoval(repo);
+    const row = r.result.results[0];
+    assert.equal(row.broken, true, JSON.stringify(r.result));
+    const act = r.result.operatorActions.find((a) => a.kind === 'merge-rejected');
+    assert.ok(act.what.endsWith(`the merge ${sha} weakened the tests: deleted test files: tests/x.test.mjs; removed --merge verified deletedCovered: none`), act.what);
+    assert.ok(!row.concerns.some((c) => c.includes('declared in removedTests and verified')), row.concerns.join('|'));
+    assert.equal(removedRuns(r.procs).length, 1, JSON.stringify(removedRuns(r.procs)));
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 AC1 resume wrong line: finish_block covers nothing from a signed line of another merge, or whose deletedCovered is not a list of strings', () => {
+  const { canon, fnv1a } = loadPure();
+  const sha = 'a'.repeat(40);
+  const head = { tool: 'test-extract', command: 'removed', nonce: 'deadbeef:E1:removed-merge', merge: sha, verified: 1, deletedCovered: ['tests/x.test.mjs'], unverified: [], unverifiedCut: 0 };
+  const signed = (over) => {
+    const rest = { ...head, ...over };
+    return JSON.stringify({ ...rest, digest: fnv1a(JSON.stringify(canon(rest))) });
+  };
+  // the first line is the one of this merge: it shows that the signature and the nonce of the others pass
+  const lines = [{}, { merge: '0'.repeat(40) }, { deletedCovered: 'tests/x.test.mjs' }, { deletedCovered: ['tests/x.test.mjs', 1] }].map(signed);
+  // every step of finish_block around the extractor is simulated: no repository is touched
+  const snippet = [
+    `ROOT = ${JSON.stringify(fwd(PLUGIN))}`,
+    '_load_bridge(ROOT)',
+    "R.root, R.run_tag, R.int_wt, R.test_integrity = ROOT, 'deadbeef', 'int-wt', 'program'",
+    "R.integ_broken, R.baseline, R.accept_red, R.repo, R.wt = None, {}, False, 'repo', 'wt-root'",
+    `LINES = json.loads(${JSON.stringify(JSON.stringify(lines))})`,
+    '_real_cli = run_cli',
+    'def run_cli(argv, *a, **kw):', // only the extractor is simulated: the pure block still runs in node
+    "    if len(argv) > 2 and argv[2] == 'removed':",
+    "        return {'exit': 0, 'stdout': LINES.pop(0), 'stderr': ''}",
+    '    return _real_cli(argv, *a, **kw)',
+    'def measure_integrity(*a):',
+    "    return {'deletedTests': ['tests/x.test.mjs'], 'removedAsserts': 0, 'skipsAdded': 0, 'prodChanged': 0, 'assertsAdded': 0}",
+    'async def _no_fixes(sha):',
+    '    return None',
+    'async def _post(sha, *a):',
+    "    return {'post': sha}",
+    'D = Deliverable.__new__(Deliverable)',
+    "D.E, D.br, D.wt = 'E1', 'feat/E1', 'wt-root/E1'",
+    "D.ap = {'spec': 'docs/plans/x-E1/spec.md', 'plan': 'docs/plans/x-E1/plan.md'}",
+    "D.review_fixes_after_merge, D.post_merge = _no_fixes, _post",
+    "D.mark_broken = lambda why, *a: {'broken': why}",
+    'async def snip():',
+    '    runs = []',
+    '    for _ in range(len(LINES)):',
+    "        D.out = {'concerns': []}",
+    `        res = await D.finish_block(${JSON.stringify(sha)})`,
+    "        runs.append({'res': res, 'concerns': D.out['concerns']})",
+    "    return {'runs': runs, 'left': len(LINES)}",
+  ].join('\n');
+  const r = runWorkflow(undefined, {}, WORKFLOW, snippet);
+  assert.equal(r.snip.left, 0, 'one extractor call per resume');
+  const [own, ...others] = r.snip.runs;
+  assert.deepEqual(own, { res: { post: sha }, concerns: [`resume: deleted test files declared in removedTests and verified at the merge ${sha}: tests/x.test.mjs`] });
+  const refused = { res: { broken: `the merge ${sha} weakened the tests: deleted test files: tests/x.test.mjs; removed --merge not verified: wrong line` }, concerns: [] };
+  assert.deepEqual(others, [refused, refused, refused]);
+});
+
+pyTest('E64 AC1 resume refused: a merge without the spec and the plan is refused by test-extract removed --merge and stays broken with its reason', () => {
+  const { repo, sha } = makeInterruptedRemoval({ docs: false });
+  try {
+    const r = resumeRemoval(repo);
+    const row = r.result.results[0];
+    assert.equal(row.broken, true, JSON.stringify(r.result));
+    const act = r.result.operatorActions.find((a) => a.kind === 'merge-rejected');
+    assert.ok(act.what.endsWith(`the merge ${sha} weakened the tests: deleted test files: tests/x.test.mjs; removed --merge not verified: test-extract refused: spec ausente no merge`), act.what);
+    assert.equal(removedRuns(r.procs).length, 1, JSON.stringify(removedRuns(r.procs)));
   } finally {
     rmAll(repo);
   }

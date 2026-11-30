@@ -2387,16 +2387,39 @@ class Deliverable(object):
         integ = measure_integrity(R.test_integrity, R.repo, '%s/_tmp/%s-integrity-wt' % (R.wt, E), sha, sha + '^1') if R.test_integrity else None
         if not integ or integ['removedAsserts'] < 0:
             o['concerns'].append('resume: the test-count floor was not verified for the merge %s (test integrity %s)' % (sha, 'not measured' if R.test_integrity else 'disabled'))
-        for a in pure('integrityHeuristicAlerts(p)', integ):
+        acked = pure('integrityAckMatches(p.a, p.E, p.s)', {'a': A.get('acceptIntegrityAlerts'), 'E': E, 's': sha})
+        # deleted test files are discounted only through the line test-extract signs for this exact merge (declared in removedTests and verified)
+        covered, decl_note = [], ''
+        if integ and integ['removedAsserts'] >= 0 and integ.get('deletedTests') and not acked:
+            nonce = re.sub(r'[^A-Za-z0-9:._@-]', '_', '%s:%s:removed-merge' % (R.run_tag, E))
+            argv = ['node', R.root + '/scripts/test-extract.mjs', 'removed', '--merge', sha, '--nonce', nonce, '--spec', self.ap['spec'], '--plan', self.ap['plan'], '--cwd', iw]
+            v = _check_run(run_cli(argv)['stdout'], 'test-extract', nonce)
+            d = v.get('data') or {}
+            if not v.get('ok'):
+                why = v.get('why')
+            else:
+                files = d.get('deletedCovered')
+                own = d.get('merge') == sha and isinstance(files, list) and all(isinstance(f, str) for f in files)
+                why = '' if own else 'wrong line'
+            if why:
+                decl_note = '; removed --merge not verified: %s' % why
+            else:
+                covered = d['deletedCovered']
+                decl_note = '; removed --merge verified deletedCovered: %s%s' % (', '.join(covered) or 'none', unv_txt(d))
+        net = pure('integrityNetOfDeclared(p.i, p.c)', {'i': integ, 'c': covered})
+        off = [f for f in integ['deletedTests'] if f in covered] if covered else []
+        if off:
+            o['concerns'].append('resume: deleted test files declared in removedTests and verified at the merge %s: %s' % (sha, ', '.join(off)))
+        for a in pure('integrityHeuristicAlerts(p)', net):
             o['concerns'].append('resume: test integrity of the merge %s: %s' % (sha, a))
-        hard = pure('integrityHardAlerts(p)', integ)
+        hard = pure('integrityHardAlerts(p)', net)
         if hard:
-            if pure('integrityAckMatches(p.a, p.E, p.s)', {'a': A.get('acceptIntegrityAlerts'), 'E': E, 's': sha}):
+            if acked:
                 o['concerns'].append('the operator accepted (acceptIntegrityAlerts) the test integrity alerts of the merge %s: %s' % (sha, '; '.join(hard)))
             else:
                 ack = dict(A.get('acceptIntegrityAlerts') or {}) if isinstance(A.get('acceptIntegrityAlerts'), dict) else {}
                 ack[E] = sha
-                return self.mark_broken('the merge %s weakened the tests: %s' % (sha, '; '.join(hard)), 'conteudo',
+                return self.mark_broken('the merge %s weakened the tests: %s%s' % (sha, '; '.join(hard), decl_note), 'conteudo',
                                         'These alerts come from the merge itself, so a later fix does not clear them on a re-run. Check each one, then either undo it: git -C "%s" revert -m 1 %s, delete the branch %s and the worktree %s, and run again (the deliverable restarts from scratch); or, only if you decide to accept the merge as it is, add acceptIntegrityAlerts:%s yourself to the args and run again with deliverables:["%s"] (the resume args below leave it out on purpose, so they re-measure and stay broken)' % (
                                             iw, sha, self.br, self.wt, json.dumps(ack, separators=(',', ':'), ensure_ascii=True), E))
         return await self.post_merge(sha, 0, self.mark_broken, None)  # commits may exist after the merge
