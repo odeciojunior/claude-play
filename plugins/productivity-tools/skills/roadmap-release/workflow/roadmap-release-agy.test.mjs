@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { loadPure } from './load-pure.mjs';
 
@@ -1837,7 +1838,7 @@ async def snip():
 `;
 const UNIT_GATE = { name: 'unit', cmd: 'node --test', kind: 'tests' };
 const gateRead = (stdout, exit = 0, d = UNIT_GATE) => runWorkflow(undefined, { gates: GATE_READ }, WORKFLOW, GATE_SNIPPET(d, { exit, stdout, stderr: '', ran: true }));
-const FLASH_ANSWER = { total: 3, skipped: 0, failedNames: [] };
+const FLASH_ANSWER = { total: 3, skipped: 0, failedNames: [], fallback: true };
 const okLines = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => `ok ${from + i} - passing test number ${from + i}\n`).join('');
 const tapSummary = (tests, fail) => `# tests ${tests}\n# pass ${tests - fail}\n# fail ${fail}\n# skipped 0\n`;
 const GREEN_TAP = `TAP version 13\n${okLines(1, 5)}${tapSummary(5, 0)}`;
@@ -1879,6 +1880,60 @@ pyTest('E52 AC2: an extract that contradicts the exit stands and does not go to 
   assert.deepEqual(r.snip, { total: 5, skipped: 0, failedNames: [] });
   assert.deepEqual(r.calls, []);
 });
+
+// ---- the output of a tests gate kept for test-extract removed (E64 AC4): read_tests_gate with an out_dir, once per call of `times`.
+const OUT_SNIPPET = (d, r, outDir, times) => `${GATE_SNIPPET(d, r)}
+async def snip():
+    d = json.loads(${JSON.stringify(JSON.stringify(d))})
+    r = json.loads(${JSON.stringify(JSON.stringify(r))})
+    return [await read_tests_gate(d, r, ${JSON.stringify(outDir)}) for _ in range(${times})]
+`;
+const gateKeep = (stdout, outDir, d = UNIT_GATE, times = 1) => runWorkflow(undefined, { gates: GATE_READ }, WORKFLOW, OUT_SNIPPET(d, { exit: 0, stdout, stderr: '', ran: true }, outDir, times));
+const withTmp = (fn) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agyout-'));
+  try {
+    return fn(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+pyTest('E64 AC4 outPath: the output the extractor read is saved under out_dir, one file per call, and the result carries its path and sha256', () => withTmp((dir) => {
+  const outDir = path.join(dir, 'E1-gates'); // it does not exist yet
+  const r = gateKeep(GREEN_TAP, outDir, { ...UNIT_GATE, name: 'unit tests' }, 2);
+  assert.deepEqual(r.calls, []);
+  assert.equal(r.snip.length, 2);
+  for (const g of r.snip) {
+    const { outPath, outSha, ...figures } = g;
+    assert.deepEqual(figures, { total: 5, skipped: 0, failedNames: [] });
+    assert.ok(typeof outPath === 'string' && !outPath.includes('\\'), JSON.stringify(g));
+    assert.equal(path.posix.dirname(outPath), outDir.replace(/\\/g, '/'));
+    assert.match(path.posix.basename(outPath), /^\d+-unit_tests\.out$/);
+    const bytes = fs.readFileSync(outPath);
+    assert.deepEqual(bytes, Buffer.from(GREEN_TAP, 'utf8'));
+    assert.equal(outSha, createHash('sha256').update(bytes).digest('hex'));
+  }
+  assert.notEqual(r.snip[0].outPath, r.snip[1].outPath);
+}));
+
+pyTest('E64 AC4 fallback: the figures of the flash reader are marked fallback, without outPath and with nothing saved', () => withTmp((dir) => {
+  const outDir = path.join(dir, 'E1-gates');
+  for (const [stdout, d] of [['tests 3 pass 3\n', UNIT_GATE], [GREEN_TAP, { ...UNIT_GATE, ignoreFailuresWhenChanged: true }]]) {
+    const r = gateKeep(stdout, outDir, d);
+    assert.deepEqual(roles(r.calls), ['gates']);
+    assert.deepEqual(r.snip, [FLASH_ANSWER]);
+    assert.deepEqual(fs.existsSync(outDir) ? fs.readdirSync(outDir) : [], []);
+  }
+}));
+
+pyTest('E64 AC4 write: an out_dir that cannot be written keeps the figures, without outPath or outSha', () => withTmp((dir) => {
+  const outDir = path.join(dir, 'E1-gates');
+  fs.writeFileSync(outDir, 'a file where the folder would go\n');
+  const r = gateKeep(GREEN_TAP, outDir);
+  assert.deepEqual(r.snip, [{ total: 5, skipped: 0, failedNames: [] }]);
+  assert.deepEqual(r.calls, []);
+  assert.equal(fs.readFileSync(outDir, 'utf8'), 'a file where the folder would go\n');
+}));
 
 // ---- the driver on its own: real captures during a simulated answer, the cited review files and the log of subprocesses (E63)
 pyTest('E63 driver: the capture effect runs capture.mjs from the CAPTURE line, each call records the cited review files and procs holds only the subprocesses of the script', () => {
@@ -2547,4 +2602,507 @@ pyTest('E63 AC6: committed_before and op_tasks leave a local task with no files 
     `${authorizeText('E1:T3@f', 'd3')}tasks already committed on feat/E1: T1; to run before it on resume: T2; each also awaits its own authorization: T5`,
     `${t4}tasks already committed on feat/E1: T1; to run before it on resume: T2; each also awaits its own authorization: T3, T5`,
   ]);
+});
+
+// ---- the floor of removed tests (E64): a real node:test gate over tests/, removedTests in the plan, test-extract removed run for real
+// Without env -u the nested node --test inherits NODE_TEST_CONTEXT and runs no file at all.
+const TAP_GATE = { name: 'tests', cmd: 'env -u NODE_TEST_CONTEXT node --test --test-reporter=tap tests/', kind: 'tests' };
+const TAP_CONFIG = { gates: [TAP_GATE], projectContext: 'sample' };
+const RETIRED = { file: 'tests/x.test.mjs', name: 'retired', why: 'retired on purpose', gate: 'tests' };
+const FLOOR_REFUSED = '. Declare them in removedTests and resume, or restore them';
+const SHA_REFUSED = 'test-extract refused: o sha256 de --output nao e o de --sha';
+// The run repository whose main also holds the test of the evidence of AC1 and a test file with the test T1 retires.
+function makeFloorRepo() {
+  const repo = makeRunRepo();
+  fs.writeFileSync(path.join(repo, 'tests', 'e1.test.mjs'), "import test from 'node:test';\ntest('x', () => {});\n");
+  fs.writeFileSync(path.join(repo, 'tests', 'x.test.mjs'), "import test from 'node:test';\ntest('kept', () => {});\ntest('retired', () => {});\n");
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'floor tests');
+  return repo;
+}
+const removingPlan = () => dataDoc('Plan E1', { ...PLAN2_OBJ(), removedTests: [RETIRED] })
+  .replace('```json data', '## Tarefas\n\n### Tarefa 1: Store\n\nx\n\n### Tarefa 2: Reload\n\nx\n\n```json data');
+// T2 of the scripted implementer without BROKEN.txt: no gate of the branch turns red because of it.
+const greenT2 = (wt) => ({ $effects: tfCommit(wt, 'src/s2.mjs', { 'scripts/smoke.mjs': 'process.exit(0);\n', 'src/s2.mjs': 'export default 2;\n' }, 'E1 T2: reload'), $value: IMPL_DONE() });
+// T1 only removes the test `retired` and adds none, so the total of the gate really falls by one.
+function floorResponses(repo, plan) {
+  const wt = path.join(`${repo}-wt`, 'E1');
+  const files = { 'src/s1.mjs': 'export default 1;\n', 'tests/x.test.mjs': "import test from 'node:test';\ntest('kept', () => {});\n" };
+  return runResponses(repo, { ...planAnswers(repo, plan), implementer: [{ $effects: tfCommit(wt, 'src/s1.mjs', files, 'E1 T1: store'), $value: IMPL_DONE() }, greenT2(wt)] });
+}
+const removedRuns = (procs) => procs.filter((a) => a[0] === 'node' && a[1].endsWith('/scripts/test-extract.mjs') && a[2] === 'removed');
+const flag = (argv, name) => argv[argv.indexOf(name) + 1];
+
+pyTest('E64 AC1 floor declared: a test removed and declared in removedTests passes the branch gates and the merge with the floor discounted', () => {
+  const repo = makeFloorRepo();
+  try {
+    const snippet = [
+      '_floor = Deliverable.removed_floor',
+      'seen = []',
+      'def _watched(self, g, tag, k):',
+      "    gate = next(x for x in g['m']['gates'] if x['name'] == 'tests')",
+      "    with open(gate['outPath'], 'rb') as f:",
+      '        digest = hashlib.sha256(f.read()).hexdigest()',
+      '    res = _floor(self, g, tag, k)',
+      "    seen.append({'gate': gate, 'digest': digest, 'res': res})",
+      '    return res',
+      'async def snip():',
+      '    Deliverable.removed_floor = _watched',
+      '    result = await main()',
+      "    return {'result': result, 'seen': seen, 'removedN': R.deliv['E1'].out.get('removedN')}",
+    ].join('\n');
+    const r = runWorkflow(runArgs(repo, { config: TAP_CONFIG }), floorResponses(repo, removingPlan()), WORKFLOW, snippet);
+    const { result, seen, removedN } = r.snip;
+    const row = result.results[0];
+    assert.equal(row.merged, true, JSON.stringify(row));
+    assert.ok(!roles(r.calls).some((x) => x === 'gates-fix' || x === 'merge-fix'), roles(r.calls).join('|'));
+    assert.equal(seen.length, 1, JSON.stringify(seen));
+    const [{ gate, digest, res }] = seen;
+    assert.equal(digest, gate.outSha, 'the bytes of outPath at the moment of the call');
+    assert.deepEqual([res.ok, res.n], [true, { tests: 1 }], JSON.stringify(res));
+    assert.deepEqual(removedN, { tests: 1 });
+    assert.deepEqual(row.concerns.filter((c) => c.includes('removed tests: ')),
+      [`removed tests: only the total fell: tests: baseline ${gate.total + 1}, branch ${gate.total}, verified 1`]);
+    assert.ok(!row.concerns.some((c) => c.includes('removedTests declared, not needed')), row.concerns.join('|'));
+    const runs = removedRuns(r.procs);
+    assert.equal(runs.length, 1, JSON.stringify(runs));
+    assert.match(flag(runs[0], '--nonce'), /^[0-9a-f]{8}:E1:removed:tests:1$/);
+    assert.deepEqual(['--output', '--sha', '--gate'].map((f) => flag(runs[0], f)), [gate.outPath, gate.outSha, 'tests']);
+    assert.ok(runs[0].includes('--single-tests-gate'), runs[0].join(' '));
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 AC1 floor undeclared: the same removal without removedTests stops at the branch gates, with no gates-fix and no extractor call', () => {
+  const repo = makeFloorRepo();
+  try {
+    const r = runWorkflow(runArgs(repo, { config: TAP_CONFIG }), floorResponses(repo, plan2Text()));
+    const row = r.result.results[0];
+    assert.equal(row.merged, false, JSON.stringify(row));
+    assert.equal(row.failKind, 'conteudo', JSON.stringify(row));
+    const m = /^only the total fell: tests: baseline (\d+), branch (\d+), verified 0 \(none\)\. Declare them in removedTests and resume, or restore them$/.exec(row.error);
+    assert.ok(m, row.error);
+    assert.equal(Number(m[2]), Number(m[1]) - 1, row.error);
+    assert.ok(!roles(r.calls).includes('gates-fix'), roles(r.calls).join('|'));
+    assert.deepEqual(removedRuns(r.procs), []);
+    assert.ok(!isAncestor(repo, 'feat/E1', 'release/sample'));
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 C1 tampered output: a saved gate output changed after the measure is refused by test-extract removed, and nothing is merged', () => {
+  const repo = makeFloorRepo();
+  try {
+    // a later exit gate appends one byte to every saved output; on the baseline the folder does not exist
+    const tamper = { name: 'tamper', cmd: `for f in "${fwd(repo)}-wt/_tmp/E1-gates/"*.out; do if [ -f "$f" ]; then printf x >> "$f"; fi; done; true`, kind: 'exit' };
+    const r = runWorkflow(runArgs(repo, { config: { ...TAP_CONFIG, gates: [TAP_GATE, tamper] } }), floorResponses(repo, removingPlan()));
+    const row = r.result.results[0];
+    assert.equal(row.merged, false, JSON.stringify(row));
+    assert.equal(row.failKind, 'conteudo', JSON.stringify(row));
+    assert.match(row.error, /^only the total fell: tests: baseline \d+, branch \d+, verified 0 \(/);
+    assert.ok(row.error.endsWith(`verified 0 (${SHA_REFUSED})${FLOOR_REFUSED}`), row.error);
+    assert.equal(removedRuns(r.procs).length, 1, JSON.stringify(removedRuns(r.procs)));
+    assert.ok(!roles(r.calls).includes('gates-fix'), roles(r.calls).join('|'));
+    assert.ok(!isAncestor(repo, 'feat/E1', 'release/sample'));
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 AC2 refusal: removed_floor counts 0 for a saved output with another sha256 and for a gate with no output file, which runs no extractor', () => {
+  const repo = makeRepo();
+  try {
+    const cwd = fwd(repo);
+    fs.writeFileSync(path.join(repo, 'tests.out'), GREEN_TAP);
+    const gate = { name: 'tests', ran: true, exit: 0, total: 3, skipped: 0, failedNames: [], outPath: `${cwd}/tests.out`, outSha: createHash('sha256').update('another output').digest('hex') };
+    const { outPath, outSha, ...bare } = gate;
+    const snippet = [
+      `ROOT = ${JSON.stringify(fwd(PLUGIN))}`,
+      '_load_bridge(ROOT)',
+      "R.root, R.run_tag = ROOT, 'deadbeef'",
+      "R.gates = [{'name': 'tests', 'kind': 'tests', 'cmd': 'x'}]",
+      'D = Deliverable.__new__(Deliverable)',
+      `D.E, D.wt, D.sync_at = 'E1', ${JSON.stringify(cwd)}, ${JSON.stringify(git(repo, 'rev-parse', 'HEAD'))}`,
+      "D.spec_abs, D.plan_abs = D.wt + '/spec.md', D.wt + '/plan.md'",
+      "D.my_base = {'tests': {'total': 4, 'skipped': 0, 'failedNames': [], 'exit': 0}}",
+      "D.spec_data, D.plan_removed = {}, [{'file': 'tests/x.test.mjs', 'name': 'retired', 'why': 'retired on purpose', 'gate': 'tests'}]",
+      'async def snip():',
+      `    gates = json.loads(${JSON.stringify(JSON.stringify([gate, bare]))})`,
+      "    return [D.removed_floor({'m': {'gates': [x], 'changedFiles': []}, 'failures': ['tests']}, '', 0) for x in gates]",
+    ].join('\n');
+    const r = runWorkflow(undefined, {}, WORKFLOW, snippet);
+    const refused = (why) => ({ ok: false, msg: `only the total fell: tests: baseline 4, branch 3, verified 0 (${why})${FLOOR_REFUSED}` });
+    assert.deepEqual(r.snip, [refused(SHA_REFUSED), refused('no output file')]);
+    const runs = removedRuns(r.procs);
+    assert.equal(runs.length, 1, JSON.stringify(runs));
+    assert.deepEqual(['--nonce', '--output', '--sha'].map((f) => flag(runs[0], f)), ['deadbeef:E1:removed:tests:1', outPath, outSha]);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 AC2 wrong line: removed_floor counts 0 for a signed line of another gate, output or base, or whose verified is not an integer', () => {
+  const repo = makeRepo();
+  try {
+    const { canon, fnv1a } = loadPure();
+    const cwd = fwd(repo);
+    const base = git(repo, 'rev-parse', 'HEAD');
+    const outSha = createHash('sha256').update(GREEN_TAP).digest('hex');
+    const gate = { name: 'tests', ran: true, exit: 0, total: 3, skipped: 0, failedNames: [], outPath: `${cwd}/tests.out`, outSha };
+    const head = { tool: 'test-extract', command: 'removed', nonce: 'deadbeef:E1:removed:tests:1', gate: 'tests', base, outputSha: outSha, verified: 1, unverified: [], unverifiedCut: 0 };
+    const signed = (over) => {
+      const rest = { ...head, ...over };
+      return JSON.stringify({ ...rest, digest: fnv1a(JSON.stringify(canon(rest))) });
+    };
+    // the first line is the one of this gate: it shows that the signature and the nonce of the others pass
+    const lines = [{}, { gate: 'other' }, { outputSha: createHash('sha256').update('another output').digest('hex') }, { base: '0'.repeat(40) }, { verified: '1' }].map(signed);
+    const snippet = [
+      `ROOT = ${JSON.stringify(fwd(PLUGIN))}`,
+      '_load_bridge(ROOT)',
+      "R.root, R.run_tag = ROOT, 'deadbeef'",
+      "R.gates = [{'name': 'tests', 'kind': 'tests', 'cmd': 'x'}]",
+      'D = Deliverable.__new__(Deliverable)',
+      `D.E, D.wt, D.sync_at = 'E1', ${JSON.stringify(cwd)}, ${JSON.stringify(base)}`,
+      "D.spec_abs, D.plan_abs = D.wt + '/spec.md', D.wt + '/plan.md'",
+      "D.my_base = {'tests': {'total': 4, 'skipped': 0, 'failedNames': [], 'exit': 0}}",
+      "D.spec_data, D.plan_removed = {}, [{'file': 'tests/x.test.mjs', 'name': 'retired', 'why': 'retired on purpose', 'gate': 'tests'}]",
+      `LINES = json.loads(${JSON.stringify(JSON.stringify(lines))})`,
+      '_real_cli = run_cli',
+      'def run_cli(argv, *a, **kw):', // only the extractor is simulated: the pure block still runs in node
+      "    if len(argv) > 2 and argv[2] == 'removed':",
+      "        return {'exit': 0, 'stdout': LINES.pop(0), 'stderr': ''}",
+      '    return _real_cli(argv, *a, **kw)',
+      'async def snip():',
+      `    gate = json.loads(${JSON.stringify(JSON.stringify(gate))})`,
+      "    results = [D.removed_floor({'m': {'gates': [gate], 'changedFiles': []}, 'failures': ['tests']}, '', 0) for _ in range(len(LINES))]",
+      "    return {'results': results, 'left': len(LINES)}",
+    ].join('\n');
+    const r = runWorkflow(undefined, {}, WORKFLOW, snippet);
+    const [own, ...others] = r.snip.results;
+    assert.deepEqual(own, { ok: true, n: { tests: 1 }, msg: 'only the total fell: tests: baseline 4, branch 3, verified 1' });
+    const refused = { ok: false, msg: `only the total fell: tests: baseline 4, branch 3, verified 0 (wrong line)${FLOOR_REFUSED}` };
+    assert.deepEqual(others, [refused, refused, refused, refused]);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 C2 flash read: a lower total read by the flash reader goes to gates-fix and runs no extractor', () => {
+  const repo = makeRunRepo();
+  try {
+    const wt = path.join(`${repo}-wt`, 'E1');
+    const config = { ...RUN_CONFIG, gates: [RUN_CONFIG.gates[1]] }; // only the tests gate, of an unknown format
+    const r = runWorkflow(runArgs(repo, { config }), runResponses(repo, {
+      ...planAnswers(repo, removingPlan()),
+      gates: [{ ...GATE_READ }, { ...GATE_READ, total: 2 }, { ...GATE_READ }], // baseline, branch, after the fix
+      'gates-fix': { $effects: commitEffects(wt, { 'src/fix.mjs': 'export default 0;\n' }, 'E1 gates-fix: x'), $value: IMPL_DONE() },
+      'gates-fix-review': REVIEW_OK({ commitsInRange: 1 }),
+    }));
+    const row = r.result.results[0];
+    assert.equal(row.merged, true, JSON.stringify(row));
+    assert.equal(roles(r.calls).filter((x) => x === 'gates-fix').length, 1, roles(r.calls).join('|'));
+    assert.deepEqual(removedRuns(r.procs), []);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 C3 declared: removedTests declared with green gates is a concern and runs no extractor', () => {
+  const repo = makeRunRepo();
+  try {
+    const implementer = [runResponses(repo).implementer[0], greenT2(path.join(`${repo}-wt`, 'E1'))];
+    const r = runWorkflow(runArgs(repo), runResponses(repo, { ...planAnswers(repo, removingPlan()), implementer }));
+    const row = r.result.results[0];
+    assert.equal(row.merged, true, JSON.stringify(row));
+    assert.deepEqual(row.concerns.filter((c) => c.includes('removed')), ['removedTests declared, not needed']);
+    assert.ok(!roles(r.calls).includes('gates-fix'), roles(r.calls).join('|'));
+    assert.deepEqual(removedRuns(r.procs), []);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+// ---- the finish-merge resume of a merge that deleted a test file (E64): test-extract removed --merge run for real
+// makeInterruptedMerge with another merge: feat/E1 only deletes tests/x.test.mjs and, with `docs`, commits the spec and the plan, which
+// declare the removed test when `declared`. tests/old.test.mjs stays as it is: the alert of its weakening would not be discounted.
+function makeInterruptedRemoval({ docs = true, declared = true } = {}) {
+  const repo = makeRunRepo();
+  fs.writeFileSync(path.join(repo, 'tests', 'x.test.mjs'), "import test from 'node:test';\ntest('retired', () => {});\n");
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'retired test');
+  git(repo, 'branch', 'release/sample', 'main');
+  git(repo, 'checkout', '-q', '-b', 'feat/E1', 'release/sample');
+  git(repo, 'rm', '-q', 'tests/x.test.mjs');
+  if (docs) {
+    const dir = path.join(repo, 'docs', 'plans', 'x-E1');
+    const removed = declared ? { removedTests: [{ file: 'tests/x.test.mjs', name: 'retired', why: 'retired on purpose' }] } : {};
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'spec.md'), dataDoc('Spec E1', { ...SPEC_OBJ, ...removed }));
+    fs.writeFileSync(path.join(dir, 'plan.md'), dataDoc('Plan E1', { ...PLAN_OBJ, ...removed }));
+    git(repo, 'add', 'docs/plans/x-E1');
+  }
+  git(repo, 'commit', '-q', '-m', 'E1 T1: retire');
+  git(repo, 'checkout', '-q', 'release/sample');
+  git(repo, 'merge', '-q', '--no-ff', 'feat/E1', '-m', 'merge: E1 in release/sample');
+  const sha = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'checkout', '-q', 'main');
+  return { repo, sha };
+}
+const resumeRemoval = (repo) => runWorkflow(runArgs(repo), { gates: GATE_READ, 'review-log': RESUME_LOG, report: reportWriter(repo) });
+
+pyTest('E64 AC1 resume covered: a deleted test file declared in removedTests and verified at the merge leaves the hard alerts, and the resume goes on to the post-merge', () => {
+  const { repo, sha } = makeInterruptedRemoval();
+  try {
+    const r = resumeRemoval(repo);
+    assert.equal(r.result.results.length, 1, JSON.stringify(r.result));
+    const row = r.result.results[0];
+    assert.equal(row.broken, false, JSON.stringify(r.result.operatorActions));
+    assert.equal(row.merged, true, JSON.stringify(row));
+    assert.deepEqual(row.concerns.filter((c) => c.includes('deleted test files')),
+      [`resume: deleted test files declared in removedTests and verified at the merge ${sha}: tests/x.test.mjs`]);
+    assert.ok(!roles(r.calls).includes('spec-author'), roles(r.calls).join('|'));
+    assert.match(stateRow(repo), /^\| E1 \| on-branch \|/);
+    const runs = removedRuns(r.procs);
+    assert.equal(runs.length, 1, JSON.stringify(runs));
+    assert.deepEqual(runs[0].slice(2, 5), ['removed', '--merge', sha]);
+    assert.match(flag(runs[0], '--nonce'), /^[0-9a-f]{8}:E1:removed-merge$/);
+    assert.deepEqual(['--spec', '--plan'].map((f) => flag(runs[0], f)), ['docs/plans/x-E1/spec.md', 'docs/plans/x-E1/plan.md']);
+    assert.match(fwd(flag(runs[0], '--cwd')), /-wt\/_integracao$/);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 AC1 resume undeclared: the same deletion without removedTests in the spec and the plan of the merge stays broken', () => {
+  const { repo, sha } = makeInterruptedRemoval({ declared: false });
+  try {
+    const r = resumeRemoval(repo);
+    const row = r.result.results[0];
+    assert.equal(row.broken, true, JSON.stringify(r.result));
+    const act = r.result.operatorActions.find((a) => a.kind === 'merge-rejected');
+    assert.ok(act.what.endsWith(`the merge ${sha} weakened the tests: deleted test files: tests/x.test.mjs; removed --merge verified deletedCovered: none`), act.what);
+    assert.ok(!row.concerns.some((c) => c.includes('declared in removedTests and verified')), row.concerns.join('|'));
+    assert.equal(removedRuns(r.procs).length, 1, JSON.stringify(removedRuns(r.procs)));
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 AC1 resume wrong line: finish_block covers nothing from a signed line of another merge, or whose deletedCovered is not a list of strings', () => {
+  const { canon, fnv1a } = loadPure();
+  const sha = 'a'.repeat(40);
+  const head = { tool: 'test-extract', command: 'removed', nonce: 'deadbeef:E1:removed-merge', merge: sha, verified: 1, deletedCovered: ['tests/x.test.mjs'], unverified: [], unverifiedCut: 0 };
+  const signed = (over) => {
+    const rest = { ...head, ...over };
+    return JSON.stringify({ ...rest, digest: fnv1a(JSON.stringify(canon(rest))) });
+  };
+  // the first line is the one of this merge: it shows that the signature and the nonce of the others pass
+  const lines = [{}, { merge: '0'.repeat(40) }, { deletedCovered: 'tests/x.test.mjs' }, { deletedCovered: ['tests/x.test.mjs', 1] }].map(signed);
+  // every step of finish_block around the extractor is simulated: no repository is touched
+  const snippet = [
+    `ROOT = ${JSON.stringify(fwd(PLUGIN))}`,
+    '_load_bridge(ROOT)',
+    "R.root, R.run_tag, R.int_wt, R.test_integrity = ROOT, 'deadbeef', 'int-wt', 'program'",
+    "R.integ_broken, R.baseline, R.accept_red, R.repo, R.wt = None, {}, False, 'repo', 'wt-root'",
+    `LINES = json.loads(${JSON.stringify(JSON.stringify(lines))})`,
+    '_real_cli = run_cli',
+    'def run_cli(argv, *a, **kw):', // only the extractor is simulated: the pure block still runs in node
+    "    if len(argv) > 2 and argv[2] == 'removed':",
+    "        return {'exit': 0, 'stdout': LINES.pop(0), 'stderr': ''}",
+    '    return _real_cli(argv, *a, **kw)',
+    'def measure_integrity(*a):',
+    "    return {'deletedTests': ['tests/x.test.mjs'], 'removedAsserts': 0, 'skipsAdded': 0, 'prodChanged': 0, 'assertsAdded': 0}",
+    'async def _no_fixes(sha):',
+    '    return None',
+    'async def _post(sha, *a):',
+    "    return {'post': sha}",
+    'D = Deliverable.__new__(Deliverable)',
+    "D.E, D.br, D.wt = 'E1', 'feat/E1', 'wt-root/E1'",
+    "D.ap = {'spec': 'docs/plans/x-E1/spec.md', 'plan': 'docs/plans/x-E1/plan.md'}",
+    "D.review_fixes_after_merge, D.post_merge = _no_fixes, _post",
+    "D.mark_broken = lambda why, *a: {'broken': why}",
+    'async def snip():',
+    '    runs = []',
+    '    for _ in range(len(LINES)):',
+    "        D.out = {'concerns': []}",
+    `        res = await D.finish_block(${JSON.stringify(sha)})`,
+    "        runs.append({'res': res, 'concerns': D.out['concerns']})",
+    "    return {'runs': runs, 'left': len(LINES)}",
+  ].join('\n');
+  const r = runWorkflow(undefined, {}, WORKFLOW, snippet);
+  assert.equal(r.snip.left, 0, 'one extractor call per resume');
+  const [own, ...others] = r.snip.runs;
+  assert.deepEqual(own, { res: { post: sha }, concerns: [`resume: deleted test files declared in removedTests and verified at the merge ${sha}: tests/x.test.mjs`] });
+  const refused = { res: { broken: `the merge ${sha} weakened the tests: deleted test files: tests/x.test.mjs; removed --merge not verified: wrong line` }, concerns: [] };
+  assert.deepEqual(others, [refused, refused, refused]);
+});
+
+pyTest('E64 AC1 resume refused: a merge without the spec and the plan is refused by test-extract removed --merge and stays broken with its reason', () => {
+  const { repo, sha } = makeInterruptedRemoval({ docs: false });
+  try {
+    const r = resumeRemoval(repo);
+    const row = r.result.results[0];
+    assert.equal(row.broken, true, JSON.stringify(r.result));
+    const act = r.result.operatorActions.find((a) => a.kind === 'merge-rejected');
+    assert.ok(act.what.endsWith(`the merge ${sha} weakened the tests: deleted test files: tests/x.test.mjs; removed --merge not verified: test-extract refused: spec ausente no merge`), act.what);
+    assert.equal(removedRuns(r.procs).length, 1, JSON.stringify(removedRuns(r.procs)));
+  } finally {
+    rmAll(repo);
+  }
+});
+
+// ---- the clause of removed tests in the reviews of the plan and of the branch (E64 AC3)
+const SPEC_REMOVED = { file: 'tests/y.test.mjs', name: 'caso antigo', why: 'o caso não existe mais: a opção saiu' };
+const planReviews = (calls) => calls.filter((c) => c.role === 'plan-review');
+const CLAUSE = /\nremovedTests declared \((.*)\): check each entry against the diff; a test declared removed that was renamed, moved or still covers live behavior is a defeito\./;
+
+pyTest('E64 AC3 clause declared: the removedTests of the spec followed by those of the plan are in the plan review and in every final reviewer, and green gates run no extractor', () => {
+  const repo = makeRunRepo();
+  try {
+    const spec = dataDoc('Spec E1', { ...SPEC_OBJ, removedTests: [SPEC_REMOVED] });
+    const implementer = [runResponses(repo).implementer[0], greenT2(path.join(`${repo}-wt`, 'E1'))];
+    const r = runWorkflow(runArgs(repo), runResponses(repo, {
+      ...planAnswers(repo, removingPlan()), 'spec-author': authorWrites(path.join(artDir(repo, 'E1'), 'spec.md'), spec), implementer,
+    }));
+    const row = r.result.results[0];
+    assert.equal(row.merged, true, JSON.stringify(row));
+    const plans = planReviews(r.calls).map((c) => c.prompt);
+    const finals = finalCalls(r.calls).map((c) => stagePrompt(c.prompt));
+    assert.equal(plans.length, 1, roles(r.calls).join('|'));
+    assert.equal(finals.length, 2, 'E1 is CRITICAL: the correctness and the security lens');
+    for (const text of [...plans, ...finals]) {
+      assert.ok(text.includes('removedTests declared ('), text);
+      const m = CLAUSE.exec(text);
+      assert.ok(m, text);
+      assert.deepEqual(JSON.parse(m[1]), [SPEC_REMOVED, RETIRED]);
+      assert.ok(m[1].includes(SPEC_REMOVED.why), `the non-ASCII text is not escaped: ${m[1]}`);
+    }
+    for (const text of plans) {
+      const [at, tasks, measure] = ['removedTests declared (', 'THE TASKS THE CODE ACTS ON', '\nMeasure:'].map((s) => text.indexOf(s));
+      assert.ok(tasks >= 0 && measure >= 0, text);
+      assert.ok(at > tasks && at < measure, `clause at ${at}, tasks at ${tasks}, Measure at ${measure}`);
+    }
+    for (const text of finals) {
+      const [at, alerts] = ['removedTests declared (', '\nAlerts:'].map((s) => text.indexOf(s));
+      assert.ok(alerts >= 0, text);
+      assert.ok(at > alerts, `clause at ${at}, Alerts at ${alerts}`);
+    }
+    assert.ok(row.concerns.includes('removedTests declared, not needed'), row.concerns.join('|'));
+    assert.deepEqual(removedRuns(r.procs), []);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 AC3 clause absent: without removedTests no review of the plan or of the branch carries the clause', () => {
+  const repo = makeRunRepo();
+  try {
+    const r = runWorkflow(runArgs(repo), runResponses(repo));
+    const reviews = [...planReviews(r.calls), ...finalCalls(r.calls)];
+    assert.equal(reviews.length, 3, roles(r.calls).join('|'));
+    for (const c of reviews) assert.ok(!c.prompt.includes('removedTests declared'), c.prompt);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+// ---- the frozen plan read with --no-spec and the review skips tied to the blob (E64 REQ-029, REQ-057)
+// A snippet preamble: a Deliverable of E1 whose worktree is `cwd`, with the attributes the spec and plan loads read.
+const loadSnippet = (cwd) => [
+  `ROOT = ${JSON.stringify(fwd(PLUGIN))}`,
+  '_load_bridge(ROOT)',
+  "R.root, R.rm = ROOT, 'docs/plans/roadmap-x/'",
+  'D = Deliverable.__new__(Deliverable)',
+  `D.E, D.wt, D.card, D.spec_data = 'E1', ${JSON.stringify(cwd)}, {}, {}`,
+  "D.ap = {'spec': 'docs/plans/x-E1/spec.md', 'plan': 'docs/plans/x-E1/plan.md'}",
+  "D.spec_tool, D.plan_tool = ROOT + '/scripts/spec-tool.mjs', ROOT + '/scripts/plan-tool.mjs'",
+  "D.spec_abs, D.plan_abs, D.rm_abs = D.wt + '/' + D.ap['spec'], D.wt + '/' + D.ap['plan'], D.wt + '/docs/plans/roadmap-x'",
+];
+
+pyTest('E64 REQ-029 frozen: load_plan(False) checks and emits the plan with --no-spec, and the default load with --spec', () => {
+  const repo = makeRepo();
+  try {
+    const dir = path.join(repo, 'docs', 'plans', 'x-E1');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'plan.md'), planText());
+    // the spec was edited after the plan: AC2, which the plan covers, is gone
+    fs.writeFileSync(path.join(dir, 'spec.md'), dataDoc('Spec E1', { ...SPEC_OBJ, acceptance: [SPEC_OBJ.acceptance[0]] }));
+    const snippet = [
+      ...loadSnippet(fwd(repo)),
+      'async def snip():',
+      "    return [D.load_plan(False)['ok'], D.load_plan()['ok']]",
+    ].join('\n');
+    const r = runWorkflow(undefined, {}, WORKFLOW, snippet);
+    const runs = r.procs.filter((a) => a[0] === 'node' && a[1].endsWith('/scripts/plan-tool.mjs'));
+    assert.deepEqual(runs.map((a) => a[2]), ['check', 'emit', 'check', 'emit']);
+    for (const a of runs.slice(0, 2)) assert.ok(a.includes('--no-spec') && !a.includes('--spec'), a.join(' '));
+    for (const a of runs.slice(2)) assert.ok(a.includes('--spec') && !a.includes('--no-spec'), a.join(' '));
+    assert.deepEqual(r.snip, [true, false], 'the frozen plan loads, and the same plan does not load against the edited spec');
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 REQ-057 blob: load_spec returns the blob of the spec on HEAD, and an empty one for a spec that is not committed', () => {
+  const repo = makeRepo();
+  try {
+    const dir = path.join(repo, 'docs', 'plans', 'x-E1');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'spec.md'), specText());
+    git(repo, 'add', 'docs/plans/x-E1/spec.md');
+    git(repo, 'commit', '-q', '-m', 'E1: spec');
+    const blob = git(repo, 'rev-parse', 'HEAD:docs/plans/x-E1/spec.md');
+    // the file on disk moves on after the commit: the blob stays the one of HEAD
+    fs.writeFileSync(path.join(dir, 'spec.md'), specText('Spec E1 (edited)'));
+    fs.writeFileSync(path.join(dir, 'draft.md'), specText('Spec E1 (draft)'));
+    const snippet = [
+      ...loadSnippet(fwd(repo)),
+      'async def snip():',
+      "    committed = D.load_spec()['blob']",
+      "    D.ap['spec'] = 'docs/plans/x-E1/draft.md'",
+      "    D.spec_abs = D.wt + '/' + D.ap['spec']",
+      "    return [committed, D.load_spec()['blob']]",
+    ].join('\n');
+    const r = runWorkflow(undefined, {}, WORKFLOW, snippet);
+    assert.deepEqual(r.snip, [blob, '']);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 REQ-057 skip: a review is skipped only when the blob measured now is the one recorded for its stage', () => {
+  const [A, B] = ['a'.repeat(40), 'b'.repeat(40)];
+  // recorded.plan.spec is B: the plan stage compares recorded.plan.plan
+  const k0 = { recorded: { schema: 'run/1', spec: { spec: A }, plan: { spec: B, plan: A } } };
+  const none = { recorded: { schema: 'run/1' } };
+  const cases = [
+    [null, A], // no record read
+    [{ recorded: null }, A],
+    [none, A], // the stage is absent
+    [none, null],
+    // a stage that is not an object counts as absent, as in the .js
+    ...[A, 5, true, [A]].map((v) => [{ recorded: { schema: 'run/1', spec: v, plan: v } }, A]),
+    [{ recorded: { schema: 'run/1', spec: { spec: '' }, plan: { plan: '' } } }, ''],
+    [k0, ''], // the blob was not measured
+    [k0, B], // another blob
+    [k0, A],
+  ];
+  const snippet = [
+    'D = Deliverable.__new__(Deliverable)',
+    'async def snip():',
+    `    cases = json.loads(${JSON.stringify(JSON.stringify(cases))})`,
+    "    return [[D.skip_ok(stage, blob, k0) for k0, blob in cases] for stage in ('spec', 'plan')]",
+  ].join('\n');
+  const r = runWorkflow(undefined, {}, WORKFLOW, snippet);
+  const expected = cases.map((c, i) => i === cases.length - 1);
+  assert.deepEqual(r.snip, [expected, expected]);
+  // the two skips of run() ask for it
+  const lines = lf(fs.readFileSync(WORKFLOW, 'utf8')).split('\n');
+  for (const [stage, call] of [['spec', "self.skip_ok('spec', spec_load.get('blob'), k0)"], ['plan', "self.skip_ok('plan', self.plan.get('planBlob'), k0)"]]) {
+    const own = lines.filter((l) => l.includes(`${stage}_skip = self.skip_rev('${stage}'`));
+    assert.equal(own.length, 1, stage);
+    assert.ok(own[0].includes(call), own[0]);
+  }
 });

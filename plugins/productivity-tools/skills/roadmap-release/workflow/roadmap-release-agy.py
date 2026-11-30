@@ -20,6 +20,7 @@
 # (flash), committed by the script, and in run mode the git truth of verify-run.mjs check (run by subprocess).
 # Resume needs no replay: each deliverable rebuilds its progress from the roadmap, its branch and its worktree (the run record skips
 # the reviews of an unchanged spec and plan, the task commits mark the tasks done, an interrupted merge is validated and documented).
+import hashlib
 import inspect
 import json
 import os
@@ -664,17 +665,35 @@ def tail_text(s, n=3000):
 
 
 # ---------------------------------------------------------------- gates: measured by run_shell, judged by the script
-async def read_tests_gate(d, r):
+def keep_output(out_dir, name, text):
+    """The output the extractor read, saved for test-extract removed: { outPath, outSha } (the sha256 of the bytes written). {} when it
+    cannot be written: the measure stands and the gate has no output file."""
+    R.out_seq = getattr(R, 'out_seq', 0) + 1
+    path = '%s/%d-%s.out' % (slash(out_dir), R.out_seq, re.sub(r'[^A-Za-z0-9._-]', '_', str(name)))
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+    except OSError:
+        return {}
+    return {'outPath': path, 'outSha': hashlib.sha256(text.encode('utf-8')).hexdigest()}
+
+
+async def read_tests_gate(d, r, out_dir=None):
     """A tests gate: the exit is the script's own; the numbers of its output come first from the deterministic extractor (run_test_extract
     over the whole stdout), before the flash reader, and the extract stands even when it contradicts the exit (validMeasure refuses it
     later), as in gateFromCapture of the .js. The flash reader (no tools) runs only for an unknown format, a failed extractor, an extract
-    without total or failedNames, or a gate with ignoreFailuresWhenChanged. None when unreadable."""
+    without total or failedNames, or a gate with ignoreFailuresWhenChanged. With out_dir, an extract that stands comes with outPath and
+    outSha of the saved output; the figures of the flash reader are marked fallback and never carry them. None when unreadable."""
     e = run_test_extract(ROOT, r['stdout'], r['exit'])
     ign = d.get('ignoreFailuresWhenChanged')
     if ((ign is None or ign is False) and isinstance(e, dict) and e.get('format') != 'unknown'
             and type(e.get('total')) is int and isinstance(e.get('failedNames'), list)):
         sk = e.get('skipped')
-        return {'total': e['total'], 'skipped': sk if type(sk) is int else 0, 'failedNames': [str(x) for x in e['failedNames']]}
+        out = {'total': e['total'], 'skipped': sk if type(sk) is int else 0, 'failedNames': [str(x) for x in e['failedNames']]}
+        if out_dir:
+            out.update(keep_output(out_dir, d.get('name'), r['stdout']))
+        return out
     text = tail_text(r['stdout'] + (('\n' + r['stderr']) if r['stderr'].strip() else ''), 4000)
     prompt = ('GATE OUTPUT READER (read-only; run nothing, change nothing, no tools needed). The gate "%s" (kind tests) ran `%s` and exited %s. '
               'Read its output below and return { name, ran: true, exit: %s, total, skipped, failedNames }: total = tests executed, skipped = tests skipped, '
@@ -685,11 +704,11 @@ async def read_tests_gate(d, r):
         g = await call_agent('gates', prompt, SCHEMAS['S_GATE'])
         if isinstance(g, dict) and type(g.get('total')) is int:
             sk = g.get('skipped')
-            return {'total': g['total'], 'skipped': sk if type(sk) is int else 0, 'failedNames': [str(x) for x in (g.get('failedNames') or [])]}
+            return {'total': g['total'], 'skipped': sk if type(sk) is int else 0, 'failedNames': [str(x) for x in (g.get('failedNames') or [])], 'fallback': True}
     return None
 
 
-async def measure_defs(defs, wt, rng):
+async def measure_defs(defs, wt, rng, out_dir=None):
     """One group of gates in `wt`: headSha and clean BEFORE any command, the state preparation of the gates that need a lock, then every
     command by run_shell. Returns { headSha, clean, gates, changedFiles, log } or None when a tests gate could not be read."""
     head = git_in(wt, 'rev-parse', 'HEAD')['stdout'].strip()
@@ -709,7 +728,7 @@ async def measure_defs(defs, wt, rng):
         r = sh(d['cmd'], wt)
         g = {'name': d['name'], 'ran': r['ran'], 'exit': r['exit']}
         if r['ran'] and d.get('kind') == 'tests':
-            t = await read_tests_gate(d, r)
+            t = await read_tests_gate(d, r, out_dir)
             if t is None:
                 return None
             g.update(t)
@@ -720,12 +739,12 @@ async def measure_defs(defs, wt, rng):
     return {'headSha': head, 'clean': clean, 'gates': res, 'changedFiles': changed, 'log': '\n---\n'.join(logs)}
 
 
-async def measure_all(wt, exp=None, rng=None):
+async def measure_all(wt, exp=None, rng=None, out_dir=None):
     """Every gate of the run, one group after the other (the unlocked group first). A group that does not make a valid measure (dirty tree,
     wrong commit, a gate missing, exit and failing names in disagreement) makes the whole measure None."""
     parts = []
     for g in pure('gateGroups(p)', R.gates):
-        m = await measure_defs(g['defs'], wt, rng)
+        m = await measure_defs(g['defs'], wt, rng, out_dir)
         if not m or not pure('validMeasure(p.m, p.e, p.d)', {'m': m, 'e': exp, 'd': g['defs']}):
             return None
         m['headSha'] = str(m['headSha']).strip().lower()
@@ -740,9 +759,9 @@ async def measure_all(wt, exp=None, rng=None):
     return {'headSha': parts[0]['headSha'], 'clean': True, 'gates': [g for x in parts for g in x['gates']], 'changedFiles': changed, 'log': '\n---\n'.join(x['log'] for x in parts)}
 
 
-async def run_gates(wt, base=None, exp=None, rng=None):
+async def run_gates(wt, base=None, exp=None, rng=None, out_dir=None):
     """gates() of the .js: { m, ok, nullAgent, failures, summary }. The verdict is the script's, over the numbers it measured."""
-    m = await measure_all(wt, exp, rng or '%s...HEAD' % R.target)
+    m = await measure_all(wt, exp, rng or '%s...HEAD' % R.target, out_dir)
     if not m:
         return {'m': None, 'ok': False, 'nullAgent': True, 'failures': [], 'summary': 'measurement null or invalid (dirty tree, wrong commit, a missing gate or exit and failing names in disagreement)'}
     b = base if base is not None else R.baseline
@@ -752,6 +771,12 @@ async def run_gates(wt, base=None, exp=None, rng=None):
 
 def base_txt():
     return pure("p.d.map(g => g.name + ': ' + resultTxt(p.b[g.name])).join(' | ')", {'d': R.gates, 'b': R.baseline})
+
+
+def unv_txt(d):
+    """unvTxt of the .js, which lives outside the pure block: the declared tests a test-extract removed line did not verify."""
+    cut = d.get('unverifiedCut') or 0
+    return ''.join('; %s::%s (%s)' % (x.get('file'), x.get('name'), x.get('reason')) for x in (d.get('unverified') or [])) + ('; %s more' % cut if cut > 0 else '')
 
 
 def measure_integrity(program, repo, tmp_dir, rev, base):
@@ -1034,6 +1059,8 @@ class Deliverable(object):
         self.plan = None
         self.spec_ref = None
         self.plan_ref = None
+        self.spec_data = {}  # the data of the last spec load that worked
+        self.plan_removed = []  # removedTests of the plan in use
         self.setup_ok = False
         self.card_ac = pure('p.map(a => ({ id: a.id, text: a.text, tag: parseVerifyTag(a.text) }))', self.card.get('acceptance') or [])
         self.card_ref = 'card %s in %s (section %s; REQs %s; depends on %s%s)' % (E, R.strat, E, ', '.join(self.card.get('reqs') or []), ', '.join(self.card.get('deps') or []) or '-', '; CRITICAL' if self.card.get('critical') else '')
@@ -1199,6 +1226,12 @@ class Deliverable(object):
             return True
         return False
 
+    def skip_ok(self, stage, blob, k0):
+        """The blob comparison of specSkip and planSkip of the .js: the blob measured now is the one the record holds for the stage."""
+        entry = ((k0 or {}).get('recorded') or {}).get(stage)
+        recorded = entry.get(stage) if isinstance(entry, dict) else None  # a stage that is not an object counts as absent
+        return bool(blob) and blob == recorded
+
     # ---- tool loads (spec-tool and plan-tool by subprocess)
     def _head_clean(self):
         head = git_in(self.wt, 'rev-parse', 'HEAD')['stdout'].strip()
@@ -1208,14 +1241,19 @@ class Deliverable(object):
     def load_spec(self):
         ck = run_cli(['node', self.spec_tool, 'check', self.spec_abs, '--roadmap', self.rm_abs, '--json'])
         em = run_cli(['node', self.spec_tool, 'emit', self.spec_abs, '--roadmap', self.rm_abs])
+        rp = git_in(self.wt, 'rev-parse', 'HEAD:' + self.ap['spec'])
+        blob = rp['stdout'].strip() if rp['exit'] == 0 else ''
         head, clean = self._head_clean()
         t = {'checkExit': ck['exit'], 'checkStdout': ck['stdout'], 'emitExit': em['exit'], 'emitStdout': em['stdout'], 'head': head, 'clean': clean}
         v = pure('checkSpecLoad(p.t, p.E, p.card)', {'t': t, 'E': self.E, 'card': self.card})
         v['head'] = head
+        v['blob'] = blob if re.match(r'^[0-9a-f]{40,64}$', blob) else ''
+        if v.get('ok'):
+            self.spec_data = v.get('data') or {}
         return v
 
     def load_plan(self, use_spec=True):
-        extra = ['--spec', self.spec_abs] if use_spec else []
+        extra = ['--spec', self.spec_abs] if use_spec else ['--no-spec']  # without a flag plan-tool reads data.spec
         ck = run_cli(['node', self.plan_tool, 'check', self.plan_abs] + extra + ['--json'])
         em = run_cli(['node', self.plan_tool, 'emit', self.plan_abs] + extra)
         blob = git_in(self.wt, 'rev-parse', 'HEAD:' + self.ap['plan'])
@@ -1226,7 +1264,19 @@ class Deliverable(object):
         return v
 
     def plan_from(self, ld, blob, reused):
+        self.plan_removed = ld['plan'].get('removedTests') or []
         return {'planPath': self.ap['plan'], 'planBlob': blob, 'reused': reused, 'tasks': pure('tasksFromPlan(p)', ld['plan']), 'ac': pure('evidenceFromPlan(p)', ld['plan'])}
+
+    def declared(self):
+        """declared() of the .js: removedTests of the spec followed by removedTests of the plan."""
+        return list(self.spec_data.get('removedTests') or []) + self.plan_removed
+
+    def rm_clause(self):
+        """RM_CLAUSE() of the .js, for the reviews of the plan and of the branch; empty when nothing is declared."""
+        declared = self.declared()
+        if not declared:
+            return ''
+        return '\nremovedTests declared (%s): check each entry against the diff; a test declared removed that was renamed, moved or still covers live behavior is a defeito.' % pure('JSON.stringify(p)', declared)
 
     def plan_gaps(self):
         return pure(PURE_PLAN_GAPS_JS, {'plan': {'tasks': self.plan['tasks'], 'ac': self.plan['ac']}, 'cardAc': self.card_ac, 'blq': R.blq, 'taskLocks': R.task_locks})
@@ -1742,9 +1792,9 @@ class Deliverable(object):
             rs = []
             diff = self.final_diff(rnd)  # one package per round, read by every lens
             for lens in (['correctness', 'security'] if card.get('critical') else ['all']):
-                prompt = '%s\n\nMode: review, lens: %s. %s\nSpec %s, plan %s, %s.%s%s' % (
+                prompt = '%s\n\nMode: review, lens: %s. %s\nSpec %s, plan %s, %s.%s%s%s' % (
                     self.C(), lens, diff, self.spec['specPath'], self.plan['planPath'], self.card_ref,
-                    ('\nAlerts: %s.' % '; '.join(alerts)) if alerts else '', ('\nPrevious issues (%s):\n%s' % (repeat_rule(), prev)) if prev else '')
+                    ('\nAlerts: %s.' % '; '.join(alerts)) if alerts else '', self.rm_clause(), ('\nPrevious issues (%s):\n%s' % (repeat_rule(), prev)) if prev else '')
                 x = await self.ask_ro('final-reviewer', prompt, 'S_REVIEW', body=body)
                 if not x:
                     return None
@@ -1817,15 +1867,60 @@ class Deliverable(object):
         self.annotate_human()
         return {'ok': not problems, 'summary': '\n'.join(problems)}
 
+    def removed_floor(self, g, tag, k):
+        """removedFloor of the .js, for tests gates failing only by a lower total: each one is discounted by what test-extract removed verifies
+        in the saved output of its gate (0, without running it, when nothing is declared for the gate or it has no output file), and allPass
+        judges the gates again over those numbers. Returns { ok, n, msg } or { ok: False, msg }."""
+        one = pure("p.filter(d => d.kind === 'tests' && !d.invariant && !d.ignoreFailuresWhenChanged).length === 1", R.gates)
+        n = {}
+        notes = []
+        for name in g['failures']:
+            r = pure('gateResult(p.m, p.g)', {'m': g['m'], 'g': name})
+            nonce = re.sub(r'[^A-Za-z0-9:._@-]', '_', '%s:%s:removed:%s%s:%d' % (R.run_tag, self.E, tag, name, k + 1))
+            d = {}
+            if not any('gate' not in e or e['gate'] == name for e in self.declared()):
+                why = 'none'
+            elif not r.get('outPath') or not r.get('outSha'):
+                why = 'no output file'
+            else:
+                argv = ['node', R.root + '/scripts/test-extract.mjs', 'removed', '--nonce', nonce, '--spec', self.spec_abs, '--plan', self.plan_abs,
+                        '--base', self.sync_at, '--cwd', self.wt, '--output', r['outPath'], '--sha', r['outSha'], '--gate', name]
+                if one:
+                    argv.append('--single-tests-gate')
+                v = _check_run(run_cli(argv)['stdout'], 'test-extract', nonce)
+                if not v.get('ok'):
+                    why = v.get('why')
+                else:
+                    d = v['data']
+                    own = d.get('outputSha') == r['outSha'] and d.get('gate') == name and d.get('base') == self.sync_at and type(d.get('verified')) is int
+                    why = '' if own else 'wrong line'
+            n[name] = 0 if why else d['verified']
+            notes.append('%s: baseline %s, branch %s, verified %s%s' % (name, self.my_base[name].get('total'), r.get('total'), n[name], ' (%s)' % why if why else unv_txt(d)))
+        msg = 'only the total fell: %s' % ' | '.join(notes)
+        verdict = pure('allPass(p.d, p.m, p.b, p.c, p.n)', {'d': R.gates, 'm': g['m'], 'b': self.my_base, 'c': g['m']['changedFiles'], 'n': n})
+        if verdict['ok']:
+            return {'ok': True, 'n': n, 'msg': msg}
+        return {'ok': False, 'msg': '%s. Declare them in removedTests and resume, or restore them' % msg}
+
     async def branch_gates(self, tag, first_exp):
         E, o, wt = self.E, self.out, self.wt
         exp = first_exp
         k = 0
         while True:
-            g = await run_gates(wt, self.my_base, exp)
+            g = await run_gates(wt, self.my_base, exp, out_dir='%s/_tmp/%s-gates' % (R.wt, E))
             o['gates'] = g['summary']
+            o['removedN'] = {}
             if g['nullAgent']:
                 return {'ok': False, 'kind': 'infra', 'msg': 'gates: %s' % g['summary']}
+            if not g['ok'] and set(g['failures']) <= set(pure('totalOnlyGates(p.d, p.m, p.b, p.c)', {'d': R.gates, 'm': g['m'], 'b': self.my_base, 'c': g['m']['changedFiles']})):
+                rf = self.removed_floor(g, tag, k)
+                if not rf['ok']:
+                    return {'ok': False, 'kind': 'conteudo', 'msg': rf['msg']}
+                o['removedN'] = rf['n']
+                o['concerns'].append('%sremoved tests: %s' % (tag, rf['msg']))
+                g = dict(g, ok=True)
+            elif g['ok'] and self.declared():
+                o['concerns'].append('%sremovedTests declared, not needed' % tag)
             fail_text = 'gates not green (%s): %s' % (', '.join(g['failures']), g['summary'])
             if g['ok']:
                 o['brM'] = g['m']
@@ -2064,7 +2159,7 @@ class Deliverable(object):
         exp = first_exp
         k = 0
         while True:
-            floor = pure('mergeFloor(p.b, p.m)', {'b': R.baseline, 'm': o.get('brM')})
+            floor = pure('mergeFloor(p.b, p.m, p.n)', {'b': R.baseline, 'm': o.get('brM'), 'n': o.get('removedN')})
             g = await run_gates(iw, floor, exp, '%s^1..HEAD' % merge_commit)
             if g['ok']:
                 break
@@ -2308,16 +2403,39 @@ class Deliverable(object):
         integ = measure_integrity(R.test_integrity, R.repo, '%s/_tmp/%s-integrity-wt' % (R.wt, E), sha, sha + '^1') if R.test_integrity else None
         if not integ or integ['removedAsserts'] < 0:
             o['concerns'].append('resume: the test-count floor was not verified for the merge %s (test integrity %s)' % (sha, 'not measured' if R.test_integrity else 'disabled'))
-        for a in pure('integrityHeuristicAlerts(p)', integ):
+        acked = pure('integrityAckMatches(p.a, p.E, p.s)', {'a': A.get('acceptIntegrityAlerts'), 'E': E, 's': sha})
+        # deleted test files are discounted only through the line test-extract signs for this exact merge (declared in removedTests and verified)
+        covered, decl_note = [], ''
+        if integ and integ['removedAsserts'] >= 0 and integ.get('deletedTests') and not acked:
+            nonce = re.sub(r'[^A-Za-z0-9:._@-]', '_', '%s:%s:removed-merge' % (R.run_tag, E))
+            argv = ['node', R.root + '/scripts/test-extract.mjs', 'removed', '--merge', sha, '--nonce', nonce, '--spec', self.ap['spec'], '--plan', self.ap['plan'], '--cwd', iw]
+            v = _check_run(run_cli(argv)['stdout'], 'test-extract', nonce)
+            d = v.get('data') or {}
+            if not v.get('ok'):
+                why = v.get('why')
+            else:
+                files = d.get('deletedCovered')
+                own = d.get('merge') == sha and isinstance(files, list) and all(isinstance(f, str) for f in files)
+                why = '' if own else 'wrong line'
+            if why:
+                decl_note = '; removed --merge not verified: %s' % why
+            else:
+                covered = d['deletedCovered']
+                decl_note = '; removed --merge verified deletedCovered: %s%s' % (', '.join(covered) or 'none', unv_txt(d))
+        net = pure('integrityNetOfDeclared(p.i, p.c)', {'i': integ, 'c': covered})
+        off = [f for f in integ['deletedTests'] if f in covered] if covered else []
+        if off:
+            o['concerns'].append('resume: deleted test files declared in removedTests and verified at the merge %s: %s' % (sha, ', '.join(off)))
+        for a in pure('integrityHeuristicAlerts(p)', net):
             o['concerns'].append('resume: test integrity of the merge %s: %s' % (sha, a))
-        hard = pure('integrityHardAlerts(p)', integ)
+        hard = pure('integrityHardAlerts(p)', net)
         if hard:
-            if pure('integrityAckMatches(p.a, p.E, p.s)', {'a': A.get('acceptIntegrityAlerts'), 'E': E, 's': sha}):
+            if acked:
                 o['concerns'].append('the operator accepted (acceptIntegrityAlerts) the test integrity alerts of the merge %s: %s' % (sha, '; '.join(hard)))
             else:
                 ack = dict(A.get('acceptIntegrityAlerts') or {}) if isinstance(A.get('acceptIntegrityAlerts'), dict) else {}
                 ack[E] = sha
-                return self.mark_broken('the merge %s weakened the tests: %s' % (sha, '; '.join(hard)), 'conteudo',
+                return self.mark_broken('the merge %s weakened the tests: %s%s' % (sha, '; '.join(hard), decl_note), 'conteudo',
                                         'These alerts come from the merge itself, so a later fix does not clear them on a re-run. Check each one, then either undo it: git -C "%s" revert -m 1 %s, delete the branch %s and the worktree %s, and run again (the deliverable restarts from scratch); or, only if you decide to accept the merge as it is, add acceptIntegrityAlerts:%s yourself to the args and run again with deliverables:["%s"] (the resume args below leave it out on purpose, so they re-measure and stay broken)' % (
                                             iw, sha, self.br, self.wt, json.dumps(ack, separators=(',', ':'), ensure_ascii=True), E))
         return await self.post_merge(sha, 0, self.mark_broken, None)  # commits may exist after the merge
@@ -2391,7 +2509,7 @@ class Deliverable(object):
             sl = state['spec_load']
             return [{'severity': 'critical', 'category': 'defeito', 'description': sl.get('why')}] if sl.get('checkFailed') else []
 
-        spec_skip = self.skip_rev('spec', spec_reused and not spec_load.get('checkFailed'), k0)
+        spec_skip = self.skip_rev('spec', spec_reused and self.skip_ok('spec', spec_load.get('blob'), k0) and not spec_load.get('checkFailed'), k0)
 
         async def spec_review(rnd, prev, reviewer=None, extra=None):
             prompt = ('%s\n\nReview (read-only) the spec %s/%s of deliverable %s against the %s, %s/%srequirements.md, %s/%sdecisions.md and the decisions cited in the PROJECT block (or the file it points to).\n'
@@ -2559,16 +2677,16 @@ class Deliverable(object):
                 return []
             return [{'severity': 'critical', 'category': 'defeito', 'description': 'planBlob reported by the plan load (%s) differs from the blob measured by the reviewer (%s); the plan file changed after the load' % (json.dumps(reported), json.dumps(m))}]
 
-        plan_skip = self.skip_rev('plan', spec_skip and self.plan['reused'] and not self.plan_gaps(), k0)
+        plan_skip = self.skip_rev('plan', spec_skip and self.plan['reused'] and self.skip_ok('plan', self.plan.get('planBlob'), k0) and not self.plan_gaps(), k0)
 
         async def plan_review(rnd, prev, reviewer=None, extra=None):
             pl = self.plan
             prompt = ('%s\n\nReview (read-only) the plan %s/%s against the spec %s/%s and the %s.\n'
                       'Blocks (defeito): an acceptance criterion with no task or no test; a task with no verification command; a command that does not exist or does not run in the MEASURED ENVIRONMENT (check scripts, paths and flags in the repository); wrong needsLock; wrong task order; a missing "**Roadmap:** %s" line in the header; a task that edits the roadmap folder %s; an evidence command that does not prove its criterion; a testable criterion labelled human or blocked; a {verify: ...} command of the card replaced instead of kept; a task tier or reviewTier that contradicts the blast radius (opus reviewTier is only for blast radius 2); a task with no boolean external declaration, or an external task with no externalDedupe (how running it twice avoids a duplicate effect); a task whose steps touch anything outside the branch but which declares external false; a task with noCommit true whose steps change or commit a file; an evidence row whose command touches anything outside the branch but which declares external false; an evidence row with a command and no boolean external, or an external one with no externalDedupe; an external effect that the card or the spec requires (a delivery, a send, a deploy) and that no task declared external performs, except merging the target into the integration branch and pushing it, which are the owner\'s (a criterion that needs them is a human act) (defeito, critical); a task of the plan, or an external effect, marked to run after the merge, in the integration worktree or in the target (defeito, critical); a canonical gate changed (decisao, critical).\n'
-                      'THE TASKS THE CODE ACTS ON (read by the script from the plan-tool emit, whose integrity digest it checked; these external and noCommit flags and the files lists decide what is held and how many commits a task must leave, so compare each one with the plan file, and a flag or list that differs from the file is a defect): %s%s\n'
+                      'THE TASKS THE CODE ACTS ON (read by the script from the plan-tool emit, whose integrity digest it checked; these external and noCommit flags and the files lists decide what is held and how many commits a task must leave, so compare each one with the plan file, and a flag or list that differs from the file is a defect): %s%s%s\n'
                       'Measure: headSha, clean, %s, measuredPlanBlob = the output of git -C "%s" rev-parse "HEAD:%s", run by you; do not copy it from the plan load.\n%s') % (
                 self.C(), wt, pl['planPath'], wt, self.spec['specPath'], self.card_ref, R.rm, R.rm, json.dumps({'tasks': pl['tasks']}, ensure_ascii=True),
-                ('\nIssues from the previous round (%s):\n%s' % (repeat_rule(), prev)) if prev else '', r_count, wt, pl['planPath'], NO_ASK)
+                ('\nIssues from the previous round (%s):\n%s' % (repeat_rule(), prev)) if prev else '', self.rm_clause(), r_count, wt, pl['planPath'], NO_ASK)
             return await self.ask_ro('plan-review', prompt, 'S_PLANREVIEW')
 
         async def plan_fix(iss, k, tier):
