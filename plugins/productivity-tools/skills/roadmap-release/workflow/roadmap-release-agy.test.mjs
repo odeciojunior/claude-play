@@ -3007,3 +3007,102 @@ pyTest('E64 AC3 clause absent: without removedTests no review of the plan or of 
     rmAll(repo);
   }
 });
+
+// ---- the frozen plan read with --no-spec and the review skips tied to the blob (E64 REQ-029, REQ-057)
+// A snippet preamble: a Deliverable of E1 whose worktree is `cwd`, with the attributes the spec and plan loads read.
+const loadSnippet = (cwd) => [
+  `ROOT = ${JSON.stringify(fwd(PLUGIN))}`,
+  '_load_bridge(ROOT)',
+  "R.root, R.rm = ROOT, 'docs/plans/roadmap-x/'",
+  'D = Deliverable.__new__(Deliverable)',
+  `D.E, D.wt, D.card, D.spec_data = 'E1', ${JSON.stringify(cwd)}, {}, {}`,
+  "D.ap = {'spec': 'docs/plans/x-E1/spec.md', 'plan': 'docs/plans/x-E1/plan.md'}",
+  "D.spec_tool, D.plan_tool = ROOT + '/scripts/spec-tool.mjs', ROOT + '/scripts/plan-tool.mjs'",
+  "D.spec_abs, D.plan_abs, D.rm_abs = D.wt + '/' + D.ap['spec'], D.wt + '/' + D.ap['plan'], D.wt + '/docs/plans/roadmap-x'",
+];
+
+pyTest('E64 REQ-029 frozen: load_plan(False) checks and emits the plan with --no-spec, and the default load with --spec', () => {
+  const repo = makeRepo();
+  try {
+    const dir = path.join(repo, 'docs', 'plans', 'x-E1');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'plan.md'), planText());
+    // the spec was edited after the plan: AC2, which the plan covers, is gone
+    fs.writeFileSync(path.join(dir, 'spec.md'), dataDoc('Spec E1', { ...SPEC_OBJ, acceptance: [SPEC_OBJ.acceptance[0]] }));
+    const snippet = [
+      ...loadSnippet(fwd(repo)),
+      'async def snip():',
+      "    return [D.load_plan(False)['ok'], D.load_plan()['ok']]",
+    ].join('\n');
+    const r = runWorkflow(undefined, {}, WORKFLOW, snippet);
+    const runs = r.procs.filter((a) => a[0] === 'node' && a[1].endsWith('/scripts/plan-tool.mjs'));
+    assert.deepEqual(runs.map((a) => a[2]), ['check', 'emit', 'check', 'emit']);
+    for (const a of runs.slice(0, 2)) assert.ok(a.includes('--no-spec') && !a.includes('--spec'), a.join(' '));
+    for (const a of runs.slice(2)) assert.ok(a.includes('--spec') && !a.includes('--no-spec'), a.join(' '));
+    assert.deepEqual(r.snip, [true, false], 'the frozen plan loads, and the same plan does not load against the edited spec');
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 REQ-057 blob: load_spec returns the blob of the spec on HEAD, and an empty one for a spec that is not committed', () => {
+  const repo = makeRepo();
+  try {
+    const dir = path.join(repo, 'docs', 'plans', 'x-E1');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'spec.md'), specText());
+    git(repo, 'add', 'docs/plans/x-E1/spec.md');
+    git(repo, 'commit', '-q', '-m', 'E1: spec');
+    const blob = git(repo, 'rev-parse', 'HEAD:docs/plans/x-E1/spec.md');
+    // the file on disk moves on after the commit: the blob stays the one of HEAD
+    fs.writeFileSync(path.join(dir, 'spec.md'), specText('Spec E1 (edited)'));
+    fs.writeFileSync(path.join(dir, 'draft.md'), specText('Spec E1 (draft)'));
+    const snippet = [
+      ...loadSnippet(fwd(repo)),
+      'async def snip():',
+      "    committed = D.load_spec()['blob']",
+      "    D.ap['spec'] = 'docs/plans/x-E1/draft.md'",
+      "    D.spec_abs = D.wt + '/' + D.ap['spec']",
+      "    return [committed, D.load_spec()['blob']]",
+    ].join('\n');
+    const r = runWorkflow(undefined, {}, WORKFLOW, snippet);
+    assert.deepEqual(r.snip, [blob, '']);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E64 REQ-057 skip: a review is skipped only when the blob measured now is the one recorded for its stage', () => {
+  const [A, B] = ['a'.repeat(40), 'b'.repeat(40)];
+  // recorded.plan.spec is B: the plan stage compares recorded.plan.plan
+  const k0 = { recorded: { schema: 'run/1', spec: { spec: A }, plan: { spec: B, plan: A } } };
+  const none = { recorded: { schema: 'run/1' } };
+  const cases = [
+    [null, A], // no record read
+    [{ recorded: null }, A],
+    [none, A], // the stage is absent
+    [none, null],
+    // a stage that is not an object counts as absent, as in the .js
+    ...[A, 5, true, [A]].map((v) => [{ recorded: { schema: 'run/1', spec: v, plan: v } }, A]),
+    [{ recorded: { schema: 'run/1', spec: { spec: '' }, plan: { plan: '' } } }, ''],
+    [k0, ''], // the blob was not measured
+    [k0, B], // another blob
+    [k0, A],
+  ];
+  const snippet = [
+    'D = Deliverable.__new__(Deliverable)',
+    'async def snip():',
+    `    cases = json.loads(${JSON.stringify(JSON.stringify(cases))})`,
+    "    return [[D.skip_ok(stage, blob, k0) for k0, blob in cases] for stage in ('spec', 'plan')]",
+  ].join('\n');
+  const r = runWorkflow(undefined, {}, WORKFLOW, snippet);
+  const expected = cases.map((c, i) => i === cases.length - 1);
+  assert.deepEqual(r.snip, [expected, expected]);
+  // the two skips of run() ask for it
+  const lines = lf(fs.readFileSync(WORKFLOW, 'utf8')).split('\n');
+  for (const [stage, call] of [['spec', "self.skip_ok('spec', spec_load.get('blob'), k0)"], ['plan', "self.skip_ok('plan', self.plan.get('planBlob'), k0)"]]) {
+    const own = lines.filter((l) => l.includes(`${stage}_skip = self.skip_rev('${stage}'`));
+    assert.equal(own.length, 1, stage);
+    assert.ok(own[0].includes(call), own[0]);
+  }
+});

@@ -1226,6 +1226,12 @@ class Deliverable(object):
             return True
         return False
 
+    def skip_ok(self, stage, blob, k0):
+        """The blob comparison of specSkip and planSkip of the .js: the blob measured now is the one the record holds for the stage."""
+        entry = ((k0 or {}).get('recorded') or {}).get(stage)
+        recorded = entry.get(stage) if isinstance(entry, dict) else None  # a stage that is not an object counts as absent
+        return bool(blob) and blob == recorded
+
     # ---- tool loads (spec-tool and plan-tool by subprocess)
     def _head_clean(self):
         head = git_in(self.wt, 'rev-parse', 'HEAD')['stdout'].strip()
@@ -1235,16 +1241,19 @@ class Deliverable(object):
     def load_spec(self):
         ck = run_cli(['node', self.spec_tool, 'check', self.spec_abs, '--roadmap', self.rm_abs, '--json'])
         em = run_cli(['node', self.spec_tool, 'emit', self.spec_abs, '--roadmap', self.rm_abs])
+        rp = git_in(self.wt, 'rev-parse', 'HEAD:' + self.ap['spec'])
+        blob = rp['stdout'].strip() if rp['exit'] == 0 else ''
         head, clean = self._head_clean()
         t = {'checkExit': ck['exit'], 'checkStdout': ck['stdout'], 'emitExit': em['exit'], 'emitStdout': em['stdout'], 'head': head, 'clean': clean}
         v = pure('checkSpecLoad(p.t, p.E, p.card)', {'t': t, 'E': self.E, 'card': self.card})
         v['head'] = head
+        v['blob'] = blob if re.match(r'^[0-9a-f]{40,64}$', blob) else ''
         if v.get('ok'):
             self.spec_data = v.get('data') or {}
         return v
 
     def load_plan(self, use_spec=True):
-        extra = ['--spec', self.spec_abs] if use_spec else []
+        extra = ['--spec', self.spec_abs] if use_spec else ['--no-spec']  # without a flag plan-tool reads data.spec
         ck = run_cli(['node', self.plan_tool, 'check', self.plan_abs] + extra + ['--json'])
         em = run_cli(['node', self.plan_tool, 'emit', self.plan_abs] + extra)
         blob = git_in(self.wt, 'rev-parse', 'HEAD:' + self.ap['plan'])
@@ -2500,7 +2509,7 @@ class Deliverable(object):
             sl = state['spec_load']
             return [{'severity': 'critical', 'category': 'defeito', 'description': sl.get('why')}] if sl.get('checkFailed') else []
 
-        spec_skip = self.skip_rev('spec', spec_reused and not spec_load.get('checkFailed'), k0)
+        spec_skip = self.skip_rev('spec', spec_reused and self.skip_ok('spec', spec_load.get('blob'), k0) and not spec_load.get('checkFailed'), k0)
 
         async def spec_review(rnd, prev, reviewer=None, extra=None):
             prompt = ('%s\n\nReview (read-only) the spec %s/%s of deliverable %s against the %s, %s/%srequirements.md, %s/%sdecisions.md and the decisions cited in the PROJECT block (or the file it points to).\n'
@@ -2668,7 +2677,7 @@ class Deliverable(object):
                 return []
             return [{'severity': 'critical', 'category': 'defeito', 'description': 'planBlob reported by the plan load (%s) differs from the blob measured by the reviewer (%s); the plan file changed after the load' % (json.dumps(reported), json.dumps(m))}]
 
-        plan_skip = self.skip_rev('plan', spec_skip and self.plan['reused'] and not self.plan_gaps(), k0)
+        plan_skip = self.skip_rev('plan', spec_skip and self.plan['reused'] and self.skip_ok('plan', self.plan.get('planBlob'), k0) and not self.plan_gaps(), k0)
 
         async def plan_review(rnd, prev, reviewer=None, extra=None):
             pl = self.plan
