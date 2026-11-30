@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-30 | E66 | BLQ-1 resolvido: Dono em 2026-11-30: 'aceito o item 0, autorizo A e B' (aceite do critério 2 do E66, a DEC-022 como DEC de lote dispensado) | `docs/reports/2026-11-30-E67-roteiro-publicacao.md` |
+| 2026-11-30 | E67 | E67 autorização do dono em 2026-11-30, literal: 'aceito o item 0, autorizo A e B' (item 0, autorização A: passos 1 a 6 e 8; autorização B: passo 7). Conferências antes do passo 1 sem mudança | `docs/reports/2026-11-30-E67-roteiro-publicacao.md` |
 | 2026-11-30 | E67 | E67 roteiro de publicação gravado, com 16 textos de issue em pos-2-7-0-E67/issues; parte local concluída; item 0 e autorizações A e B aguardam o dono (DEC-007); nada saiu da máquina | `docs/reports/2026-11-30-E67-roteiro-publicacao.md` |
 | 2026-11-30 | E67 | E67 revisão final opus high de bd516a1..732b128: publicável, sem bloqueante; N1 (nota) e N2 (texto da #37) corrigidos em docs; N3 vai ao roteiro; N4 já é pendência do E63; 16 asserts reescritos, nenhum enfraquece teste | `732b128` |
 | 2026-11-30 | E67 | E67 portões: ponta 732b128 G1 3007/3005/0/2, G2 a G6 verdes; volta/productivity-tools-2.8.1 81870f1 G1 2826/2824/0/2, G2 a G6 verdes, numstat contra a tag só plugin.json e flow.test.mjs | `732b128`, `81870f1` |

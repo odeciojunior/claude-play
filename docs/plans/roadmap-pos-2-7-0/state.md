@@ -1,7 +1,7 @@
 Estratégia v1.5 -- 2026-11-30
 
 <!-- roadmap:now -->
-1. Responder ao item 0 (BLQ-1) e às autorizações A e B do roteiro do E67; a parte local está pronta. Runs: dono. Approves: dono. Depends on: -.
+1. Executar os passos 0 a 8 do roteiro do E67, autorizados pelo dono em 2026-11-30. Runs: orquestrador. Approves: dono. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -17,8 +17,8 @@ Estratégia v1.5 -- 2026-11-30
 | E63 | na-branch | `docs/plans/pos-2-7-0-E63/plan.md`, `22ffebf` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E64 | na-branch | `docs/plans/pos-2-7-0-E64/plan.md`, `673583b` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E65 | na-branch | `docs/plans/pos-2-7-0-E65/spec.md`, `1420ae7` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
-| E66 | code: na-branch; acceptance: bloqueado (BLQ-1) | `docs/plans/roadmap-pos-2-7-0/decisions.md`, `c975e56` | O dono aceita o critério 2 do E66 (a DEC-022 como DEC de lote dispensado) antes da publicação do E67 |
-| E67 | executando | `docs/plans/pos-2-7-0-E67/spec.md`, `a6d8a3c`, `docs/reports/2026-11-30-E67-roteiro-publicacao.md` | O dono responde ao item 0 (BLQ-1) e às autorizações A e B do roteiro |
+| E66 | code: na-branch; acceptance: executando | `docs/plans/roadmap-pos-2-7-0/decisions.md`, `c975e56` | Aceito pelo dono; vira publicado no passo 6 do roteiro do E67 |
+| E67 | executando | `docs/plans/pos-2-7-0-E67/spec.md`, `a6d8a3c`, `docs/reports/2026-11-30-E67-roteiro-publicacao.md` | Passos 1 a 8 do roteiro, autorizados pelo dono em 2026-11-30 |
 | E68 | na-branch | `docs/plans/pos-2-7-0-E68/plan.md`, `2768f15` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E69 | descartado | DEC-022 | - |
 | E70 | na-branch | `docs/plans/pos-2-7-0-E70/plan.md`, `9e7669d` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
@@ -26,7 +26,6 @@ Estratégia v1.5 -- 2026-11-30
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
 |---|---|---|---|---|
-| BLQ-1 | Aceite do dono no critério 2 do E66 (DEC-022 como DEC de lote dispensado) | E66 | 2026-11-30 | O dono confirmar o aceite do critério 2 do E66; restaura E66 (acceptance) para executando |
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
 - (owner) E62 fora do escopo: plugins/productivity-tools/skills/roadmap-release/references/config.md:54 usa 'cache copy' de forma imprecisa no ciclo de desenvolvimento
