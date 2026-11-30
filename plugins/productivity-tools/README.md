@@ -83,10 +83,12 @@ The skills of this plugin can also be used on Google Antigravity. `<version>` be
 - **Headless runs (`agy -p`)**: pass `--add-dir "<plugin folder>"` when the plugin is outside the workspace, because `spec-writer` and `plan-writer` read `agents/*.md` from disk.
 - **Validation**: `agy plugin validate` rejects the `agents/*.md` files, which use the Claude Code format, although `agy plugin install` exposes the skills.
 - **Open gaps**:
-  - the agy workflows have no CAPTURE and no review-package (#13);
-  - `roadmap-release-agy.py` does not handle declared removed tests or the test floors (#15);
+  - `roadmap-release-agy.py` does not handle declared removed tests, the test floors or the `finish-merge` resume with declared removals (#15);
   - there is no native agy package (#16);
-  - `spec-writer` and `plan-writer` read the agent file from disk and get no tool note.
+  - `spec-writer` and `plan-writer` read the agent file from disk and get no tool note;
+  - the base is not measured in advance, before discovery;
+  - the owner's choice is recorded as a ruling of the executor (#32);
+  - CAPTURE and the review package are proven only in simulated runtime.
 
 ## License
 

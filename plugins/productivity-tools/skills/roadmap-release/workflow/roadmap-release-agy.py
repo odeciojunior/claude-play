@@ -127,10 +127,10 @@ _PURE_TEXT = None
 
 
 def without_approve(a):
-    """Resume args: approveRulings is typed by the person and never goes back (withoutApprove of the .js)."""
+    """Resume args: approveRulings and parallelOk are typed by the person and never go back (withoutApprove of the .js)."""
     if not isinstance(a, dict):
         return a
-    return {k: v for k, v in a.items() if k != 'approveRulings'}
+    return {k: v for k, v in a.items() if k not in ('approveRulings', 'parallelOk')}
 
 
 def op(kind, deliverable, what, do_now, resume_with, extra=None):
@@ -1269,12 +1269,29 @@ class Deliverable(object):
                'Authorize it by running again with authorizeExternal including "%s" (externalDedupe: %s); the command runs on the branch, again after each gates fix, after a late sync and on the retry of an invalid measure' % (h['item'], ' ; '.join(h['dedupe']) or 'none declared'),
                dict(A, authorizeExternal=self.bound_items() + [h['item']], deliverables=[E]), {'item': h['item']})
 
-    def op_tasks(self, held):
+    def committed_before(self, done, n):
+        """The tasks counted as committed when task `n` is held in the loop: those in `done` and the earlier ones, except a local task with no files, which leaves no commit."""
+        return [x['n'] for x in self.plan['tasks'] if x['n'] in done or x['n'] < n and not (x.get('external') is False and pure('noFiles(p)', x))]
+
+    def op_tasks(self, held, committed, also_held, awaiting):
+        """The text of opTasks of roadmap-release.js, which lives outside the pure block: it names only the commits the branch has."""
         E, br = self.E, self.br
+        hs = [h['x']['n'] for h in held]
+
+        def tl(label, ns):
+            return '%s: T%s' % (label, ', T'.join(str(n) for n in ns)) if ns else ''
+
+        def nums(f):
+            return [x['n'] for x in self.plan['tasks'] if f(x['n'])]
+
+        state = tl('tasks already committed on %s' % br, committed) or 'no task of %s is %s yet on %s%s' % (
+            E, 'complete' if awaiting else 'committed', br, tl('; marked by a stopped run, to rerun', awaiting))
         for h in held:
             x = h['x']
+            before = tl('; to run before it on resume', nums(lambda m: m < x['n'] and m not in committed and m not in hs))
+            each = tl('; each also awaits its own authorization', nums(lambda m: m in also_held or m < x['n'] and m in hs))
             op('authorize-external', E, 'task %s ("%s") of %s is external and not authorized: it was not run' % (x['n'], x['title'], E),
-               'Authorize it by running again with authorizeExternal including "%s" (externalDedupe: %s); the tasks before it are already committed on %s' % (h['item'], x.get('externalDedupe') or 'none declared', br),
+               'Authorize it by running again with authorizeExternal including "%s" (externalDedupe: %s); %s%s%s' % (h['item'], x.get('externalDedupe') or 'none declared', state, before, each),
                dict(A, authorizeExternal=self.bound_items() + [h['item']], deliverables=[E]), {'item': h['item']})
 
     def failed_record(self, rec):
@@ -1402,6 +1419,34 @@ class Deliverable(object):
                 ('T%d: the launch was not closed, so a later resume will stop and ask about this task: before running again, add an empty commit on %s with the subject "%s"' % (n, self.br, done)))
         return ok
 
+    def captured_pair(self, n, prefix):
+        """True when the capture files of task `n` hold the test-first pair (a failing run, then the same command passing) under `prefix`:
+        capture.mjs pairs, once, by subprocess. An output that does not check out proves nothing."""
+        nonce, task = '%s:%s:pairs-T%d-1' % (R.run_tag, self.E, n), '%s-T%d' % (self.E, n)
+        raw = run_cli(['node', R.root + '/scripts/capture.mjs', 'pairs', '--nonce', nonce, '--task', task, '--prefix', prefix, '--cwd', self.wt])['stdout']
+        if not pure('checkCapture(p.raw, { nonce: p.nonce }).ok', {'raw': raw, 'nonce': nonce}):
+            return False
+        o = json.loads(raw)
+        return o.get('command') == 'pairs' and o.get('task') == task and o.get('pair') is True
+
+    def reread_checks(self, n, checks, prefix):
+        """A check of the implementer of task `n` whose capture line under `prefix` was copied wrong is read back with capture.mjs line,
+        by subprocess: a reprint that checks out replaces output and exit, anything else leaves the check as it came. The nonce of the
+        copied line is the only untrusted argument of that command, so it is validated here, before any subprocess."""
+        task = '%s-T%d' % (self.E, n)
+        for c in checks or []:
+            try:
+                line = json.loads(c['output'])
+                nonce = line['nonce']
+                ours = line['tool'] == 'capture' and re.fullmatch(r'[A-Za-z0-9:._@-]{1,160}', nonce) and nonce.startswith(prefix)
+            except (KeyError, TypeError, ValueError, RecursionError):  # not the JSON object of a capture line
+                continue
+            if not ours or pure('checkCapture(p.raw, { noncePrefix: p.prefix }).ok', {'raw': c['output'], 'prefix': prefix}):
+                continue
+            raw = run_cli(['node', R.root + '/scripts/capture.mjs', 'line', '--nonce', nonce, '--task', task, '--cwd', self.wt])['stdout']
+            if pure('checkCapture(p.raw, { nonce: p.nonce }).ok', {'raw': raw, 'nonce': nonce}):
+                c['output'], c['exit'] = raw.rstrip(), json.loads(raw)['exit']
+
     def record_run(self, t, status):
         item = '%s:T%d' % (self.E, t['n'])
         o = self.out
@@ -1456,7 +1501,7 @@ class Deliverable(object):
                 op('authorize-external', E, 'task %s ("%s") of %s is already committed on %s, but the current plan declares it external and it is not authorized' % (x['n'], x['title'], E, br),
                    'Check its commits on %s. It is already committed and will not run again: authorizing "%s" accepts that work as it is and lets the deliverable go on. If the effect must not stand or never happened, revert those commits first (externalDedupe: %s)' % (br, h['item'], x.get('externalDedupe') or 'none declared'),
                    dict(A, authorizeExternal=self.bound_items() + [h['item']], deliverables=[E]), {'item': h['item']})
-            self.op_tasks(self.held_tasks([t for t in tasks if t['n'] not in done_map]))
+            self.op_tasks(self.held_tasks([t for t in tasks if t['n'] not in done_map]), [t['n'] for t in tasks if t['n'] in done_map], [h['x']['n'] for h in late], awaiting)
             self.op_evidence(self.held_evidence())
             o['held'] = late[0]['item']
             return await self.fail('externo', 'committed task %s is now declared external and awaits authorization (%s)' % (late[0]['x']['n'], late[0]['item']))
@@ -1489,15 +1534,18 @@ class Deliverable(object):
             if not resumed:
                 held = self.held_tasks([x for x in tasks if x['n'] not in done_map and x['n'] >= n])
                 if held and held[0]['x']['n'] == n:
-                    self.op_tasks(held)
+                    self.op_tasks(held, self.committed_before(done_map, n), [], awaiting)
                     self.op_evidence(self.held_evidence())  # one question lists every external item of the plan
                     o['held'] = held[0]['item']
                     return await self.fail('externo', 'external task %s awaits authorization (%s)' % (n, held[0]['item']))
             m_tier, m_effort = pure('[implModel(p), implEffort(p)]', t)
             impl_model = call_lib(ROOT, 'agyModelFor(p.t, p.e)', {'t': m_tier, 'e': m_effort})  # the Gemini model is chosen at the dispatch only
 
-            async def run_impl(lk, t=t, authorized_ext=authorized_ext):
-                prompt = pure('buildImplPrompt(p.c, p.t)', {'c': self.ctx_for(locks=lk, authorizedExternal=authorized_ext), 't': t})
+            cap_prefix = '%s:%s:T%d:' % (R.run_tag, E, n)  # the nonces of this run's captures of the task: those of a dead run do not count
+
+            async def run_impl(lk, t=t, authorized_ext=authorized_ext, cap_prefix=cap_prefix):
+                capture = {'path': R.root + '/scripts/capture.mjs', 'noncePrefix': cap_prefix, 'task': '%s-T%d' % (E, t['n'])}
+                prompt = pure('buildImplPrompt(p.c, p.t)', {'c': self.ctx_for(locks=lk, authorizedExternal=authorized_ext, capture=capture), 't': t})
                 return await self.ask('implementer', prompt, 'S_IMPL', model=impl_model, body=self.body('implementer'))
 
             impl = {'status': 'DONE', 'summary': 'resumed: task already committed by a previous run; no checks reported, run the task verifications yourself', 'checks': []}
@@ -1517,6 +1565,7 @@ class Deliverable(object):
                     impl = await run_impl(locks)
                 if not impl:
                     return await self.fail('infra', 'task %s: null implementer' % n)
+                self.reread_checks(n, impl.get('checks'), cap_prefix)  # before the test-first check and the reviews read them
                 human.extend(self.missing(human, impl.get('humanInputs') or [], 'humanKey'))
                 if impl.get('concerns'):
                     o['concerns'].append('T%s: %s' % (n, impl['concerns']))
@@ -1531,8 +1580,8 @@ class Deliverable(object):
                         closed = self.close_effect(t, n in awaiting)
                         if closed and not earlier and authorized_ext:
                             completion = 1
-            gap = pure('testFirstGap(p.t, p.i, p.r)', {'t': t, 'i': impl, 'r': bool(resumed)})
-            if gap:
+            gap = pure('testFirstGap(p.t, p.i, p.r, p.cap)', {'t': t, 'i': impl, 'r': bool(resumed), 'cap': {'noncePrefix': cap_prefix}})
+            if gap and not self.captured_pair(n, cap_prefix):  # a pair the copy of the checks lost is read from the capture files
                 return await self.fail('conteudo', '%s. A rerun takes the task as done and skips this check: %s' % (gap, 'ask the owner, as its effect or wait marks count as done' if (authorized_ext or n in awaiting) else
                                        'first drop its commits, keeping the review log: git -C "%s" rebase --onto %s <last task commit> %s' % (wt, start, br)))
             cur = {'summary': impl.get('summary'), 'checks': impl.get('checks') or []}  # refreshed by each fix so the reviewer sees real output
@@ -1631,6 +1680,36 @@ class Deliverable(object):
         self.accept_risks(label, bl)
         return {'ok': True}
 
+    def final_diff(self, rnd):
+        """The Diff of one round of the final review: the review package of the branch since its merge-base with the target (the
+        diff of target...HEAD), written by the script so that no reviewer reads a diff in a terminal output. A failure gives the
+        command for the reviewer to run, with <base> or <git-dir> and the git command that gives it when the script does not have
+        it; it never ends the run."""
+        wt = self.wt
+        name = '%s-final%s.txt' % (self.E, rnd)
+        base = path = None
+        why = 'git gave no git dir or no merge-base'
+        try:
+            d = git_in(wt, 'rev-parse', '--absolute-git-dir')
+            if d['exit'] == 0 and d['stdout'].strip():
+                path = '%s/pt-evidence/review/%s' % (slash(d['stdout'].strip()), name)
+            m = git_in(wt, 'merge-base', R.target, 'HEAD')
+            if m['exit'] == 0 and re.fullmatch(r'[0-9a-f]{40,64}', m['stdout'].strip()):
+                base = m['stdout'].strip()
+            if base and path:
+                r = run_cli(['node', R.root + '/scripts/review-package.mjs', wt, base, 'HEAD', path])
+                if r['exit'] == 0:
+                    return 'Diff: the review package %s (written by review-package.mjs: read it with Read offset/limit, never git diff in a Bash output)' % path
+                why = 'exit %s: %s' % (r['exit'], tail_text(r['stdout'] or r['stderr'], 300))
+        except Exception as e:
+            why = '%s: %s' % (type(e).__name__, str(e)[:300])
+        _log('the review package %s was not written: %s' % (name, why))
+        text = 'Diff: run node "%s/scripts/review-package.mjs" "%s" %s HEAD "%s" and read that file with Read offset/limit (never git diff in a Bash output)' % (
+            R.root, wt, base or '<base>', path or '<git-dir>/pt-evidence/review/' + name)
+        missing = ([] if base else [('merge-base %s HEAD' % R.target, '<base>')]) + ([] if path else [('rev-parse --absolute-git-dir', '<git-dir>')])
+        how = ''.join(' First run git -C "%s" %s and use its literal output as %s.' % (wt, cmd, mark) for cmd, mark in missing)
+        return text + ('.' + how if how else '')
+
     async def final_stage(self):
         """Sync with the last validated tip, test-integrity and the final review of the whole branch (pro), fixes up the ladder from flash."""
         E, o, wt = self.E, self.out, self.wt
@@ -1661,9 +1740,10 @@ class Deliverable(object):
 
         async def review(rnd, prev, rv=None, was=None):
             rs = []
+            diff = self.final_diff(rnd)  # one package per round, read by every lens
             for lens in (['correctness', 'security'] if card.get('critical') else ['all']):
-                prompt = '%s\n\nMode: review, lens: %s. Diff: git -C "%s" diff %s...HEAD\nSpec %s, plan %s, %s.%s%s' % (
-                    self.C(), lens, wt, R.target, self.spec['specPath'], self.plan['planPath'], self.card_ref,
+                prompt = '%s\n\nMode: review, lens: %s. %s\nSpec %s, plan %s, %s.%s%s' % (
+                    self.C(), lens, diff, self.spec['specPath'], self.plan['planPath'], self.card_ref,
                     ('\nAlerts: %s.' % '; '.join(alerts)) if alerts else '', ('\nPrevious issues (%s):\n%s' % (repeat_rule(), prev)) if prev else '')
                 x = await self.ask_ro('final-reviewer', prompt, 'S_REVIEW', body=body)
                 if not x:
@@ -2117,9 +2197,19 @@ class Deliverable(object):
         first_exp = await self.persist_merge_effects(first_exp)
         return await self.post_merge(merge_commit, conflicts, rollback, first_exp)
 
+    def prune_evidence(self, cwd):
+        """capture.mjs prune of the evidence of this deliverable in the git dir of `cwd`; a failure is a concern, never an error."""
+        try:
+            code = run_cli(['node', R.root + '/scripts/capture.mjs', 'prune', '--task-prefix', self.E + '-', '--cwd', cwd])['exit']
+        except Exception:
+            code = 'none'
+        if code != 0:
+            self.out['concerns'].append('capture evidence not pruned (exit %s)' % code)
+
     def cleanup(self):
-        """The cleanup of a merged deliverable, by subprocess: its processes (verify-run.mjs procs), its worktree (a dirty one is saved as a
-        patch first, and kept when the patch cannot be written), its _tmp entries (the -dirty folders stay) and its merged branch."""
+        """The cleanup of a merged deliverable, by subprocess: its processes (verify-run.mjs procs), its capture evidence (in its worktree,
+        before that goes with its git dir, and in the integration worktree), its worktree (a dirty one is saved as a patch first, and
+        kept when the patch cannot be written), its _tmp entries (the -dirty folders stay) and its merged branch."""
         E, wt = self.E, self.wt
         left = []
         nonce = '%s:%s:procs' % (R.run_tag, E)
@@ -2140,10 +2230,12 @@ class Deliverable(object):
                 else:
                     keep = True
                     left.append('%s: dirty and its patch could not be written, so it was not removed' % wt)
+            self.prune_evidence(wt)
             if not keep:
                 rm = git_in(R.repo, 'worktree', 'remove', '--force', wt)
                 if rm['exit'] != 0:
                     left.append('%s: %s' % (wt, rm['stderr'].strip()))
+        self.prune_evidence(R.int_wt)
         tmp = R.wt + '/_tmp'
         if os.path.isdir(tmp):
             for name in os.listdir(tmp):
