@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-29 | E63 | branch e/pos-2.7.0-E63 deleted (merged at 22ffebf) and worktree removed | `22ffebf` |
+| 2026-11-29 | E63 | E63 criteria compared: none changed (6/6 igual; 5 met by capture.mjs line and pairs, DEC-019); remaining agy gaps in README: #15, #16, advance base measure, #32, simulated runtime only | `docs/plans/pos-2-7-0-E63/spec.md` |
+| 2026-11-29 | E63 | E63 merged into release: agy CAPTURE, review packages, evidence prune, resume without parallelOk (DEC-019, DEC-020); final review opus, no blocker; G1 2980 pass, 0 fail, 2 skipped; agy suites 178/178 on Python 3.12; not proven on a real Antigravity | `22ffebf` |
 | 2026-11-29 | E63 | DEC-020 recorded: coordinator-agy final reviewer also reads the uncommitted diff of noCommit steps with files (regression found in task 5 review) | `decisions.md` |
 | 2026-11-29 | E63 | E63 spec and plan written, reviewed by opus and committed; execution started on e/pos-2.7.0-E63 | `523a6fc` |
 | 2026-11-29 | E63 | DEC-019 recorded: na revisão da spec o delegado opus decide que o slice do critério 5 não se aplica ao agy (gatilho da DEC-016, critério inviável) | `decisions.md` |
