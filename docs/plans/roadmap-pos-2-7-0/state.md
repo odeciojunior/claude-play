@@ -1,7 +1,7 @@
 Estratégia v1.5 -- 2026-11-30
 
 <!-- roadmap:now -->
-1. Preparar a parte local do E67 (versão, branch de volta, gates, revisão final e roteiro) e parar para o dono. Runs: executor. Approves: opus por delegação. Depends on: -.
+1. Preparar a parte local do E67 (portões, branch de volta, revisão final e roteiro) e parar para o dono. Runs: executor. Approves: opus por delegação. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -18,7 +18,7 @@ Estratégia v1.5 -- 2026-11-30
 | E64 | na-branch | `docs/plans/pos-2-7-0-E64/plan.md`, `673583b` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E65 | na-branch | `docs/plans/pos-2-7-0-E65/spec.md`, `1420ae7` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E66 | code: na-branch; acceptance: bloqueado (BLQ-1) | `docs/plans/roadmap-pos-2-7-0/decisions.md`, `c975e56` | O dono aceita o critério 2 do E66 (a DEC-022 como DEC de lote dispensado) antes da publicação do E67 |
-| E67 | executando | `e/pos-2.7.0-E67` | Bump 2.8.0 e nota no branch E67; depois checker, portões, volta, revisão final e roteiro (spec do E67) |
+| E67 | executando | `e/pos-2.7.0-E67`, `docs/plans/pos-2-7-0-E67/spec.md`, `a6d8a3c` | Portões na ponta, branch de volta 2.8.1, revisão final em opus high e roteiro; depois, o sim do dono |
 | E68 | na-branch | `docs/plans/pos-2-7-0-E68/plan.md`, `2768f15` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
 | E69 | descartado | DEC-022 | - |
 | E70 | na-branch | `docs/plans/pos-2-7-0-E70/plan.md`, `9e7669d` | release/pos-2.7.0 entra em main só com o sim do dono no E67 (DEC-007) |
@@ -53,5 +53,4 @@ Estratégia v1.5 -- 2026-11-30
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.7.0 | viva | branch de release, base bd516a1 (DEC-002); local, sem push; worktree pos-2-7-0 no próprio branch, usado para integrar os entregáveis (DEC-018) |
-| e/pos-2.7.0-E67 | viva | - |
 <!-- /roadmap:inflight -->

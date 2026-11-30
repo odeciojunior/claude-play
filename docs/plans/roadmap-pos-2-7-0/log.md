@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-11-30 | E67 | branch e/pos-2.7.0-E67 deleted (merged at 7591fb2) and worktree removed | `7591fb2` |
+| 2026-11-30 | E67 | E67 bump 2.8.0 (1014d06) e nota (2e6d9fc) integrados no release em 7591fb2; AC1 provado em a6d8a3c: lint 58 OK, check-roadmap.test 207/207, cmp igual; spec corrigida: #15 fica aberta, texto da #13 reescrito | `a6d8a3c` |
 | 2026-11-30 | - | checker atualizado 2.7.0 -> 2.8.0 | `check-roadmap.mjs` |
 | 2026-11-30 | E67 | E67 spec aprovada: revisão opus pediu correções B1 a B4 e O1 a O10, aplicadas; versão 2.8.0, volta 2.8.1; sem plano separado, a spec fixa arquivos e ordem (como o E54) | `e/pos-2.7.0-E67` |
 | 2026-11-30 | E67 | E67 spec iniciada no worktree E67 (base c1246eb); a parte local roda sem o dono, main, tag, push, cache e issues ficam para o sim do dono (DEC-007) | `e/pos-2.7.0-E67` |
