@@ -1269,12 +1269,29 @@ class Deliverable(object):
                'Authorize it by running again with authorizeExternal including "%s" (externalDedupe: %s); the command runs on the branch, again after each gates fix, after a late sync and on the retry of an invalid measure' % (h['item'], ' ; '.join(h['dedupe']) or 'none declared'),
                dict(A, authorizeExternal=self.bound_items() + [h['item']], deliverables=[E]), {'item': h['item']})
 
-    def op_tasks(self, held):
+    def committed_before(self, done, n):
+        """The tasks counted as committed when task `n` is held in the loop: those in `done` and the earlier ones, except a local task with no files, which leaves no commit."""
+        return [x['n'] for x in self.plan['tasks'] if x['n'] in done or x['n'] < n and not (x.get('external') is False and pure('noFiles(p)', x))]
+
+    def op_tasks(self, held, committed, also_held, awaiting):
+        """The text of opTasks of roadmap-release.js, which lives outside the pure block: it names only the commits the branch has."""
         E, br = self.E, self.br
+        hs = [h['x']['n'] for h in held]
+
+        def tl(label, ns):
+            return '%s: T%s' % (label, ', T'.join(str(n) for n in ns)) if ns else ''
+
+        def nums(f):
+            return [x['n'] for x in self.plan['tasks'] if f(x['n'])]
+
+        state = tl('tasks already committed on %s' % br, committed) or 'no task of %s is %s yet on %s%s' % (
+            E, 'complete' if awaiting else 'committed', br, tl('; marked by a stopped run, to rerun', awaiting))
         for h in held:
             x = h['x']
+            before = tl('; to run before it on resume', nums(lambda m: m < x['n'] and m not in committed and m not in hs))
+            each = tl('; each also awaits its own authorization', nums(lambda m: m in also_held or m < x['n'] and m in hs))
             op('authorize-external', E, 'task %s ("%s") of %s is external and not authorized: it was not run' % (x['n'], x['title'], E),
-               'Authorize it by running again with authorizeExternal including "%s" (externalDedupe: %s); the tasks before it are already committed on %s' % (h['item'], x.get('externalDedupe') or 'none declared', br),
+               'Authorize it by running again with authorizeExternal including "%s" (externalDedupe: %s); %s%s%s' % (h['item'], x.get('externalDedupe') or 'none declared', state, before, each),
                dict(A, authorizeExternal=self.bound_items() + [h['item']], deliverables=[E]), {'item': h['item']})
 
     def failed_record(self, rec):
@@ -1484,7 +1501,7 @@ class Deliverable(object):
                 op('authorize-external', E, 'task %s ("%s") of %s is already committed on %s, but the current plan declares it external and it is not authorized' % (x['n'], x['title'], E, br),
                    'Check its commits on %s. It is already committed and will not run again: authorizing "%s" accepts that work as it is and lets the deliverable go on. If the effect must not stand or never happened, revert those commits first (externalDedupe: %s)' % (br, h['item'], x.get('externalDedupe') or 'none declared'),
                    dict(A, authorizeExternal=self.bound_items() + [h['item']], deliverables=[E]), {'item': h['item']})
-            self.op_tasks(self.held_tasks([t for t in tasks if t['n'] not in done_map]))
+            self.op_tasks(self.held_tasks([t for t in tasks if t['n'] not in done_map]), [t['n'] for t in tasks if t['n'] in done_map], [h['x']['n'] for h in late], awaiting)
             self.op_evidence(self.held_evidence())
             o['held'] = late[0]['item']
             return await self.fail('externo', 'committed task %s is now declared external and awaits authorization (%s)' % (late[0]['x']['n'], late[0]['item']))
@@ -1517,7 +1534,7 @@ class Deliverable(object):
             if not resumed:
                 held = self.held_tasks([x for x in tasks if x['n'] not in done_map and x['n'] >= n])
                 if held and held[0]['x']['n'] == n:
-                    self.op_tasks(held)
+                    self.op_tasks(held, self.committed_before(done_map, n), [], awaiting)
                     self.op_evidence(self.held_evidence())  # one question lists every external item of the plan
                     o['held'] = held[0]['item']
                     return await self.fail('externo', 'external task %s awaits authorization (%s)' % (n, held[0]['item']))

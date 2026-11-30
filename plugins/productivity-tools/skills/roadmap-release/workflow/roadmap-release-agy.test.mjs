@@ -2462,3 +2462,89 @@ pyTest('E63 AC3: a crash outside agent() (via $crash) gives no resume args with 
     rmAll(repo);
   }
 });
+
+// ---- the doNow of authorize-external names only the commits the branch has, in the words of opTasks of the .js (E63)
+const HELD_TASK = { external: true, externalDedupe: 'check the outbox', testFirst: { exempt: 'the external effect runs once' } };
+const planOfText = (tasks) => dataDoc('Plan E1', { ...PLAN_OBJ, tasks })
+  .replace('```json data', `## Tarefas\n\n${tasks.map((t) => `### Tarefa ${t.n}: ${t.title}\n\nx\n\n`).join('')}\`\`\`json data`);
+const planAnswers = (repo, text) => ({ 'plan-author': authorWrites(path.join(artDir(repo, 'E1'), 'plan.md'), text), 'plan-review': REVIEW_OK({ measuredPlanBlob: gitBlob(text) }) });
+const heldAction = (result, n) => result.operatorActions.find((x) => x.kind === 'authorize-external' && String(x.item).startsWith(`E1:T${n}@`));
+const authorizeText = (item, dedupe) => `Authorize it by running again with authorizeExternal including "${item}" (externalDedupe: ${dedupe}); `;
+
+pyTest('E63 AC6: a run held at its first task, with no commit on the branch, says so and names no committed task', () => {
+  const repo = makeRunRepo();
+  try {
+    const plan = planOfText(PLAN2_OBJ().tasks.map((t) => (t.n === 1 ? { ...t, ...HELD_TASK } : t)));
+    const r = runWorkflow(runArgs(repo), runResponses(repo, planAnswers(repo, plan)));
+    assert.equal(r.result.results[0].failKind, 'externo', JSON.stringify(r.result));
+    assert.ok(!roles(r.calls).includes('implementer'), roles(r.calls).join('|'));
+    assert.ok(!subjects(repo, 'feat/E1').some((s) => /^E1 T\d/.test(s)));
+    const a = heldAction(r.result, 1);
+    assert.ok(a.doNow.includes('no task of E1 is committed yet'), a.doNow);
+    assert.ok(!a.doNow.includes('already committed'), a.doNow);
+    assert.equal(a.doNow, `${authorizeText(a.item, 'check the outbox')}no task of E1 is committed yet on feat/E1`);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E63 AC6: a replan that makes a committed task external names that commit, the task still to run and the authorization it awaits (C4)', () => {
+  const repo = makeRunRepo();
+  try {
+    const wt = path.join(`${repo}-wt`, 'E1');
+    const tasks = [...PLAN2_OBJ().tasks, taskOf(3, 'Send', { ambiguity: 0, reasoning: 0, blast: 0, verifiability: 0 }, HELD_TASK)];
+    const first = runWorkflow(runArgs(repo), runResponses(repo, { ...planAnswers(repo, planOfText(tasks)), implementer: [runResponses(repo).implementer[0], null] }));
+    assert.match(first.result.results[0].error, /^task 2: null implementer/, JSON.stringify(first.result));
+    assert.deepEqual(subjects(repo, 'feat/E1').filter((s) => /^E1 T\d/.test(s)), ['E1 T1: store']);
+    const replan = planOfText(tasks.map((t) => (t.n === 1 ? { ...t, ...HELD_TASK, externalDedupe: 'check the store' } : t)));
+    fs.writeFileSync(path.join(artDir(repo, 'E1'), 'plan.md'), replan);
+    git(wt, 'add', '--', 'docs/plans/x-E1/plan.md');
+    git(wt, 'commit', '-q', '-m', 'E1: replan');
+    // the bare item releases neither T1 nor T3: the script binds it to the new fingerprint
+    const r = runWorkflow(runArgs(repo, { authorizeExternal: ['E1:T2'] }), runResponses(repo, { 'plan-review': REVIEW_OK({ measuredPlanBlob: gitBlob(replan) }) }));
+    assert.equal(r.result.results[0].failKind, 'externo', JSON.stringify(r.result));
+    assert.ok(!roles(r.calls).includes('implementer'), roles(r.calls).join('|'));
+    assert.match(heldAction(r.result, 1).what, /task 1 \("Store"\) of E1 is already committed on feat\/E1/);
+    const a = heldAction(r.result, 3);
+    assert.deepEqual(a.resumeWith.authorizeExternal, [`E1:T2@${a.item.split('@')[1]}`, a.item]);
+    assert.equal(a.doNow, `${authorizeText(a.item, 'check the outbox')}tasks already committed on feat/E1: T1; to run before it on resume: T2; each also awaits its own authorization: T1`);
+  } finally {
+    rmAll(repo);
+  }
+});
+
+pyTest('E63 AC6: committed_before and op_tasks leave a local task with no files to run before the held one, and name a stopped run when nothing is complete (C5)', () => {
+  const task = (n, extra = {}) => ({ n, title: `t${n}`, files: [`s${n}.mjs`], external: false, noCommit: false, ...extra });
+  const none = { files: [], noCommit: true };
+  const tasks = [task(1), task(2, none), task(3, { ...none, external: true, externalDedupe: 'd3' }), task(4, { external: true }), task(5)];
+  const snippet = [
+    `ROOT = ${JSON.stringify(PLUGIN.replace(/\\/g, '/'))}`,
+    '_load_bridge(ROOT)',
+    'R.items, R.bound = [], {}',
+    'D = Deliverable.__new__(Deliverable)',
+    "D.E, D.br = 'E1', 'feat/E1'",
+    `D.plan = {'tasks': json.loads(${JSON.stringify(JSON.stringify(tasks))})}`,
+    'async def snip():',
+    '    def texts(ns, committed, also_held, awaiting):',
+    '        del OPS[:]',
+    "        D.op_tasks([{'x': D.plan['tasks'][n - 1], 'item': 'E1:T%d@f' % n} for n in ns], committed, also_held, awaiting)",
+    "        return [o['doNow'] for o in OPS]",
+    "    return {'none': D.committed_before({}, 4), 'closed': D.committed_before({2: {}}, 4), 'later': D.committed_before({5: {}}, 4),",
+    "            'canto': texts([4], D.committed_before({}, 4), [], []),",
+    "            'awaiting': texts([4], [], [], [1, 2]),",
+    "            'committedWins': texts([4], [1], [], [2]),",
+    "            'two': texts([3, 4], [1], [5], [])}",
+  ].join('\n');
+  const s = runWorkflow(undefined, {}, WORKFLOW, snippet).snip;
+  assert.deepEqual(s.none, [1, 3], 'a local task with no files leaves no commit; an external one counts');
+  assert.deepEqual(s.closed, [1, 2, 3]);
+  assert.deepEqual(s.later, [1, 3, 5]);
+  const t4 = authorizeText('E1:T4@f', 'none declared');
+  assert.deepEqual(s.canto, [`${t4}tasks already committed on feat/E1: T1, T3; to run before it on resume: T2`]);
+  assert.deepEqual(s.awaiting, [`${t4}no task of E1 is complete yet on feat/E1; marked by a stopped run, to rerun: T1, T2; to run before it on resume: T1, T2, T3`]);
+  assert.deepEqual(s.committedWins, [`${t4}tasks already committed on feat/E1: T1; to run before it on resume: T2, T3`]);
+  assert.deepEqual(s.two, [
+    `${authorizeText('E1:T3@f', 'd3')}tasks already committed on feat/E1: T1; to run before it on resume: T2; each also awaits its own authorization: T5`,
+    `${t4}tasks already committed on feat/E1: T1; to run before it on resume: T2; each also awaits its own authorization: T3, T5`,
+  ]);
+});
