@@ -35,7 +35,7 @@ Estratégia v1.6 -- 2026-12-03
 | E96 | nao-iniciado | - | - |
 | E97 | nao-iniciado | - | - |
 | E98 | publicado | `e98-release`, `7284f08`, `8edbac1` | - |
-| E99 | spec | `docs/plans/pos-2-8-0-E99/spec.md` | Escrever spec e plano |
+| E99 | executando | `docs/plans/pos-2-8-0-E99/spec.md`, `44daa23` | Implementar as tarefas do plano |
 | E100 | publicado | `e100-runner`, `02eda7f`, `8edbac1` | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->

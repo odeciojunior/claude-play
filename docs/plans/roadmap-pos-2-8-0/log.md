@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E99 | E99 spec revista e plano commitados; execução iniciada | `44daa23` |
 | 2026-12-03 | E99 | DEC-048 recorded: teto do E99 850 no roadmap-release.js, as duas peças ficam, reserva em pelo menos 606; tokens do delegado 113237 e 125038 | `decisions.md` |
 | 2026-12-03 | E99 | DEC-047 recorded: o pós-merge reusa a medida quando só os dois arquivos de registro do card diferem, com cinco condições; a spec volta ao autor | `decisions.md` |
 | 2026-12-03 | E92 | Conferência opus das correções: nenhum caminho de efeito repetido ou dado como feito; podem ficar: operator.md diz read exactly, dropStaleBound mantém item # antigo (não autoriza), teste do consumo não prova o limite à tarefa; 118959 tokens | `3e69680` |
