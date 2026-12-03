@@ -47,6 +47,7 @@ If the prompt lists problems to fix, work in fix mode. Otherwise work in impleme
 - `output` is the literal JSON line the capture printed; `exit` is the `exit` of that line.
 - The report cites only `path`, `sha256` and `exit` (DEC-026).
 - A pipe to `tail`, `head` or `grep` stays forbidden.
+- The `CAPTURE:` line also applies in fix mode: run every verification of the fix through it.
 - Without the `CAPTURE:` line the current rule applies.
 
 ## Report

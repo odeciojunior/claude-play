@@ -2628,6 +2628,7 @@ ${ONE_CMD} ${NO_ASK}`,
 - ${R_NOCOMMIT}`
   // Loads by capture.mjs: one signed line per command; a cut line (tailCut > 0) is read back by capture.mjs slice, same --cwd. Returns the load result or { loadWhy }.
   const CAP = `node "${pluginRoot}/scripts/capture.mjs"`
+  const capOf = (n, task) => `\nCAPTURE: ${CAP} run --nonce ${RUN_TAG}:${E}:${n}:<k> --task ${task} --cwd ${shq(wt)} --brief -- <command>`
   const gitIn = (...a) => ['git', '-C', wt, ...a]
   let loadSeq = 0
   const loadVia = async (E, base, k, cmds) => {
@@ -3113,7 +3114,7 @@ ${NO_ASK}`,
         (iss, k, tier) => withLocks(locks, async () => {
           const fx = await implAgent(`${C()}
 
-In Task ${t.n} of the plan ${plan.planPath}, fix the ${kind} problems below, run the task's checks and commit "${E} T${t.n}: fix ...". ${authorizedExt && !resumed ? `The external effect of this task already ran (the implementer reported it done): do not run it again, not even through its duplicate check; checks only read. If this fix needs the effect run again, return NEEDS_HUMAN and say why.` : externalNote(false, t)} STOP after this fix. ${lockNote(locks)} ${noSpecEdit()}
+In Task ${t.n} of the plan ${plan.planPath}, fix the ${kind} problems below, run the task's checks and commit "${E} T${t.n}: fix ...". ${authorizedExt && !resumed ? `The external effect of this task already ran (the implementer reported it done): do not run it again, not even through its duplicate check; checks only read. If this fix needs the effect run again, return NEEDS_HUMAN and say why.` : externalNote(false, t)} STOP after this fix. ${lockNote(locks)} ${noSpecEdit()}${capOf(`t${t.n}-${kind}${k}`, `${E}-T${t.n}`)}
 ${fmt(iss)}`, { label: `${E}:t${t.n}:${kind}-fix${k}`, phase: 'Implementation', model: tier, effort: effortFor(tier) })
           if (fx) { if (fx.checks) cur.checks = fx.checks; if (fx.summary) cur.summary = fx.summary }
           return fx
@@ -3184,7 +3185,7 @@ ${fmt(bl)}`, { label: `${E}:final-verify-r${round}`, schema: S_VERIFY, ...FRA })
     },
     (iss, k, tier) => withLocks(planLocks, () => implAgent(`${C()}
 
-Fix the final review problems below and commit "${E} final-fix: ...". ${lockNote(planLocks)} ${noSpecEdit()}
+Fix the final review problems below and commit "${E} final-fix: ...". ${lockNote(planLocks)} ${noSpecEdit()}${capOf(`final${k}`, `${E}-final`)}
 ${fmt(iss)}`, { label: `${E}:final-fix${k}`, phase: 'Final review', model: tier, effort: effortFor(tier) })),
     r => reviewTruth(r, 1, `${TARGET}..HEAD`),
     { tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true })
@@ -3272,7 +3273,7 @@ ${rows.map(p => `${p.ac}: ${p.command}`).join('\n') || '(none)'}${rows.some(p =>
 ${lockNote(planLocks)} ${noSpecEdit()} The gates failed against the baseline:
 ${failText}
 Failing output: ${String(g.m.log || '').slice(0, 3000)}
-Root cause, a fix with a test when it is a defect, run the failed gate again and commit "${E} gates-fix: ...". A failure outside the baseline cannot be masked; if it comes from the environment, explain in concerns.${externalEvidenceNote()}`,
+Root cause, a fix with a test when it is a defect, run the failed gate again and commit "${E} gates-fix: ...". A failure outside the baseline cannot be masked; if it comes from the environment, explain in concerns.${externalEvidenceNote()}${capOf(`${tag}gates${k + 1}`, `${E}-gates`)}`,
         { label: `${E}:${tag}gates-fix${k + 1}`, phase: 'Gates', model: 'sonnet', effort: 'medium' }))
       if (!fx) return { ok: false, kind: 'infra', msg: 'gates fix: null agent' }
       if (fx.status === 'BLOCKED') return { ok: false, kind: 'conteudo', msg: `gates fix BLOCKED: ${fx.summary}` }

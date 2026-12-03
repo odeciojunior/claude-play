@@ -100,6 +100,7 @@ The skills of this plugin can also be used on Google Antigravity. `<version>` be
   - in agy, a delivery note that starts with `executor:` still turns off the reuse of spec and plan, the prep is neither written by `run-record.mjs prep` nor built from the baseline in force (the `.js` builds it from that baseline in `run-record approve` and writes it by `prep` only in the progress prompt when both reviews are skipped, so nothing records it after the last merge of a run), and the baseline shown to the agent has no capture log path (E86); this half of the pair was not ported (DEC-004).
   - in agy, the authorization of a committed task that did not change still falls when the plan fingerprint changes, because `roadmap-release-agy.py` does not call `rebindCommitted` (E87); this half of the pair was not ported (DEC-004). The `test-first-no-test` check of `plan-tool.mjs` already applies in agy.
   - in agy, the final report keeps the fixed merge and push sentence (`roadmap-release-agy.py`) and does not read `mergePushDecision`, and `args.trailer` is used without the safety rule of the `.js` (E88); this half of the pair was not ported (DEC-004).
+  - in agy, the briefing of the `.py` itself (`roadmap-release-agy.py`) still calls the BASE of the target `CURRENT BASELINE OF THE TARGET` (the prompts agy builds with functions of the `.js` already carry the new label), and the task-fix, final-fix and gates-fix prompts carry no `--cwd` and do not ask for the JSON line of `exit` and `sha256` (E89); this half of the pair was not ported (DEC-004).
 
 ## License
 
