@@ -119,8 +119,8 @@ test('a refusal of the script and an envelope of another command are named', asy
   assert.match(other.r.error, /^discovery failed: slice 0: the slice is from another command/);
 });
 
-test('roadmap-release.js stays within the size budget of 284500 LF characters (DEC-007 of the pos-2.6.0 roadmap, succeeds DEC-057 of pos-2.3.0)', () => {
+test('roadmap-release.js stays within the size budget of 286500 LF characters (DEC-045 of the pos-2.8.0 roadmap, succeeds DEC-007 of pos-2.6.0)', () => {
   const file = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'roadmap-release.js'), 'utf8');
   const size = file.split('\r\n').join('\n').length;
-  assert.ok(size <= 284500, `roadmap-release.js has ${size} LF characters, above the DEC-007 (pos-2.6.0 roadmap) budget of 284500`);
+  assert.ok(size <= 286500, `roadmap-release.js has ${size} LF characters, above the DEC-045 (pos-2.8.0 roadmap) budget of 286500`);
 });

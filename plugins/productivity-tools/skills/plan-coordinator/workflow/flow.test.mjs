@@ -853,9 +853,9 @@ test('E41 prefix: a resume with the same state and a new runToken keeps the pref
   assert.equal(prefix, proofPrefix(readState(sb)) + '-');
 }));
 
-test('coordinator.js stays within the E41 budget of 90000 LF characters (R14, DEC-041)', () => {
+test('coordinator.js stays within the E92 budget of 91000 LF characters (R14, DEC-042)', () => {
   const size = readFileSync(join(HERE, 'coordinator.js'), 'utf8').replace(/\r\n/g, '\n').length;
-  assert.ok(size <= 90000, `coordinator.js has ${size} LF characters`);
+  assert.ok(size <= 91000, `coordinator.js has ${size} LF characters`);
 });
 
 // ---- E72: one script commits a step and prints one JSON line
