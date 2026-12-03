@@ -28,6 +28,8 @@
 //      node capture.mjs list [--nonce <n>] [--cwd <dir>]
 //        Saida: {tool,command:'list',[nonce],tasks:[{name,files,bytes,newest}],digest}, uma entrada por pasta de pt-evidence (review/ inclusa),
 //        mais recentes primeiro; se passar de MAX_COPY_BYTES corta tasks e acrescenta cut:<n omitidas>.
+// No win32, nome simples depois de -- sai do PATH e do PATHEXT (.com .exe .bat .cmd, sem a pasta atual); shim .bat/.cmd roda
+// pelo cmd.exe com cada argumento entre aspas (o que nao da para escapar e recusado) e a saida 9009 vira erro de uso.
 // Sai com o exit do comando; sai com 2 e imprime {"tool":"capture","error":...} se o uso ou o ambiente estiver errado.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -313,6 +315,57 @@ function findBash(platform, env) {
   return bash;
 }
 
+const WIN_EXTS = ['.com', '.exe', '.bat', '.cmd'];
+// Dentro de aspas o cmd.exe ainda expande % (e ! com expansao atrasada), e aspas e quebras de linha encerram o argumento.
+const CMD_UNSAFE = /["%!\r\n\0]/;
+
+function envGet(env, name) {
+  const key = Object.keys(env).find((k) => k.toLowerCase() === name.toLowerCase());
+  return key === undefined ? undefined : env[key];
+}
+
+function isFile(p) {
+  try { return !fs.statSync(p).isDirectory(); } catch { /* alias da Microsoft Store: stat falha, lstat le */ }
+  try { return !fs.lstatSync(p).isDirectory(); } catch { return false; }
+}
+
+// Primeiro arquivo que o nome simples alcanca nas entradas absolutas do PATH, em ordem, ou null.
+export function resolveWin32(name, env) {
+  if (!name) return null;
+  const exts = (envGet(env, 'PATHEXT') || WIN_EXTS.join(';')).split(';').map((e) => e.trim().toLowerCase()).filter((e) => WIN_EXTS.includes(e));
+  const names = [...(WIN_EXTS.includes(path.extname(name).toLowerCase()) ? [name] : []), ...exts.map((e) => name + e)];
+  for (const entry of String(envGet(env, 'Path') ?? '').split(';')) {
+    const dir = entry.replace(/"/g, '');
+    if (!path.isAbsolute(dir)) continue;
+    const found = names.map((n) => path.join(dir, n)).find(isFile);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Spawn de um .bat/.cmd pelo cmd.exe: /s tira so o par de aspas externo; cada parte segue entre aspas.
+export function shimCommand(shimPath, args, env) {
+  if ([shimPath, ...args].some((a) => CMD_UNSAFE.test(a)) || args.some((a) => a.endsWith('\\'))) {
+    throw new UsageError(`não dá para passar com segurança ao cmd.exe o shim ${fwd(shimPath)}: o caminho ou um argumento tem aspas, %, !, quebra de linha ou NUL, ou um argumento termina em barra invertida; use --bash "<string>"`);
+  }
+  const quoted = [shimPath, ...args].map((a) => `"${a}"`).join(' ');
+  return { file: envGet(env, 'ComSpec') || 'cmd.exe', args: ['/d', '/s', '/v:off', '/c', `"${quoted}"`], windowsVerbatimArguments: true };
+}
+
+export function spawnPlan(program, { platform, env }) {
+  const [name, ...args] = program;
+  if (platform === 'win32' && !/[\\/]/.test(name)) {
+    const found = resolveWin32(name, env);
+    if (found && /\.(bat|cmd)$/i.test(found)) return shimCommand(found, args, env);
+  }
+  return { file: name, args, windowsVerbatimArguments: false };
+}
+
+export function notFoundError(name, { platform, bash, status }) {
+  if (platform !== 'win32' || bash || status !== 9009) return null;
+  return `programa não encontrado: ${name} (saída 9009 do Windows); se ele depende do shell, use --bash "<string>"`;
+}
+
 // Apaga arquivos de pt-evidence com mtime anterior a cutoff e pastas vazias que sobrarem; acrescenta a removed (se dado)
 // os caminhos relativos (com /) dos arquivos apagados.
 // Corrida: uma pasta recem-criada (mkdirSync de outra captura ou de review-package.mjs, antes do writeFile) esta vazia e com mtime
@@ -439,19 +492,18 @@ export function runCapture(argv, { platform = process.platform, env = process.en
     const gitDir = gitOut(['-C', cwd, 'rev-parse', '--absolute-git-dir']);
     if (!gitDir) throw new UsageError(`${fwd(cwd)} não está dentro de um repositório git (git rev-parse --absolute-git-dir falhou)`);
     const cmd = opts.bash !== null ? { bash: opts.bash } : { argv: opts.program };
-    let file;
-    let args;
-    if (opts.bash !== null) {
-      file = findBash(platform, env);
-      args = ['-c', opts.bash];
-    } else {
-      [file, ...args] = opts.program;
-    }
+    const childEnv = { ...env, NO_COLOR: '1', FORCE_COLOR: '0' };
+    // Antes da varredura e da gravacao: um argumento recusado nao roda nem grava nada.
+    const { file, args, windowsVerbatimArguments } = opts.bash !== null
+      ? { file: findBash(platform, env), args: ['-c', opts.bash], windowsVerbatimArguments: false }
+      : spawnPlan(opts.program, { platform, env: childEnv });
     const evidence = path.join(gitDir, 'pt-evidence');
     sweep(evidence, now() - KEEP_MS, true);
-    const childEnv = { ...env, NO_COLOR: '1', FORCE_COLOR: '0' };
-    const r = spawnSync(file, args, { cwd, env: childEnv, shell: false, maxBuffer: MAX_BUFFER, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    if (r.error && r.error.code === 'ENOENT') throw new UsageError(`programa não encontrado: ${file}`);
+    const r = spawnSync(file, args, { cwd, env: childEnv, shell: false, windowsVerbatimArguments, maxBuffer: MAX_BUFFER, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const requested = opts.bash !== null ? file : opts.program[0];
+    if (r.error && r.error.code === 'ENOENT') throw new UsageError(`programa não encontrado: ${requested}`);
+    const notFound = notFoundError(requested, { platform, bash: opts.bash !== null, status: r.status });
+    if (notFound) throw new UsageError(notFound);
     const stdout = r.stdout ?? Buffer.alloc(0);
     const stderr = r.stderr ?? Buffer.alloc(0);
     const exit = r.status ?? 1;
