@@ -37,7 +37,7 @@ Estratégia v1.3 -- 2026-12-03
 | E95 | nao-iniciado | - | - |
 | E96 | nao-iniciado | - | - |
 | E97 | nao-iniciado | - | - |
-| E98 | nao-iniciado | - | - |
+| E98 | executando | `e98-release` | Dividir os dois arquivos de teste agy e comparar o G1 |
 | E99 | nao-iniciado | - | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
@@ -52,6 +52,8 @@ Estratégia v1.3 -- 2026-12-03
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
+| e98-release | viva | E98, divisão de roadmap-release-agy.test.mjs |
+| e98-coord | viva | E98, divisão de coordinator-agy.test.mjs |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)
