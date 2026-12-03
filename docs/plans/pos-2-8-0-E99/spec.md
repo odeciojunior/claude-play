@@ -9,7 +9,7 @@ O `roadmap-release.js` mede os gates duas vezes por card no caminho normal. A se
 - Dentro:
   - peça 1: o postMerge pula os gates quando a árvore do merge é igual à medida no branch e não houve merge-fix;
   - peça 2: a medida antecipada consulta o `run-record baseline` antes de medir;
-  - peça 3: a lacuna agy registrada no README do plugin (REQ-101).
+  - peça 3: o README do plugin recebe a lacuna agy (REQ-101) e a condição do reuso pós-merge (DEC-047).
 - Fora:
   - porte ao agy (DEC-004);
   - `coordinator.js` e a lib embutida nele (DEC-042);
@@ -32,7 +32,7 @@ Orçamento por peça:
 - peça 2, no máximo 330: texto do passo no prompt antecipado, uso do `recorded` e campo no schema; mover o `const RR` custa 0;
 - peça 3: 0 no `.js`.
 
-A projeção é de cerca de 850, que cabe em 450 mais no máximo 400 da reserva. A lógica que cabe em script vai para os scripts que o `.js` já chama (`pre-merge.mjs`, `run-record.mjs`), e o crescimento deles não conta no teto.
+A projeção é de cerca de 850. Ela passa do teto de 450 em cerca de 400, que saem da reserva de 1.006. Sobram cerca de 606 na reserva, e o arquivo fica em cerca de 285.894, abaixo da trava de 286.500. A diferença em relação ao teto está registrada em H1, como decisão não bloqueante com recomendação. A lógica que cabe em script vai para os scripts que o `.js` já chama (`pre-merge.mjs`, `run-record.mjs`), e o crescimento deles não conta no teto.
 
 Ordem de corte, se a medida passar de 850:
 
@@ -44,10 +44,12 @@ Ordem de corte, se a medida passar de 850:
 
 **Critério 1 (merge de árvore igual, sem merge-fix, não lança o agente de gates e registra a árvore).** O postMerge (`roadmap-release.js:2395-2421`) mede sempre no laço da linha 2399. A medida verde do branch fica em `out.brM` (`roadmap-release.js:3280`). Depois dela, `persistReviews` commita o log de revisão no branch (`roadmap-release.js:3312-3315`), e `validatedHead` passa a ser esse commit de registro. No alvo, `persistMergeRisks` e `persistMergeEffects` (`roadmap-release.js:2369-2390`) commitam só `AP.reviews`. Os dois arquivos de registro do card são `<dir>reviews.md` e `<dir>run.json` (`roadmap-release.js:1157-1160`). Por isso a árvore do merge nunca é idêntica à árvore medida, e a comparação estrita do `reuse` atual (`pre-merge.mjs:272-277`) nunca reusaria (R1).
 
-O `pre-merge.mjs reuse` ganha a opção `--record-dir <dir>`. Ela é opcional: `FLAGS` e `parseArgs` (`pre-merge.mjs:25-29`, `48-60`) passam a aceitar uma opção não obrigatória. Com ela, o script:
+O `pre-merge.mjs reuse` ganha a opção `--record-dir <dir>` (DEC-047). Ela é opcional: `FLAGS` e `parseArgs` (`pre-merge.mjs:25-29`, `48-60`) passam a aceitar uma opção não obrigatória. Com ela, o script:
 
-- compara as entradas de `git ls-tree -r` dos dois commits sem as linhas de exatamente `<dir>reviews.md` e `<dir>run.json`, o mesmo conjunto que o `treeKey` do `run-record.mjs:44-52` já ignora para dizer que a árvore é a mesma;
-- imprime também `merge` e `validated` (os SHAs completos resolvidos) e `ignored` (os caminhos ignorados que diferem).
+1. valida `<dir>`: tem de ser relativo, casar com `^docs/plans/[^/\\]+/$` e não ter segmento `.` nem `..`. Fora disso, sai 2 com `error`, e o postMerge mede;
+2. lê os dois commits com `git ls-tree -r -z` e compara, entrada por entrada, modo, tipo, objeto e caminho, sem as entradas de exatamente `<dir>reviews.md` e `<dir>run.json`. É o mesmo conjunto que o `treeKey` do `run-record.mjs:44-52` já ignora para dizer que a árvore é a mesma;
+3. confere que cada um desses dois caminhos, se existir em qualquer dos dois commits, é blob com modo `100644`. Symlink (`120000`), submódulo (`commit`/`160000`) ou executável (`100755`) contam como diferença, e o script sai 1;
+4. imprime também `merge` e `validated` (os SHAs completos resolvidos) e `ignored` (os caminhos ignorados cuja entrada difere entre os dois commits).
 
 Sem a opção, a saída e o código de saída ficam como hoje.
 
@@ -55,7 +57,7 @@ No `.js`, uma função nova, dentro do bloco do entregável, faz o seguinte:
 
 1. roda pelo script-runner (`runPrompt` e `S_RUN`, `roadmap-release.js:1797-1799`; rótulo `${E}:merge-reuse`, haiku, low) o comando `node "<pluginRoot>/scripts/pre-merge.mjs" reuse --repo <INTWT> --merge <firstExp> --validated <out.brM.headSha> --record-dir <AP.dir>`;
 2. aceita a linha só com as condições de R3;
-3. devolve um `g` no formato de `gates()` (`roadmap-release.js:2163-2173`): `m` igual a `out.brM` com `headSha` igual a `firstExp`, `ok: true` e `summary` começando por `reused: tree <mergeTree> = measured <out.brM.headSha>`, seguido de `gateSummary` (`roadmap-release.js:757`).
+3. devolve um `g` no formato de `gates()` (`roadmap-release.js:2163-2173`): `m` igual a `out.brM`, com `headSha` igual a `firstExp` e `changedFiles` igual a `out.brM.changedFiles` somado aos caminhos de `ignored` da saída, sem repetição. Assim, `gateEffective` (`roadmap-release.js:272`), o `allPass` da R3 e `refreshBaseline` (`roadmap-release.js:724-731`) veem o mesmo conjunto que a medida pós-merge veria no intervalo `mergeCommit^1..HEAD`. O `g` traz ainda `ok: true` e `summary` começando por `reused: tree <mergeTree> = measured <out.brM.headSha>`, seguido de `gateSummary` (`roadmap-release.js:757`).
 
 O postMerge ganha um quinto parâmetro, a medida reusada. Na volta `k === 0`, se ela existir, toma o lugar da chamada de `gates`. O resto (`refreshBaseline`, `lastGood`, docs) segue igual, e o `summary` chega a `out.merge.gates` pelo retorno da linha 2477. Esse é o registro da árvore. Só o merge novo (`roadmap-release.js:3402`) passa o parâmetro, e só com `mg.conflicts === 0` (R2).
 
@@ -81,8 +83,10 @@ Um merge-fix só acontece depois de uma medida reprovada, e a volta `k >= 1` sem
 
 Nos casos que medem, `E1:merge-gates1` aparece como hoje. Em `pre-merge.test.mjs`, ao lado do teste atual (`pre-merge.test.mjs:433-451`), entram três casos:
 
-- `--record-dir` reusa quando só os dois arquivos de registro diferem;
+- `--record-dir` reusa quando só os dois arquivos de registro diferem, e `ignored` lista os dois;
 - não reusa quando muda `spec.md` do mesmo diretório ou qualquer arquivo fora dele;
+- não reusa quando `reviews.md` ou `run.json` vira symlink, executável ou submódulo em qualquer dos dois commits;
+- sai 2 com `--record-dir` absoluto, fora de `docs/plans/<segmento>/`, sem a barra final ou com segmento `.` ou `..`;
 - a saída sem a opção não muda.
 
 **Critério 3 (medida antecipada usa o run-record baseline do mesmo commit e dos mesmos gates).** A medida antecipada (`roadmap-release.js:1903-1925`) mede sempre. O preflight já consulta `run-record.mjs baseline` (`roadmap-release.js:2101`, `2107-2109`), mas é pulado quando a medida antecipada existe (`roadmap-release.js:2094`). No passo 3 do prompt antecipado entra, depois do setup e da leitura de `clean` e `headSha`, o mesmo passo do preflight: rodar `node "<RR>" baseline "<A.repo>" <PRE_TARGET> <GATES_KEY>`. Se ele imprimir JSON, o agente devolve essa saída literal em `recorded` e pula só a medida dos gates. A instalação continua (R9).
@@ -97,13 +101,13 @@ Em `flow.test.mjs`, junto aos testes da medida antecipada (`flow.test.mjs:6664-6
 - `recorded` de outro `gatesKey`: `EARLY` fica nulo e o preflight faz o passo de baseline;
 - o prompt antecipado traz o comando `baseline` com o `GATES_KEY`.
 
-**Critério 4 (README cita a lacuna agy).** Em `plugins/productivity-tools/README.md`, seção Open gaps (`README.md:85-106`), entra uma linha no formato das outras. Ela diz que, no agy, `roadmap-release-agy.py` ainda mede os gates depois de todo merge, porque não chama `pre-merge.mjs reuse --record-dir`, e que sua medida da base não consulta o `run-record baseline` antes de medir (E99); essa metade do par não foi portada (DEC-004). O delegado (opus) confere e cita no `log.md` do roadmap.
+**Critério 4 (README cita a lacuna agy).** Em `plugins/productivity-tools/README.md` entram duas linhas. A primeira vai na seção do `roadmap-release`, perto das Open gaps (`README.md:85-106`). Ela diz que o reuso pós-merge exige que nenhum gate dependa de `docs/plans/<slug>-<E>/reviews.md` nem de `run.json`, porque esses dois arquivos não são medidos de novo (DEC-047). A segunda é a lacuna, na seção Open gaps, no formato das outras. Ela diz que, no agy, `roadmap-release-agy.py` ainda mede os gates depois de todo merge, porque não chama `pre-merge.mjs reuse --record-dir`, e que sua medida da base não consulta o `run-record baseline` antes de medir (E99); essa metade do par não foi portada (DEC-004). O delegado (opus) confere e cita no `log.md` do roadmap.
 
 **Gates do card:** G10 por `node tools/gate/linux-run.mjs` (DEC-037), mais G2 e G5. O G5 fica inalterado porque nenhuma lib embutida muda.
 
 ## Deixado para o plano
 
-- A forma exata da comparação no `pre-merge.mjs`: `ls-tree -r` filtrado ou `diff-tree -r --no-renames --name-only`. O requisito é que um rename para dentro ou para fora dos dois caminhos conte como diferença.
+- A organização do código da comparação no `pre-merge.mjs`. O método está fixado: `ls-tree -r -z` por modo, tipo, objeto e caminho. Um rename para dentro ou para fora dos dois caminhos conta como diferença.
 - O nome da função de reuso no `.js` e a forma de ler o JSON do stdout. O `parseCli` (`roadmap-release.js:1063-1068`) aceita só `tool: 'roadmap'`.
 - Testes existentes que conferem a lista exata de rótulos e passam a ver `E1:merge-reuse`: ajustar a asserção, sem apagar teste. Conferir também a resposta padrão do fixture `flow-exec.mjs` para um rótulo de script-runner desconhecido, que deve levar a medir.
 - A medida do arquivo antes da primeira tarefa e depois de cada tarefa que toca o `.js`, com a sobra devolvida à reserva.
@@ -136,13 +140,13 @@ Em `flow.test.mjs`, junto aos testes da medida antecipada (`flow.test.mjs:6664-6
     {
       "id": "R1",
       "question": "Contra qual árvore o merge é comparado, se o branch ganha o commit do log de revisão depois da medida?",
-      "decision": "Comparar a árvore de firstExp (HEAD esperado depois do merge) com a do commit medido (out.brM.headSha), por pre-merge.mjs reuse com a opção nova --record-dir, que ignora só <dir>reviews.md e <dir>run.json do card; qualquer outra diferença manda medir.",
-      "basis": "persistReviews commita depois da medida (roadmap-release.js:3312-3315), e os commits de merge no alvo tocam só AP.reviews (2369-2390); com igualdade estrita o reuso nunca acontece. O treeKey do run-record.mjs (44-52) já ignora esses dois arquivos para dizer que a árvore é a mesma. Vai além da DEC-031 (reusa com árvore igual à validada): aqui a árvore pode diferir nos dois arquivos de registro, que o workflow escreve depois da medida.",
+      "decision": "Comparar a árvore de firstExp (HEAD esperado depois do merge) com a do commit medido (out.brM.headSha), por pre-merge.mjs reuse com a opção nova --record-dir, que ignora só <dir>reviews.md e <dir>run.json do card. O <dir> é validado no script (relativo, ^docs/plans/[^/\\\\]+/$, sem segmento . ou ..; fora disso sai 2). Os dois caminhos, se existirem em qualquer dos commits, têm de ser blob 100644. A comparação usa git ls-tree -r -z por modo, tipo, objeto e caminho. O changedFiles da medida reusada é out.brM.changedFiles somado aos caminhos ignorados. Qualquer outra diferença manda medir.",
+      "basis": "DEC-047, que estende a DEC-031. persistReviews commita depois da medida (roadmap-release.js:3312-3315), e os commits de merge no alvo tocam só AP.reviews (2369-2390); com igualdade estrita o reuso nunca acontece. O treeKey do run-record.mjs (44-52) já ignora esses dois arquivos.",
       "alternative": "Igualdade estrita com validatedHead, que nunca reusa no caminho normal e deixa o card sem ganho.",
       "costIfWrong": "medium",
       "reversible": true,
       "scope": "contract",
-      "contradicts": "DEC-031"
+      "contradicts": null
     },
     {
       "id": "R2",
@@ -233,7 +237,16 @@ Em `flow.test.mjs`, junto aos testes da medida antecipada (`flow.test.mjs:6664-6
       "contradicts": null
     }
   ],
-  "needsPerson": [],
+  "needsPerson": [
+    {
+      "id": "H1",
+      "kind": "decision",
+      "what": "Ratificar que o E99 passa do teto de 450 LF no roadmap-release.js: a projeção é de cerca de 850 (peça 1 até 520, peça 2 até 330), e cerca de 400 saem da reserva de 1.006, ficando cerca de 606 nela. Recomendação: aprovar, porque a reserva serve primeiro este card (DEC-041, DEC-045, DEC-046) e o arquivo fica em cerca de 285.894, abaixo da trava de 286.500. Se a medida real passar de 450 mais a reserva, aplicar a ordem de corte da R8.",
+      "why": "A DEC-005 manda ao delegado um card que passe do teto em mais de 20% (540), e a projeção é de cerca de 850.",
+      "blocking": false,
+      "workaround": "Seguir com a ordem de corte da R8 e com a trava de 286.500 como limite duro, medidos pelo discovery-slices.test.mjs."
+    }
+  ],
   "externalEffects": [],
   "edgeCases": [
     {
@@ -243,7 +256,7 @@ Em `flow.test.mjs`, junto aos testes da medida antecipada (`flow.test.mjs:6664-6
     },
     {
       "id": "C2",
-      "input": "Merge cuja árvore difere também em <dir>spec.md, ou num arquivo renomeado para dentro ou para fora dos dois caminhos de registro.",
+      "input": "Merge cuja árvore difere também em <dir>spec.md, num arquivo renomeado para dentro ou para fora dos dois caminhos de registro, ou com reviews.md ou run.json como symlink, executável ou submódulo.",
       "expected": "pre-merge.mjs reuse sai 1 e o postMerge mede."
     },
     {
