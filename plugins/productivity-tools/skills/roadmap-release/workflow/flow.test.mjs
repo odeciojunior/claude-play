@@ -4802,6 +4802,12 @@ test('E78 AC2: human-input tells to record a decision through the roadmap-tracke
   assert.equal(act.resumeWith.notes.E1, '<owner answer>');
 });
 
+test('E78 AC2: no human-input stop asks for a decision in notes alone', () => {
+  const src = readFileSync(new URL('./roadmap-release.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /Provide the data \(or the decision\)/);
+  assert.equal(src.split('for a decision, ${OWNER_DEC}').length - 1, 2, 'spec stop and task stop');
+});
+
 test('E78: operator.md says the same for human-input and approve-ruling', () => {
   const doc = readFileSync(new URL('../references/operator.md', import.meta.url), 'utf8').split(/\r?\n/);
   for (const kind of ['human-input', 'approve-ruling']) {
