@@ -1739,3 +1739,47 @@ test('E62 AC3: a measured file in the plugin cache is still called the cache cop
   const [warning] = aboutClone(run({ loadedByName: 'cache', trackerFrom, workflowPath: null })).warnings;
   assert.ok(warning.endsWith(`launching by name loads the cache copy ${wf}`), warning);
 });
+
+// ---- E96 AC2: a tests gate that cites a folder the project does not have
+function testsDirRun(gates, setup = () => {}) {
+  const { root, dir } = repoWithRoadmap(false);
+  writeFileSync(join(dir, 'release.config.json'), JSON.stringify({ projectContext: '', install: '', locks: [], gates }));
+  setup(root);
+  const r = runPreflight(dir, { home: mkdtempSync(join(tmpdir(), 'home-')), configDir: mkdtempSync(join(tmpdir(), 'cfg-')) });
+  const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: root, encoding: 'utf8' }).trim();
+  return { ...r, top, absent: r.warnings.filter((w) => w.includes('its command cites')) };
+}
+const unitGate = (cmd, extra = {}) => ({ name: 'unit', cmd, kind: 'tests', ...extra });
+const absentText = (gate, seg, top) => `gate ${gate}: its command cites ${seg}/, but ${top}/${seg} does not exist, so the gate would measure 0 tests and fail any deliverable that adds none`;
+
+test('E96 AC2: a tests gate that cites tests/ in a project without the folder warns once, without an error', () => {
+  const r = testsDirRun([unitGate('node --test tests/')]);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.absent, [absentText('unit', 'tests', r.top)]);
+  const twice = testsDirRun([unitGate('node --test tests/a.test.mjs tests/b.test.mjs')]);
+  assert.deepEqual(twice.absent, [absentText('unit', 'tests', twice.top)], 'once per gate and folder');
+  const quoted = testsDirRun([unitGate('node --test "./test/*.test.mjs" \'tests\'')]);
+  assert.deepEqual(quoted.errors, []);
+  assert.deepEqual(quoted.absent, [absentText('unit', 'test', quoted.top), absentText('unit', 'tests', quoted.top)]);
+  const file = testsDirRun([unitGate('node --test tests/')], (root) => writeFileSync(join(root, 'tests'), 'a file, not a folder'));
+  assert.deepEqual(file.absent, [absentText('unit', 'tests', file.top)]);
+});
+
+test('E96 AC2: no warning with the folder, for an exit gate or for an invariant gate', () => {
+  const there = testsDirRun([unitGate('node --test tests/')], (root) => mkdirSync(join(root, 'tests')));
+  assert.deepEqual(there.errors, []);
+  assert.deepEqual(there.absent, []);
+  for (const gate of [unitGate('node --test tests/', { kind: 'exit' }), unitGate('node --test tests/', { invariant: 'no drift' })]) {
+    const r = testsDirRun([gate]);
+    assert.deepEqual(r.errors, [], JSON.stringify(gate));
+    assert.deepEqual(r.absent, [], JSON.stringify(gate));
+  }
+});
+
+test('E96 C2: npm test and a glob under plugins/ cite no tests folder', () => {
+  for (const cmd of ['npm test', 'node --test "plugins/**/*.test.mjs"']) {
+    const r = testsDirRun([unitGate(cmd)]);
+    assert.deepEqual(r.errors, [], cmd);
+    assert.deepEqual(r.absent, [], cmd);
+  }
+});

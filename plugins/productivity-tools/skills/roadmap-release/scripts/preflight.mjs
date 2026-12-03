@@ -348,6 +348,16 @@ function readJson(p) {
   try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; }
 }
 
+// The folders named tests/ or test/ that a command cites: the first segment of each such word, once each.
+function citedTestDirs(cmd) {
+  const words = String(cmd).split(/\s+/).map((w) => w.replace(/^["']+|["']+$/g, '').replace(/^(\.\/)+/, ''));
+  return [...new Set(words.filter((w) => w === 'tests' || /^tests?\//.test(w)).map((w) => w.split('/')[0]))];
+}
+
+function isDirectory(p) {
+  try { return statSync(p).isDirectory(); } catch { return false; }
+}
+
 function repoRoot(from) {
   try {
     return execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: from, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -710,6 +720,12 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
     // Declared locks release the maxParallel 1 of a generated config, but only a gate that cites one serializes on it.
     if (generated && asList(config.locks).length && !config.gates.some((g) => asList(g.needsLock).length)) {
       warnings.push(`locks of the generated release.config.json (${config.locks.join(', ')}) are cited by no gate in needsLock, so gates run unlocked at the maxParallel in use: add needsLock to each gate that uses one`);
+    }
+    // The same gates the workflow's zeroTestGates measures: warned here, before a run is spent on the baseline.
+    for (const g of config.gates.filter((x) => x.kind === 'tests' && !x.invariant)) {
+      for (const seg of citedTestDirs(g.cmd)) {
+        if (!isDirectory(join(root, seg))) warnings.push(`gate ${g.name}: its command cites ${seg}/, but ${root.split(sep).join('/')}/${seg} does not exist, so the gate would measure 0 tests and fail any deliverable that adds none`);
+      }
     }
     let texts = null;
     try { texts = readRoadmapTexts(root, dir, ref, warnings); } catch (e) {
