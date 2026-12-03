@@ -29,6 +29,8 @@ graph LR
   E95
   E96
   E97
+  E98
+  E99
   E71 --> E84
   E72 --> E73
   E72 --> E84
@@ -70,6 +72,10 @@ graph LR
   E92 --> E97
   E93 --> E95
   E93 --> E97
+  E98 --> E84
+  E84 --> E99
+  E92 --> E99
+  E99 --> E97
 ```
 
-Caminho crítico: E77 -> E78 -> E79 -> E80 -> E81 -> E84 -> E86 -> E87 -> E88 -> E89 -> E90 -> E91 -> E92 -> E97. Próximo gate por trilha: ver `state.md`.
+Caminho crítico: E77 -> E78 -> E79 -> E80 -> E81 -> E84 -> E86 -> E87 -> E88 -> E89 -> E90 -> E91 -> E92 -> E99 -> E97. Próximo gate por trilha: ver `state.md`.

@@ -1,11 +1,11 @@
-Estratégia v1.2 -- 2026-12-02
+Estratégia v1.3 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Investigar o custo de tempo e tokens da primeira leva antes de lançar (contestado pelo dono). Runs: delegado. Approves: dono. Depends on: -.
-2. Dry-run do roadmap-release, track engineering, alvo release/pos-2.8.0 (DEC-028). Runs: executor. Approves: dono. Depends on: item 1.
-3. Rodar E71 a E82 pelo roadmap-release, maxParallel 1. Runs: executor. Approves: delegado. Depends on: item 2.
-4. Retomar com resumeArgs para o E83. Runs: executor. Approves: delegado. Depends on: item 3.
-5. Fixar o candidato do E84 (gates e DEC do lote) e pedir a publicação. Runs: delegado. Approves: dono. Depends on: item 4.
+1. Medir o G1 na base com duração por teste. Runs: executor. Approves: -. Depends on: -.
+2. Start E98: dividir os testes agy. Runs: executor. Approves: delegado. Depends on: item 1.
+3. Start E74: pré-merge com gate pelo diff e reuso por árvore. Runs: executor. Approves: delegado. Depends on: item 2.
+4. Start E71, depois E72 e E73 em série, um card por vez. Runs: executor. Approves: delegado. Depends on: item 3.
+5. Fixar o candidato do E84 e pedir a publicação. Runs: delegado. Approves: dono. Depends on: E71 a E83 e E98 integrados.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -37,6 +37,8 @@ Estratégia v1.2 -- 2026-12-02
 | E95 | nao-iniciado | - | - |
 | E96 | nao-iniciado | - | - |
 | E97 | nao-iniciado | - | - |
+| E98 | nao-iniciado | - | - |
+| E99 | nao-iniciado | - | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |

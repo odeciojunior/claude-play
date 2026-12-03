@@ -13,6 +13,7 @@
 | SRC-08 | `docs/reports/ (relatório de métricas de 2026-11-30, não rastreado)` | Análise de execuções em outro projeto e crosswalk PT-001 a PT-045 | 2026-11-30, parcial: sumário, seções 2.2 e 3 | Não verificado: dados de outro projeto, não lidos aqui |
 | SRC-09 | `plugins/productivity-tools em a9ef99d (leitura direta)` | Conferência das ondas A e B contra o código; tamanhos LF medidos | 2026-11-30, parcial: capture.mjs, coordinator.js, progress-state.mjs, plan-tool.mjs, progress.mjs, roadmap-release.js | Primária: roadmap-release.js 278.566 e coordinator.js 88.569 caracteres LF |
 | SRC-10 | `CLAUDE.md e .claude/rules/workflows-and-lib.md` | Comandos de verificação e tetos de tamanho dos workflows | 2026-11-30, inteiro | Primária: regras do repositório |
+| SRC-11 | `docs/reports/2026-12-03-investigacao-tempo-g1.md` | Investigação do tempo do G1: rodadas por card, tempo por arquivo, tokens e opções de corte | 2026-12-03, inteiro | Primária nas medidas de 33f4f58; os ganhos das opções são estimativas |
 <!-- /roadmap:sources -->
 
 ## Conflitos

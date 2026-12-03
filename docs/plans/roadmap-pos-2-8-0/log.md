@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | - | SRC-11 e REQ-106 a REQ-110 registrados; DEC-027 e DEC-028 substituídas por DEC-029 | `../../reports/2026-12-03-investigacao-tempo-g1.md` |
+| 2026-12-03 | - | strategy v1.3 aprovada pelo dono no plano de implementação: absorve DEC-029 a DEC-033; cards E98 e E99; E74 ampliado e Must | `../2026-11-30-roadmap-pos-2-8-0.md` |
 | 2026-12-02 | - | strategy v1.2 aprovada pelo dono: absorve DEC-027 e DEC-028 e a linha de base do G1 | `../2026-11-30-roadmap-pos-2-8-0.md` |
 | 2026-12-02 | - | A pedido do dono, as configurações locais do Claude passam a liberar a pasta de worktrees e a ampliar o tempo do Bash | `state.md` |
 | 2026-12-02 | - | Linha de base em 33f4f58: G1 3007 testes, 3005 pass, 0 fail, 2 skipped, 1553793 e 1573807 ms em 2 rodadas; G2 58 OK; G3 15 OK; G4 e G6 passam; G5 exit 0 | `33f4f58` |

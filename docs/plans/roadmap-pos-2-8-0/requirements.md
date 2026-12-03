@@ -64,7 +64,7 @@
 | REQ-059 | O checklist de entrega do roadmap-release inclui a checagem de paridade .js x .py (P59, #15 item 3) | functional | SRC-02, SRC-06 | E94 | coberto |
 | REQ-060 | A ação decision pede o ID da DEC em notes para manter a decisão registrada (pendência 15, #32) | functional | SRC-03, SRC-06, SRC-09, DEC-021, DEC-025 | E78 | coberto |
 | REQ-061 | A CAPTURE do coordinator.js usa --brief (pendência 17, R7) | functional | SRC-03, SRC-07, SRC-09, DEC-014 | E83 | coberto |
-| REQ-062 | Cada card que toca roadmap-release.js deixa o arquivo dentro da trava de 284.500 caracteres LF (decisão 006 do pós-2.7.0, DEC-005) | constraint | SRC-04, SRC-05, SRC-09, SRC-10, DEC-005 | E77, E78, E79, E80, E81, E86, E87, E88, E89, E90, E91, E92 | coberto |
+| REQ-062 | Cada card que toca roadmap-release.js deixa o arquivo dentro da trava de 284.500 caracteres LF (decisão 006 do pós-2.7.0, DEC-005) | constraint | SRC-04, SRC-05, SRC-09, SRC-10, DEC-005 | E77, E78, E79, E80, E81, E86, E87, E88, E89, E90, E91, E92, E99 | coberto |
 | REQ-063 | Nenhum critério de aceite depende de porte agy (DEC-004) | constraint | SRC-01, DEC-004 | E77, E78, E79, E80, E83 | coberto |
 | REQ-064 | Paralelismo de tarefas dentro do roadmap-release.js (via de CAND-R6), até a resposta do dono à P23 | functional | SRC-01, SRC-02, DEC-015 | E85 | fora-de-escopo: DEC-026 |
 | REQ-065 | main, push, tag, publicação, escrita em issues, gasto, branch remoto, CLAUDE.md e configurações só com autorização do dono | constraint | SRC-01, DEC-007 | E84, E96, E97 | coberto |
@@ -103,9 +103,14 @@
 | REQ-098 | roadmap.mjs ganha supersede (P55, #38 item 2) | functional | SRC-02, SRC-06, DEC-017 | E95 | coberto |
 | REQ-099 | roadmap.mjs ganha o comando release (P55, #38 item 2) | functional | SRC-02, SRC-06, DEC-017 | E95 | coberto |
 | REQ-100 | roadmap.mjs ganha o comando now (P55, #38 item 2) | functional | SRC-02, SRC-06, DEC-017 | E95 | coberto |
-| REQ-101 | Cada card com par no agy registra a lacuna na seção Open gaps do README do productivity-tools | functional | SRC-01, SRC-03, DEC-004 | E77, E78, E79, E80, E83 | coberto |
+| REQ-101 | Cada card com par no agy registra a lacuna na seção Open gaps do README do productivity-tools | functional | SRC-01, SRC-03, DEC-004 | E77, E78, E79, E80, E83, E99 | coberto |
 | REQ-102 | human-input grava a decisão do dono com origem do dono (P12, C2, #32) | functional | SRC-02, SRC-03, SRC-06 | E78 | coberto |
 | REQ-103 | O comando de shell fora de CAPTURE leva --cwd e pede o JSON de exit e sha256 (P31, PT-029) | functional | SRC-02, SRC-08 | E89 | coberto |
 | REQ-104 | tools/measure/session-metrics.mjs grava a contagem de chamadas por ferramenta (P8, R8) | measurement | SRC-02, SRC-07, SRC-09 | E75 | coberto |
 | REQ-105 | Fila de integração dentro do próprio roadmap-release.js (sync em :3107), até a resposta do dono à P23 | functional | SRC-01, SRC-02, SRC-09, DEC-015 | E85 | fora-de-escopo: DEC-026 |
+| REQ-106 | Os testes agy são divididos em vários arquivos sem perder teste, para a duração do G1 não depender de um arquivo | non-functional | SRC-11, DEC-032 | E98 | coberto |
+| REQ-107 | Por card roda um gate enxuto escolhido pelo diff, e o G1 inteiro roda no fim de cada fase e na publicação | constraint | SRC-11, DEC-030 | E74 | coberto |
+| REQ-108 | No modo Agent, a medida do branch vale para o pós-merge quando a árvore do merge é igual à validada | functional | SRC-11, DEC-031 | E74 | coberto |
+| REQ-109 | O roadmap-release não repete os gates no pós-merge de árvore idêntica sem merge-fix e consulta o run-record antes da medida antecipada | functional | SRC-11, DEC-031 | E99 | coberto |
+| REQ-110 | A concorrência do node --test no G1 é decidida por medida | measurement | SRC-11, DEC-033 | E98 | coberto |
 <!-- /roadmap:requirements -->
