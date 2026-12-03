@@ -14,6 +14,6 @@ CLI form: `node "${CLAUDE_SKILL_DIR}/scripts/roadmap.mjs" <command> "<folder>"`.
 **Owner ratifies:** `ratify DEC-NNN [DEC-MMM ...]` (several in one call, one log row, pending items dropped; `--what "<text>"` replaces the default log text).
 - Owner amends while ratifying: `ratify DEC-NNN --amend "<text>" [--revisit "<text>"]` (one `DEC` only). It adds a row of Origin `user` in force and ratifies the original; the amendment row gets Contradicts `-` (DEC-209) unless its text changes what the strategy says, in which case fix the cell per the rubric.
 - Owner rejects: `reject DEC-NNN --decision "<owner's decision>"` (§ 1 step 2).
-- An item that exists only as pending (step 0 wrote no row) has no row to ratify: write the row (steps 1-2), `ratify` it, remove the id-less pending item by hand, run step 4 when the choice named a gate. When the owner rejects such an item, remove it and `log` the rejection with no row.
+- An item that exists only as pending (step 0 wrote no row) has no row to ratify: write the row (steps 1-2), `ratify` it, remove the id-less pending item with `drop-pending --match "<item text>"`, run step 4 when the choice named a gate and rewrite a `now` item that waited for it with `now`. When the owner rejects such an item, `drop-pending` it with `--what "<the rejection>"`: that is its log row, with no `DEC` row.
 
 Checker: `contradiction-unabsorbed` once a filled, in-force row exists.

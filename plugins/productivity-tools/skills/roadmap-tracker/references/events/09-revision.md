@@ -44,7 +44,7 @@ With no person present, or with `no questions`, nothing is ratified. While such 
 
 1. Strategy, written only after any `ratify` (§ 2): `version` anchor (`<!-- roadmap:version <N+1> <date> -->`) and title; changelog entry (newest first) listing the absorbed `DEC`; changed sections, citing each absorbed `DEC` where it applies; "Where we are" regenerated from `state.md` and `critical-path.md`; version-history row.
 2. What the revision moved: `state.md` panel rows for new or dropped cards, `requirements.md`, `critical-path.md`, the `state.md` header line.
-3. Remove the approval pending item (it is `state.md`'s `pending` block; no command removes one, edit that line).
+3. Remove the approval pending item: `node "${CLAUDE_SKILL_DIR}/scripts/roadmap.mjs" drop-pending "<folder>" --match "approve strategy v<N+1>"` (it writes its own log row).
 4. `node "${CLAUDE_SKILL_DIR}/scripts/roadmap.mjs" log "<folder>" --deliverable - --what "strategy v<N+1>: absorbs DEC-…" --evidence <strategy path>`, then the checker (SKILL.md Step 5).
 
 ## Rejected
