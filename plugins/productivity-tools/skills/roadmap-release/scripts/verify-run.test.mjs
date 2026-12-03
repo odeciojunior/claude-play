@@ -21,6 +21,11 @@ const run = (mode, payload) => {
   return { exit: r.status, stdout: r.stdout, json };
 };
 const outDigest = (o) => { const { digest, ...rest } = o; return fnv1a(JSON.stringify(canon(rest))) === digest; };
+// Waits for the promise at most ms; the timer is cancelled once it settles, so no wait leaves a Timeout behind.
+const within = (promise, ms, message) => {
+  let timer;
+  return Promise.race([promise, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(message)), ms); })]).finally(() => clearTimeout(timer));
+};
 
 function repo() {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'vr-')));
@@ -78,6 +83,51 @@ test('E10 AC2: check returns ok on a clean run and lists each divergence', () =>
   assert.equal(d.json.truth.clean, false);
   assert.ok(d.json.divergences.some((x) => x === 'the target integ has uncommitted files'));
   assert.equal(run('check', checkPayload(r, { integBroken: true })).json.ok, true);
+});
+
+test('E91 AC3: check accuses the review log the report cites when it is not on its ref', () => {
+  const r = repo();
+  const slugged = (o = {}) => checkPayload(r, { slug: 'x', prefix: 'feat/', ...o });
+  const missing = (id, ref) => `${id}: the review log docs/plans/x-${id}/reviews.md cited by the report is not on ${ref}`;
+  // merged without the log on the target; the not merged E2 has no branch, so it is not accused (C3)
+  const a = run('check', slugged());
+  assert.equal(a.exit, 0, a.stdout);
+  assert.equal(a.json.ok, false);
+  assert.deepEqual(a.json.divergences, [missing('E1', 'integ')]);
+  assert.deepEqual(a.json.truth.reviewsMissing, [{ id: 'E1', path: 'docs/plans/x-E1/reviews.md', ref: 'integ' }]);
+  // with the log committed on the target
+  mkdirSync(join(r.dir, 'docs', 'plans', 'x-E1'), { recursive: true });
+  writeFileSync(join(r.dir, 'docs', 'plans', 'x-E1', 'reviews.md'), 'log');
+  r.git('add', 'docs'); r.git('commit', '-qm', 'E1: review log');
+  const b = run('check', slugged());
+  assert.equal(b.json.ok, true, b.stdout);
+  assert.deepEqual(b.json.divergences, []);
+  assert.deepEqual(b.json.truth.reviewsMissing, []);
+  // not merged, with a branch that does not hold its log
+  r.git('branch', 'feat/E2', r.base);
+  const unmerged = (o) => slugged({ reported: [{ id: 'E1', merged: true, broken: false, planOnly: false }, { id: 'E2', merged: false, broken: false, planOnly: false, ...o }] });
+  const c = run('check', unmerged({ failKind: 'conteudo' }));
+  assert.deepEqual(c.json.divergences, [missing('E2', 'feat/E2')]);
+  // an orphan branch of a deliverable that did not run (no failKind), and a stop for a person (nothing is written on purpose), are not accused
+  for (const o of [{}, { failKind: 'humano' }]) {
+    const n = run('check', unmerged(o));
+    assert.deepEqual(n.json.divergences, [], JSON.stringify(o));
+    assert.deepEqual(n.json.truth.reviewsMissing, [], JSON.stringify(o));
+  }
+  // without slug the output is the one of before
+  const d = run('check', checkPayload(r));
+  assert.equal(d.json.ok, true, d.stdout);
+  assert.deepEqual(d.json.divergences, []);
+  assert.equal('reviewsMissing' in d.json.truth, false);
+});
+
+test('E91 AC6: a wait with a deadline leaves no Timeout behind once it settles, and rejects at the deadline', async () => {
+  const timers = () => process.getActiveResourcesInfo().filter((x) => x === 'Timeout').length;
+  const before = timers();
+  assert.equal(await within(Promise.resolve('ok'), 10000, 'unused'), 'ok');
+  await assert.rejects(within(Promise.reject(new Error('boom')), 10000, 'unused'), /boom/);
+  assert.ok(timers() <= before, `${timers()} Timeout entries, ${before} before`);
+  await assert.rejects(within(new Promise(() => {}), 20, 'no port within 10 s'), { message: 'no port within 10 s' });
 });
 
 test('E10 AC2: check lists a stray file loose in the worktree root', () => {
@@ -768,7 +818,7 @@ test('E33 procs: on Windows a live listener reached only through its ancestor is
   let childCreated = null;
   let grandCreated = null;
   try {
-    const line = await new Promise((res, rej) => { let s = ''; parent.stdout.on('data', (d) => { s += d; if (s.includes('\n')) res(s.trim()); }); setTimeout(() => rej(new Error('no port within 10 s')), 10000); });
+    const line = await within(new Promise((res) => { let s = ''; parent.stdout.on('data', (d) => { s += d; if (s.includes('\n')) res(s.trim()); }); }), 10000, 'no port within 10 s');
     const [cp, gp, port] = line.split(' ').map(Number);
     childPid = cp;
     grandPid = gp;
@@ -808,7 +858,7 @@ test('E33 procs: on Windows a listener on ::1 is found through its ancestor and 
   let childPid = 0;
   let childCreated = null;
   try {
-    const line = await new Promise((res, rej) => { let s = ''; parent.stdout.on('data', (d) => { s += d; if (s.includes('\n')) res(s.trim()); }); setTimeout(() => rej(new Error('no port within 10 s')), 10000); });
+    const line = await within(new Promise((res) => { let s = ''; parent.stdout.on('data', (d) => { s += d; if (s.includes('\n')) res(s.trim()); }); }), 10000, 'no port within 10 s');
     const [cp, port] = line.split(' ').map(Number);
     childPid = cp;
     childCreated = createdOf(childPid);
@@ -939,7 +989,7 @@ test('E32 procs: end to end ends a child whose command line carries the worktree
     assert.ok(json.matched.some((m) => m.pid === child.pid && m.why === 'path'), o.s);
     assert.deepEqual(json.failed, []);
     assert.ok(outDigest(json));
-    await Promise.race([exited, new Promise((_, rej) => setTimeout(() => rej(new Error('the child did not exit within 10 s')), 10000))]);
+    await within(exited, 10000, 'the child did not exit within 10 s');
   } finally {
     if (child.exitCode === null && child.signalCode === null) child.kill();
     rmSync(dir, { recursive: true, force: true });

@@ -48,3 +48,4 @@ If `specTool` is missing or unreadable, return the failure text literally and st
 - Write only to `output`.
 - The plugin folder is the one two levels above `specTool`. Never Grep, Glob or Read anything in it except the format example `fixtures/spec-tool/spec.md` beside `specTool` (a checked `spec/1` file to copy the block's keys from); `specTool` itself is only run, never read or Grepped. The spec/1 format comes only from this file, that example and the tool's outputs (`check` errors included). This does not cover the code the work touches in the repository, which you still read.
 - Edit only with Edit or Write, never with `sed -i`.
+- Write scripts and helper files with the Write tool (or Edit), never with a heredoc or `echo >` in Bash.

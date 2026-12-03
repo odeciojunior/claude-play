@@ -16,8 +16,9 @@
 //     -> { tool: 'verify-run', mode: 'read', nonce, exits, status, brief, pendingDecisions, head, porcelain, clean, digest }  (under 8000 characters: a final budget in buildRead guarantees it)
 //     -> with slice k (integer >= 0): the k-th envelope of sliceEnvelopes({ tool, mode, nonce }, JSON.stringify(canon(buildRead output))): { tool, mode, nonce, enc: "xor-base64", slice, slices, total: { sha256, bytes }, text, digest } (text is the base64 of a cut of the UTF-8 bytes XOR a keystream of sha256(nonce:slice:counter), obfuscation not secrecy; total covers the decoded text), up to SLICE_BYTES; nonce and mode live only in the envelope, so total.sha256 is the same across slices and across nonces; joinSlices of lib/plan-digest.mjs rebuilds the text. A slice out of range is refused with the slice count (exit 2).
 //   check payload: { nonce, digest, repo, intwt, wtRoot, target, lastGood, order, claims: [{ id, commit }],
-//                    reported: [{ id, merged, broken, planOnly }], integBroken }
+//                    reported: [{ id, merged, broken, planOnly, failKind? }], integBroken, slug?, prefix? }
 //     -> { tool: 'verify-run', mode: 'check', nonce, ok, divergences, truth, digest }
+//     with slug, truth.reviewsMissing = [{ id, path, ref }]: docs/plans/<slug>-<id>/reviews.md absent on the target (merged) or on the existing branch prefix + id (unmerged: only with a failKind other than 'humano')
 //   procs payload: { nonce, digest, wt, ports: [lo, hi] }  (ends every process whose command line holds the worktree path followed by a boundary, and every process that listens on a port in lo..hi when it or an ancestor holds that path (a listener without that proof goes to unchecked, not ended; a port match carries no cmd; on Windows it is ended with its children (taskkill /T) only when a path match is its ancestor, never beyond that tree; on Linux every match gets SIGTERM alone); never itself or its ancestors; no marker: ending is idempotent)
 //     -> { tool: 'verify-run', mode: 'procs', nonce, matched: [{ pid, why, cmd? }], ended: [pid] (port matches are ended first, then the path trees), failed: [{ pid, error }], unchecked: [text], digest }  (a listing that could not run goes to unchecked; a pid already gone, taskkill exit 128 or ESRCH, counts as ended; the exit code stays 0)
 //
@@ -54,6 +55,7 @@ export function truthDivergences(truth, slim, claims, target, lastGood, integBro
     const t = (truth.claims || []).find((x) => x.id === c.id);
     if (!t || t.reachable !== true) out.push(c.id + ': the claimed merge commit ' + c.commit + ' is not on ' + target);
   }
+  for (const m of truth.reviewsMissing || []) out.push(m.id + ': the review log ' + m.path + ' cited by the report is not on ' + m.ref);
   return out;
 }
 
@@ -225,7 +227,12 @@ export function measureTruth(p) {
       return true;
     });
   }
+  // The report cites the review log of every deliverable: on the target once merged, on its branch before that (a branch never created is not accused).
+  // Unmerged without a failKind (it did not run) or stopped for a person (nothing is written then) is not accused.
+  const reviewsMissing = !p.slug ? null : (p.reported || []).filter((r) => r.merged || (r.failKind && r.failKind !== 'humano')).map((r) =>({ id: r.id, path: `docs/plans/${p.slug}-${r.id}/reviews.md`, ref: r.merged ? p.target : p.prefix + r.id }))
+    .filter((m) => safeRef(m.ref) && git(p.repo, ['rev-parse', '--verify', '-q', m.ref]).exit === 0 && git(p.repo, ['cat-file', '-e', `${m.ref}:${m.path}`]).exit !== 0);
   return {
+    ...(reviewsMissing ? { reviewsMissing } : {}),
     targetHead: head.exit === 0 ? head.stdout.trim() : '',
     clean: status.exit === 0 && status.stdout.trim() === '',
     lastGoodReachable: ancestor(p.lastGood),

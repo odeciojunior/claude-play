@@ -132,6 +132,28 @@ test('E76 AC1: implementer writes scripts with the Write tool, never with a here
     .includes('Write scripts and helper files with the Write tool (or Edit), never with a heredoc or `echo >` in Bash.'));
 });
 
+test('E91 AC1: implementer reports each mismatched name first in concerns, and a BLOCKED lists all of them', () => {
+  assert.ok(section('implementer.md', '## Report')
+    .includes('When a name given by the plan or the spec (a file, a test, an export, a command, an option) does not match the code, put each one first in `concerns` as its own line `name: <given> -> <found>`; a `BLOCKED` over one name lists every mismatched name of the task, not only the first.'));
+});
+
+test('E91 AC7: plan-author asks for a smoke of the CLI before a measurement task', () => {
+  assert.ok(section('plan-author.md', '## Fixed rules')
+    .includes('A measurement task (`testFirst.exempt` starting with `medição`) is preceded by a smoke of the CLI it uses (one minimal call that must print at least one line, in an earlier task or as the first check of the same task), and its measurement command prints one line per record, with no header, so that zero records show up as zero lines.'));
+});
+
+test('E91: plan-author keeps silent checks out of a measurement task', () => {
+  assert.ok(section('plan-author.md', '## Fixed rules')
+    .includes('Every other check of a measurement task prints at least one line on stdout; a silent check (`node --check`, a `--check` flag, `git status --porcelain`) goes in another task.'));
+});
+
+test('E91: spec-author and plan-author write scripts with the Write tool, never with a heredoc', () => {
+  for (const n of ['spec-author.md', 'plan-author.md']) {
+    assert.ok(section(n, '## Fixed rules')
+      .includes('Write scripts and helper files with the Write tool (or Edit), never with a heredoc or `echo >` in Bash.'), n);
+  }
+});
+
 test('E76 AC2: plan-author and task-reviewer ask for the check of each ruling of an external test', () => {
   assert.ok(section('plan-author.md', '## Fixed rules')
     .includes('A task that runs an external test lists in its `checks` the verification of each ruling the test exercises, one by one.'));

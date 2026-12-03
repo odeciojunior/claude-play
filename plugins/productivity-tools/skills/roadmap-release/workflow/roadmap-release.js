@@ -1652,8 +1652,8 @@ if (!CFG || typeof CFG !== 'object' || !Array.isArray(CFG.gates) || !CFG.gates.l
 if (!RUN_TOKEN) return { status: 'error', error: 'runToken is missing: launch the workflow through the roadmap-release skill, which runs scripts/preflight.mjs and passes its config, runToken and trackerCli' }
 if (typeof A.trackerCli !== 'string' || !A.trackerCli.trim()) return { status: 'error', error: 'args.trackerCli is missing: run scripts/preflight.mjs and pass its trackerCli' }
 if (!['run', 'plan-only', 'dry-run'].includes(MODE)) return { status: 'error', error: `invalid mode: ${MODE}` }
-const unfilledNotes = Object.keys(A.notes || {}).filter(k => /^\s*<.*>\s*$/.test(String(A.notes[k])))
-if (unfilledNotes.length) return { status: 'error', error: `notes still hold the template text, without the owner's answer: ${unfilledNotes.join(', ')}` }
+const unfilledNotes = Object.keys(A.notes || {}).filter(k => Array.isArray(A.notes[k]) || /^\s*<.*>\s*$/.test(String(A.notes[k])))
+if (unfilledNotes.length) return { status: 'error', error: `notes still hold the template text or a list, without the owner's answer: ${unfilledNotes.join(', ')}` }
 if (!A.wtRoot) return { status: 'error', error: 'args.wtRoot is missing: the skill passes <dirname(repo)>/<basename(repo)>-wt (or the folder the user named)' }
 // An authorized task is never launched without a run token: fail before paying for discovery, preflight and the plan.
 if (MODE === 'run' && !RUN_TOKEN && AUTH.items.some(i => /^(?!gate:|checkout:)[^:]+:T[1-9]\d*/.test(i))) return { status: 'error', error: 'runToken is missing: run preflight again and pass its runToken (an authorized external task is never launched without it)' }
@@ -2240,6 +2240,7 @@ const recordStatus = (E, status, refs, extra) => mergeLock(async () => {
     if (v.data.stopped || v.data.steps.some(s => s.exit !== 0)) break
   }
   const read = await readBack(E, `${E}:status-${status}-read`, 'Plan', INTWT, absFolder, piece)
+  CHECKERS[E] = parseCli(read?.brief)?.result?.checker || CHECKERS[E]
   if (!results || !read) { holdUnconfirmed(E, x, []); return { ok: false, failures: [!results ? 'null record agent' : 'null re-read agent'], head: null, cuts: rc.cuts } }
   const v = recordVerdict({ expected: rc.commands, results, read, E, word: status, piece, blockedStatus: STATUSES.blocked })
   const failures = rc.commands.length ? v.failures : v.failures.filter(f => f !== 'the record agent ran no command')
@@ -2294,7 +2295,7 @@ Never write or quote a credential, token or key from the owner instruction in an
 ${stages ? `Run first: ${recAt(stages, tip)} (ignore a failure).\n\n` : ''}Write ${AP.reviews} on the branch ${br}, in the language of the roadmap, with the review log (if that file already exists, keep all it holds and add this run; never remove or rewrite an earlier record): per stage or task, the rounds (round number, reviewer model, tier of the fix that preceded it), the critical/important issues with category and description, the count of minor ones, unresolved items and accepted risks, plus concerns, gates and the human inputs (what, blq, workaround, blocking)${ranTxt}${cutsTxt}. Transcribe faithfully; do not summarize blocking issues. Data: ${JSON.stringify({ reviews: out.reviews, acceptedRisks: out.acceptedRisks, concerns: out.concerns, gates: out.gates, tasks: out.tasks, humanInputs: human, failure: out.error || null, ...(out.externalRun.length ? { externalRun: out.externalRun } : {}), ...(out.recordCuts.length ? { recordCuts: out.recordCuts } : {}) })}
 Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from ? ` Return head (git rev-parse HEAD) and files (git diff --name-only ${from}..HEAD).` : ''}`,
       { label: `${E}:review-log${tag ? '-' + tag : ''}`, phase: 'Plan', model: 'sonnet', effort: 'medium', ...(from && { schema: S_LOGHEAD }) })
-    if (w == null) out.concerns.push(`review log${tag ? ' (' + tag + ')' : ''} not written: null agent`)
+    if (w == null) out.concerns.push(`review log${tag ? ' (' + tag + ')' : ''} not written: null agent`), op('docs', E, 'review log not written', `Write it on ${br}`, null)
     return w
   }
   // Not enumerable: the blocked record, written later, logs its cut texts through them.
@@ -3089,7 +3090,7 @@ ${NO_ASK}`,
       human.push(...missingFrom(human, impl.humanInputs, humanKey))
       if (impl.concerns) out.concerns.push(`T${t.n}: ${impl.concerns}`)
       if (authorizedExt && impl.status === 'BLOCKED') recordRun(t, 'BLOCKED')
-      if (impl.status === 'BLOCKED') return fail('conteudo', `task ${t.n} BLOCKED: ${impl.summary}${authorizedExt ? `; its launch mark stays open: before running again add \`${confirmedNotRun(t.n)}\` if the effect did not start` : ''}`)
+      if (impl.status === 'BLOCKED') return fail('conteudo', `${[...out.concerns.filter(c => /: name:/.test(c)), ''].join('; ')}task ${t.n} BLOCKED: ${impl.summary}${authorizedExt ? `; its launch mark stays open: before running again add \`${confirmedNotRun(t.n)}\` if the effect did not start` : ''}`)
       if (authorizedExt && impl.status === 'NEEDS_HUMAN') return stopForPerson(t, impl)
       if (impl.status === 'DONE' || impl.status === 'DONE_WITH_CONCERNS') {
         if (authorizedExt) recordRun(t, impl.status)  // the implementer reports the effect done: true even if a review rejects the task later
@@ -3110,6 +3111,7 @@ ${NO_ASK}`,
       if (o.command === 'pairs' && o.task === task) { if (o.pair === true) gap = ''; break }
     }
     if (gap) return fail('conteudo', `${gap}. A rerun takes the task as done and skips this check: ${authorizedExt || awaitingPerson.includes(t.n) ? `ask the owner, as its effect or wait marks count as done` : `first drop its commits, keeping the review log: git -C "${wt}" rebase --onto ${start} <last task commit> ${br}`}`)
+    if (!t.external && /^medição/.test(t.testFirst?.exempt) && impl.checks?.some(c => captureLine(c.output)?.lines === 0)) return fail('conteudo', `task ${t.n}: measurement with zero lines`)
     const cur = { summary: impl.summary, checks: impl.checks || [] }  // refreshed by each fix so the reviewer sees real output
     let lastR = null
     const tr = CFG.taskReview || {}, TR = { restricted: tr.restricted === true }
@@ -3465,7 +3467,7 @@ for (const r of RESULTS) {
 // Final deterministic check: what the agents claimed is compared with git itself.
 const claims = RESULTS.filter(r => r.merged && r.merge && r.merge.mergeCommit).map(r => ({ id: r.id, commit: r.merge.mergeCommit }))
 const CHECK_NONCE = `${RUN_TAG}:check`
-const checkFull = MODE === 'plan-only' ? '' : `node "${VERIFY_RUN}" check ${encArg({ nonce: CHECK_NONCE, repo: REPO, intwt: INTWT, wtRoot: WT, target: TARGET, lastGood, order, claims, reported: slim.map(r => ({ id: r.id, merged: r.merged, broken: r.broken, planOnly: r.planOnly })), integBroken: !!(integBroken || foreignHold) })}`
+const checkFull = MODE === 'plan-only' ? '' : `node "${VERIFY_RUN}" check ${encArg({ nonce: CHECK_NONCE, repo: REPO, intwt: INTWT, wtRoot: WT, target: TARGET, lastGood, order, claims, reported: slim.map(r => ({ id: r.id, merged: r.merged, broken: r.broken, planOnly: r.planOnly, failKind: r.failKind })), integBroken: !!(integBroken || foreignHold), slug: disc.roadmapSlug, prefix: PREFIX })}`
 const checkTooBig = checkFull.length > CMD_CAP
 const checkCmd = checkTooBig ? '' : checkFull
 const ids = order.join('-').slice(0, 60)

@@ -58,6 +58,7 @@ If the prompt lists problems to fix, work in fix mode. Otherwise work in impleme
   - The failing run and the passing run of a test-first task, or of a fix, are two separate calls of the same plain command. Long output is no reason to filter: run it plain and cut the quote in `output` with `[...]`.
   - `output` quotes the real output verbatim. Trim long output only by cutting, marked with `[...]`. Never reword, summarize or invent output.
   - With a `CAPTURE:` line in the prompt, `output` of each check is the JSON line the capture printed, copied whole, not the content of the file it points to.
+- When a name given by the plan or the spec (a file, a test, an export, a command, an option) does not match the code, put each one first in `concerns` as its own line `name: <given> -> <found>`; a `BLOCKED` over one name lists every mismatched name of the task, not only the first.
 - `humanInputs` is only for what truly needs a person: credentials, an external effect, or a product decision the spec cannot answer. A finding that contradicts the spec or plan is a technical disagreement: report it in the text report or in `concerns`, not as a question to a person.
 - Status:
   - `DONE`: the work is complete.
