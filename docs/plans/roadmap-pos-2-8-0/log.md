@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-02 | - | Linha de base em 33f4f58: G1 3007 testes, 3005 pass, 0 fail, 2 skipped, 1553793 e 1573807 ms em 2 rodadas; G2 58 OK; G3 15 OK; G4 e G6 passam; G5 exit 0 | `33f4f58` |
+| 2026-12-02 | - | DEC-027 e DEC-028 recorded: executor roadmap-release; primeira leva E71 a E83, dry-run antes; lista agora refeita | `decisions.md` |
+| 2026-12-02 | - | branch release/pos-2.8.0 criado de 33f4f58 (local, sem push) | `33f4f58` |
 | 2026-11-30 | - | Comentário no plano de entrada (SRC-02) com as decisões tomadas depois dele | `../2026-11-30-correcoes-melhorias-pos-2-8-0.md` |
 | 2026-11-30 | - | Plano de entrada (SRC-02) commitado sem caminhos de perfil nem o nome do outro projeto | `../2026-11-30-correcoes-melhorias-pos-2-8-0.md` |
 | 2026-11-30 | - | strategy v1.1 aprovada pelo dono: absorve DEC-023, DEC-024, DEC-025 e DEC-026 | `../2026-11-30-roadmap-pos-2-8-0.md` |
