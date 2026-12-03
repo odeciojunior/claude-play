@@ -3,6 +3,12 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E82 | E82 spec started no branch e82-autores | `d7c8121` |
+| 2026-12-03 | E81 | branch e81-estado deleted (merged at d7c8121) | `d7c8121` |
+| 2026-12-03 | E81 | E81 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `d7c8121` |
+| 2026-12-03 | E81 | Para a decisão de lote (DEC-008): no caminho feliz o review-log final passa para depois de gates1 e evidence1 e ganha schema head e files; nenhuma chamada acrescentada ou removida, mesmo modelo | `d7c8121` |
+| 2026-12-03 | E81 | E81 revisão opus: aceitos os riscos do R1 (gates-fix já revisado em opus; falha de portões repete a revisão final); nenhum merge ou retomada passa sem revisão de código | `d7c8121` |
+| 2026-12-03 | E81 | Pré-merge verde na árvore dabfeb0: pares E81-T1 a T3, G2, G4, G6 exit 0, G10 3117 testes, 0 falhas, 8 pulados, 80 s; roadmap-release.js 280534 caracteres LF (teto 280550) | `d7c8121` |
 | 2026-12-03 | E81 | E81 spec started no branch e81-estado | `3705c9d` |
 | 2026-12-03 | E80 | branch e80-planoantigo deleted (merged at 3705c9d) | `3705c9d` |
 | 2026-12-03 | E80 | E80 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `3705c9d` |

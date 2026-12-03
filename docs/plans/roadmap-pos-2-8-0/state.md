@@ -1,11 +1,11 @@
 Estratégia v1.5 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Start E81: estado gravado antes de parar e coerente no tracker. Runs: executor. Approves: delegado. Depends on: -.
-2. Start E82: autores conferem invariantes e campos da fonte. Runs: executor. Approves: delegado. Depends on: item 1.
-3. Start E83: plan-coordinator alinhado ao caminho corrigido. Runs: executor. Approves: delegado. Depends on: item 2.
-4. Rodar o G1 no Windows no fim da fase B. Runs: executor. Approves: delegado. Depends on: item 3.
-5. Fixar o candidato do E84 e pedir a publicação. Runs: delegado. Approves: dono. Depends on: item 4.
+1. Start E82: autores conferem invariantes e campos da fonte. Runs: executor. Approves: delegado. Depends on: -.
+2. Start E83: plan-coordinator alinhado ao caminho corrigido. Runs: executor. Approves: delegado. Depends on: item 1.
+3. Rodar o G1 no Windows no fim da fase B. Runs: executor. Approves: delegado. Depends on: item 2.
+4. Fixar o candidato do E84 com a decisão do lote (DEC-008). Runs: delegado. Approves: delegado. Depends on: item 3.
+5. Publicar o E84 com a autorização do dono para push e tag. Runs: executor. Approves: dono. Depends on: item 4.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -20,8 +20,8 @@ Estratégia v1.5 -- 2026-12-03
 | E78 | na-branch | `docs/plans/pos-2-8-0-E78/spec.md`, `c0bfe3c` | Em release/pos-2.8.0; vai para main com o release |
 | E79 | na-branch | `docs/plans/pos-2-8-0-E79/spec.md`, `57e017a` | Em release/pos-2.8.0; vai para main com o release |
 | E80 | na-branch | `docs/plans/pos-2-8-0-E80/spec.md`, `3705c9d` | Em release/pos-2.8.0; vai para main com o release |
-| E81 | spec | `docs/plans/pos-2-8-0-E81/spec.md` | Escrever spec e plano |
-| E82 | nao-iniciado | - | - |
+| E81 | na-branch | `docs/plans/pos-2-8-0-E81/spec.md`, `d7c8121` | Em release/pos-2.8.0; vai para main com o release |
+| E82 | spec | `docs/plans/pos-2-8-0-E82/spec.md` | Escrever spec e plano |
 | E83 | nao-iniciado | - | - |
 | E84 | nao-iniciado | - | - |
 | E85 | integrado | `docs/plans/roadmap-pos-2-8-0/decisions.md`, `86283a2` | - |
@@ -61,12 +61,14 @@ Estratégia v1.5 -- 2026-12-03
 - (executor) E86: com nota e tarefas commitadas, plano antigo recusado por evidence-connector para na carga com --no-spec; o caminho é corrigir o plan.md à mão (revisão do E80, achado 1)
 - (executor) E87: covers saiu do hash authored e a regra de só tirar id é só texto do prompt; tarefa commitada pode ganhar covers sem ser acusada (revisão do E80, achado 2)
 - (executor) E91: spec ilegível por erro de leitura para como conteudo sem repetir; progress.mjs não separa regra nova de plano editado (revisão do E80, achados 3 e 4)
+- (executor) E86: block-close não tira o prefixo bloqueado por BLQ-n da nota inflight (revisão do E81, achado 8)
+- (executor) E86: tarefa externa BLOCKED com efeito concluído depois fica BLOCKED e some do relatório; roadmap-release.js restoreFromLog, 22 caracteres (revisão do E81, achado 9)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
-| e81-estado | viva | E81, estado gravado antes de parar |
+| e82-autores | viva | E82, autores conferem invariantes e campos |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)
