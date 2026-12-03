@@ -7100,3 +7100,21 @@ test('E91 AC2/C2: a measurement with lines, one without a capture line and a tas
     assert.equal(r.results[0].merged, true, `${why}: ${r.results[0].error}`);
   }
 });
+
+test('E91 AC3: the check payload names the roadmap slug and the branch prefix, so verify-run looks for each review log', async () => {
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'] });
+  const p = verifyArg(calls.find((c) => c.label === 'report').prompt, 'check');
+  assert.equal(p.slug, 'x');
+  assert.equal(p.prefix, 'feat/');
+});
+
+test('E91 AC8: a review log that was not written is an operator action, besides the concern', async () => {
+  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (/review-log/.test(l) ? null : undefined) });
+  const a = r.operatorActions.find((x) => x.kind === 'docs' && x.what === 'review log not written');
+  assert.ok(a, JSON.stringify(r.operatorActions));
+  assert.equal(a.deliverable, 'E1');
+  assert.equal(a.doNow, 'Write it on feat/E1');
+  assert.ok(r.results[0].concerns.some((c) => /review log.*not written: null agent/.test(c)));
+  const guide = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'references', 'operator.md'), 'utf8');
+  assert.ok(guide.includes('| `docs` | Docs or roadmap are inconsistent after a merge, or the review log of a deliverable was not written. | Fix the record and run the roadmap checker on the target; for the review log, write it on the deliverable branch. |'));
+});
