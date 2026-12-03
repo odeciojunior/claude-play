@@ -1889,8 +1889,8 @@ const rereadMeasure = async (defs, m, nonceOf, dir, task, label, ph) => {
   return { ...last, gateWhy: Object.fromEntries(Object.keys(last.gateWhy).map(n => [n, `${first.gateWhy[n]}; reread: ${after[n]}`])) }
 }
 const rereadPreflight = (m, dir) => rereadMeasure(GATES, m, i => gateNonce('preflight', i), dir, 'preflight-gates', 'preflight', 'Preflight')
-const opInvalidBaseline = (m, expectedSha) => op('preflight:baseline-invalid', null, `the baseline measure is invalid: ${measureProblems(m, expectedSha, GATES).join('; ')}`,
-  'Check the integration worktree and the gate commands, then run again', { ...A })
+const opInvalidBaseline = (m, expectedSha, wt) => op('preflight:baseline-invalid', null, `the baseline measure is invalid: ${measureProblems(m, expectedSha, GATES).join('; ')}`,
+  `Check the integration worktree and the gate commands, then run again${wt ? ` (${wt}: checkout of ${PRE_TARGET}; if that is the integrationBranch, pass allowIntegrationBranch: true or remove it: git -C "${A.repo}" worktree remove "${wt}")` : ''}`, { ...A })
 const EARLY_ON = MODE === 'run' && !!PRE_TARGET && !!A.repo && !lowBudget()
 let EARLY = null  // the accepted early measure
 if (EARLY_ON) {
@@ -1909,7 +1909,7 @@ ${PROJECT}`,
     const { skipped, integrationWorktree, ...measure } = r
     EARLY = await rereadPreflight(measure, integrationWorktree)
     if (!validMeasure(EARLY, null, GATES)) {
-      opInvalidBaseline(EARLY, null)
+      opInvalidBaseline(EARLY, null, integrationWorktree)
       return mkResult('needs-operator')
     }
   }
@@ -1969,7 +1969,7 @@ const STATUSES = {
 }
 disc.cards.forEach(c => { c.cell = c.status; c.status = cardStatus(c.status, STATUSES); c.onTarget = onTargetEffective(c, STATUSES) })
 const STATUS_AFTER_MERGE = TARGET === INTEG ? STATUSES.integrated[0] : STATUSES.onBranch
-if (TARGET === INTEG && !A.allowIntegrationBranch) return { status: 'error', error: `targetBranch (${TARGET}) is the integrationBranch; pass allowIntegrationBranch: true to merge into it.${EARLY_ON ? ` If ${WT}/_integracao exists, the early measure may have left it; to remove it: git -C "${A.repo}" worktree remove "${WT}/_integracao"` : ''}` }
+if (TARGET === INTEG && !A.allowIntegrationBranch) return { status: 'error', error: `targetBranch (${TARGET}) is the integrationBranch; pass allowIntegrationBranch: true to merge into it.${EARLY_ON ? ` If ${WT}/_integracao exists, the early measure may have left it (a checkout of ${TARGET}); to remove it: git -C "${A.repo}" worktree remove "${WT}/_integracao"` : ''}` }
 if (disc.checkerExists === false) return { status: 'error', error: `checker ${disc.checker} does not exist` }
 
 // ---------------------------------------------------------------- selection

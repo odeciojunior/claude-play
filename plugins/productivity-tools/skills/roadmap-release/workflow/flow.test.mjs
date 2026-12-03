@@ -6616,6 +6616,33 @@ test('E59 AC3: without the early measure the integrationBranch error is unchange
   assert.equal(x.r.error, 'targetBranch (main) is the integrationBranch; pass allowIntegrationBranch: true to merge into it.');
 });
 
+const REMOVE_INTEG = 'git -C "/r" worktree remove "/wt/_integracao"';
+
+test('E88 AC4: the integrationBranch error after an early measure says _integracao is a checkout of the target', async () => {
+  const x = await earlyRun({ args: { targetBranch: 'main' } });
+  assert.equal(x.r.status, 'error');
+  assert.ok(x.r.error.includes('a checkout of main'), x.r.error);
+});
+
+test('E88 AC5: an invalid early measure on the integrationBranch says so and gives the removal command before any discovery', async () => {
+  const x = await earlyRun({ args: { targetBranch: 'main' }, early: earlyOf(unreadable(gm('abc1234'))) });
+  stoppedEarly(x, 'gate lint missing from the measure');
+  const { doNow } = invalidBaseline(x.r);
+  for (const part of ['checkout of main', 'if that is the integrationBranch', 'allowIntegrationBranch: true', REMOVE_INTEG]) assert.ok(doNow.includes(part), doNow);
+  assert.ok(!doNow.includes('--force'), doNow);
+});
+
+test('E88 C5: with another target the early stop gives only the conditional notice', async () => {
+  const x = await earlyRun({ early: earlyOf(unreadable(gm('abc1234'))) });
+  const { doNow } = invalidBaseline(x.r);
+  assert.ok(doNow.includes(`(/wt/_integracao: checkout of integracao/x; if that is the integrationBranch, pass allowIntegrationBranch: true or remove it: ${REMOVE_INTEG})`), doNow);
+});
+
+test('E88 C5: the stop after the discovery has no checkout notice', async () => {
+  const x = await earlyRun({ early: earlyOf(gm('fff0001')) });
+  assert.equal(invalidBaseline(x.r).doNow, 'Check the integration worktree and the gate commands, then run again');
+});
+
 test('E49 AC2: dry-run measures nothing early', async () => {
   const x = await earlyRun({ args: { mode: 'dry-run', targetBranch: 'integracao/x' } });
   noEarly(x);
