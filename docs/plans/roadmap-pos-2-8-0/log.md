@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E81 | E81 spec started no branch e81-estado | `3705c9d` |
+| 2026-12-03 | E80 | branch e80-planoantigo deleted (merged at 3705c9d) | `3705c9d` |
+| 2026-12-03 | E80 | E80 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `3705c9d` |
+| 2026-12-03 | E80 | E80 AC4 atendido: delegado opus conferiu a lacuna agy do C4 na seção Open gaps do README do productivity-tools; a linha pedida pela spec foi corrigida pelo implementador | `3705c9d` |
+| 2026-12-03 | E80 | Pré-merge verde na árvore cf1d3c3: pares E80-T1 e T2, G2, G4, G6 exit 0, G10 3109 testes, 0 falhas, 8 pulados, 72 s; roadmap-release.js 279854 caracteres LF (teto 279900); revisão opus aprovou com registros | `3705c9d` |
 | 2026-12-03 | E80 | E80 spec started no branch e80-planoantigo | `57e017a` |
 | 2026-12-03 | E79 | branch e79-pacote deleted (merged at 57e017a) | `57e017a` |
 | 2026-12-03 | E79 | E79 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card; tarefa noCommit rodada nesta execução sai da lista a rodar antes | `57e017a` |
