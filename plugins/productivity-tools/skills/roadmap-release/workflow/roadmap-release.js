@@ -2391,12 +2391,22 @@ Commit only that file ("${E}: external effects of the acceptance evidence"). Ret
     return fullRef(w.head)
   }
 
+  // E99/DEC-047: any doubt measures.
+  const reusedMeasure = async exp => {
+    const v = out.brM, o = v && exp && await agent(runPrompt(`node "${pluginRoot}/scripts/pre-merge.mjs" reuse --repo "${INTWT}" --merge ${exp} --validated ${v.headSha} --record-dir ${AP.dir}`),
+      { agentType: 'productivity-tools:script-runner', label: `${E}:merge-reuse`, phase: 'Merge', schema: S_RUN, model: 'haiku', effort: 'low' })
+    const r = o?.exit === 0 && runKey(o.stdout)
+    if (r?.reuse !== true || `${r.tool} ${r.command} ${r.merge} ${r.validated}` !== `pre-merge reuse ${exp} ${v.headSha}` || ![r.mergeTree, r.validatedTree].every(t => /^[0-9a-f]{40}$/.test(t)) || !r.ignored?.every?.(f => f === AP.reviews || f === AP.run)) return
+    const m = { ...v, headSha: exp, changedFiles: [...new Set([...v.changedFiles, ...r.ignored])] }, B = mergeFloor(BASE, v, out.removedN)
+    if (allPass(GATES, m, B, m.changedFiles).ok) return { m, ok: true, summary: `reused: tree ${r.mergeTree} = measured ${v.headSha} | ${gateSummary(GATES, m, B)}` }
+  }
+
   // Post-merge gates (one reviewed fix), baseline refresh and docs. Runs inside the merge lock.
-  const postMerge = async (mergeCommit, conflicts, onBad, firstExp = mergeCommit) => {
+  const postMerge = async (mergeCommit, conflicts, onBad, firstExp = mergeCommit, reused) => {
     let g
     let exp = firstExp
     for (let k = 0; ; k++) {
-      g = await gates(INTWT, `${E}:merge-gates${k + 1}`, 'Merge', mergeFloor(BASE, out.brM, out.removedN), exp, `${mergeCommit}^1..HEAD`)
+      g = !k && reused || await gates(INTWT, `${E}:merge-gates${k + 1}`, 'Merge', mergeFloor(BASE, out.brM, out.removedN), exp, `${mergeCommit}^1..HEAD`)
       if (g.ok) break
       if (k >= 1 || g.nullAgent) return onBad(`post-merge gates failed: ${g.summary}`, g.nullAgent ? 'infra' : 'conteudo')
       const preFix = g.m.headSha
@@ -3399,7 +3409,7 @@ Return mergeCommit (git rev-parse HEAD after the commit), firstParent (git rev-p
       firstExp = await persistMergeRisks(riskFrom, firstExp)
     }
     firstExp = await persistMergeEffects(firstExp)
-    return postMerge(mg.mergeCommit, mg.conflicts, rollback, firstExp)
+    return postMerge(mg.mergeCommit, mg.conflicts, rollback, firstExp, mg.conflicts === 0 && !INSTALL && await reusedMeasure(firstExp))
   })
   return closeOut(result)
 }

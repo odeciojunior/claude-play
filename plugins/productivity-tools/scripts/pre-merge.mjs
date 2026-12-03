@@ -9,8 +9,11 @@
 //      node pre-merge.mjs check --repo <wt> --base <alvo> --card <E> --gates <arquivo> --spec <spec.md> --plan <plan.md> --release-js <roadmap-release.js>
 //        Confere o par vermelho e verde das tarefas test-first, o pacote de revisao, a test-integrity (programa lido
 //        do literal TEST_INTEGRITY_DEFAULT do --release-js) e um gate verde da arvore atual de HEAD.
-//      node pre-merge.mjs reuse --repo <repo> --merge <sha> --validated <sha>
-// Sai com 0 (ok), 1 (falta algo, em missing; no reuse, arvores diferentes) ou 2 (uso errado).
+//      node pre-merge.mjs reuse --repo <repo> --merge <sha> --validated <sha> [--record-dir <dir>]
+//        Sem a opcao, as arvores tem de ser iguais. Com --record-dir docs/plans/<segmento>/ (DEC-047) so
+//        <dir>reviews.md e <dir>run.json podem diferir, cada um blob 100644 onde existir; --repo tem de estar
+//        com HEAD em --merge e a worktree limpa. Imprime tambem merge, validated e ignored (os que diferem).
+// Sai com 0 (ok), 1 (falta algo, em missing; no reuse, mande medir) ou 2 (uso errado).
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,7 +30,9 @@ const FLAGS = {
   check: ['repo', 'base', 'card', 'gates', 'spec', 'plan', 'release-js'],
   reuse: ['repo', 'merge', 'validated'],
 };
-const USAGE = `uso: node pre-merge.mjs ${Object.entries(FLAGS).map(([c, f]) => `${c} ${f.map((n) => `--${n} <v>`).join(' ')}`).join(' | ')}`;
+const OPTIONAL = { reuse: ['record-dir'] };
+const usageOf = ([c, f]) => [c, ...f.map((n) => `--${n} <v>`), ...(OPTIONAL[c] ?? []).map((n) => `[--${n} <v>]`)].join(' ');
+const USAGE = `uso: node pre-merge.mjs ${Object.entries(FLAGS).map(usageOf).join(' | ')}`;
 
 class UsageError extends Error {}
 
@@ -51,7 +56,7 @@ function parseArgs(argv) {
   const opts = {};
   for (let i = 0; i < rest.length; i += 2) {
     const name = rest[i].startsWith('--') ? rest[i].slice(2) : null;
-    if (!FLAGS[command].includes(name)) throw new UsageError(`argumento desconhecido: ${rest[i]}. ${USAGE}`);
+    if (!FLAGS[command].includes(name) && !OPTIONAL[command]?.includes(name)) throw new UsageError(`argumento desconhecido: ${rest[i]}. ${USAGE}`);
     if (i + 1 >= rest.length || rest[i + 1] === '') throw new UsageError(`${rest[i]} sem valor. ${USAGE}`);
     opts[name] = rest[i + 1];
   }
@@ -268,12 +273,50 @@ function check(opts) {
   };
 }
 
+// Os dois arquivos de registro do card; --record-dir so vale escrito como docs/plans/<segmento>/.
+function recordFiles(dir) {
+  const segment = /^docs\/plans\/([^/\\]+)\/$/.exec(dir)?.[1];
+  if (segment === undefined || segment === '.' || segment === '..') throw new UsageError(`--record-dir fora de docs/plans/<segmento>/: ${dir}`);
+  return [`${dir}reviews.md`, `${dir}run.json`];
+}
+
+// Uma entrada "modo tipo objeto<TAB>caminho" por arquivo. latin1 guarda os bytes: dois nomes fora do UTF-8
+// nao viram o mesmo texto.
+function treeEntries(repo, commit) {
+  const out = execFileSync('git', ['-C', repo, 'ls-tree', '-r', '-z', '--full-tree', commit], { encoding: 'latin1', maxBuffer: MAX_BUFFER, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  return out.split('\0').filter(Boolean).map((entry) => ({ entry, path: entry.slice(entry.indexOf('\t') + 1) }));
+}
+
+// DEC-047: as arvores conferem entrada por entrada fora dos dois arquivos de registro, e o checkout de repo
+// e o do merge, limpo (a medida pos-merge conferiria os dois).
+function reuseButRecords(repo, merge, validated, files) {
+  const records = files.map((file) => ({ file, key: Buffer.from(file).toString('latin1') }));
+  const sides = [merge, validated].map((commit) => treeEntries(repo, commit));
+  const only = (entries, key) => entries.filter((e) => e.path === key).map((e) => e.entry);
+  const others = (entries) => entries.filter((e) => !records.some((r) => r.key === e.path)).map((e) => e.entry).join('\0');
+  const plain = records.every((r) => sides.every((entries) => only(entries, r.key).every((e) => e.startsWith('100644 blob '))));
+  const ignored = records.filter((r) => only(sides[0], r.key).join('\0') !== only(sides[1], r.key).join('\0')).map((r) => r.file);
+  const checkedOut = resolveRef(repo, 'HEAD', 'commit') === merge
+    && git(repo, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none') === '';
+  return { reuse: plain && checkedOut && others(sides[0]) === others(sides[1]), ignored };
+}
+
 // Compara os objetos de arvore, nao o diff: um merge-fix muda a arvore e manda medir.
 function reuse(opts) {
-  const mergeTree = resolveRef(opts.repo, opts.merge, 'tree');
-  const validatedTree = resolveRef(opts.repo, opts.validated, 'tree');
-  const same = mergeTree === validatedTree;
-  return { code: same ? 0 : 1, out: { reuse: same, mergeTree, validatedTree } };
+  const dir = opts['record-dir'];
+  const files = dir === undefined ? null : recordFiles(dir);
+  if (!files) {
+    const mergeTree = resolveRef(opts.repo, opts.merge, 'tree');
+    const validatedTree = resolveRef(opts.repo, opts.validated, 'tree');
+    const same = mergeTree === validatedTree;
+    return { code: same ? 0 : 1, out: { reuse: same, mergeTree, validatedTree } };
+  }
+  const merge = resolveRef(opts.repo, opts.merge, 'commit');
+  const validated = resolveRef(opts.repo, opts.validated, 'commit');
+  const mergeTree = resolveRef(opts.repo, merge, 'tree');
+  const validatedTree = resolveRef(opts.repo, validated, 'tree');
+  const { reuse: same, ignored } = reuseButRecords(opts.repo, merge, validated, files);
+  return { code: same ? 0 : 1, out: { reuse: same, merge, validated, mergeTree, validatedTree, ignored } };
 }
 
 function gatesCommand(opts) {

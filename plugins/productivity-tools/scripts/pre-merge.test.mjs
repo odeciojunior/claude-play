@@ -452,6 +452,172 @@ test('reuse: arvore igual reusa e arvore diferente manda medir', (t) => {
   assert.notEqual(r.out.mergeTree, r.out.validatedTree);
 });
 
+// E99 (DEC-047): com --record-dir so <dir>reviews.md e <dir>run.json ficam fora da comparacao.
+const CARD_DIR = 'docs/plans/x-E1/';
+const REVIEWS = `${CARD_DIR}reviews.md`;
+const RUN_JSON = `${CARD_DIR}run.json`;
+
+// Um commit "medido" com os arquivos do card; o caso escreve o que o commit de merge muda.
+function recordRepo(t) {
+  const repo = gatesRepo(t);
+  write(repo, `${CARD_DIR}spec.md`, 'spec\n');
+  write(repo, `${CARD_DIR}notes.md`, 'notas\n');
+  return repo;
+}
+
+const reuseWith = (repo, merge, validated, dir = CARD_DIR) => preMerge('reuse', '--repo', repo, '--merge', merge, '--validated', validated, '--record-dir', dir);
+
+test('reuse --record-dir: reusa quando so reviews.md e run.json diferem, e ignored lista os dois', (t) => {
+  const repo = recordRepo(t);
+  const validated = commit(repo, 'medido');
+  write(repo, REVIEWS, 'log\n');
+  write(repo, RUN_JSON, '{}\n');
+  const merge = commit(repo, 'registro');
+  const trees = { mergeTree: git(repo, 'rev-parse', `${merge}^{tree}`), validatedTree: git(repo, 'rev-parse', `${validated}^{tree}`) };
+  assert.notEqual(trees.mergeTree, trees.validatedTree);
+  const r = reuseWith(repo, 'HEAD', validated.slice(0, 12));
+  assert.equal(r.code, 0, JSON.stringify(r.out));
+  assert.deepEqual(r.out, { tool: 'pre-merge', command: 'reuse', reuse: true, merge, validated, ...trees, ignored: [REVIEWS, RUN_JSON] });
+
+  // so um dos dois muda: so ele aparece em ignored
+  write(repo, REVIEWS, 'log 2\n');
+  const next = commit(repo, 'mais log');
+  assert.deepEqual(reuseWith(repo, next, merge).out.ignored, [REVIEWS]);
+  // arvore igual: nada ignorado
+  const same = reuseWith(repo, next, next);
+  assert.equal(same.code, 0);
+  assert.deepEqual(same.out.ignored, []);
+  // sem a opcao a mesma dupla manda medir, com a saida de sempre
+  const strict = preMerge('reuse', '--repo', repo, '--merge', next, '--validated', validated);
+  assert.equal(strict.code, 1);
+  assert.deepEqual(Object.keys(strict.out), ['tool', 'command', 'reuse', 'mergeTree', 'validatedTree']);
+});
+
+test('reuse --record-dir: qualquer outra diferenca manda medir (C2)', (t) => {
+  const cases = {
+    'spec.md do mesmo diretorio': (repo) => write(repo, `${CARD_DIR}spec.md`, 'outra\n'),
+    'arquivo fora do diretorio': (repo) => write(repo, 'src/a.js', 'x\n'),
+    'reviews.md de outro card': (repo) => write(repo, 'docs/plans/x-E10/reviews.md', 'x\n'),
+    'reviews.md num subdiretorio do card': (repo) => write(repo, `${CARD_DIR}sub/reviews.md`, 'x\n'),
+    'reviews.md vira diretorio': (repo) => write(repo, `${REVIEWS}/dentro.md`, 'x\n'),
+    'rename para dentro de reviews.md': (repo) => git(repo, 'mv', `${CARD_DIR}notes.md`, REVIEWS),
+    'rename para dentro de run.json': (repo) => git(repo, 'mv', `${CARD_DIR}notes.md`, RUN_JSON),
+  };
+  for (const [name, change] of Object.entries(cases)) {
+    const repo = recordRepo(t);
+    const validated = commit(repo, 'medido');
+    change(repo);
+    const merge = commit(repo, name);
+    const r = reuseWith(repo, merge, validated);
+    assert.equal(r.code, 1, `${name}: ${JSON.stringify(r.out)}`);
+    assert.equal(r.out.reuse, false, name);
+    assert.equal(r.out.merge, merge, name);
+    assert.equal(r.out.validated, validated, name);
+  }
+  for (const from of [REVIEWS, RUN_JSON]) {
+    const repo = recordRepo(t);
+    write(repo, from, 'registro\n');
+    const validated = commit(repo, 'medido');
+    git(repo, 'mv', from, `${CARD_DIR}guardado.md`);
+    const merge = commit(repo, 'sai do registro');
+    assert.equal(reuseWith(repo, merge, validated).code, 1, `rename para fora de ${from}`);
+  }
+});
+
+test('reuse --record-dir: reviews.md e run.json so valem como blob 100644, nos dois commits (C2)', (t) => {
+  for (const file of [REVIEWS, RUN_JSON]) {
+    for (const mode of ['100644', '120000', '100755', '160000']) {
+      for (const side of ['validated', 'merge', 'os dois']) {
+        const repo = recordRepo(t);
+        write(repo, file, 'registro\n');
+        const base = commit(repo, 'base');
+        const object = mode === '160000' ? base : git(repo, 'rev-parse', `HEAD:${file}`);
+        const put = (m, message) => {
+          git(repo, 'update-index', '--add', '--cacheinfo', `${m},${m === '160000' ? base : git(repo, 'rev-parse', `${base}:${file}`)},${file}`);
+          git(repo, 'commit', '-q', '--allow-empty', '-m', message);
+          git(repo, 'reset', '-q', '--hard');
+          return git(repo, 'rev-parse', 'HEAD');
+        };
+        const validated = put(side === 'merge' ? '100644' : mode, 'medido');
+        const merge = put(side === 'validated' ? '100644' : mode, 'merge');
+        const at = `${file} ${mode} em ${side}`;
+        const asked = side === 'merge' ? merge : validated;
+        assert.equal(git(repo, 'ls-tree', asked, '--', file).split(/\s+/).slice(0, 3).join(' '), `${mode} ${mode === '160000' ? 'commit' : 'blob'} ${object}`, at);
+        assert.equal(git(repo, 'status', '--porcelain'), '', at);
+        const r = reuseWith(repo, merge, validated);
+        assert.equal(r.code, mode === '100644' ? 0 : 1, `${at}: ${JSON.stringify(r.out)}`);
+        assert.equal(r.out.reuse, mode === '100644', at);
+      }
+    }
+  }
+});
+
+test('reuse --record-dir: caminhos que so diferem em bytes fora do UTF-8 nao se confundem', (t) => {
+  const repo = recordRepo(t);
+  const base = commit(repo, 'base');
+  const blob = git(repo, 'rev-parse', `${base}:${CARD_DIR}spec.md`);
+  // So no indice, com skip-worktree: o nome nao precisa existir no disco.
+  const named = (byte, drop) => {
+    const name = (b) => Buffer.concat([Buffer.from('bin-'), Buffer.from([b])]);
+    const lines = [Buffer.from(`100644 ${blob}\t`), name(byte), Buffer.from('\0')];
+    if (drop) lines.unshift(Buffer.from(`0 ${'0'.repeat(40)}\t`), name(drop), Buffer.from('\0'));
+    execFileSync('git', ['-C', repo, 'update-index', '-z', '--index-info'], { input: Buffer.concat(lines), env: ENV });
+    execFileSync('git', ['-C', repo, 'update-index', '--skip-worktree', '-z', '--stdin'], { input: Buffer.concat([name(byte), Buffer.from('\0')]), env: ENV });
+    git(repo, 'commit', '-q', '-m', `nome ${byte}`);
+    return git(repo, 'rev-parse', 'HEAD');
+  };
+  const validated = named(0xff);
+  const merge = named(0xfe, 0xff);
+  assert.equal(git(repo, 'status', '--porcelain'), '');
+  assert.equal(reuseWith(repo, merge, merge).code, 0);
+  const r = reuseWith(repo, merge, validated);
+  assert.equal(r.code, 1, JSON.stringify(r.out));
+});
+
+test('reuse --record-dir: HEAD fora do merge ou worktree suja manda medir (R10)', (t) => {
+  const repo = recordRepo(t);
+  const validated = commit(repo, 'medido');
+  write(repo, REVIEWS, 'log\n');
+  const merge = commit(repo, 'registro');
+  assert.equal(reuseWith(repo, merge, validated).code, 0);
+  const measure = (why) => {
+    const r = reuseWith(repo, merge, validated);
+    assert.equal(r.code, 1, `${why}: ${JSON.stringify(r.out)}`);
+    assert.equal(r.out.reuse, false, why);
+  };
+  write(repo, 'solto.txt', 'x\n');
+  measure('arquivo nao rastreado');
+  git(repo, 'config', 'status.showUntrackedFiles', 'no');
+  measure('arquivo nao rastreado escondido pela configuracao');
+  git(repo, 'config', '--unset', 'status.showUntrackedFiles');
+  fs.rmSync(path.join(repo, 'solto.txt'));
+  write(repo, REVIEWS, 'sem commit\n');
+  measure('mudanca nao commitada no registro');
+  git(repo, 'checkout', '-q', '--', REVIEWS);
+  commit(repo, 'HEAD anda');
+  measure('HEAD alem do merge');
+  git(repo, 'checkout', '-q', '--detach', validated);
+  measure('HEAD antes do merge');
+});
+
+test('reuse --record-dir: diretorio fora de docs/plans/<segmento>/ sai com 2', (t) => {
+  const repo = recordRepo(t);
+  const head = commit(repo, 'medido');
+  const bad = [
+    `/${CARD_DIR}`, `${repo}/${CARD_DIR}`, 'docs/plans/', 'docs/x-E1/', 'plugins/x/', `${CARD_DIR}sub/`, 'docs/plans/x-E1',
+    'docs\\plans\\x-E1\\', 'docs/plans/x\\E1/', 'docs/plans/./', 'docs/plans/../', 'docs/plans//', `./${CARD_DIR}`, 'docs/plans/x-E1//', '',
+  ];
+  for (const dir of bad) {
+    const r = reuseWith(repo, head, head, dir);
+    assert.equal(r.code, 2, `${JSON.stringify(dir)}: ${JSON.stringify(r.out)}`);
+    assert.equal(r.out.tool, 'pre-merge');
+    assert.ok(r.out.error);
+    assert.equal(r.out.reuse, undefined);
+  }
+  assert.equal(reuseWith(repo, 'nao-existe', head).code, 2);
+  assert.equal(preMerge('gates', '--repo', repo, '--base', 'alvo', '--card', 'E1', '--gates', GATES, '--record-dir', CARD_DIR).code, 2, 'a opcao e so do reuse');
+});
+
 test('uso errado sai com 2', (t) => {
   const f = fixture(t);
   const bad = (...args) => {

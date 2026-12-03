@@ -3537,8 +3537,10 @@ test('E10 AC3: the happy path of a one-task deliverable makes ANTES - 1 calls, n
   // E41 B2: + 1 for `E1:prune-evidence` (capture.mjs prune, once per merged deliverable, after the cleanup) and + 7 for the load commands run
   // by capture.mjs: E1:spec-load1-emit/-head/-porcelain and E1:plan-load1-emit/-blob/-head/-porcelain (no slice on the happy path).
   // E37 T5: + 1 for E1:spec-load1-blob (the spec blob measured at the load, B08).
+  // E99 (DEC-049): no E1:merge-reuse here, because the config of exec() declares an install and then the post-merge always measures.
   assert.equal(labels.length, ANTES - 1 + 1 + 7 + 1);
   for (const l of ['E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:prune-evidence']) assert.ok(labels.includes(l), l);
+  assert.ok(!labels.includes('E1:merge-reuse'));
   assert.ok(!labels.includes('git-truth'));
   const w = labels.indexOf('E1:status-d');
   const rd = labels.indexOf('E1:status-d-read');

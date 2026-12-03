@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPure } from './load-pure.mjs';
-import { exec, card, FULL } from './fixtures/flow-exec.mjs';
+import { exec, card, FULL, gm, GATES, TOOL_PATH } from './fixtures/flow-exec.mjs';
 import { truthDivergences } from '../scripts/verify-run.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
@@ -235,4 +235,182 @@ test('E81 C1: o log final nulo depois dos portões vira concern e a cabeça vali
   assert.equal(moved.r.results[0].merged, false);
   assert.equal(moved.r.results[0].failKind, 'conteudo');
   assert.ok(moved.labels.includes('E1:rollback'), moved.labels.join(','));
+});
+
+// ---- E99 (DEC-047): o postMerge reusa a medida do branch só com a linha do pre-merge.mjs conferida; em dúvida, mede
+const TREE_M = 'a'.repeat(40);
+const TREE_V = 'b'.repeat(40);
+const asked = (prompt) => {
+  const m = /node "\/p\/productivity-tools\/scripts\/pre-merge\.mjs" reuse --repo "([^"]*)" --merge (\S+) --validated (\S+) --record-dir (\S+)\n/.exec(prompt);
+  assert.ok(m, prompt);
+  return { repo: m[1], merge: m[2], validated: m[3], dir: m[4] };
+};
+// a linha que o script imprimiria para o --merge e o --validated lidos do próprio prompt
+const reuseLine = (prompt, over = {}) => {
+  const a = asked(prompt);
+  return JSON.stringify({ tool: 'pre-merge', command: 'reuse', reuse: true, merge: a.merge, validated: a.validated, mergeTree: TREE_M, validatedTree: TREE_V, ignored: OWN, ...over });
+};
+const answered = (over = {}, exit = 0) => (l, p) => (l === 'E1:merge-reuse' ? { exit, stdout: `${reuseLine(p, over)}\n` } : undefined);
+const mergeGates = (labels) => labels.filter((l) => /^E\d+:merge-gates/.test(l));
+const reused = (labels) => labels.filter((l) => /:merge-reuse/.test(l));
+const gatesOfMerge = (r) => r.results.find((x) => x.id === 'E1').merge.gates;
+const measured = (x, why) => {
+  assert.ok(x.labels.some((l) => /^E1:merge-gates1/.test(l)), `${why}: ${x.labels.join(',')}`);
+  assert.equal(x.r.results[0].merged, true, `${why}: ${x.r.results[0].error}`);
+  assert.doesNotMatch(gatesOfMerge(x.r), /^reused/, why);
+};
+// DEC-049: o reuso só existe sem install configurado; o config do exec traz um, estes testes o esvaziam.
+const solo = (over, config = {}) => exec({ cards: [card('E1')], deliverables: ['E1'], config: { install: '', ...config }, over });
+
+test('E99 DEC-049: com install configurado o reuso não é consultado e o postMerge mede', async () => {
+  const x = await solo(answered(), { install: 'npm ci' });
+  assert.deepEqual(reused(x.labels), []);
+  measured(x, 'install configurado');
+  const absent = await solo(answered(), { install: undefined });
+  assert.deepEqual(reused(absent.labels), ['E1:merge-reuse'], 'sem a chave install o reuso vale');
+  assert.deepEqual(mergeGates(absent.labels), []);
+});
+
+test('E99 AC1: com a linha conferida o postMerge não mede e registra a árvore e o commit medido', async () => {
+  const { r, labels, calls } = await solo(answered());
+  assert.deepEqual(mergeGates(labels), []);
+  assert.deepEqual(reused(labels), ['E1:merge-reuse']);
+  assert.equal(r.results[0].merged, true, r.results[0].error);
+  const c = calls.find((x) => x.label === 'E1:merge-reuse');
+  // o merge declarado pelo agente é FULL('e1') e a medida do branch é a da re-sincronização
+  assert.deepEqual(asked(c.prompt), { repo: '/wt/_integracao', merge: FULL('e1'), validated: FULL('a3'), dir: 'docs/plans/x-E1/' });
+  assert.deepEqual({ agentType: c.opts.agentType, model: c.opts.model, effort: c.opts.effort, phase: c.opts.phase, required: c.opts.schema.required },
+    { agentType: 'productivity-tools:script-runner', model: 'haiku', effort: 'low', phase: 'Merge', required: ['exit', 'stdout'] });
+  assert.ok(labels.indexOf('E1:merge') < labels.indexOf('E1:merge-reuse') && labels.indexOf('E1:merge-reuse') < labels.indexOf('E1:docs1'), labels.join(','));
+  const gates = gatesOfMerge(r);
+  assert.ok(gates.startsWith(`reused: tree ${TREE_M} = measured ${FULL('a3')}`), gates);
+  assert.match(gates, /unit: exit 0, total 10, skipped 0/);
+});
+
+test('E99 AC1: sem re-sincronização, o validado é o commit medido e não o do log de revisão', async () => {
+  const log = finalLog({ head: LOG_HEAD, files: OWN }, LOG_HEAD);
+  const { r, labels, calls } = await solo((l, p) => answered()(l, p) ?? log(l));
+  assert.deepEqual(mergeGates(labels), []);
+  const a = asked(calls.find((x) => x.label === 'E1:merge-reuse').prompt);
+  assert.deepEqual([a.merge, a.validated], [FULL('e1'), FULL('a2')]);
+  assert.ok(gatesOfMerge(r).startsWith(`reused: tree ${TREE_M} = measured ${FULL('a2')}`), gatesOfMerge(r));
+});
+
+test('E99 AC1: os caminhos de ignored entram no changedFiles da medida reusada, e a base gravada depois os vê', async () => {
+  const gates = [GATES[0], { ...GATES[1], ignoreFailuresWhenChanged: { paths: [OWN[0]], failurePrefix: 's:' } }];
+  const failing = (head) => gm(head, { exit: 1, failedNames: ['s:a'] });
+  const recorded = async (ignored) => {
+    const x = await exec({ cards: [card('E1'), card('E2', { deps: ['E1'] })], deliverables: ['E1', 'E2'], config: { gates, install: '' },
+      over: (l, p) => {
+        if (l === 'preflight') return { ok: true, integrationWorktree: '/wt/_integracao', targetHead: FULL('abc1234'), clean: true, envFacts: 'x', baseline: failing('abc1234') };
+        if (/^E1:(re)?gates\d/.test(l)) return failing(/:regates/.test(l) ? 'a3' : 'a2');
+        return answered({ ignored })(l, p);
+      } });
+    assert.deepEqual(mergeGates(x.labels).filter((l) => l.startsWith('E1:')), [], x.labels.join(','));
+    const m = x.calls.map((c) => c.label.startsWith('E2:') && /run-record\.mjs" approve "[^"]*" \S+ E2 \S+ \S+ '([^']*)'/.exec(c.prompt)).find(Boolean);
+    assert.ok(m, x.r.results.map((y) => y.error).join(' | '));
+    return JSON.parse(decodeURIComponent(m[1])).prep.baseline.gates.find((g) => g.name === 'unit');
+  };
+  const seen = await recorded(OWN);
+  assert.deepEqual([seen.exit, seen.failedNames], [0, []]);
+  const unseen = await recorded([]);
+  assert.deepEqual([unseen.exit, unseen.failedNames], [1, ['s:a']]);
+});
+
+test('E99 AC2/C3: qualquer linha que não confere mede como antes', async () => {
+  const bad = {
+    'exit 1 com reuse false': answered({ reuse: false }, 1),
+    'exit 1 com uma linha que reusaria': answered({}, 1),
+    'exit 0 com reuse false': answered({ reuse: false }),
+    'merge de outro SHA': answered({ merge: FULL('f1') }),
+    'validated de outro SHA': answered({ validated: FULL('f2') }),
+    'reuse como string': answered({ reuse: 'true' }),
+    'mergeTree curto': answered({ mergeTree: 'abc1234' }),
+    'mergeTree ausente': answered({ mergeTree: undefined }),
+    'validatedTree que não é hex': answered({ validatedTree: 'z'.repeat(40) }),
+    'outra ferramenta': answered({ tool: 'roadmap' }),
+    'outro comando': answered({ command: 'check' }),
+    'ignored com um caminho fora dos dois registros': answered({ ignored: [...OWN, 'src/a.js'] }),
+    'ignored que não é lista': answered({ ignored: OWN[0] }),
+    'ignored ausente': answered({ ignored: undefined }),
+    'stdout que não é JSON': (l) => (l === 'E1:merge-reuse' ? { exit: 0, stdout: 'reuse: true' } : undefined),
+    'stdout JSON null': (l) => (l === 'E1:merge-reuse' ? { exit: 0, stdout: 'null' } : undefined),
+    'stdout vazio com exit 2': (l) => (l === 'E1:merge-reuse' ? { exit: 2, stdout: '' } : undefined),
+    'agente nulo': (l) => (l === 'E1:merge-reuse' ? null : undefined),
+  };
+  for (const [why, over] of Object.entries(bad)) {
+    const x = await solo(over);
+    assert.deepEqual(reused(x.labels), ['E1:merge-reuse'], why);
+    measured(x, why);
+  }
+});
+
+test('E99 AC2: reuso recusado e medida vermelha seguem para o merge-fix, com uma só chamada de merge-reuse', async () => {
+  const { r, labels } = await solo((l, p) => {
+    if (/^E1:merge-gates1/.test(l)) return gm('e1', { exit: 1, failedNames: ['new'] });
+    if (l === 'E1:merge-fix') return { status: 'DONE', summary: 's', checks: [] };
+    if (l === 'E1:merge-fix-review') return { issues: [], headSha: FULL('e2'), clean: true, commitsInRange: 1 };
+    if (/^E1:merge-gates2/.test(l)) return gm('e2');
+    return answered({ reuse: false }, 1)(l, p);
+  });
+  for (const l of [/^E1:merge-gates1/, /^E1:merge-fix$/, /^E1:merge-gates2/]) assert.ok(labels.some((x) => l.test(x)), `${l}: ${labels.join(',')}`);
+  assert.deepEqual(reused(labels), ['E1:merge-reuse']);
+  assert.equal(r.results[0].merged, true, r.results[0].error);
+});
+
+test('E99 C4: um merge com conflitos não consulta o reuso e mede', async () => {
+  const x = await solo((l, p) => {
+    if (l === 'E1:merge') return { mergeCommit: FULL('e1'), firstParent: 'abc1234', secondParent: 'a3', conflicts: 1, clean: true };
+    if (l === 'E1:merge-review') return { issues: [], headSha: FULL('e1'), clean: true, commitsInRange: 1 };
+    return answered()(l, p);
+  });
+  assert.deepEqual(reused(x.labels), []);
+  measured(x, 'conflito');
+});
+
+test('E99 R2: a retomada finish-merge e o branch já mergeado não consultam o reuso', async () => {
+  const resumed = await exec({ cards: [card('E1', { status: 'executando', onTarget: true, mergeFound: true, mergeSha: 'e0' })], deliverables: ['E1'], config: { install: '' }, over: answered() });
+  assert.deepEqual(reused(resumed.labels), []);
+  measured(resumed, 'finish-merge');
+  const merged = await solo((l, p) => (l === 'E1:pre-merge' ? { head: 'abc1234', clean: true, branchHasTarget: true, branchMerged: true }
+    : /^E1:merge-gates1/.test(l) ? gm('abc1234') : answered()(l, p))); // nesse caminho a medida espera o HEAD do alvo
+  assert.ok(merged.labels.includes('E1:merge-locate') && !merged.labels.includes('E1:merge'), merged.labels.join(','));
+  assert.deepEqual(reused(merged.labels), []);
+  measured(merged, 'branch já mergeado');
+});
+
+// O exec não consegue montar uma medida do branch reprovada contra o piso atual: a função é carregada do fonte.
+test('E99 R3: sem medida, sem commit esperado ou com a medida reprovada contra o piso atual, não há reuso', async () => {
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'roadmap-release.js'), 'utf8').replace(/\r\n/g, '\n');
+  const body = /\n(  const reusedMeasure = async [\s\S]*?\n  \}\n)/.exec(src)[1];
+  const { runKey, mergeFloor, allPass, pluginRootOf, artifactPaths } = loadPure();
+  const defs = [{ name: 'unit', kind: 'tests' }];
+  const AP = artifactPaths('x', 'E1');
+  const brM = { headSha: FULL('a3'), clean: true, changedFiles: ['src/a.js', AP.reviews], gates: [res('unit')], log: '' };
+  const ask = async ({ out = { brM }, base = { unit: res('unit') }, exp = FULL('e1') } = {}) => {
+    let calls = 0;
+    const agent = async () => { calls++; return { exit: 0, stdout: JSON.stringify({ tool: 'pre-merge', command: 'reuse', reuse: true, merge: exp, validated: brM.headSha, mergeTree: TREE_M, validatedTree: TREE_V, ignored: [AP.reviews, AP.run] }) }; };
+    const env = { out, agent, runPrompt: (c) => c, pluginRoot: pluginRootOf(TOOL_PATH), INTWT: '/wt/_integracao', AP, E: 'E1', S_RUN: {}, runKey, mergeFloor, allPass, BASE: base, GATES: defs, gateSummary };
+    const g = await new Function(...Object.keys(env), `${body}\nreturn reusedMeasure`)(...Object.values(env))(exp);
+    return { g, calls };
+  };
+  const ok = await ask();
+  assert.equal(ok.calls, 1);
+  assert.equal(ok.g.ok, true);
+  assert.equal(ok.g.m.headSha, FULL('e1'));
+  assert.deepEqual(ok.g.m.changedFiles, ['src/a.js', AP.reviews, AP.run]);
+  assert.deepEqual(ok.g.m.gates, brM.gates);
+  assert.ok(ok.g.summary.startsWith(`reused: tree ${TREE_M} = measured ${FULL('a3')}`), ok.g.summary);
+  assert.equal(brM.headSha, FULL('a3'), 'a medida do branch não é alterada');
+  assert.deepEqual(brM.changedFiles, ['src/a.js', AP.reviews]);
+  // a base cresceu: a mesma medida já não passa no piso
+  assert.ok(!(await ask({ base: { unit: res('unit', { total: 12 }) } })).g);
+  assert.ok((await ask({ out: { brM, removedN: { unit: 2 } }, base: { unit: res('unit', { total: 12 }) } })).g.ok, 'o piso desconta os testes removidos verificados');
+  assert.ok(!(await ask({ out: { brM: { ...brM, gates: [res('unit', { exit: 1, failedNames: ['new'] })] } } })).g);
+  assert.ok(!(await ask({ out: { brM: { ...brM, gates: [] } } })).g);
+  for (const missing of [{ out: {} }, { exp: null }, { exp: '' }]) {
+    const x = await ask(missing);
+    assert.ok(!x.g, JSON.stringify(missing));
+    assert.equal(x.calls, 0, JSON.stringify(missing));
+  }
 });

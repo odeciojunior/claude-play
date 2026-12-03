@@ -3,8 +3,9 @@
 //   approve <wt> <dir> <E> <stages> <tip|-> <payload>  grava e commita so run.json (fusao)
 //   key <wt> <dir>                                      imprime { recorded, spec, plan, tree }
 //   prep <repo> <payload>                              grava o prep no diretorio git comum, sem commit
-//   baseline <repo> <target> <gatesKey> <branch:dir>... imprime o prep que confere (o do arquivo
-//                                                      gravado por prep, senao o dos run.json), ou sai 1
+//   baseline <repo> <target> <gatesKey> [<branch:dir>...] imprime o prep que confere (o do arquivo
+//                                                      gravado por prep, senao o dos run.json dos pares
+//                                                      dados), ou sai 1; sem par, le so o arquivo
 // Uso invalido sai 2. Git por execFileSync, sem shell.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -12,7 +13,7 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const USAGE = 'usage: run-record.mjs approve <wt> <dir> <E> <stages> <tip|-> <payload> | key <wt> <dir> | prep <repo> <payload> | baseline <repo> <target> <gatesKey> <branch:dir>...';
+const USAGE = 'usage: run-record.mjs approve <wt> <dir> <E> <stages> <tip|-> <payload> | key <wt> <dir> | prep <repo> <payload> | baseline <repo> <target> <gatesKey> [<branch:dir>...]';
 const STAGES = ['spec', 'plan', 'final'];
 
 const git = (wt, ...a) => execFileSync('git', ['-C', wt, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -144,5 +145,5 @@ const [cmd, ...a] = process.argv.slice(2);
 if (cmd === 'approve' && a.length === 6) approve(a[0], withSlash(a[1]), a[2], a[3], a[4], a[5]);
 else if (cmd === 'key' && a.length === 2) process.stdout.write(`${JSON.stringify(key(a[0], withSlash(a[1])))}\n`);
 else if (cmd === 'prep' && a.length === 2) prep(a[0], a[1]);
-else if (cmd === 'baseline' && a.length >= 4) baseline(a[0], a[1], a[2], a.slice(3));
+else if (cmd === 'baseline' && a.length >= 3) baseline(a[0], a[1], a[2], a.slice(3));
 else fail(2, USAGE);
