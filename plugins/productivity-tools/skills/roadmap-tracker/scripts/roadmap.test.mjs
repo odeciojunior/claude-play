@@ -1051,6 +1051,33 @@ test('add-decision: --discarded, --contradicts, --revisit, scope contrato e recu
   refused(cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', 'x'.repeat(301), '--scope', 'local'), 'cell-too-long');
 });
 
+test('E93 AC2: --discarded aceita valor que começa com --, em dois tokens ou em --discarded=valor', (t) => {
+  const base = ['add-decision', '--deliverable', 'E1', '--decision', 'Usar X', '--scope', 'local'];
+  const value = '--no-spec sozinho';
+  for (const form of [['--discarded', value], [`--discarded=${value}`]]) {
+    const f = makeFolder(t);
+    const r = cli(f.dir, ...base, ...form);
+    assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+    assert.equal(cellsOf(decLines(f.read('decisions.md'))[1])[4], value, form.join(' '));
+  }
+  const f = makeFolder(t);
+  const bytes = snapshot(f.dir);
+  const refusals = [
+    [['add-decision', f.dir, '--discarded', '--json'], 'option --discarded needs a value'],
+    [['add-decision', f.dir, '--json', '--discarded'], 'option --discarded needs a value'],
+    [['add-decision', f.dir, '--json', '--discarded', '--evidence=x'], 'option --discarded needs a value'],
+    [['add-decision', f.dir, '--json=1'], 'flag --json takes no value'],
+    [['add-decision', f.dir, '--json', '--desconhecido=x'], 'unknown option --desconhecido=x'],
+    [['add-decision', f.dir, '--json', '--discarded=--x', '--discarded', '--x'], 'option --discarded given more than once'],
+  ];
+  for (const [argv, message] of refusals) {
+    const r = run(argv);
+    assert.equal(r.exitCode, 2, argv.join(' '));
+    assert.equal(r.output.errors[0].message, message, argv.join(' '));
+  }
+  assert.deepEqual(snapshot(f.dir), bytes);
+});
+
 // ---------- E90 T2: add-decision --act, uma decisão por ato ----------
 
 const addAct = (dir, text, extra = [], deliverable = 'E1') =>
@@ -1171,6 +1198,26 @@ test('AC4: add-pending e inflight-add são idempotentes; inflight-remove tira a 
   assert.deepEqual(cli(f.dir, 'inflight-remove', 'feat/e1').output.changed, []);
   assert.equal(f.read('log.md'), log);
   assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
+});
+
+test('E93 AC1: pendência vazia é filtrada com aviso e o inflight-add do mesmo lote é gravado', (t) => {
+  // dentro de um repositório git: sem o aviso no-git, o pending-empty é o único
+  const f = makeFolder(t, { git: true });
+  sh(f.dir, 'branch', 'feat/E1'); // o ramo que o inflight-add registra tem de existir
+  const bytes = snapshot(f.dir);
+  const r = cli(f.dir, 'add-pending', '--owner', 'owner', '--text', '   ');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.equal(r.output.summary.warnings, 1);
+  assert.deepEqual(r.output.warnings.map((w) => w.code), ['pending-empty']);
+  assert.deepEqual(r.output.result, { item: null, skipped: 'empty-text' });
+  assert.deepEqual(r.output.changed, []);
+  assert.deepEqual(snapshot(f.dir), bytes);
+  const a = cli(f.dir, 'inflight-add', 'feat/E1', '--note', 'x');
+  assert.equal(a.exitCode, 0, JSON.stringify(a.output.errors));
+  assert.ok(f.read('state.md').includes('| feat/E1 | live | x |'));
+  const missing = cli(f.dir, 'add-pending', '--owner', 'owner');
+  assert.equal(missing.exitCode, 2);
+  assert.match(missing.output.errors[0].message, /add-pending needs --text <text>/);
 });
 
 test('inflight-add: linha deleted volta a live', (t) => {

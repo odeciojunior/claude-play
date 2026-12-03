@@ -70,11 +70,26 @@ Write commands:
   reject <DEC-NNN> --decision <text> [--discarded <t>] [--revisit <t>] [--date] [--what]
   close-from-state <folder> --state <progress.json> [--dry-run]   close the deliverable of a completed coordinator state (on-branch), else lift it to plan
 
-Flags: --json (machine output, same exit code), --help.
+Flags: --json (machine output, same exit code), --help; options take the next argument or --name=value.
 Exit codes: 0 done or no-op; 1 refused by rule, nothing changed; 2 usage, read or write failure.
 Commands: ${COMMAND_NAMES.join(', ')}`;
 
 // ---------- arguments ----------
+
+const isValueOption = (name) => Object.prototype.hasOwnProperty.call(VALUE_OPTIONS, name);
+
+// `--name` or `--name=value`, split at the first "="; `inline` is undefined without one.
+function splitOption(token) {
+  const at = token.indexOf('=');
+  return at < 0 ? { name: token.slice(2), inline: undefined } : { name: token.slice(2, at), inline: token.slice(at + 1) };
+}
+
+// Whether a token names a known option or flag, so it cannot be the value of the option before it.
+function namesOption(token) {
+  if (!token.startsWith('--')) return false;
+  const { name } = splitOption(token);
+  return FLAGS.includes(name) || isValueOption(name);
+}
 
 function parseArgs(argv) {
   const positional = [];
@@ -83,13 +98,17 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('--')) {
-      const name = a.slice(2);
+      const { name, inline } = splitOption(a);
       if (FLAGS.includes(name)) {
+        if (inline !== undefined) throw usage(`flag --${name} takes no value`);
         flags[name] = true;
-      } else if (Object.prototype.hasOwnProperty.call(VALUE_OPTIONS, name)) {
-        const value = argv[i + 1];
-        if (value === undefined || value.startsWith('--')) throw usage(`option --${name} needs a value`);
-        i++;
+      } else if (isValueOption(name)) {
+        let value = inline;
+        if (value === undefined) {
+          value = argv[i + 1];
+          if (value === undefined || namesOption(value)) throw usage(`option --${name} needs a value`);
+          i++;
+        }
         if (VALUE_OPTIONS[name]) (opts[name] = opts[name] || []).push(value);
         else if (opts[name] !== undefined) throw usage(`option --${name} given more than once`);
         else opts[name] = value;
@@ -1242,7 +1261,13 @@ const COMMANDS = {
     const owner = collapse(opts.owner);
     if (owner === '') throw new Refusal('owner-missing', 'a pending item needs an owner (--owner <owner>)');
     const text = collapse(opts.text);
-    if (text === '') throw usage('--text is empty');
+    // an empty item is skipped, not refused: the commands queued after it in the same record still run
+    if (text === '') {
+      ctx.warnings.push({ code: 'pending-empty', message: 'empty pending text; nothing written' });
+      ctx.result = { item: null, skipped: 'empty-text' };
+      commitWrites(ctx, new Map());
+      return;
+    }
     const item = `(${owner}) ${text}`;
     checkCell(ctx, 'pending item', item);
     const pend = listItems(ctx, 'pending');
