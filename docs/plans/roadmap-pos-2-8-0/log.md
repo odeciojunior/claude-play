@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E96 | E96 spec e plano commitados; execução iniciada | `5e94c96` |
 | 2026-12-03 | E96 | E96 spec started no branch e96-operador | `2d64b69` |
 | 2026-12-03 | E94 | branch e94-referencias deleted (merged at `2d64b69`) | `2d64b69` |
 | 2026-12-03 | E94 | Tokens informados por agente, último valor: spec 97606, plano 82829, implementação 153624, revisão 102472; valores de agente retomado parecem acumulados | `docs/plans/pos-2-8-0-E94/plan.md` |
