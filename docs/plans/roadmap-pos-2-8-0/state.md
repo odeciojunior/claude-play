@@ -10,7 +10,7 @@ Estratégia v1.5 -- 2026-12-03
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E71 | nao-iniciado | - | - |
+| E71 | spec | `docs/plans/pos-2-8-0-E71/spec.md` | Escrever spec e plano; reproduzir o 9009 |
 | E72 | nao-iniciado | - | - |
 | E73 | nao-iniciado | - | - |
 | E74 | na-branch | `e74-pre-merge`, `d9bded9` | Em release/pos-2.8.0; o pré-merge roda antes de cada merge do modo Agent daqui em diante |
@@ -55,6 +55,7 @@ Estratégia v1.5 -- 2026-12-03
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
+| e71-captura | viva | E71, captura no Windows |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)

@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E71 | E71 spec started no branch e71-captura | `e5204bd` |
 | 2026-12-03 | E74 | branch e74-pre-merge deleted (merged at d9bded9) | `d9bded9` |
 | 2026-12-03 | E100 | Critérios 3 e 4 do E100 conferidos como atendidos pelo delegado opus | `02eda7f` |
 | 2026-12-03 | E74 | E74 criteria compared: spec igual ao card; desvio: dois arquivos de gates, o principal com G10 e a reserva com G7 a G9 | `../pos-2-8-0-E74/spec.md` |
