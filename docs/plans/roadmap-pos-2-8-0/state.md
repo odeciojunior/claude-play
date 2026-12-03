@@ -16,7 +16,7 @@ Estratégia v1.5 -- 2026-12-03
 | E74 | na-branch | `e74-pre-merge`, `d9bded9` | Em release/pos-2.8.0; o pré-merge roda antes de cada merge do modo Agent daqui em diante |
 | E75 | na-branch | `docs/plans/pos-2-8-0-E75/spec.md`, `2c1a92a` | Em release/pos-2.8.0; vai para main com o release |
 | E76 | na-branch | `docs/plans/pos-2-8-0-E76/spec.md`, `04d9ffe` | Em release/pos-2.8.0; vai para main com o release |
-| E77 | spec | `docs/plans/pos-2-8-0-E77/spec.md` | Escrever spec e plano |
+| E77 | executando | `docs/plans/pos-2-8-0-E77/spec.md`, `e77-congelamento` | Implementar o plano; teto de 800 caracteres LF no roadmap-release.js |
 | E78 | nao-iniciado | - | - |
 | E79 | nao-iniciado | - | - |
 | E80 | nao-iniciado | - | - |
