@@ -1,6 +1,6 @@
 # Coordinator state: `progress.json` (schema `progress/1`)
 
-The state is one JSON file beside the plan, `docs/plans/<topic>/progress.json`, written only by `scripts/progress.mjs` (`init`, `apply`). Never edit it by hand; read it with `show` or `next`. The step briefs are `briefs/T<n>.md` in the same folder.
+The state is one JSON file beside the plan, `docs/plans/<topic>/progress.json`, written only by `scripts/progress.mjs` (`init`, `apply`). Never edit it by hand; read it with `show` or `next`. To follow a run live, `show <progress.json> --current` prints the run line and only the steps of the current wave plus those `launched`, `review-owed` or `waiting-manual` in another wave, and `--current --json` prints them as one JSON line (`run`, `current`); both only read the file. The step briefs are `briefs/T<n>.md` in the same folder.
 
 Exit codes: 0 done, 1 refused with no change (code on stderr, or in `errors` with `--json`), 2 invalid usage or unreadable file.
 

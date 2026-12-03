@@ -20,7 +20,7 @@ const USAGE = [
   '     node progress.mjs apply <progress.json> --events <carga> --nonce <n> [--json]',
   '     node progress.mjs read <progress.json> --nonce <n> [--page <k> | --slice <k>] [--json]',
   '     node progress.mjs token',
-  '     node progress.mjs show <progress.json>',
+  '     node progress.mjs show <progress.json> [--current [--json]]',
   '     node progress.mjs select [--query <texto>] [--root <pasta>] [--json]',
 ].join('\n');
 
@@ -276,20 +276,22 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     else if (cmd === 'apply') parsed = parseArgs(rest, ['--step', '--steps', '--value', '--text', '--agent-id', '--sha', '--tier', '--events', '--nonce'], ['--json']);
     else if (cmd === 'read') parsed = parseArgs(rest, ['--nonce', '--page', '--slice'], ['--json']);
     else if (cmd === 'next') parsed = parseArgs(rest, [], ['--json']);
-    else parsed = parseArgs(rest, [], []);
+    else parsed = parseArgs(rest, [], ['--current', '--json']);
   } catch (e) {
     return bad(e.message + '\n' + USAGE);
   }
   const { opts, pos } = parsed;
   const json = opts.json === true;
+  if (cmd === 'show' && json && !opts.current) return bad('show --json exige --current\n' + USAGE);
   const batch = cmd === 'apply' && opts.events !== undefined;
   const want = cmd === 'apply' && !batch ? 2 : 1;
   if (pos.length < want) return bad(USAGE);
   if (pos.length > want) return bad('argumento extra: ' + pos[want] + '\n' + USAGE);
   const file = pos[0];
 
+  // show answers in one line; the other commands keep the indented form.
   const result = (code, extra) => {
-    out(JSON.stringify({ tool: 'progress', command: cmd, path: file, ok: code === 0, ...extra, errors: extra.errors ?? [], warnings: extra.warnings ?? [] }, null, 2));
+    out(JSON.stringify({ tool: 'progress', command: cmd, path: file, ok: code === 0, ...extra, errors: extra.errors ?? [], warnings: extra.warnings ?? [] }, null, cmd === 'show' ? 0 : 2));
     return code;
   };
   const refuse = (code, message) => {
@@ -375,9 +377,14 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
   const { state, bytes } = st;
 
   if (cmd === 'show') {
+    // --current: the steps of the current wave, and those in progress or held in another one.
+    const steps = opts.current ? state.steps.filter((s) => s.wave === state.run.wave || ['launched', 'review-owed', 'waiting-manual'].includes(s.status)) : state.steps;
+    if (json) {
+      return result(0, { run: { status: state.run.status, wave: state.run.wave }, current: steps.map((s) => ({ n: s.n, title: s.title, wave: s.wave, status: s.status, attempts: s.attempts, sha: s.sha ?? null })) });
+    }
     out('Execução: ' + state.run.status + ' (onda ' + state.run.wave + ')');
     out(['n', 'título', 'onda', 'nível/effort', 'portão', 'externo', 'status', 'tentativas', 'sha'].join(' | '));
-    for (const s of state.steps) {
+    for (const s of steps) {
       out([s.n, s.title, s.wave, s.tier + '/' + s.effort, s.gate ? 'sim' : 'não', s.external ? 'sim' : 'não', s.status, s.attempts, s.sha ?? '-'].join(' | '));
     }
     return 0;
