@@ -1,8 +1,8 @@
-Estratégia v1.1 -- 2026-11-30
+Estratégia v1.2 -- 2026-12-02
 
 <!-- roadmap:now -->
-1. Liberar a pasta de worktrees e o tempo do Bash para o G1 e reiniciar o Claude Code. Runs: dono. Approves: dono. Depends on: -.
-2. Dry-run do roadmap-release, track engineering, alvo release/pos-2.8.0 (DEC-028). Runs: dono. Approves: delegado. Depends on: item 1.
+1. Investigar o custo de tempo e tokens da primeira leva antes de lançar (contestado pelo dono). Runs: delegado. Approves: dono. Depends on: -.
+2. Dry-run do roadmap-release, track engineering, alvo release/pos-2.8.0 (DEC-028). Runs: executor. Approves: dono. Depends on: item 1.
 3. Rodar E71 a E82 pelo roadmap-release, maxParallel 1. Runs: executor. Approves: delegado. Depends on: item 2.
 4. Retomar com resumeArgs para o E83. Runs: executor. Approves: delegado. Depends on: item 3.
 5. Fixar o candidato do E84 (gates e DEC do lote) e pedir a publicação. Runs: delegado. Approves: dono. Depends on: item 4.
@@ -45,7 +45,6 @@ Estratégia v1.1 -- 2026-11-30
 <!-- roadmap:pending -->
 - (dono) As fontes SRC-07 e SRC-08 ficam fora do git: worktrees não as enxergam; limpar e commitar se um card precisar delas
 - (dono) Acoplamento agy: pedir explicitamente se quiser portar C1, C2, C3a, C3b e C4 (DEC-004)
-- (dono) Aprovar estratégia v1.2: linha de base do G1 na tabela de gates e premissa do executor (DEC-027, DEC-028)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
