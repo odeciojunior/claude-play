@@ -1523,7 +1523,21 @@ function changedLines(beforeBuf, afterBuf) {
   return { removed, added, after: a };
 }
 
-const MD_FILES = ['state.md', 'log.md', 'decisions.md', 'strategy.md'];
+const MD_FILES = ['state.md', 'log.md', 'decisions.md', 'strategy.md', 'measurements.md'];
+const MEASUREMENTS_MD = [
+  '# Measurements', '', '<!-- roadmap:measurements -->',
+  '| Date | Deliverable | Kind | Detail | Recorded | Billed | Status |', '|---|---|---|---|---|---|---|',
+  '<!-- /roadmap:measurements -->', '',
+].join('\n');
+
+// Liga files.measurements e cria o arquivo com o bloco vazio no final de linha da variante.
+function enableMeasurements(f, opts = {}, text = MEASUREMENTS_MD) {
+  const cfg = f.read('roadmap.config.json');
+  const next = cfg.replace('"measurements": null', '"measurements": "measurements.md"');
+  assert.notEqual(next, cfg);
+  f.write('roadmap.config.json', next);
+  f.write('measurements.md', text.replace(/\n/g, opts.eol || '\n'));
+}
 const decRow = (id, origin, status) => `| ${id} | 2026-01-06 | E1 | Choice ${id}. Scope: contract. | - | - | - | ${origin} | ${status} |`;
 const addInflight = (x) => x.replace('|---|---|---|\n<!-- /roadmap:inflight -->', '|---|---|---|\n| side | live | E1 work |\n<!-- /roadmap:inflight -->');
 const addDeleted = (x) => x.replace('|---|---|---|\n<!-- /roadmap:inflight -->', '|---|---|---|\n| feat/x | deleted | - |\n<!-- /roadmap:inflight -->');
@@ -1586,6 +1600,12 @@ const AC1_CASES = [
     prep: (f, o) => editFile(f, o, 'decisions.md', (x) => x.replace('<!-- /roadmap:decisions -->', `${decRow('DEC-002', 'user', 'in-force')}\n<!-- /roadmap:decisions -->`)),
     args: () => ['supersede', 'DEC-001', '--by', 'DEC-002', '--date', '2026-01-07'],
     expect: { 'decisions.md': [1, 1, /^\| DEC-001 \|/], 'log.md': [0, 1, /DEC-001 superseded by DEC-002/] },
+  },
+  {
+    name: 'measurement',
+    prep: (f, o) => enableMeasurements(f, o),
+    args: () => ['measurement', '--deliverable', 'E1', '--kind', 'run', '--detail', 'nightly run', '--evidence', 'a.md', '--date', '2026-01-05'],
+    expect: { 'measurements.md': [0, 1, /nightly run/], 'log.md': [0, 1, /run recorded for E1/] },
   },
 ];
 
@@ -2408,3 +2428,89 @@ test('E95 AC2/C2: supersede recusa sem escrever', (t) => {
 });
 
 test('E95: supersede está em COMMAND_NAMES e no --help', () => listsCommand('supersede'));
+
+// ---------- E95 T3: measurement ----------
+
+const measureRows = (f) => lineSplit(f.read('measurements.md')).filter((l) => /^\| \d{4}-/.test(l));
+const MEASURE = ['measurement', '--deliverable', 'E1', '--kind', 'run', '--detail', 'nightly run'];
+
+test('E95 AC3: measurement acrescenta a linha de 7 células, o log a anuncia e o checker segue com 0 erros', (t) => {
+  const f = makeFolder(t);
+  enableMeasurements(f);
+  const log = f.read('log.md');
+  const r = cli(f.dir, ...MEASURE, '--evidence', 'docs/report.md', '--date', '2026-01-05');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.changed, ['measurements.md', 'log.md']);
+  const row = ['2026-01-05', 'E1', 'run', 'nightly run', '-', '-', '-'];
+  assert.deepEqual(r.output.result, { row });
+  assert.deepEqual(measureRows(f), [serializeRow(row)]);
+  const lines = lineSplit(f.read('measurements.md'));
+  assert.equal(lines.indexOf(serializeRow(row)), lines.findIndex((l) => l.startsWith('|---')) + 1);
+  assert.deepEqual(logAdded(log, f.read('log.md')), ['| 2026-01-05 | E1 | run recorded for E1 | `docs/report.md` |']);
+  assert.equal(checkerErrors(f), 0);
+  // a segunda entra depois da primeira; --recorded, --billed, --status e --what
+  const log2 = f.read('log.md');
+  const r2 = cli(f.dir, 'measurement', '--deliverable', '-', '--kind', ' cost ', '--detail', 'vendor | invoice',
+    '--recorded', '12 USD', '--billed', '   ', '--status', 'final', '--evidence', 'a.md', '--what', 'Invoice in', '--date', '2026-01-06');
+  assert.equal(r2.exitCode, 0, JSON.stringify(r2.output.errors));
+  const second = ['2026-01-06', '-', 'cost', 'vendor | invoice', '12 USD', '-', 'final'];
+  assert.deepEqual(r2.output.result, { row: second });
+  assert.deepEqual(measureRows(f), [serializeRow(row), serializeRow(second)]);
+  assert.deepEqual(logAdded(log2, f.read('log.md')), ['| 2026-01-06 | - | Invoice in | `a.md` |']);
+  assert.equal(checkerErrors(f), 0);
+});
+
+test('E95 AC3: measurement em pasta pt escreve o What em português', (t) => {
+  const f = makeFolder(t);
+  enableMeasurements(f);
+  const cfg = path.join(f.dir, 'roadmap.config.json');
+  fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace('"language": "en"', '"language": "pt-BR"'));
+  const log = f.read('log.md');
+  okRun(cli(f.dir, ...MEASURE, '--evidence', 'a.md', '--date', '2026-01-05'));
+  assert.equal(splitRow(logAdded(log, f.read('log.md'))[0])[2], 'medição run registrada para E1');
+});
+
+test('E95 AC3/C3: measurement recusa sem escrever nem criar arquivo', (t) => {
+  const off = makeFolder(t);
+  const offBytes = snapshot(off.dir);
+  refused(cli(off.dir, ...MEASURE, '--evidence', 'a.md'), 'measurements-disabled');
+  assert.deepEqual(snapshot(off.dir), offBytes);
+  assert.ok(!fs.existsSync(path.join(off.dir, 'measurements.md')));
+
+  const noBlock = makeFolder(t);
+  enableMeasurements(noBlock, {}, '# Measurements\n');
+  const noBlockBytes = snapshot(noBlock.dir);
+  refused(cli(noBlock.dir, ...MEASURE, '--evidence', 'a.md'), 'usage', 2);
+  assert.deepEqual(snapshot(noBlock.dir), noBlockBytes);
+
+  // cabeçalho sem separador: a linha cairia fora do bloco
+  const noSep = makeFolder(t);
+  enableMeasurements(noSep, {}, MEASUREMENTS_MD.replace('|---|---|---|---|---|---|---|\n', ''));
+  const noSepBytes = snapshot(noSep.dir);
+  refused(cli(noSep.dir, ...MEASURE, '--evidence', 'a.md'), 'usage', 2);
+  assert.deepEqual(snapshot(noSep.dir), noSepBytes);
+
+  const f = makeFolder(t);
+  enableMeasurements(f);
+  const before = snapshot(f.dir);
+  const without = (name) => {
+    const argv = [...MEASURE, '--evidence', 'a.md'];
+    argv.splice(argv.indexOf(name), 2);
+    return argv;
+  };
+  const blank = (name) => {
+    const argv = [...MEASURE, '--evidence', 'a.md'];
+    argv[argv.indexOf(name) + 1] = '   ';
+    return argv;
+  };
+  for (const name of ['--deliverable', '--kind', '--detail']) {
+    refused(cli(f.dir, ...without(name)), 'usage', 2);
+    refused(cli(f.dir, ...blank(name)), 'usage', 2);
+  }
+  refused(cli(f.dir, ...MEASURE), 'evidence-missing');
+  refused(cli(f.dir, ...MEASURE, '--evidence', 'a.md', '--recorded', 'x'.repeat(301)), 'cell-too-long');
+  refused(cli(f.dir, 'measurement', 'E1', ...MEASURE.slice(1), '--evidence', 'a.md'), 'usage', 2);
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
+test('E95: measurement está em COMMAND_NAMES e no --help', () => listsCommand('measurement'));

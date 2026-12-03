@@ -33,7 +33,7 @@ export const COMMAND_NAMES = [
   'status', 'brief', 'next-id', 'pending-decisions', 'verify-commit',
   'log', 'set-status', 'integrate', 'block-open', 'block-close', 'prune', 'refresh-checker',
   'add-decision', 'add-pending', 'inflight-add', 'inflight-remove', 'ratify', 'reject', 'close-from-state',
-  'drop-pending', 'supersede',
+  'drop-pending', 'supersede', 'measurement',
 ];
 
 // Options that take a value; `true` marks the ones that may repeat.
@@ -41,7 +41,7 @@ const VALUE_OPTIONS = {
   date: false, what: false, evidence: true, next: true, deliverable: false, sha: false, only: false,
   affects: false, unblocks: false, piece: false, since: false, how: false, note: false, owner: false,
   text: false, decision: false, scope: false, discarded: false, revisit: false, contradicts: false, amend: false, state: false, act: false,
-  match: true, by: false,
+  match: true, by: false, kind: false, detail: false, recorded: false, billed: false, status: false,
 };
 const FLAGS = ['json', 'help', 'dry-run'];
 
@@ -73,6 +73,7 @@ Write commands:
   close-from-state <folder> --state <progress.json> [--dry-run]   close the deliverable of a completed coordinator state (on-branch), else lift it to plan
   drop-pending --match <text>... [--deliverable <E<n>|->] [--evidence <ref>]... [--what] [--date]   each --match is part of exactly one pending item
   supersede <DEC-NNN> --by <DEC-NNN> [--what] [--date]   mark an in-force decision superseded by a newer in-force one
+  measurement --deliverable <E<n>|-> --kind <text> --detail <text> --evidence <ref>... [--recorded] [--billed] [--status] [--what] [--date]
 
 Flags: --json (machine output, same exit code), --help; options take the next argument or --name=value.
 Exit codes: 0 done or no-op; 1 refused by rule, nothing changed; 2 usage, read or write failure.
@@ -248,7 +249,7 @@ export function pendingDecisions(ctx) {
 
 // ---------- write transaction ----------
 
-const WRITE_ORDER = ['decisions', 'state', 'log', 'checkerCopy'];
+const WRITE_ORDER = ['decisions', 'state', 'measurements', 'log', 'checkerCopy'];
 
 function roleFile(ctx, role) {
   if (role === 'checkerCopy') return { name: 'check-roadmap.mjs', file: path.join(ctx.folder, 'check-roadmap.mjs') };
@@ -471,6 +472,22 @@ function appendRowEdit(ctx, name, text) {
   if (!bl || bl.header === null) throw usage(`state.md has no readable ${name} table`);
   if (bl.rows.length > 0) return { op: 'insertAfter', line: bl.rows[bl.rows.length - 1], text };
   return { op: 'insertAfter', line: bl.header + 1, text };
+}
+
+// Edit that appends a row to the table block `name` of any roadmap file (after the last data row, or
+// after the separator). Without either one the row would have nowhere inside the block to go.
+function appendTableRow(ctx, role, name, text) {
+  const raw = rawText(ctx, role);
+  const bl = blockLines(raw, name);
+  const unreadable = () => usage(`${roleFile(ctx, role).name} has no readable ${name} table`);
+  if (!bl || bl.header === null) throw unreadable();
+  if (bl.rows.length > 0) return { op: 'insertAfter', line: bl.rows[bl.rows.length - 1], text };
+  const lines = normLines(raw);
+  for (let i = bl.header + 1; i < bl.close; i++) {
+    const cells = splitRow(lines[i]);
+    if (cells.every((c) => /^:?-+:?$/.test(c))) return { op: 'insertAfter', line: i, text };
+  }
+  throw unreadable();
 }
 
 // The items of a state.md list block, with raw line range and text; null when the block is absent.
@@ -1501,6 +1518,31 @@ const COMMANDS = {
     const edits = new Map([['decisions', [{ op: 'replace', line: old.line, text: serializeRow(cells) }]], ['log', [logEdit]]]);
     if (stateEdits.length) edits.set('state', stateEdits);
     commitEdits(ctx, edits);
+  },
+
+  measurement(ctx) {
+    const { opts } = ctx;
+    if (ctx.args.length) throw usage('measurement takes options only');
+    if (ctx.roadmap.files.measurements === null) {
+      throw new Refusal('measurements-disabled', 'files.measurements is null in roadmap.config.json; enabling the file is the owner\'s call');
+    }
+    for (const k of ['deliverable', 'kind', 'detail']) if (opts[k] === undefined) throw usage(`measurement needs --${k}`);
+    const deliverable = deliverableArg(opts.deliverable);
+    const [kind, detail] = ['kind', 'detail'].map((k) => {
+      const text = collapse(opts[k]);
+      if (text === '') throw usage(`--${k} is empty`);
+      return text;
+    });
+    // a value nobody supplied is a dash, never an estimate
+    const given = (k) => (opts[k] === undefined ? '' : collapse(opts[k])) || '-';
+    const row = [ctx.today, deliverable, kind, detail, given('recorded'), given('billed'), given('status')];
+    row.forEach((c, i) => checkCell(ctx, `measurement cell ${i + 1}`, c));
+    const edit = appendTableRow(ctx, 'measurements', 'measurements', serializeRow(row));
+    const what = opts.what !== undefined ? opts.what
+      : (ctx.lang === 'pt' ? `medição ${kind} registrada para ${deliverable}` : `${kind} recorded for ${deliverable}`);
+    const logEdit = logRow(ctx, { deliverable, what, evidence: opts.evidence, date: ctx.today });
+    commitEdits(ctx, new Map([['measurements', [edit]], ['log', [logEdit]]]));
+    ctx.result = { row };
   },
 };
 
