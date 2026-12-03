@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E92 | Conferência opus das correções: nenhum caminho de efeito repetido ou dado como feito; podem ficar: operator.md diz read exactly, dropStaleBound mantém item # antigo (não autoriza), teste do consumo não prova o limite à tarefa; 118959 tokens | `3e69680` |
 | 2026-12-03 | E99 | E99 spec started no branch e99-reuso | `8cbb5c7` |
 | 2026-12-03 | E92 | branch e92-externo deleted (merged at `8cbb5c7`) | `8cbb5c7` |
 | 2026-12-03 | E92 | pendências do E87 (stopForPerson) e do E91 (achados 3 e 4) juntadas em duas linhas por causa do limite | `state.md` |
