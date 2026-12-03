@@ -62,8 +62,8 @@ function sh(cwd, cmd, args) {
 }
 
 // A git repository in os.tmpdir() with the fixture plan, its spec and a test command, and the real `progress.mjs init --commits per-step`.
-function sandbox({ plan = readFileSync(FIXTURE_PLAN, 'utf8'), commits = 'per-step', id = 'FX', dirName = 'fx' } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'coordwf-'));
+function sandbox({ plan = readFileSync(FIXTURE_PLAN, 'utf8'), commits = 'per-step', id = 'FX', dirName = 'fx', tmp = 'coordwf-' } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), tmp));
   const planDir = join(dir, 'docs', 'plans', dirName);
   mkdirSync(planDir, { recursive: true });
   writeFileSync(join(planDir, 'plan.md'), plan);
@@ -756,21 +756,27 @@ test('E41 T3: two plan ids of 200 characters with the same first 64 get differen
   for (const p of [a, b]) assert.match(p, /^P{55}_[0-9a-f]{8}-$/);
 });
 
+// The review-package.mjs commands of a prompt line, with the quoting of shq undone (roots here have no apostrophe).
+const packagesOf = (text) => [...text.matchAll(/node "[^"]*\/scripts\/review-package\.mjs" '([^']*)' (\S+) (\S+) '([^']*)'((?: -- (?:'[^']*' ?)+)?)/g)]
+  .map((m) => ({ root: m[1], base: m[2], tip: m[3], out: m[4], files: m[5].trim() }));
+
 test('B2 T5: the implementer prompt carries the CAPTURE line, the final review packs the diff and done prunes the captures', () => withSandbox(async (sb) => {
   const sim = makeSim(sb);
   const r = await sim.go(launchArgs(sb));
   assert.equal(r.status, 'done', JSON.stringify(r));
   const id = proofPrefix(readState(sb));
   const t1 = implOf(sim, 1);
-  assert.match(t1.prompt, /^CAPTURE: node "[^"]*\/scripts\/capture\.mjs" run --nonce [^\s:]+:[^\s:]+:T1:<k> --task [^\s]+-T1 --cwd '[^']+' -- <command>$/m);
+  assert.match(t1.prompt, /^CAPTURE: node "[^"]*\/scripts\/capture\.mjs" run --nonce [^\s:]+:[^\s:]+:T1:<k> --task [^\s]+-T1 --cwd '[^']+' --brief -- <command>$/m);
   assert.ok(t1.prompt.includes(`:${id}:T1:<k> --task ${id}-T1 --cwd '`), t1.prompt);
   const fin = byAgent(sim, FINAL)[0].prompt;
   const diff = fin.split('\n').find((l) => l.startsWith('Diff:'));
   assert.match(diff, /review-package\.mjs/);
   assert.match(diff, / HEAD /);
-  assert.ok(diff.includes('rev-parse --absolute-git-dir)/pt-evidence/review/' + id + '-final.txt'), diff);
+  const pk = packagesOf(diff);
+  assert.equal(pk.length, 1, 'per-step commits and no noCommit file: no worktree package: ' + diff);
+  assert.equal(pk[0].tip, 'HEAD');
+  assert.equal(pk[0].out, `${pk[0].root}/.pt-review/${id}-final.txt`, diff);
   assert.ok(diff.includes('ls-files --others --exclude-standard'), diff);
-  assert.ok(!diff.includes('-worktree.diff'), 'per-step commits: no worktree diff');
   const prune = byAgent(sim, RUNNER).filter((c) => /capture\.mjs" prune --task-prefix /.test(c.cmd));
   assert.equal(prune.length, 1);
   assert.ok(prune[0].cmd.includes(`--task-prefix '${id}-'`) || prune[0].cmd.includes(`--task-prefix ${id}-`), prune[0].cmd);
@@ -789,7 +795,10 @@ test('B2 T5: with commits none the final review also asks for the worktree diff'
   assert.equal(r.status, 'done', JSON.stringify(r));
   const diff = byAgent(sim, FINAL)[0].prompt.split('\n').find((l) => l.startsWith('Diff:'));
   const id = proofPrefix(readState(sb));
-  assert.ok(diff.includes('diff HEAD') && diff.includes('pt-evidence/review/' + id + '-worktree.diff'), diff);
+  const wt = packagesOf(diff)[1];
+  assert.ok(wt, diff);
+  assert.deepEqual([wt.base, wt.tip, wt.out], ['HEAD', 'WORKTREE', `${wt.root}/.pt-review/${id}-worktree.txt`]);
+  assert.equal(wt.files, '', 'commits none: no pathspec');
   assert.ok(diff.includes('ls-files --others --exclude-standard'), diff);
 }, { commits: 'none' }));
 
@@ -820,11 +829,11 @@ test('E41 prefix: two plans with the same id in different paths get different pr
   assert.notEqual(a.prefix, b.prefix);
 });
 
-test('E41 prefix: an id with $x or ../ never reaches the Diff line and the review path stays inside pt-evidence/review/', async () => {
+test('E41 prefix: an id with $x or ../ never reaches the Diff line and the review path stays inside .pt-review/', async () => {
   const r = await runIds('../$x', 'fx');
   assert.ok(!r.diff.includes('$x'), r.diff);
   assert.ok(!r.diff.includes('../'), r.diff);
-  const m = /pt-evidence\/review\/([^"]*)"/.exec(r.diff);
+  const m = /\/\.pt-review\/([^']*)'/.exec(r.diff);
   assert.ok(m, r.diff);
   assert.match(m[1], /^[A-Za-z0-9._-]+-final\.txt$/);
   assert.ok(m[1].startsWith(proofPrefix(r.state)), m[1]);
@@ -1031,3 +1040,95 @@ test('E73 AC3: with waveTest the first wave runs its suite and the last wave the
   assert.equal(bash('wave-gate-1'), "node -e 0 -- 'tests/a.test.mjs' 'tests/b.test.mjs'");
   assert.equal(bash('wave-gate-2'), args.test);
 }, { plan: readFileSync(FIXTURE_PLAN, 'utf8').replace('"id": "FX",', '"id": "FX",\n  "waveTest": "node -e 0 -- {files}",') }));
+
+// ---- E83: git -C, --brief, linha JSON inteira, pacote de revisao em .pt-review e diff noCommit
+// Fixture two-waves with T3 (which has files) marked noCommit, next to T4 (noCommit, no files).
+const NOCOMMIT_FILES = readFileSync(FIXTURE_PLAN, 'utf8').replace(/("a\(\) -> number" \}\],[\s\S]*?"noCommit": )false/, '$1true');
+const bareGit = (prompt) => prompt.split('\n').filter((l) => /\bgit (?!-C )/.test(l));
+const noSubstitution = (prompt) => assert.ok(!prompt.includes('$(') && !prompt.includes('pt-evidence'), prompt);
+
+test('E83 AC1: every git call of the review, pre-launch and final prompts carries -C with the root of the plan', async () => {
+  const prompts = [];
+  await withTwoGates(async (sb) => {
+    const sim = makeSim(sb);
+    assert.equal((await sim.go(launchArgs(sb))).status, 'done');
+    prompts.push(...byAgent(sim, REVIEWER).map((c) => c.prompt), ...byAgent(sim, FINAL).map((c) => c.prompt));
+  });
+  await withSandbox(async (sb) => {
+    const sim = makeSim(sb);
+    assert.equal((await sim.go(launchArgs(sb))).status, 'done');
+    prompts.push(...byAgent(sim, FINAL).map((c) => c.prompt));
+  }, { commits: 'none' });
+  await withExternal(async (sb) => {
+    const sim = makeSim(sb);
+    await sim.go(launchArgs(sb, { authorizeExternal: undefined }));
+    assert.equal(preLaunch(sim).length, 1);
+    prompts.push(preLaunch(sim)[0].prompt);
+  });
+  assert.equal(prompts.length, 5);
+  for (const p of prompts) {
+    assert.deepEqual(bareGit(p), [], p);
+    const measure = p.split('\n').find((l) => l.startsWith('Measure:'));
+    assert.match(measure, /headSha = git -C '[^']+' rev-parse HEAD; clean = git -C '[^']+' status --porcelain empty/);
+  }
+});
+
+test('E83 AC2: with per-step commits the final review gets the worktree package of the noCommit files only', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb);
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  const st = readState(sb);
+  const noCommit = st.steps.filter((s) => s.noCommit && (s.files || []).length);
+  assert.deepEqual(noCommit.map((s) => s.n), [3], 'T3 is the noCommit step with files');
+  const diff = byAgent(sim, FINAL)[0].prompt.split('\n').find((l) => l.startsWith('Diff:'));
+  const pk = packagesOf(diff);
+  assert.equal(pk.length, 2, diff);
+  const wt = pk[1];
+  assert.deepEqual([wt.base, wt.tip, wt.out], ['HEAD', 'WORKTREE', `${wt.root}/.pt-review/${proofPrefix(st)}-worktree.txt`]);
+  assert.equal(wt.files, `-- ${noCommit[0].files.map(shq).join(' ')}`, diff);
+}, { plan: NOCOMMIT_FILES }));
+
+test('E83 AC3: a capture JSON line longer than 600 characters reaches the reviewer whole; the rest is still cut', () => withTwoGates(async (sb) => {
+  const line = `{"tool":"capture","nonce":"n","path":"${'p'.repeat(900)}","exit":0}`;
+  const noise = `CUT-HEAD ${'x'.repeat(900)} KEPT-TAIL`;
+  const sim = makeSim(sb, {
+    impl: (n) => {
+      const files = readState(sb).steps.find((s) => s.n === n).files ?? [];
+      for (const f of files) put(sb, f, `// step ${n}\n`);
+      return { status: 'DONE', summary: `T${n} done`, checks: [{ command: 'node capture.mjs run', output: `${noise}\n${line}\n`, exit: 0 }] };
+    },
+  });
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  const p = byAgent(sim, REVIEWER)[0].prompt;
+  assert.ok(p.split('\n').includes(line), p);
+  assert.ok(p.includes('KEPT-TAIL'), p);
+  assert.ok(!p.includes('CUT-HEAD'), p);
+}));
+
+test('E83 AC5 C1: the review evidence lives under the root of the plan, quoted even with a space, with no command substitution', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb);
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  const st = readState(sb);
+  const id = proofPrefix(st);
+  const reviews = byAgent(sim, REVIEWER);
+  assert.ok(reviews.length > 0);
+  for (const c of reviews) {
+    noSubstitution(c.prompt);
+    const n = reviewStep(c);
+    const range = c.prompt.split('\n').find((l) => l.startsWith('Range:'));
+    assert.match(range, /status --porcelain -- /);
+    assert.match(range, /offset and limit/);
+    const [pk, ...more] = packagesOf(range);
+    assert.equal(more.length, 0, range);
+    assert.ok(pk.root.includes(' '), pk.root);
+    assert.deepEqual([pk.base, pk.tip, pk.out], ['HEAD', 'WORKTREE', `${pk.root}/.pt-review/${id}-T${n}.txt`]);
+    assert.equal(pk.files, `-- ${st.steps.find((s) => s.n === n).files.map(shq).join(' ')}`, range);
+  }
+  const fin = byAgent(sim, FINAL)[0].prompt;
+  noSubstitution(fin);
+  const pks = packagesOf(fin);
+  assert.equal(pks.length, 2, fin);
+  for (const pk of pks) assert.ok(pk.root.includes(' ') && pk.out.startsWith(`${pk.root}/.pt-review/${id}-`), pk.out);
+}, { plan: TWO_GATES, commits: 'none', tmp: 'coord wf-' }));

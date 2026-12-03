@@ -1484,6 +1484,15 @@ const RULES = [
 ].join('\n')
 const filesOf = (s) => (Array.isArray(s.files) ? s.files : [])
 const briefOf = (s) => briefPath(ROOT, S.plan.path, s.brief)
+const gitC = () => `git -C ${shq(ROOT)}`
+// Review evidence lives in <root>/.pt-review/, inside the worktree and ignored by its own .gitignore.
+const pkgCmd = (base, tip, name) => `node "${REVIEW_PKG}" ${shq(ROOT)} ${base} ${tip} ${shq(`${ROOT}/.pt-review/${taskId()}-${name}.txt`)}`
+// A signed capture line goes whole (cut, it proves nothing); the free output keeps its tail.
+const checkOutput = (text) => {
+  const lines = String(text == null ? '' : text).split('\n')
+  const isCapture = (l) => l.startsWith('{"tool":"capture"')
+  return [tailOf(lines.filter((l) => !isCapture(l)).join('\n'), 600), ...lines.filter(isCapture)].filter(Boolean).join('\n')
+}
 const implPrompt = (s, defects) => {
   const handoffs = s.deps.map(stepOf).filter((d) => d && d.handoff).map((d) => `HANDOFF T${d.n}: ${d.handoff}`)
   const prev = !defects && s.attempts > 1 && s.note ? `The previous attempt of this step reported: ${s.note}` : ''
@@ -1494,7 +1503,7 @@ const implPrompt = (s, defects) => {
     `Repository: ${ROOT}. Read the brief of the step first: ${briefOf(s)} (plan constraints, files, checks and the interfaces this step consumes). Never read the plan file.`,
     `Files of this step: ${filesOf(s).length ? filesOf(s).join(', ') : 'none (this step writes no file)'}.`,
     handoffs.length ? handoffs.join('\n') : 'HANDOFF: none (no dependency of this step left a handoff).',
-    `CAPTURE: node "${CAPTURE}" run --nonce ${RUN_TAG}:${nonceId()}:T${s.n}:<k> --task ${taskId()}-T${s.n} --cwd ${shq(ROOT)} -- <command>`,
+    `CAPTURE: node "${CAPTURE}" run --nonce ${RUN_TAG}:${nonceId()}:T${s.n}:<k> --task ${taskId()}-T${s.n} --cwd ${shq(ROOT)} --brief -- <command>`,
     s.external ? `This step is external and the owner authorized it (plan:T${s.n}@${S.plan.digest}): perform the external effect exactly as the brief says, once, and report what happened.` : '',
     prev,
     'Rules:',
@@ -1505,16 +1514,16 @@ const implPrompt = (s, defects) => {
 const reviewPrompt = (s, rep) => {
   const paths = filesOf(s).map(shq).join(' ')
   const checks = rep && Array.isArray(rep.checks) && rep.checks.length
-    ? rep.checks.map((c) => `$ ${c.command}\nexit ${c.exit}\n${tailOf(c.output, 600)}`).join('\n')
+    ? rep.checks.map((c) => `$ ${c.command}\nexit ${c.exit}\n${checkOutput(c.output)}`).join('\n')
     : '(no checks reported)'
   return [
     'Mode: review',
     `Review step T${s.n} of plan ${S.plan.id}: ${s.title}, in ${ROOT}. Read-only: never edit, stage or commit.`,
     `Brief of the step (what it must do): ${briefOf(s)}.`,
-    `Range: the step is not committed yet. Run git -C ${shq(ROOT)} status --porcelain -- ${paths} and git -C ${shq(ROOT)} diff HEAD -- ${paths}, then read each file of the step.`,
+    `Range: the step is not committed yet. Run ${gitC()} status --porcelain -- ${paths} and ${pkgCmd('HEAD', 'WORKTREE', `T${s.n}`)}${paths && ` -- ${paths}`} (it writes the diff to that file: read it by offset and limit), then read each file of the step.`,
     `Summary: ${!rep ? 'resumed from a previous run: the implementer report of this step was lost with that run; run the step verification commands from the plan yourself' : rep.summary ? rep.summary : '(no summary)'}`,
     checks,
-    'Measure: headSha = git rev-parse HEAD; clean = git status --porcelain empty (false is expected while the step is uncommitted); commitsInRange = 0.',
+    `Measure: headSha = ${gitC()} rev-parse HEAD; clean = ${gitC()} status --porcelain empty (false is expected while the step is uncommitted); commitsInRange = 0.`,
   ].join('\n')
 }
 const preLaunchPrompt = (s) => [
@@ -1522,21 +1531,24 @@ const preLaunchPrompt = (s) => [
   `Pre-launch review of external step T${s.n} of plan ${S.plan.id}: ${s.title}, in ${ROOT}. Read-only: never edit, stage, commit or run the step.`,
   `Brief of the step: ${briefOf(s)}. Read it and check that it names the exact external effect and its target, says how a repeat is avoided (externalDedupe), lists the checks that prove the result and needs nothing that is not written there. Never read the plan file.`,
   `Files of the step: ${filesOf(s).length ? filesOf(s).join(', ') : 'none'}.`,
-  `Measure: headSha = git -C ${shq(ROOT)} rev-parse HEAD; clean = git status --porcelain empty; commitsInRange = 0. Set spec to fail when the brief cannot be executed once, as written, without asking anyone.`,
+  `Measure: headSha = ${gitC()} rev-parse HEAD; clean = ${gitC()} status --porcelain empty; commitsInRange = 0. Set spec to fail when the brief cannot be executed once, as written, without asking anyone.`,
 ].join('\n')
 const finalPrompt = () => {
   const base = S.run.base || 'HEAD'
   const steps = S.steps.map((s) => `- T${s.n} ${s.title} [${s.status}]${s.noCommit ? ' (no commit)' : ''}: ${filesOf(s).join(', ') || 'no files'}`).join('\n')
   const bl = S.run.baseline
-  const evDir = `$(git -C ${shq(ROOT)} rev-parse --absolute-git-dir)/pt-evidence/review`
+  // The uncommitted work: the whole tree without commits, else only the files of the passed noCommit steps.
+  const none = S.run.commits === 'none'
+  const loose = none ? [] : [...new Set(S.steps.filter((s) => s.status === 'pass' && s.noCommit).flatMap(filesOf))]
+  const tree = none || loose.length ? `, then ${pkgCmd('HEAD', 'WORKTREE', 'worktree')}${loose.length ? ` -- ${loose.map(shq).join(' ')}` : ''} (the uncommitted changes: read that file too)` : ''
   return [
     'Mode: review, lens: all',
     `Final review of the whole change of plan ${S.plan.id} (${ROOT}/${S.plan.path}), read-only, in ${ROOT}.`,
-    `Diff: node "${REVIEW_PKG}" ${shq(ROOT)} ${base} HEAD "${evDir}/${taskId()}-final.txt" (read that file instead of git diff)${S.run.commits === 'none' ? `, then git -C ${shq(ROOT)} diff HEAD > "${evDir}/${taskId()}-worktree.diff" and read it` : ''}, and git -C ${shq(ROOT)} ls-files --others --exclude-standard (the steps are committed one by one: git -C ${shq(ROOT)} log -p ${base}..HEAD shows them).`,
+    `Diff: ${pkgCmd(base, 'HEAD', 'final')} (read that file by offset and limit)${tree}, and ${gitC()} ls-files --others --exclude-standard (the steps are committed one by one: ${gitC()} log -p ${base}..HEAD shows them).`,
     `Steps:\n${steps}`,
     bl ? `Baseline of the tests: exit ${bl.exit}${bl.failedNames && bl.failedNames.length ? `, already failing: ${bl.failedNames.join('; ')}` : ''}.` : 'Baseline of the tests: none recorded.',
     'Look for broken contracts between steps, regressions outside the changed files and acceptance criteria with no test. Give each finding its file.',
-    `Measure: headSha = git rev-parse HEAD; clean = git status --porcelain empty; commitsInRange = git -C ${shq(ROOT)} rev-list --count ${base}..HEAD.`,
+    `Measure: headSha = ${gitC()} rev-parse HEAD; clean = ${gitC()} status --porcelain empty; commitsInRange = ${gitC()} rev-list --count ${base}..HEAD.`,
   ].join('\n')
 }
 
