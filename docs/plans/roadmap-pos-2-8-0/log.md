@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E100 | E100 execution started | `e100-runner` |
 | 2026-12-03 | E98 | branches e98-release e e98-coord deleted (merged at 7284f08); E98 criteria compared: o card foi o próprio critério, sem spec separada | `7284f08` |
 | 2026-12-03 | E98 | E98 merged into release/pos-2.8.0; fora de docs a árvore é a validada; G1 Linux no merge: 3007 testes, 2991 pass, 10 fail já conhecidas, 6 skip, 49230 ms | `7284f08` |
 | 2026-12-03 | E98 | G1 Windows na árvore 3c1871d: 3007/3005/0/2, 1323571 ms, sem estouro de tempo, nomes iguais aos da base; G2 58 OK, G3 15 OK, G4 e G6 passam, G5 exit 0 | `4332c04` |

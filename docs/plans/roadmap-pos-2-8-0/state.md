@@ -39,7 +39,7 @@ Estratégia v1.5 -- 2026-12-03
 | E97 | nao-iniciado | - | - |
 | E98 | na-branch | `e98-release`, `7284f08` | Em release/pos-2.8.0; critérios humanos conferidos pelo delegado junto da revisão do E100, que roda o G1 no Windows no release |
 | E99 | nao-iniciado | - | - |
-| E100 | nao-iniciado | - | - |
+| E100 | executando | `e100-runner` | Executor em container e testes verdes no Linux |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -53,6 +53,8 @@ Estratégia v1.5 -- 2026-12-03
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
+| e100-runner | viva | E100, tools/gate |
+| e100-linux | viva | E100, falhas só do Linux |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)
