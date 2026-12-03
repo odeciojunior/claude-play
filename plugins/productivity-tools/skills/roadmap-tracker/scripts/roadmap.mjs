@@ -1325,7 +1325,14 @@ const COMMANDS = {
     const discarded = opts.discarded !== undefined ? collapse(opts.discarded) : 'none stated';
     const { bl, rows } = decisionRows(ctx);
     const mine = rows.filter((r) => r.cells[7] === 'executor' && r.cells[2] === deliverable);
-    const dup = mine.find((r) => (act === undefined ? withPeriod(stripScope(r.cells[3])) === base : stripScope(r.cells[3]) === base + marker));
+    const sameText = (r) => withPeriod(stripScope(r.cells[3])) === base;
+    let dup;
+    if (act === undefined) dup = mine.find(sameText);
+    else {
+      // Rows older than the deliverable's first marked row were written without --act: the same text is the same ruling. They stay unmarked, so every other one is still found.
+      const first = mine.findIndex((r) => /\[[A-Za-z0-9_.-]+\]$/.test(stripScope(r.cells[3])));
+      dup = mine.find((r) => stripScope(r.cells[3]) === base + marker) || mine.slice(0, first < 0 ? mine.length : first).find(sameText);
+    }
     if (dup) {
       ctx.result = { id: dup.cells[0], existing: true };
       commitWrites(ctx, new Map());

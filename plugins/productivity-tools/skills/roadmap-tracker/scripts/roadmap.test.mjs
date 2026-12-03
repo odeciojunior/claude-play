@@ -1234,6 +1234,50 @@ test('E90 AC3: o ato vale por entrega, não casa com linha sem marcador e --act 
   assert.equal(cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', long, '--scope', 'local').exitCode, 0);
 });
 
+// A linha sem --act tem o formato que a 2.9.0 gravava para uma ruling.
+const addLegacy = (dir, text, deliverable = 'E1') =>
+  cli(dir, 'add-decision', '--deliverable', deliverable, '--decision', text, '--scope', 'local');
+
+test('E97: add-decision --act reconhece a linha pendente sem marca gravada antes, sem alterar nada', (t) => {
+  const f = makeFolder(t);
+  assert.equal(addLegacy(f.dir, 'Use SQLite').output.result.id, 'DEC-002');
+  assert.equal(addLegacy(f.dir, 'Use tabs').output.result.id, 'DEC-003');
+  const bytes = snapshot(f.dir);
+  const first = addAct(f.dir, 'Use SQLite');
+  assert.equal(first.exitCode, 0, JSON.stringify(first.output.errors));
+  assert.deepEqual(first.output.result, { id: 'DEC-002', existing: true });
+  assert.deepEqual(first.output.changed, []);
+  // a segunda ruling do mesmo entregável também é reconhecida
+  const second = cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', 'Use  tabs.', '--scope', 'local', '--act', 'R2');
+  assert.deepEqual(second.output.result, { id: 'DEC-003', existing: true });
+  assert.deepEqual(snapshot(f.dir), bytes);
+  // outra entrega não casa; a linha marcada nova não esconde as antigas
+  assert.deepEqual(addAct(f.dir, 'Use SQLite', [], 'E2').output.result, { id: 'DEC-004', existing: false });
+  assert.deepEqual(addAct(f.dir, 'Use tabs', [], 'E2').output.result, { id: 'DEC-004', existing: true });
+  const third = cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', 'Use spaces', '--scope', 'local', '--act', 'R3');
+  assert.deepEqual(third.output.result, { id: 'DEC-005', existing: false });
+  assert.deepEqual(addAct(f.dir, 'Use SQLite').output.result, { id: 'DEC-002', existing: true });
+});
+
+test('E97: add-decision --act reconhece a linha ratificada sem marca, e texto diferente cria linha nova', (t) => {
+  const f = makeFolder(t);
+  assert.equal(addLegacy(f.dir, 'Use SQLite').output.result.id, 'DEC-002');
+  const done = cli(f.dir, 'ratify', 'DEC-002');
+  assert.equal(done.exitCode, 0, JSON.stringify(done.output.errors));
+  const bytes = snapshot(f.dir);
+  const same = addAct(f.dir, 'Use SQLite');
+  assert.deepEqual(same.output.result, { id: 'DEC-002', existing: true });
+  assert.deepEqual(same.output.changed, []);
+  assert.deepEqual(snapshot(f.dir), bytes);
+  const old = decLines(f.read('decisions.md')).find((l) => l.startsWith('| DEC-002 '));
+  const other = addAct(f.dir, 'Use DuckDB');
+  assert.equal(other.exitCode, 0, JSON.stringify(other.output.errors));
+  assert.equal(other.output.result.existing, false);
+  assert.notEqual(other.output.result.id, 'DEC-002');
+  assert.ok(decLines(f.read('decisions.md')).includes(old));
+  assert.deepEqual(addAct(f.dir, 'Use SQLite').output.result, { id: 'DEC-002', existing: true });
+});
+
 test('AC4: add-pending e inflight-add são idempotentes; inflight-remove tira a linha; nenhum grava log', (t) => {
   const f = makeFolder(t, { mutate: { 'decisions.md': withDec2()['decisions.md'] } });
   const log = f.read('log.md');

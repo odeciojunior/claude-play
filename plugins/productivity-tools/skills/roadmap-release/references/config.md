@@ -16,7 +16,7 @@ Project-specific settings for `roadmap-release`, stored in the roadmap folder ne
 | Field | Required | Meaning |
 |---|---|---|
 | `projectContext` | yes | Project rules for every briefing. Prefer the one-line pointer the preflight derives (`Project rules: CLAUDE.md at the repository root (already in your context; if not, read it).`): the text is pasted into every agent prompt, about 40 per deliverable. May be an empty string. A committed file that holds the text of `CLAUDE.md` should get the pointer at its next review. |
-| `install` | yes | Command that installs dependencies in a fresh worktree. Empty string when none is needed. |
+| `install` | yes | Command that installs dependencies in a fresh worktree. Empty string when none is needed. A non-empty value keeps the post-merge gate measurement: the branch's measure is reused only without `install`. |
 | `setup` | no | Command or list of commands that prepare the environment in the preflight, such as starting services. |
 | `beforeEvidence` | no | Command or list run before measuring gates that declare `needsLock` and before the acceptance evidence commands, such as recreating a database. Gates without a lock do not run it. |
 | `taskReview` | no | Object with the optional boolean `restricted`, read with `=== true`; absent or any other value than `true` means false. `restricted` makes a re-review of a task read only the open findings and the fix diff, through the review package script. It is off by default (two loops, today's model). `single` (single review, E28) was removed in E29 after pass C: the preflight refuses the key with a message asking to delete it. The preflight also refuses a `taskReview` that is not an object, a `restricted` that is not a boolean and any other key, naming it. |

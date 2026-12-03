@@ -1,6 +1,6 @@
 # Nota de atualização: productivity-tools 2.10.0
 
-Data: 2026-12-03. Sobre a 2.9.0. Entrega as fases C e D do roadmap pós-2.8.0: **E86** a **E96** e **E99** (o **E85** já estava fechado sem mudança no plugin: o `roadmap-release.js` não é dividido neste roadmap). Os formatos de spec, plano e roadmap continuam os mesmos, com uma regra nova no check do plano e uma chave opcional nova no roadmap (ver "Compatibilidade").
+Data: 2026-12-03. Sobre a 2.9.0. Entrega as fases C e D do roadmap pós-2.8.0: **E86** a **E96** e **E99** (o **E85** já estava fechado sem mudança no plugin: o `roadmap-release.js` não é dividido neste roadmap). Os formatos de spec e de plano continuam os mesmos, com uma regra nova no check do plano. No roadmap há uma chave opcional nova, e a linha de DEC de uma ruling ganha a marca `[R<n>]` antes da frase de alcance e é reescrita enquanto está pendente, se o texto muda (ver "Compatibilidade").
 
 ## Antes e depois de atualizar
 
@@ -31,7 +31,7 @@ Data: 2026-12-03. Sobre a 2.9.0. Entrega as fases C e D do roadmap pós-2.8.0: *
 ### Revisão, paradas e registro (E90, E91)
 
 - **Laço de revisão (E90):** um achado já corrigido que volta depois de uma correção posterior para o estágio como regressão. O `final-fix` não começa diante de um achado de decisão (divergência sobre ruling ou DEC pendente), a não ser que a nota da entrega cite um id `DEC-<n>`.
-- **Rulings (E90):** cada ruling da spec vira uma DEC por ato (`add-decision --act`), também nos registros de bloqueio e de pós-merge; um texto novo reescreve a linha enquanto ela está pendente.
+- **Rulings (E90):** cada ruling da spec vira uma DEC por ato (`add-decision --act`), também nos registros de bloqueio e de pós-merge; um texto novo reescreve a linha enquanto ela está pendente. Uma linha sem marca, anterior à primeira marcada da entrega e com o mesmo texto (como a 2.9.0 gravava), é reconhecida e fica como está.
 - **Relato (E91):** um `BLOCKED` por nome divergente traz junto as divergências das tarefas; uma tarefa de medição com saída de zero linhas falha; a conferência final acusa o `reviews.md` citado e ausente; um log de revisão não gravado vira ação `docs` para o operador; o resultado do checker do roadmap entra no relatório também quando a parada vem antes do estágio de docs.
 - **`notes` com lista** no lugar de um texto é recusado antes de qualquer agente (E91).
 - **Agentes (E91):** o autor do plano pede um teste curto da CLI antes de uma medição, e os autores de spec e de plano gravam scripts pela ferramenta de escrita.
@@ -57,6 +57,7 @@ Data: 2026-12-03. Sobre a 2.9.0. Entrega as fases C e D do roadmap pós-2.8.0: *
 - A regra `test-first-no-test` é a única recusa nova do check do plano. No `roadmap-release`, um plano recusado por ela para como falha de conteúdo.
 - `mergePushDecision` e a forma `{ item, mark }` são opcionais; o item nu e o item com `@<fingerprint>` continuam valendo.
 - Um item sem `#<sha>` não autoriza nova rodada de efeito marcado como `ran and failed`.
+- As linhas de DEC sem a marca `[R<n>]` continuam válidas e não são reescritas por `add-decision --act`.
 
 ## Medição
 
@@ -71,6 +72,7 @@ Prefira corrigir adiante numa `2.10.x`. Em último caso há a branch `volta/prod
 - uma tarefa externa com a marca `ran and failed` ou `external effect not applicable` é lida como lançamento em aberto e para; confira o efeito antes de gravar outra marca;
 - a declaração de permissões gravada deixa de ser lida: passe `--declare-permissions` de novo;
 - um config gerado com `locks` volta a rodar um entregável por vez;
+- o conteúdo da 2.9.0 grava de novo as rulings já marcadas com `[R<n>]`: rejeite as duplicadas (`reject`);
 - os comandos novos do tracker e o `show --current` deixam de existir.
 
 ## Limites conhecidos
@@ -84,6 +86,7 @@ Prefira corrigir adiante numa `2.10.x`. Em último caso há a branch `volta/prod
 - A correção da revisão da sincronização tardia (`delta-fix`) não usa a captura.
 - A regressão é comparada pelo achado (id ou arquivo e descrição): reescrita, pode escapar.
 - O texto do registro de bloqueio é cortado em 400 caracteres, o que pode truncar as divergências de nome.
+- Uma ruling longa, cortada para caber na célula, é cortada mais cedo com a marca: a linha gravada pela 2.9.0 não é reconhecida e a DEC se repete.
 - O `run.json` commitado ainda pode levar, em `outPath` dos gates de teste, um caminho local absoluto; confira antes de publicar o repositório.
 - O prep do baseline não é gravado depois do último merge de uma execução.
 - `drop-pending`, `supersede`, `reject` e `ratify` deixam órfã uma continuação sem recuo na lista de pendências; `now` sem `--json` não mostra a lista anterior. O registro do roadmap-release falha com um texto igual a um nome de opção do tracker.
