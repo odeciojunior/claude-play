@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E86 | E86 spec e plano commitados; execução iniciada | `935e5fc` |
 | 2026-12-03 | E86 | E86 spec started no branch e86-paradas | `a597960` |
 | 2026-12-03 | - | pendências retiradas: resolvidas em dc52940 e 6dbe527, risco aceito do E77, agy já no README, tamanho do coordinator coberto pela DEC-042; as demais movidas para E87, E91, E92, E93 e E96 | `state.md` |
 | 2026-12-03 | - | estratégia v1.6 escrita, aprovada pelo delegado (opus, DEC-034) | `../2026-11-30-roadmap-pos-2-8-0.md` |

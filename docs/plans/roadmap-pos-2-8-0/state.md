@@ -22,7 +22,7 @@ Estratégia v1.6 -- 2026-12-03
 | E83 | publicado | `docs/plans/pos-2-8-0-E83/spec.md`, `e5bd902`, `8edbac1` | - |
 | E84 | publicado | `release/pos-2.8.0`, `80cd65d`, `8edbac1` | - |
 | E85 | integrado | `docs/plans/roadmap-pos-2-8-0/decisions.md`, `86283a2` | - |
-| E86 | spec | `docs/plans/pos-2-8-0-E86/spec.md` | Escrever spec e plano |
+| E86 | executando | `docs/plans/pos-2-8-0-E86/spec.md`, `935e5fc` | Implementar as quatro tarefas do plano |
 | E87 | nao-iniciado | - | - |
 | E88 | nao-iniciado | - | - |
 | E89 | nao-iniciado | - | - |
