@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E93 | Fim da fase C no Windows em 9bc681f: G1 3276 testes, 3274 pass, 0 fail, 2 skipped, 342 s; G2 58 OK; G3 15 OK; G4, G5 e G6 verdes; .js 286173 de 286500, coordinator 90087 de 91000 | `9bc681f` |
 | 2026-12-03 | E93 | branch e93-tracker deleted (merged at `3df3abf`) | `3df3abf` |
 | 2026-12-03 | E93 | Tokens informados por agente: spec 99767, plano 90969, implementação 128202, revisão 106496 | `docs/plans/pos-2-8-0-E93/plan.md` |
 | 2026-12-03 | E93 | Pré-merge verde na árvore 2590fbb: G2, G4, G6 e G10 (3276 testes, 0 falhas, 8 pulados, 69 s); G5 verde; merge reusa a medida; roadmap-release.js sem mudança | `3df3abf` |
