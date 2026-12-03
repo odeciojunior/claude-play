@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -112,6 +112,94 @@ test('run-record baseline prints the matching prep or exits 1', () => {
     const bad = spawnSync(process.execPath, [SCRIPT, 'baseline', repo], { encoding: 'utf8' });
     assert.equal(bad.status, 2);
     assert.ok(!existsSync(join(repo, 'nope')));
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+const run = (...a) => spawnSync(process.execPath, [SCRIPT, ...a], { encoding: 'utf8' });
+const prepPath = (repo, key) => join(repo, '.git', `run-record-prep-${key}.json`);
+
+test('E86: prep records the new baseline outside the history and baseline prints it', () => {
+  const repo = makeRepo();
+  try {
+    const branch = git(repo, 'rev-parse', '--abbrev-ref', 'HEAD');
+    const old = { targetHead: git(repo, 'rev-parse', 'HEAD'), gatesKey: 'k1', baseline: { G1: 'old' } };
+    rr('approve', repo, DIR, 'E9', 'spec,plan', '-', payload({ prep: old, trailer: TRAILER }));
+    commitFile(repo, 'moved.txt', 'x\n');
+    const next = { targetHead: git(repo, 'rev-parse', 'HEAD'), gatesKey: 'k1', baseline: { G1: 'new' } };
+    const count = git(repo, 'rev-list', '--count', 'HEAD');
+    assert.equal(rr('prep', repo, payload(next)), '');
+    assert.deepEqual(JSON.parse(rr('baseline', repo, branch, 'k1', `${branch}:${DIR}`)), next);
+    assert.equal(git(repo, 'rev-list', '--count', 'HEAD'), count);
+    assert.equal(git(repo, 'status', '--porcelain'), '');
+    assert.deepEqual(readRun(repo).prep, old);
+    assert.deepEqual(JSON.parse(readFileSync(prepPath(repo, 'k1'), 'utf8')), next);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('E86: prep from a linked worktree is read by baseline in the main repository', () => {
+  const repo = makeRepo();
+  const linked = `${repo}-linked`;
+  try {
+    git(repo, 'worktree', 'add', '-q', linked, '-b', 'side');
+    const next = { targetHead: git(repo, 'rev-parse', 'HEAD'), gatesKey: 'k_2-a', baseline: { G1: 'ok' } };
+    rr('prep', linked, payload(next));
+    assert.deepEqual(JSON.parse(rr('baseline', repo, 'HEAD', 'k_2-a', `side:${DIR}`)), next);
+    assert.equal(git(linked, 'status', '--porcelain'), '');
+    assert.equal(git(repo, 'status', '--porcelain'), '');
+  } finally {
+    rmSync(linked, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('E86: prep refuses a payload that does not decode or lacks a field, exits 2 and writes nothing', () => {
+  const repo = makeRepo();
+  try {
+    const good = { targetHead: git(repo, 'rev-parse', 'HEAD'), gatesKey: 'k1', baseline: { G1: 'ok' } };
+    const whole = payload(good);
+    const bad = [
+      '%E0%A4%A', 'not json', payload(null), whole.slice(0, Math.floor(whole.length / 2)), whole.slice(0, -1),
+      payload({ ...good, targetHead: undefined }), payload({ ...good, targetHead: '' }), payload({ ...good, targetHead: 7 }),
+      payload({ ...good, gatesKey: undefined }), payload({ ...good, gatesKey: '' }), payload({ ...good, gatesKey: 7 }),
+      payload({ ...good, baseline: undefined }), payload({ ...good, baseline: 'ok' }), payload({ ...good, baseline: null }), payload({ ...good, baseline: [] }),
+      payload({ ...good, gatesKey: '../k1' }), payload({ ...good, gatesKey: 'a/b' }), payload({ ...good, gatesKey: 'a.b' }),
+    ];
+    const gitDir = () => readdirSync(join(repo, '.git')).sort();
+    const before = gitDir();
+    for (const p of bad) assert.equal(run('prep', repo, p).status, 2, p);
+    assert.equal(run('prep', repo).status, 2);
+    assert.equal(run('prep', repo, whole, 'extra').status, 2);
+    assert.deepEqual(gitDir(), before);
+    assert.equal(git(repo, 'status', '--porcelain'), '');
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('E86: baseline ignores a prep file that does not match and falls back to the run.json of the branches', () => {
+  const repo = makeRepo();
+  try {
+    const branch = git(repo, 'rev-parse', '--abbrev-ref', 'HEAD');
+    const target = git(repo, 'rev-parse', 'HEAD');
+    const good = { targetHead: target, gatesKey: 'k1', baseline: { G1: 'file' } };
+    const files = [
+      JSON.stringify({ ...good, gatesKey: 'k2' }),
+      JSON.stringify({ ...good, targetHead: 'abc' }),
+      JSON.stringify(good).slice(0, 20),
+      'null',
+    ];
+    const ask = () => run('baseline', repo, target, 'k1', `${branch}:${DIR}`);
+    for (const text of files) {
+      writeFileSync(prepPath(repo, 'k1'), text);
+      const r = ask();
+      assert.deepEqual([r.status, r.stdout], [1, ''], text);
+    }
+    const recorded = { ...good, baseline: { G1: 'run' } };
+    rr('approve', repo, DIR, 'E9', 'spec', '-', payload({ prep: recorded, trailer: TRAILER }));
+    for (const text of files) {
+      writeFileSync(prepPath(repo, 'k1'), text);
+      assert.deepEqual(JSON.parse(ask().stdout), recorded, text);
+    }
+    writeFileSync(prepPath(repo, 'k1'), JSON.stringify(good));
+    assert.deepEqual(JSON.parse(ask().stdout), good);
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 

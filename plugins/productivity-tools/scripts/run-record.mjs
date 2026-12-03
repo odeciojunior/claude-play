@@ -2,15 +2,17 @@
 // E23: registro da execucao (run.json) na branch do entregavel.
 //   approve <wt> <dir> <E> <stages> <tip|-> <payload>  grava e commita so run.json (fusao)
 //   key <wt> <dir>                                      imprime { recorded, spec, plan, tree }
-//   baseline <repo> <target> <gatesKey> <branch:dir>... imprime o prep que confere, ou sai 1
+//   prep <repo> <payload>                              grava o prep no diretorio git comum, sem commit
+//   baseline <repo> <target> <gatesKey> <branch:dir>... imprime o prep que confere (o do arquivo
+//                                                      gravado por prep, senao o dos run.json), ou sai 1
 // Uso invalido sai 2. Git por execFileSync, sem shell.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const USAGE = 'usage: run-record.mjs approve <wt> <dir> <E> <stages> <tip|-> <payload> | key <wt> <dir> | baseline <repo> <target> <gatesKey> <branch:dir>...';
+const USAGE = 'usage: run-record.mjs approve <wt> <dir> <E> <stages> <tip|-> <payload> | key <wt> <dir> | prep <repo> <payload> | baseline <repo> <target> <gatesKey> <branch:dir>...';
 const STAGES = ['spec', 'plan', 'final'];
 
 const git = (wt, ...a) => execFileSync('git', ['-C', wt, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -58,12 +60,42 @@ function key(wt, dir) {
   };
 }
 
-function approve(wt, dir, E, stages, tip, rawPayload) {
-  const list = stages.split(',').filter(Boolean);
-  if (!list.length || list.some((s) => !STAGES.includes(s))) fail(2, USAGE);
+function decodePayload(rawPayload) {
   let payload;
   try { payload = JSON.parse(decodeURIComponent(rawPayload)); } catch { fail(2, 'invalid payload'); }
   if (!payload || typeof payload !== 'object') fail(2, 'invalid payload');
+  return payload;
+}
+
+// Arquivo do prep no diretorio git comum: um por gatesKey, visto por todos os worktrees e fora do
+// historico. null quando o gatesKey nao serve de nome de arquivo ou <repo> nao e um repositorio.
+function prepFile(repo, gatesKey) {
+  if (!/^[A-Za-z0-9_-]+$/.test(gatesKey)) return null;
+  const common = gitOrNull(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir');
+  return common && join(common, `run-record-prep-${gatesKey}.json`);
+}
+
+function prep(repo, rawPayload) {
+  const p = decodePayload(rawPayload);
+  const text = (v) => typeof v === 'string' && v !== '';
+  const object = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (!text(p.targetHead) || !text(p.gatesKey) || !object(p.baseline)) fail(2, 'invalid payload');
+  const file = prepFile(repo, p.gatesKey);
+  if (!file) fail(2, 'invalid gatesKey or repository');
+  writeFileSync(file, `${JSON.stringify(p)}\n`);
+}
+
+// Arquivo ausente ou ilegivel e o mesmo que nenhum.
+function readPrep(repo, gatesKey) {
+  const file = prepFile(repo, gatesKey);
+  if (!file) return null;
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
+}
+
+function approve(wt, dir, E, stages, tip, rawPayload) {
+  const list = stages.split(',').filter(Boolean);
+  if (!list.length || list.some((s) => !STAGES.includes(s))) fail(2, USAGE);
+  const payload = decodePayload(rawPayload);
   const k = key(wt, dir);
   const run = k.recorded ?? { schema: 'run/1' };
   if (list.includes('spec')) run.spec = { spec: k.spec };
@@ -86,13 +118,19 @@ function approve(wt, dir, E, stages, tip, rawPayload) {
 function baseline(repo, target, gatesKey, specs) {
   const head = gitOrNull(repo, 'rev-parse', target);
   if (!head) process.exit(1);
+  const matches = (p) => !!p && p.targetHead === head && p.gatesKey === gatesKey;
+  const print = (p) => process.stdout.write(`${JSON.stringify(p)}\n`);
+  const saved = readPrep(repo, gatesKey);
+  if (matches(saved)) {
+    print(saved);
+    return;
+  }
   for (const s of specs) {
     const i = s.indexOf(':');
     if (i < 1) fail(2, USAGE);
     const rec = readRecorded(repo, s.slice(0, i), withSlash(s.slice(i + 1)));
-    const prep = rec && rec.prep;
-    if (prep && prep.targetHead === head && prep.gatesKey === gatesKey) {
-      process.stdout.write(`${JSON.stringify(prep)}\n`);
+    if (matches(rec && rec.prep)) {
+      print(rec.prep);
       return;
     }
   }
@@ -102,5 +140,6 @@ function baseline(repo, target, gatesKey, specs) {
 const [cmd, ...a] = process.argv.slice(2);
 if (cmd === 'approve' && a.length === 6) approve(a[0], withSlash(a[1]), a[2], a[3], a[4], a[5]);
 else if (cmd === 'key' && a.length === 2) process.stdout.write(`${JSON.stringify(key(a[0], withSlash(a[1])))}\n`);
+else if (cmd === 'prep' && a.length === 2) prep(a[0], a[1]);
 else if (cmd === 'baseline' && a.length >= 4) baseline(a[0], a[1], a[2], a.slice(3));
 else fail(2, USAGE);
