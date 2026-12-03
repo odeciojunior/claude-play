@@ -5410,6 +5410,24 @@ test('AC1: a resume with every recorded value skips the spec, plan and final rev
   assert.ok(moved.labels.includes('E1:final-1-r1'));
 });
 
+test('E86 AC2: a note that starts with executor: reuses the committed spec and plan; without the prefix or the files the authors run', async () => {
+  const blocked = (l) => (l === 'E1:t1:impl' ? { status: 'BLOCKED', summary: 'stop', checks: [] } : undefined);
+  const runWith = (note, over = recordedSetup(RUN_REC)) => exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: note } }, over: both(blocked, over) });
+  for (const note of ['executor: rode o passo X', '  Executor: rode o passo X']) {
+    const x = await runWith(note);
+    for (const l of ['E1:spec', 'E1:plan']) assert.ok(!x.labels.includes(l), `${note}: ${x.labels.join(' ')}`);
+    for (const l of ['E1:spec-load1', 'E1:plan-load1']) assert.ok(x.labels.includes(l), `${note}: ${x.labels.join(' ')}`);
+    assert.ok(x.calls.find((c) => c.label === 'E1:t1:impl').prompt.includes(`OWNER INSTRUCTION OR ANSWER FOR E1: ${note}`), note);
+    assert.equal(x.r.resumeArgs.notes && x.r.resumeArgs.notes.E1, note);
+  }
+  const plain = await runWith('rode o passo X, executor: depois');
+  for (const l of ['E1:spec', 'E1:plan']) assert.ok(plain.labels.includes(l), plain.labels.join(' '));
+  const bare = (l) => (l === 'E1:setup' ? { ...recordedSetup(null)(l), nativeSpec: false, nativePlan: false } : undefined);
+  const fresh = await runWith('executor: rode o passo X', bare);
+  for (const l of ['E1:spec', 'E1:plan']) assert.ok(fresh.calls.find((c) => c.label === l).prompt.includes('Owner instruction or answer for E1: executor: rode o passo X'), l);
+  assert.ok(ffRead(join('references', 'operator.md')).includes('A note that starts with `executor:` (any case) instructs only the executor: a spec and a plan already on the branch are reused as they are; without the prefix the spec and plan agents take the note into account.'));
+});
+
 test('AC2: the final review runs again when the target moved', async () => {
   const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withSync(FINAL_REC, 'def5678') });
   assert.equal(r.results[0].merged, true);

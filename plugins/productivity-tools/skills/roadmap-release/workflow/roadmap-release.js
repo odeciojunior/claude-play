@@ -2254,6 +2254,7 @@ Never write or quote a credential, token or key from the owner instruction in an
   const Cs = () => `${COMMON_SLIM()}\nDELIVERABLE ${E}: worktree ${wt}, branch ${br}, port range ${port}-${port + 9}.`
   const cardRef = `card ${E} in ${STRAT} (section ${E}; REQs ${card.reqs.join(', ')}; depends on ${card.deps.join(', ') || '-'}${card.critical ? '; CRITICAL' : ''})`
   const noteE = A.notes && A.notes[E]
+  const execNote = /^\s*executor:/i.test(noteE)
   const cardAc = (card.acceptance || []).map(a => ({ id: a.id, text: a.text, tag: parseVerifyTag(a.text) }))
   const TASK_LOCKS = LOCK_ORDER.filter(n => n !== 'merge')
   const AP = artifactPaths(disc.roadmapSlug, E)
@@ -2650,7 +2651,7 @@ ${ONE_CMD} ${NO_ASK}`,
     return { ok: false, why }
   }
   const loadSpec = () => load3(specLoadOnce, t => ({ ...checkSpecLoad(t, E, card), head: t && t.head, blob: t && /^[0-9a-f]{40,64}$/.test(t.blob) ? t.blob : '' }))
-  const reusedAsIs = setup.nativeSpec === true && !noteE
+  const reusedAsIs = setup.nativeSpec === true && (!noteE || execNote)
   if (!reusedAsIs) {
     const authored = await agent(`mode: unattended
 output: ${specAbs}
@@ -2745,7 +2746,7 @@ ${NO_ASK}`,
   const planAbs = `${wt}/${AP.plan}`
   const committedTasks = (Array.isArray(setup.committedTasks) ? setup.committedTasks : []).filter(Number.isInteger)
   const hasPlanFile = setup.nativePlan === true
-  const reusedPlanAsIs = hasPlanFile && !noteE
+  const reusedPlanAsIs = hasPlanFile && (!noteE || execNote)
   const frozen = hasPlanFile && !!noteE && committedTasks.length > 0
   const planLoadFail = v => v.rule ? fail('conteudo', `plan refused by a plan-tool rule ${v.why}`) : fail('infra', `plan load: integrity digest not confirmed (${v.why})`)
   const planRules = `Plan rules of this run:
