@@ -2756,6 +2756,21 @@ ${NO_ASK}`,
   // The digest is recalculated here from the emit.
   // useSpec false: the frozen plan is read with --no-spec.
   const loadPlan = (useSpec = true) => load3(k => planLoadOnce(k, useSpec), t => ({ ...checkPlanLoad(t, { E, RM }), head: t && t.head }))
+  const frozenRule = `Tasks already committed on this branch (${committedTasks.join(', ')}) are frozen: each keeps its number, its text and every field of its block. Only tasks not yet committed may change, and a new task gets a number greater than the largest existing one.\n`
+  // Restores the plan and stops.
+  const stopFrozen = async (diffs, who, tries, cmd, hint) => {
+    const restored = cmd && await agent(`${Cs()}
+
+RESTORE of the plan of deliverable ${E} (mechanical). ${cmd}
+Return ok = true only if it succeeded; head = the output of git -C "${wt}" rev-parse HEAD.
+${NO_ASK}`,
+      { label: `${E}:plan-commit`, phase: 'Plan', schema: S_COMMITTED, model: 'haiku', effort: 'low' })
+    const list = diffs.join('; ')
+    op('plan-frozen-tasks', E, `${who} for ${E} rewrote task(s) already committed on ${br}${tries}: ${list}`,
+      `${hint} (committed: ${committedTasks.join(', ')}), or revert those task commits on ${br} first. The plan file ${AP.plan} was restored to its committed version${restored && restored.ok ? '' : ' (WARNING: the restore could not be confirmed; check git status in the worktree)'}; no task ran`,
+      { ...A, deliverables: [E] })
+    return fail('conteudo', `${who} rewrote committed task(s) of the plan: ${list}`)
+  }
   const planAuthorOnce = diffs => agent(`mode: unattended
 output: ${planAbs}
 planTool: ${planTool}
@@ -2764,7 +2779,7 @@ language: ${LANG || 'the language of the roadmap'}
 roadmap: ${RM}
 card: ${E}
 ownerNote:
-${R_NOTE}${hasPlanFile ? `The file ${AP.plan} already exists on this branch: edit it to take the instruction into account; if the instruction changes nothing, leave the file untouched.\n` : ''}${frozen ? `Tasks already committed on this branch (${committedTasks.join(', ')}) are frozen: each keeps its number, its text and every field of its block. Only tasks not yet committed may change, and a new task gets a number greater than the largest existing one.\n` : ''}${diffs.length ? `The previous attempt changed frozen tasks: ${diffs.join('; ')}. Undo those changes.\n` : ''}${planRules}
+${R_NOTE}${hasPlanFile ? `The file ${AP.plan} already exists on this branch: edit it to take the instruction into account; if the instruction changes nothing, leave the file untouched.\n` : ''}${frozen ? frozenRule : ''}${diffs.length ? `The previous attempt changed frozen tasks: ${diffs.join('; ')}. Undo those changes.\n` : ''}${planRules}
 ${Cn()}`,
     { agentType: 'productivity-tools:plan-author', label: `${E}:plan`, phase: 'Plan' })
   let planLoad = null
@@ -2790,23 +2805,14 @@ ${Cn()}`,
       diffs = frozen ? frozenTaskDiffs(prevPlan, planLoad.plan, committedTasks) : []
       if (!diffs.length) break
     }
-    if (diffs.length) {
-      const restored = await agent(`${Cs()}
-
-RESTORE of the plan of deliverable ${E} (mechanical). The plan edit was refused and nothing is committed: restore the file to the committed version with this one command: git -C "${wt}" checkout -- ${AP.plan}
-Return ok = true only if it succeeded; head = the output of git -C "${wt}" rev-parse HEAD.
-${NO_ASK}`,
-        { label: `${E}:plan-commit`, phase: 'Plan', schema: S_COMMITTED, model: 'haiku', effort: 'low' })
-      const frozenList = diffs.join('; ')
-      op('plan-frozen-tasks', E, `the owner instruction for ${E} rewrote task(s) already committed on ${br}, in two author attempts: ${frozenList}`,
-        `Reword the instruction in notes so that it only touches tasks not yet committed (committed: ${committedTasks.join(', ')}), or revert those task commits on ${br} first. The plan file ${AP.plan} was restored to its committed version${restored && restored.ok ? '' : ' (WARNING: the restore could not be confirmed; check git status in the worktree)'}; no task ran`,
-        { ...A, deliverables: [E] })
-      return fail('conteudo', `the owner instruction rewrote committed task(s) of the plan: ${frozenList}`)
-    }
+    if (diffs.length) return stopFrozen(diffs, 'the owner instruction', ', in two author attempts',
+      `The plan edit was refused and nothing is committed: restore the file to the committed version with this one command: git -C "${wt}" checkout -- ${AP.plan}`,
+      'Reword the instruction in notes so that it only touches tasks not yet committed')
     const cm = await commitChecked('plan', AP.plan, 'Plan', `, and blob = the output of git -C "${wt}" rev-parse "HEAD:${AP.plan}"`)
     if (!cm || !cm.ok) return fail('infra', `plan commit: ${cm ? cm.error || 'not ok' : 'null agent'}`)
     planCommitted = !!cm.commit || !hd(cm.head) || hd(cm.head) !== hd(planLoad.head)
     planBlobNow = planCommitted ? String(cm.blob || '').trim() : planLoad.blob
+    planLoad.head = cm.head
     if (planCommitted && !planBlobNow) {  // committed without its blob: measure it again, the load before the commit saw the old one
       planLoad = await loadPlan()
       if (!planLoad.ok) return planLoadFail(planLoad.why)
@@ -2818,6 +2824,8 @@ ${NO_ASK}`,
   plan = planFrom(planLoad, planBlobNow, !planCommitted)
   if (!plan.tasks.length) return fail('infra', 'plan: no tasks')
   let planLoadErr = ''
+  let fixDiffs
+  const base = hasPlanFile && committedTasks.length ? planLoad.plan : null
   const planGaps = () => {
     const gap = description => ({ severity: 'critical', category: 'defeito', description })
     const tasks = plan.tasks || []
@@ -2851,7 +2859,7 @@ ${NO_ASK}`,
       const fx = await agent(`${C()}
 
 Fix the plan ${plan.planPath} according to the review below and commit. Stop after the commit.
-${fmt(iss)}
+${fmt(iss)}${base ? '\n' + frozenRule.trim() : ''}
 Every ac of the evidence list is ONLY the criterion id (e.g. AC1), nothing else; if the review reports an ac mismatch, use exactly the expected id.
 Return planPath, planBlob (output of git rev-parse HEAD:<planPath>, measured after the commit), roadmapHeader, ac (full list, each command copied verbatim from the file with a table-escaped \\| written as |, with external and externalDedupe) and tasks (full list, with files copied from the plan, noCommit (same rule as the plan stage), tier, reviewTier, needsLock, external and externalDedupe).
 The plan ends with a json data block in the plan/1 schema, which must stay valid: run node "${planTool}" check "${planAbs}" --spec "${specAbs}" before the commit, one simple command per call. Tasks and evidence rows are read from that block, never from your answer.
@@ -2860,12 +2868,17 @@ ${NO_ASK}`,
       if (!fx) return null
       const again = await loadPlan()
       if (!again.ok) { planLoadErr = again.why; return null }
+      const diffs = base ? frozenTaskDiffs(base, again.plan, committedTasks) : []
+      if (diffs.length) { fixDiffs = diffs; return null }
       planLoad = again
       plan = planFrom(again, again.blob, false)
       return { status: 'DONE' }
     },
     r => [...reviewTruth(r, plan.reused ? 0 : spec.reused ? 1 : 2, `${TARGET}..HEAD (spec + plan)`), ...planBlobGaps(r), ...planGaps()],
     { tier: 'sonnet', reviewModel: 'opus' })
+  if (fixDiffs) return stopFrozen(fixDiffs, 'the plan fix', '',
+    hd(planLoad.head) && `Run: git -C "${wt}" checkout ${hd(planLoad.head)} -- ${AP.plan} and then: git -C "${wt}" commit -m "${E}: plan restore" -m "${TRAILER}" -- ${AP.plan}`,
+    'Answer the plan review in notes')
   if (planLoadErr) return planLoadFail(planLoadErr)
   if (!planLoop.ok) return fail(planLoop.kind, planLoop.msg)
   // A note is consumed only when written into the spec or plan.

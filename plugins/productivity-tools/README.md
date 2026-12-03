@@ -91,7 +91,8 @@ The skills of this plugin can also be used on Google Antigravity. `<version>` be
   - no delivery checklist item checks the parity between the `.js` and `.py` workflows;
   - CAPTURE, the review package and the removed tests floor are proven only in simulated runtime;
   - the agy `plan-coordinator` still commits a step with several git calls and its own log parsing, not through `commit-step.mjs`;
-  - the agy `plan-coordinator` (`coordinator-agy.py`) still reviews one step at a time, runs the whole test command at every wave gate and does not require the minimum `runToken` length.
+  - the agy `plan-coordinator` (`coordinator-agy.py`) still reviews one step at a time, runs the whole test command at every wave gate and does not require the minimum `runToken` length;
+  - in agy, the plan fix of the plan review does not check the committed tasks (C1, REQ-011): `roadmap-release-agy.py` checks them only in the plan authoring, and this half of the pair was not ported.
 
 ## License
 

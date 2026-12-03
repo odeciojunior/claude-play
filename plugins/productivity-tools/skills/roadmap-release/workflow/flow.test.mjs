@@ -5065,6 +5065,85 @@ test('frozen tasks: a note that touches only the tasks not yet committed is comm
   assert.match(calls.find((c) => c.label === 'E1:plan-commit').prompt, /commit -F/);
 });
 
+// E77: the plan review reports one defect and the plan load after the fix returns P1.
+const E77_P0 = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false)] };
+const E77_T1_CHANGED = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false, { title: 'changed by the fix' }), tk(2, false)] };
+const e77Run = ({ P1, committed = [1], note, more = () => undefined }) => {
+  let fixed = false;
+  const commit = 'c'.repeat(40);
+  let commits = 0;
+  const review = { issues: [{ severity: 'critical', category: 'defeito', description: 'plan rejected' }], headSha: 'a1', clean: true, commitsInRange: 2, measuredPlanBlob: B1 };
+  return exec({ cards: [card('E1')], deliverables: ['E1'], args: note ? { notes: { E1: note } } : {},
+    over: both(more, planSetup({ taskCommits: 1, committedTasks: committed, nativeSpec: true, nativePlan: true }), (l) => {
+      if (l === 'E1:plan-load1') return planLoadOf(fixed ? P1 : E77_P0, 'E1');
+      if (l === 'E1:plan-review1') return review;
+      if (l === 'E1:plan-fix1') { fixed = true; return 'plan fixed'; }
+      if (note && l === 'E1:plan-commit' && commits++ === 0) return { ok: true, head: commit, commit, blob: B1, pending: '' };
+      return undefined;
+    }) });
+};
+const e77Stopped = ({ r, labels, calls }, head) => {
+  const restore = calls.filter((c) => c.label === 'E1:plan-commit').at(-1);
+  assert.ok(restore, 'the restore agent is called');
+  assert.ok(restore.prompt.includes(`git -C "/wt/E1" checkout ${head} -- docs/plans/x-E1/plan.md`));
+  assert.ok(restore.prompt.includes('E1: plan restore'));
+  assert.ok(r.operatorActions.some((o) => o.kind === 'plan-frozen-tasks' && o.deliverable === 'E1'));
+  assert.equal(r.results[0].failKind, 'conteudo');
+  assert.ok(!labels.some((l) => /:t\d+:impl/.test(l)), 'no task runs');
+};
+
+test('E77 AC1: a plan fix that rewrites a committed task restores the plan and stops', async () => {
+  const x = await e77Run({ P1: E77_T1_CHANGED });
+  e77Stopped(x, 'a1');
+  assert.match(x.calls.find((c) => c.label === 'E1:plan-fix1').prompt, /Tasks already committed on this branch \(1\) are frozen/);
+  assert.match(x.r.results[0].error, /task 1 is committed but changed/);
+});
+
+test('E77 AC1: with an owner note the restore goes back to the commit of the authoring', async () => {
+  const x = await e77Run({ P1: E77_T1_CHANGED, note: 'add an edge case' });
+  e77Stopped(x, 'c'.repeat(40));
+});
+
+test('E77: a rewrite in the second fix round restores the plan accepted in the first one', async () => {
+  let fixes = 0;
+  const kept = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false, { title: 'changed by the fix' })] };
+  const x = await e77Run({ P1: E77_T1_CHANGED, more: (l) => {
+    if (l === 'E1:plan-load1') return fixes === 0 ? planLoadOf(E77_P0, 'E1') : planLoadOf(fixes === 1 ? kept : E77_T1_CHANGED, 'E1', { head: fixes === 1 ? 'b2' : 'c3' });
+    if (l === 'E1:plan-review2') return { issues: [{ severity: 'critical', category: 'defeito', description: 'still rejected' }], headSha: 'b2', clean: true, commitsInRange: 3, measuredPlanBlob: B1 };
+    if (l === 'E1:plan-fix1' || l === 'E1:plan-fix2') { fixes++; return 'plan fixed'; }
+    return undefined;
+  } });
+  e77Stopped(x, 'b2');
+});
+
+test('E77 AC2: a plan fix that renumbers a committed task stops the same way', async () => {
+  const x = await e77Run({ committed: [2], P1: { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(3, false, { title: 't2' })] } });
+  e77Stopped(x, 'a1');
+  assert.match(x.r.results[0].error, /task 2 is committed but missing/);
+});
+
+test('E77 AC2: a plan fix that removes a committed task stops the same way', async () => {
+  const x = await e77Run({ committed: [2], P1: { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false)] } });
+  e77Stopped(x, 'a1');
+  assert.match(x.r.results[0].error, /task 2 is committed but missing/);
+});
+
+test('E77 AC3: a plan fix that touches only the tasks not yet committed goes on', async () => {
+  const x = await e77Run({ P1: { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false, { title: 'changed by the fix' })] },
+    more: (l) => (l === 'E1:progress' ? { head: 'c1', clean: true, done: [{ n: 1, firstParent: 'h0', last: 'c1' }], } : undefined) });
+  assert.ok(x.labels.includes('E1:t2:impl'));
+  assert.ok(!x.r.operatorActions.some((o) => o.kind === 'plan-frozen-tasks'));
+  assert.ok(!x.labels.includes('E1:plan-commit'));
+});
+
+test('E77 C2: a restore that is not confirmed stops with the warning', async () => {
+  const x = await e77Run({ P1: E77_T1_CHANGED, more: (l) => (l === 'E1:plan-commit' ? { ok: false } : undefined) });
+  const action = x.r.operatorActions.find((o) => o.kind === 'plan-frozen-tasks');
+  assert.ok(action);
+  assert.ok(JSON.stringify(action).includes('WARNING: the restore could not be confirmed'));
+  assert.equal(x.r.results[0].failKind, 'conteudo');
+});
+
 test('frozen tasks: the previous plan is loaded with --no-spec, the new plan with --spec', async () => {
   const P0 = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false)] };
   const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: 'add an edge case' } },
