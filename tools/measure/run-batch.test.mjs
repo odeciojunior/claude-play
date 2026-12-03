@@ -2444,7 +2444,8 @@ test('B3: the final arm placeholders are the ones the harness fills', () => {
 
 // ---- E26 B2: frozen single-round task-review script (DEC-735) ----
 // sha256 of the whole review-only.js of codigo-semeado-A (task-review, single round, arm atual, sonnet) with the sandbox path as <SB>.
-const GOLDEN_SINGLE_TASK_A = 'aca0874220b8c981035bad89e01eb6a7d20990303966804662b4ff97a4e0a0ba';
+// E89: frozen again for the briefing label of the target BASE; that label is the only difference from the previous golden.
+const GOLDEN_SINGLE_TASK_A = 'f4755407b9b2457f486e2f7ef3011490e66ff125185c6b296925d79480a3b5a7';
 
 test('B2: the single-round task-review script of codigo-semeado-A is frozen (golden)', async () => {
   const s = setup();

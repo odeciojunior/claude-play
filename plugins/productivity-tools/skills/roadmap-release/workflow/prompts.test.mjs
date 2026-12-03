@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPure } from './load-pure.mjs';
-import { exec, card } from './fixtures/flow-exec.mjs';
+import { exec, card, gm } from './fixtures/flow-exec.mjs';
 
 const P = loadPure();
 const ctx = {
@@ -27,6 +27,18 @@ test('E79 AC1: the final review reads the review package from the merged target 
       assert.doesNotMatch(p, /diff \S+\.\.\.HEAD/);
     });
   }
+});
+
+test('E89 AC2: the worktree briefing names the gate results of the target BASE, never BASELINE', () => {
+  const impPrompt = P.buildImplPrompt(ctx, task);
+  for (const p of [P.briefing(ctx), impPrompt, P.buildTaskReviewPrompt(ctx, task, 'spec', impl)]) {
+    assert.ok(!p.includes('BASELINE'), p);
+    assert.ok(p.includes('BASE OF THE TARGET'), p);
+  }
+  assert.ok(impPrompt.includes('in the BASE of the target'), impPrompt);
+  assert.ok(impPrompt.includes('(a failure is pre-existing only if it is listed here): unit: exit 0'), impPrompt);
+  const agent = readFileSync(join(here, '..', '..', '..', 'agents', 'implementer.md'), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(agent.includes("A failure is pre-existing only if the target's gate results in the briefing list it or the plan names it as expected."));
 });
 
 test('implementation prompt stops after the task and carries the measured environment', () => {
@@ -468,7 +480,7 @@ test('DEC-715: script-runner agent and runPrompt: answer only after the Bash res
 test('2.0.1 AC3: the task implementation prompt names the absolute worktree first and forbids relative paths, cd and &&', () => {
   const p = P.buildImplPrompt(ctx, task);
   const w = p.indexOf('WORKING DIRECTORY: the deliverable worktree /wt/E7.');
-  assert.ok(w > p.indexOf('CURRENT BASELINE OF THE TARGET'));
+  assert.ok(w > p.indexOf('GATES AT THE BASE OF THE TARGET'));
   assert.ok(w < p.indexOf('Implement ONLY Task 3'));
   assert.ok(p.includes('absolute paths under /wt/E7 or git -C "/wt/E7"'));
   assert.ok(p.includes('never cd, never chain with &&'));
@@ -542,6 +554,58 @@ test('E41 T3: with ctx.capture the implementer prompt carries the CAPTURE line; 
 test('E41 T3: the implementation context of runDeliverable carries the capture data of the task', () => {
   const src = readFileSync(join(here, 'roadmap-release.js'), 'utf8');
   assert.ok(src.includes("capture: { path: `${pluginRoot}/scripts/capture.mjs`, noncePrefix: `${RUN_TAG}:${E}:T${t.n}:`, task: `${E}-T${t.n}` }"));
+});
+
+// ---- E89: os prompts de correção da worktree do entregável levam a linha CAPTURE com --cwd ----
+const FIXED = { status: 'DONE', summary: 'f', checks: [] };
+const found = { issues: [{ severity: 'critical', category: 'defeito', description: 'x' }], headSha: 'a1', clean: true, commitsInRange: 2 };
+// The prompt of the fix label in a run whose answers come from over, and the run tag read from the implementation CAPTURE line.
+const fixRun = async (label, over) => {
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+  const prompt = (l) => { const c = calls.find((x) => x.label === l); assert.ok(c, `${l} missing: ${calls.map((x) => x.label).join(' ')}`); return c.prompt; };
+  const tag = /run --nonce (\S+):E1:T1:<k> /.exec(prompt('E1:t1:impl'))[1];
+  return { tag, fix: prompt(label) };
+};
+const capLine = (tag, n, t) => `\nCAPTURE: node "/p/productivity-tools/scripts/capture.mjs" run --nonce ${tag}:E1:${n}:<k> --task ${t} --cwd /wt/E1 --brief -- <command>`;
+
+test('E89 AC1: the task fix carries the CAPTURE line with the worktree, outside the test-first pair prefix', async () => {
+  let n = 0;
+  const { tag, fix } = await fixRun('E1:t1:spec-fix1', (l) => (l === 'E1:t1:spec1' && n++ === 0 ? found : l === 'E1:t1:spec-fix1' ? FIXED : undefined));
+  assert.ok(fix.includes(capLine(tag, 't1-spec1', 'E1-T1')), fix);
+  assert.ok(!fix.includes(`--nonce ${tag}:E1:T1:`), fix);
+});
+
+test('E89 AC4: the final fix carries the CAPTURE line with the worktree', async () => {
+  let n = 0;
+  const { tag, fix } = await fixRun('E1:final-fix1', (l) => (l === 'E1:final-1-r1' && n++ === 0 ? found : l === 'E1:final-fix1' ? FIXED : undefined));
+  assert.ok(fix.includes(capLine(tag, 'final1', 'E1-final')), fix);
+});
+
+test('E89 AC4: the gates fix carries the CAPTURE line with the worktree', async () => {
+  let n = 0;
+  const { tag, fix } = await fixRun('E1:gates-fix1', (l) => {
+    if (l === 'E1:gates1-2' && n++ === 0) return gm('a2', { exit: 1, failedNames: ['new'] });
+    if (l === 'E1:gates-fix1') return FIXED;
+    if (l === 'E1:gates-fix1-review') return { issues: [], headSha: 'a2b', clean: true, commitsInRange: 1 };
+    if (/^E1:gates2-/.test(l)) return gm('a2c');
+    if (l === 'E1:evidence1') return { headSha: 'a2c', clean: true, results: [{ ac: 'AC1', command: 'npm test -- a', exit: 0 }] };
+    return undefined;
+  });
+  assert.ok(fix.includes(capLine(tag, 'gates1', 'E1-gates')), fix);
+});
+
+test('E89 C1, C3: the fix CAPTURE helper quotes the worktree by shq and the gates fix nonce carries the cycle tag', () => {
+  const src = readFileSync(join(here, 'roadmap-release.js'), 'utf8');
+  const helper = src.split('\n').find((l) => l.includes('const capOf = (n, task) =>'));
+  assert.ok(helper, 'capOf exists');
+  assert.ok(helper.includes('--cwd ${shq(wt)}'), helper);
+  assert.ok(src.includes('${capOf(`${tag}gates${k + 1}`, `${E}-gates`)}'));
+});
+
+test('E89 AC4: implementer.md applies the CAPTURE line in fix mode too', () => {
+  const agent = readFileSync(join(here, '..', '..', '..', 'agents', 'implementer.md'), 'utf8').replace(/\r\n/g, '\n');
+  const section = agent.slice(agent.indexOf('\n## CAPTURE\n'), agent.indexOf('\n## Report\n'));
+  assert.ok(section.includes('The `CAPTURE:` line also applies in fix mode: run every verification of the fix through it.'), section);
 });
 
 test('E36 T6: the plan review and the final review carry the removedTests clause only when entries are declared', () => {
