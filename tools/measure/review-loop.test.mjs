@@ -237,11 +237,13 @@ test('B2: restrita arm, round 2 prompt has Mode: restricted, spec and review-pac
   assert.equal(r.result.ok, true);
 });
 
+// E79: the full range of the task is read from the review package too (the title keeps the old command's name).
 test('B2: atual arm, round 2 prompt has the full Range log -p', async () => {
   const r = await runTask(taskScript({ restricted: false }), [rev([found('F1')]), rev([])]);
   const p2 = byLabel(r, 'E5:task-review2').prompt;
-  assert.ok(p2.includes(`Range: git -C "${SB}" log -p ${SEEDED}~1..HEAD`), p2);
-  assert.ok(!p2.includes('review-package.mjs'));
+  assert.ok(p2.includes(`Range: node "${PLUGIN}/scripts/review-package.mjs" "${SB}" ${SEEDED}~1 HEAD "${WORK}/_tmp/E5-t3-spec2.diff"`), p2);
+  assert.ok(!p2.includes('log -p'));
+  assert.ok(!p2.includes('Mode: restricted'));
   assert.ok(p2.includes('Mode: spec. Task 3 ("Word count")'), p2);
 });
 
@@ -389,7 +391,11 @@ test('B3: one review per round with lens all and the prefix is briefing(ctx)', a
   const r = await runFinal(finalScript(), [frev([fnd('[fab] first')]), frev([])]);
   assert.equal(r.calls.filter((c) => /^E5:final-review\d/.test(c.label)).length, 2);
   const p1 = byLabel(r, 'E5:final-review1');
-  assert.ok(p1.prompt.includes(`Mode: review, lens: all. Diff: git -C "${SB}" diff main...HEAD`), p1.prompt);
+  const diffLine = (root) => `Mode: review, lens: all. Diff: node "${root}/scripts/review-package.mjs" "${SB}" main HEAD "${WORK}/_tmp/E5-final.diff"\n`;
+  assert.ok(p1.prompt.includes(diffLine('<plugin>')), p1.prompt);
+  // The installed path of the measured plugin fills the command, with forward slashes; the package stays outside the sandbox.
+  const installed = await runFinal(finalScript({ pluginRoot: PLUGIN.split('/').join(String.fromCharCode(92)) }), [frev([])]);
+  assert.ok(byLabel(installed, 'E5:final-review1').prompt.includes(diffLine(PLUGIN)), byLabel(installed, 'E5:final-review1').prompt);
   assert.ok(!p1.prompt.includes('Previous issues'));
   assert.ok(p1.prompt.startsWith(`You work in the worktree ${SB}, on the branch feat/E5, with the target main.`), p1.prompt);
   assert.ok(p1.prompt.includes('ENVIRONMENT MEASURED IN THE PREFLIGHT:') && p1.prompt.includes('CURRENT BASELINE OF THE TARGET'));

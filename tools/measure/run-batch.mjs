@@ -1237,7 +1237,8 @@ const FINAL_FIX_SCHEMA = { type: 'object', properties: { status: { type: 'string
 
 // The review-only.js of --stage final-review --rounds loop on correcao-semeada-*: the pure block literally, then the harness
 // (H_ names) running runReviewLoop with the product's final review (one lens, `all`; the card of the sandbox is not critical).
-// scenario: { dir, seededCommit, fixSha }. opts: { adversarial, review, fix } (the text of the two arms, placeholders unfilled).
+// scenario: { dir, seededCommit, fixSha }. opts: { adversarial, review, fix } (the text of the two arms, placeholders unfilled),
+// and pluginRoot, the measured plugin, whose review-package.mjs the Diff line runs; the package is written outside the sandbox.
 // The briefing names the worktree, the branch and the target: the verify mode has no Diff line and reads them from there.
 export function buildFinalLoopScript({ pure, scenario, opts }) {
   if (!scenario?.fixSha || !scenario?.seededCommit) throw new UsageError('--stage final-review --rounds loop needs a scenario with a seeded commit and a fixSha (correcao-semeada-A/B)');
@@ -1246,7 +1247,9 @@ export function buildFinalLoopScript({ pure, scenario, opts }) {
   const paths = scenario.paths ?? E5_PATHS;
   const specPath = `${sb}/${paths.spec}`;
   const planPath = `${sb}/${paths.plan}`;
-  const review = fill(lf(opts.review), { lens: 'all', wt: sb, TARGET: 'main', specPath, planPath, cardRef: 'card E5 of docs/plans/roadmap-sandbox/ (the sandbox roadmap)' }).trimEnd();
+  const pluginRoot = opts.pluginRoot ? slash(opts.pluginRoot) : '<plugin>';
+  const diffPath = `${dirname(sb)}/_tmp/E5-final.diff`;
+  const review = fill(lf(opts.review), { lens: 'all', wt: sb, TARGET: 'main', pluginRoot, diffPath, specPath, planPath, cardRef: 'card E5 of docs/plans/roadmap-sandbox/ (the sandbox roadmap)' }).trimEnd();
   const noSpecEdit = `Never edit the spec ${specPath} or the plan ${planPath} to satisfy a finding: they are approved, so if an item can only be met by changing them, do not apply it and explain in concerns.`;
   const fixText = fill(lf(opts.fix), { E: 'E5', lockNote: 'You hold no lock.', noSpecEdit, issues: '{{issues}}' }).trimEnd();
   const text = [
@@ -2516,7 +2519,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
         : h.stage === 'task-review' && h.rounds === 'loop'
         ? buildTaskLoopScript({ pure: h.pure, scenario, opts: { restricted: h.harness.taskReview.restricted, ...(h.lenses ? { kinds: h.kinds, single: h.harness.taskReview.single } : {}), reviewModel: h.harness.reviewModel, pluginRoot: plugin.installPath, work: resolve(opts.work), title: prompts.title, fixPrompt: prompts.fixPrompt } })
         : h.stage === 'final-review'
-        ? buildFinalLoopScript({ pure: h.pure, scenario, opts: { adversarial: h.harness.finalReview.adversarial, review: h.review.text, fix: h.fixArm.text } })
+        ? buildFinalLoopScript({ pure: h.pure, scenario, opts: { adversarial: h.harness.finalReview.adversarial, review: h.review.text, fix: h.fixArm.text, pluginRoot: plugin.installPath } })
         : h.rounds === 'loop'
         ? buildLoopScript({ stage: h.stage, pure: h.pure, reviewBody: prompts.reviewBody, measure: prompts.measure, fixPrompt: prompts.fixPrompt })
         : buildReviewOnlyScript({ stage: h.stage, ...h.reviewer, ...prompts });
