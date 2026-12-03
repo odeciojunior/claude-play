@@ -63,6 +63,7 @@ Estratégia v1.9 -- 2026-12-03
 - (executor) E95: drop-pending, supersede, reject e ratify deixam órfã uma continuação sem recuo na lista pending, e now sem --json não imprime a lista anterior (revisão do E95)
 - (executor) E96: a varredura de pt-evidence segue link com statSync e apaga fora dela se alguém plantar um link no .git (DEC-059); trocar por lstat e testar com junction antes de nova publicação de capture.mjs
 - (executor) E97: o reuso pós-merge leva caminhos de log já apagados, prepRun não tem o limite CMD_CAP e ruling longa da 2.9.0 pode duplicar (revisão final, achados 2 e 3; limite na nota)
+- (executor) E86: o reuso do run-record no preflight não é alcançado com a medida antecipada ligada; o desenho barato está na DEC-065 (REQ-113)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
