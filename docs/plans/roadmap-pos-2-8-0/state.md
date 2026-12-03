@@ -1,8 +1,8 @@
 Estratégia v1.6 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Especificar e entregar o E87, teto de 450 caracteres LF no roadmap-release.js (DEC-041). Runs: executor. Approves: delegado. Depends on: -.
-2. Seguir E88, E89, E90, E91, E92, E99 e E93, um card por vez com G10 (DEC-031, DEC-037), e fechar a fase com G1 no Windows. Runs: executor. Approves: delegado. Depends on: item 1.
+1. Especificar e entregar o E88, teto de 450 caracteres LF no roadmap-release.js (DEC-041). Runs: executor. Approves: delegado. Depends on: -.
+2. Seguir E89, E90, E91, E92, E99 e E93, um card por vez com G10 (DEC-031, DEC-037), e fechar a fase com G1 no Windows. Runs: executor. Approves: delegado. Depends on: item 1.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -23,8 +23,8 @@ Estratégia v1.6 -- 2026-12-03
 | E84 | publicado | `release/pos-2.8.0`, `80cd65d`, `8edbac1` | - |
 | E85 | integrado | `docs/plans/roadmap-pos-2-8-0/decisions.md`, `86283a2` | - |
 | E86 | na-branch | `docs/plans/pos-2-8-0-E86/spec.md`, `935e5fc`, `197d745` | Em release/pos-2.8.0; vai para main com o release |
-| E87 | executando | `docs/plans/pos-2-8-0-E87/spec.md`, `b2f6aef` | Implementar as tarefas do plano |
-| E88 | nao-iniciado | - | - |
+| E87 | na-branch | `docs/plans/pos-2-8-0-E87/spec.md`, `b2f6aef`, `8f5c73e` | Em release/pos-2.8.0; vai para main com o release |
+| E88 | spec | `docs/plans/pos-2-8-0-E88/spec.md` | Escrever spec e plano |
 | E89 | nao-iniciado | - | - |
 | E90 | nao-iniciado | - | - |
 | E91 | nao-iniciado | - | - |
@@ -52,13 +52,16 @@ Estratégia v1.6 -- 2026-12-03
 - (executor) check-roadmap.test.mjs r2-3 (parsing linear) tem limite de 1000 ms e falhou sob carga no pré-merge do E86
 - (executor) E86: o run.json commitado ainda leva o caminho local absoluto em outPath dos gates de teste, comportamento anterior a este roadmap (repositório público)
 - (executor) E86: o prep no diretório git comum é um arquivo por gatesKey para todos os alvos e a gravação não é atômica (revisão do E86, achado 6)
+- (executor) Fora dos cards pela folga do .js (DEC-041): covers de tarefa commitada pode ganhar id sem ser acusada (peça cortada do E87)
+- (executor) E87: o texto de stopForPerson ainda promete pedir de novo a autorização quando a resposta muda o plano, o que já não vale para tarefa commitada e intacta (revisão do E87, achado 4)
+- (executor) E87: plano em andamento com tarefa commitada recusada por test-first-no-test só sai editando o plan.md à mão, e nenhum doNow diz isso (revisão do E87, achado 3)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | release/pos-2.8.0 | viva | Branch de release; 2.9.0 publicada de 8edbac1; recebe as fases C e D |
-| e87-autorizacao | viva | E87: autorização externa e test-first sem BLQ falso; teto de 450 LF no roadmap-release.js (DEC-041) |
+| e88-config | viva | E88: paralelismo, merge, trailer e aviso do _integracao; teto de 450 LF no roadmap-release.js (DEC-041) |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |

@@ -3,6 +3,13 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E88 | E88 spec started no branch e88-config | `8f5c73e` |
+| 2026-12-03 | E87 | branch e87-autorizacao deleted (merged at `8f5c73e`) | `8f5c73e` |
+| 2026-12-03 | E87 | Tokens de subagentes informados pela ferramenta: 648862 (spec, plano, implementação, revisão e correções) | `docs/plans/pos-2-8-0-E87/plan.md` |
+| 2026-12-03 | E87 | roadmap-release.js em 281265 caracteres LF (+416 do teto de 450); sobra de 34 vai para a reserva da DEC-041, agora 435 | `8f5c73e` |
+| 2026-12-03 | E87 | Pré-merge verde na árvore 6ac4bb1: G2, G4, G6 e G10 (3162 testes, 0 falhas, 8 pulados, 78 s); G5 verde; merge reusa a medida | `8f5c73e` |
+| 2026-12-03 | E87 | Peça de covers cortada para a correção caber no teto, na ordem da DEC-041; a regra volta a existir só no texto do frozenRule | `799a53c` |
+| 2026-12-03 | E87 | Revisão opus: libera com correções; corrigidos o furo em que a autorização religada valia para plano editado e commitado entre execuções e a parada plan-changed falsa do plan-coordinator | `3f0b601` |
 | 2026-12-03 | E87 | E87 spec e plano commitados; execução iniciada | `b2f6aef` |
 | 2026-12-03 | E87 | E87 spec started no branch e87-autorizacao | `197d745` |
 | 2026-12-03 | E86 | branch e86-paradas deleted (merged at `197d745`) | `197d745` |
