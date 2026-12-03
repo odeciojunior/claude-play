@@ -70,11 +70,26 @@ Write commands:
   reject <DEC-NNN> --decision <text> [--discarded <t>] [--revisit <t>] [--date] [--what]
   close-from-state <folder> --state <progress.json> [--dry-run]   close the deliverable of a completed coordinator state (on-branch), else lift it to plan
 
-Flags: --json (machine output, same exit code), --help.
+Flags: --json (machine output, same exit code), --help; options take the next argument or --name=value.
 Exit codes: 0 done or no-op; 1 refused by rule, nothing changed; 2 usage, read or write failure.
 Commands: ${COMMAND_NAMES.join(', ')}`;
 
 // ---------- arguments ----------
+
+const isValueOption = (name) => Object.prototype.hasOwnProperty.call(VALUE_OPTIONS, name);
+
+// `--name` or `--name=value`, split at the first "="; `inline` is undefined without one.
+function splitOption(token) {
+  const at = token.indexOf('=');
+  return at < 0 ? { name: token.slice(2), inline: undefined } : { name: token.slice(2, at), inline: token.slice(at + 1) };
+}
+
+// Whether a token names a known option or flag, so it cannot be the value of the option before it.
+function namesOption(token) {
+  if (!token.startsWith('--')) return false;
+  const { name } = splitOption(token);
+  return FLAGS.includes(name) || isValueOption(name);
+}
 
 function parseArgs(argv) {
   const positional = [];
@@ -83,13 +98,17 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('--')) {
-      const name = a.slice(2);
+      const { name, inline } = splitOption(a);
       if (FLAGS.includes(name)) {
+        if (inline !== undefined) throw usage(`flag --${name} takes no value`);
         flags[name] = true;
-      } else if (Object.prototype.hasOwnProperty.call(VALUE_OPTIONS, name)) {
-        const value = argv[i + 1];
-        if (value === undefined || value.startsWith('--')) throw usage(`option --${name} needs a value`);
-        i++;
+      } else if (isValueOption(name)) {
+        let value = inline;
+        if (value === undefined) {
+          value = argv[i + 1];
+          if (value === undefined || namesOption(value)) throw usage(`option --${name} needs a value`);
+          i++;
+        }
         if (VALUE_OPTIONS[name]) (opts[name] = opts[name] || []).push(value);
         else if (opts[name] !== undefined) throw usage(`option --${name} given more than once`);
         else opts[name] = value;
@@ -650,6 +669,8 @@ const once = (fn) => {
 };
 
 const loneSha = (item) => (item.match(/^`([0-9a-f]{7,40})`$/) || [])[1];
+// A "+K SHAs in|em `file`" evidence item; `own` is the file as cited, between backticks.
+const isMarkerOf = (item, own) => /^\+\d+ SHAs (?:in|em) /.test(item) && item.endsWith(` ${own}`);
 const samePrefix = (a, b) => a.startsWith(b) || b.startsWith(a);
 
 // Evidence text of `existing` plus the new items, within cellChars. When the plain union is too long, long
@@ -687,7 +708,7 @@ function fitEvidence(ctx, existing, refs, shas, covered, keep, label) {
     const next = items.filter((item, i) => !hits[i]);
     const own = wrapTick(file);
     let count = removed.size;
-    let at = next.findIndex((item) => /^\+\d+ SHAs (?:in|em) /.test(item) && item.endsWith(` ${own}`));
+    let at = next.findIndex((item) => isMarkerOf(item, own));
     if (at >= 0) {
       const visible = shasIn(next.join(', '));
       const hidden = commits.filter((c) => !visible.some((s) => samePrefix(s, c))).length;
@@ -765,7 +786,7 @@ function closeFromState(ctx) {
   const ds = ctx.roadmap.config.vocab.deliverableStatuses;
   const word = closed ? ds[4] : ds[2];
   const dry = Boolean(ctx.flags && ctx.flags['dry-run']);
-  ctx.result = { decision: closed ? 'closed' : 'not-closed', deliverable: id, piece: piece === undefined ? null : piece, word, reasons: closed ? [] : [reasons[0]] };
+  ctx.result = { decision: closed ? 'closed' : 'not-closed', deliverable: id, piece: piece === undefined ? null : piece, word, reasons: closed ? [] : [reasons[0]], summarized: false };
   if (dry) {
     commitWrites(ctx, new Map());
     return;
@@ -790,6 +811,9 @@ function closeFromState(ctx) {
     const evidence = [fitEvidence(ctx, '', [stateRef], short, covered, keep, `${id} log evidence`)];
     const logEdit = logRow(ctx, { deliverable: id, what, evidence, date: ctx.today });
     commitEdits(ctx, new Map([['state', [{ op: 'replace', line: row.line, text: serializeRow(cells) }]], ['log', [logEdit]]]));
+    // the recorded evidence points at this state file instead of listing SHAs: the caller must commit it too
+    const own = wrapTick(stateRef);
+    ctx.result.summarized = [cells[2], evidence[0]].some((text) => text.split(', ').some((item) => isMarkerOf(item, own)));
     return;
   }
   // Não fechado: só sobe para plan, nunca rebaixa nem grava a posição 6.
@@ -1082,6 +1106,15 @@ const COMMANDS = {
         if (blqs.length === 1 && blqs[0] === blq && idsIn(it.text, /\bDEC-\d+\b/g).length === 0) stateEdits.push({ op: 'remove', line: it.start, end: it.end });
       }
     }
+    // the note prefix block-open wrote comes off; any other citation of the blocker is still refused below
+    const marks = [`bloqueado por ${blq}; `, `blocked by ${blq}; `];
+    for (const row of inflightRows(ctx).rows) {
+      const mark = marks.find((m) => row.cells[2].startsWith(m));
+      if (!mark) continue;
+      const cells = [...row.cells];
+      cells[2] = cells[2].slice(mark.length);
+      stateEdits.push({ op: 'replace', line: row.line, text: serializeRow(cells) });
+    }
     const cited = [];
     normLines(applyEdits(rawText(ctx, 'state'), stateEdits)).forEach((l, i) => {
       if (citeRe.test(l)) cited.push(`${ctx.roadmap.paths.state}:${i + 1}`);
@@ -1242,7 +1275,13 @@ const COMMANDS = {
     const owner = collapse(opts.owner);
     if (owner === '') throw new Refusal('owner-missing', 'a pending item needs an owner (--owner <owner>)');
     const text = collapse(opts.text);
-    if (text === '') throw usage('--text is empty');
+    // an empty item is skipped, not refused: the commands queued after it in the same record still run
+    if (text === '') {
+      ctx.warnings.push({ code: 'pending-empty', message: 'empty pending text; nothing written' });
+      ctx.result = { item: null, skipped: 'empty-text' };
+      commitWrites(ctx, new Map());
+      return;
+    }
     const item = `(${owner}) ${text}`;
     checkCell(ctx, 'pending item', item);
     const pend = listItems(ctx, 'pending');

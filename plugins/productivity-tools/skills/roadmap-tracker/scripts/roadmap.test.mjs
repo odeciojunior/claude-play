@@ -926,6 +926,68 @@ test('E81 AC4/C3: block-open em pasta pt prefixa em português e corta a nota an
   assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
 });
 
+const openE1 = (dir) => {
+  const r = cli(dir, 'block-open', '--what', 'Vendor', '--affects', 'E1', '--unblocks', 'ok', '--date', '2026-01-05');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+};
+const closeBlq1 = (dir) => cli(dir, 'block-close', 'BLQ-1', '--how', 'x', '--date', '2026-01-06');
+const inflightNote = (f, branch) => splitRow(lineSplit(f.read('state.md')).find((l) => l.startsWith(`| ${branch} |`)))[2];
+
+test('E93 peça 4: block-close tira o prefixo do próprio BLQ da nota inflight', (t) => {
+  const f = makeFolder(t, { mutate: { 'state.md': INFLIGHT(['| feat/E1 | live | E1 em execução pelo release |']) } });
+  openE1(f.dir);
+  assert.equal(inflightNote(f, 'feat/E1'), 'blocked by BLQ-1; E1 em execução pelo release');
+  const r = closeBlq1(f.dir);
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.result, { id: 'BLQ-1', restored: ['E1'] });
+  assert.equal(inflightNote(f, 'feat/E1'), 'E1 em execução pelo release');
+});
+
+test('E93 peça 4: em pasta pt o prefixo em português também sai', (t) => {
+  const f = makeFolder(t, { mutate: { 'state.md': INFLIGHT(['| feat/E1 | live | E1 em execução pelo release |']) } });
+  const cfgFile = path.join(f.dir, 'roadmap.config.json');
+  const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  cfg.language = 'pt-BR';
+  fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
+  openE1(f.dir);
+  assert.equal(inflightNote(f, 'feat/E1'), 'bloqueado por BLQ-1; E1 em execução pelo release');
+  const r = closeBlq1(f.dir);
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.equal(inflightNote(f, 'feat/E1'), 'E1 em execução pelo release');
+});
+
+// Linha inflight escrita depois do block-open: antes dele, a citação mudaria o número do BLQ aberto.
+const appendInflight = (f, row) =>f.write('state.md', f.read('state.md').replace('<!-- /roadmap:inflight -->', `${row}\n<!-- /roadmap:inflight -->`));
+
+test('E93 peça 4: o prefixo sai também de linha com status deleted', (t) => {
+  const f = makeFolder(t);
+  openE1(f.dir);
+  appendInflight(f, '| feat/old | deleted | blocked by BLQ-1; E1 old work |');
+  const r = closeBlq1(f.dir);
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.equal(inflightNote(f, 'feat/old'), 'E1 old work');
+});
+
+test('E93 peça 4/C5: o prefixo de BLQ-10 fica; só o prefixo exato de BLQ-1 sai', (t) => {
+  const other = 'blocked by BLQ-10; E2 waits';
+  const f = makeFolder(t, { mutate: { 'state.md': INFLIGHT(['| feat/E1 | live | E1 work |']) } });
+  openE1(f.dir);
+  appendInflight(f, `| feat/E2 | live | ${other} |`);
+  const r = closeBlq1(f.dir);
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.equal(inflightNote(f, 'feat/E1'), 'E1 work');
+  assert.equal(inflightNote(f, 'feat/E2'), other);
+});
+
+test('E93 peça 4: BLQ-1 no meio de uma nota continua blocker-cited e nada muda', (t) => {
+  const f = makeFolder(t);
+  openE1(f.dir);
+  appendInflight(f, '| feat/side | live | waits, blocked by BLQ-1; later |');
+  const before = snapshot(f.dir);
+  refused(closeBlq1(f.dir), 'blocker-cited');
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
 test('prune remove ramo removido e item donot de bloqueio inexistente, sem log; repetir é no-op', (t) => {
   const f = makeFolder(t, {
     mutate: {
@@ -1051,6 +1113,33 @@ test('add-decision: --discarded, --contradicts, --revisit, scope contrato e recu
   refused(cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', 'x'.repeat(301), '--scope', 'local'), 'cell-too-long');
 });
 
+test('E93 AC2: --discarded aceita valor que começa com --, em dois tokens ou em --discarded=valor', (t) => {
+  const base = ['add-decision', '--deliverable', 'E1', '--decision', 'Usar X', '--scope', 'local'];
+  const value = '--no-spec sozinho';
+  for (const form of [['--discarded', value], [`--discarded=${value}`]]) {
+    const f = makeFolder(t);
+    const r = cli(f.dir, ...base, ...form);
+    assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+    assert.equal(cellsOf(decLines(f.read('decisions.md'))[1])[4], value, form.join(' '));
+  }
+  const f = makeFolder(t);
+  const bytes = snapshot(f.dir);
+  const refusals = [
+    [['add-decision', f.dir, '--discarded', '--json'], 'option --discarded needs a value'],
+    [['add-decision', f.dir, '--json', '--discarded'], 'option --discarded needs a value'],
+    [['add-decision', f.dir, '--json', '--discarded', '--evidence=x'], 'option --discarded needs a value'],
+    [['add-decision', f.dir, '--json=1'], 'flag --json takes no value'],
+    [['add-decision', f.dir, '--json', '--desconhecido=x'], 'unknown option --desconhecido=x'],
+    [['add-decision', f.dir, '--json', '--discarded=--x', '--discarded', '--x'], 'option --discarded given more than once'],
+  ];
+  for (const [argv, message] of refusals) {
+    const r = run(argv);
+    assert.equal(r.exitCode, 2, argv.join(' '));
+    assert.equal(r.output.errors[0].message, message, argv.join(' '));
+  }
+  assert.deepEqual(snapshot(f.dir), bytes);
+});
+
 // ---------- E90 T2: add-decision --act, uma decisão por ato ----------
 
 const addAct = (dir, text, extra = [], deliverable = 'E1') =>
@@ -1171,6 +1260,26 @@ test('AC4: add-pending e inflight-add são idempotentes; inflight-remove tira a 
   assert.deepEqual(cli(f.dir, 'inflight-remove', 'feat/e1').output.changed, []);
   assert.equal(f.read('log.md'), log);
   assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
+});
+
+test('E93 AC1: pendência vazia é filtrada com aviso e o inflight-add do mesmo lote é gravado', (t) => {
+  // dentro de um repositório git: sem o aviso no-git, o pending-empty é o único
+  const f = makeFolder(t, { git: true });
+  sh(f.dir, 'branch', 'feat/E1'); // o ramo que o inflight-add registra tem de existir
+  const bytes = snapshot(f.dir);
+  const r = cli(f.dir, 'add-pending', '--owner', 'owner', '--text', '   ');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.equal(r.output.summary.warnings, 1);
+  assert.deepEqual(r.output.warnings.map((w) => w.code), ['pending-empty']);
+  assert.deepEqual(r.output.result, { item: null, skipped: 'empty-text' });
+  assert.deepEqual(r.output.changed, []);
+  assert.deepEqual(snapshot(f.dir), bytes);
+  const a = cli(f.dir, 'inflight-add', 'feat/E1', '--note', 'x');
+  assert.equal(a.exitCode, 0, JSON.stringify(a.output.errors));
+  assert.ok(f.read('state.md').includes('| feat/E1 | live | x |'));
+  const missing = cli(f.dir, 'add-pending', '--owner', 'owner');
+  assert.equal(missing.exitCode, 2);
+  assert.match(missing.output.errors[0].message, /add-pending needs --text <text>/);
 });
 
 test('inflight-add: linha deleted volta a live', (t) => {
@@ -1616,6 +1725,7 @@ test('AC5: close-from-state closes a completed plan from the JSON', (t) => {
   assert.equal(out.output.result.decision, 'closed');
   assert.equal(out.output.result.word, 'on-branch');
   assert.equal(out.output.result.deliverable, 'E1');
+  assert.equal(out.output.result.summarized, false, 'E93 AC3');
   const cells = splitRow(e1Row(r.read('state.md')));
   assert.equal(cells[1], 'on-branch');
   assert.ok(cells[2].includes('docs/plans/roadmap-exemplo/progress.json'), cells[2]);
@@ -1655,6 +1765,7 @@ test('close-from-state not closed moves only to plan', (t) => {
   const out = closeCli(r);
   assert.equal(out.exitCode, 0, JSON.stringify(out.output.errors));
   assert.equal(out.output.result.decision, 'not-closed');
+  assert.equal(out.output.result.summarized, false, 'E93 AC3');
   assert.equal(out.output.result.reasons.length, 1);
   assert.equal(splitRow(e1Row(r.read('state.md')))[1], 'plan');
   assert.equal(r.read('log.md'), fs.readFileSync(path.join(validDir, 'log.md'), 'utf8'));
@@ -1675,6 +1786,7 @@ test('close-from-state --dry-run decides and writes nothing', (t) => {
   const out = closeCli(r, '--dry-run');
   assert.equal(out.exitCode, 0, JSON.stringify(out.output.errors));
   assert.equal(out.output.result.decision, 'closed');
+  assert.equal(out.output.result.summarized, false, 'E93 AC3');
   assert.deepEqual(out.output.changed, []);
   assert.deepEqual(snapshot(r.dir), before);
 });
@@ -1725,14 +1837,15 @@ function closedEvidence(r) {
   assert.equal(cells[1], 'on-branch');
   const added = lineSplit(r.read('log.md')).filter((l) => !before.has(l));
   assert.equal(added.length, 1);
-  return { cell: cells[2], log: splitRow(added[0])[3] };
+  return { cell: cells[2], log: splitRow(added[0])[3], result: out.output.result };
 }
 
 test('E61 AC1: close-from-state summarizes 20 commits within the cell limit, panel and log', (t) => {
   const r = makeRepo6(t);
   const shas = commitMany(r, 20);
   r.writeState(stateWith(shas));
-  const { cell, log } = closedEvidence(r);
+  const { cell, log, result } = closedEvidence(r);
+  assert.equal(result.summarized, true, 'E93 AC3');
   const tip = tick12(shas[19]);
   assert.equal(cell, `\`docs/spec-e1.md\`, ${marker(19)}, ${tip}`);
   assert.ok(cell.length <= 300, cell);
@@ -1742,6 +1855,17 @@ test('E61 AC1: close-from-state summarizes 20 commits within the cell limit, pan
   assert.equal(log.split(STATE_REF).length, 2, log);
   const chk = spawnSync(process.execPath, [CHECKER, r.dir, '--json'], { encoding: 'utf8' });
   assert.equal(JSON.parse(chk.stdout).summary.errors, 0, chk.stdout);
+});
+
+test('E93 AC3/C4: marcador de outro estado na célula não conta quando a evidência nova cabe sem resumir', (t) => {
+  const r = makeRepo6(t);
+  const other = marker(3, 'in', 'docs/plans/outro/progress.json');
+  const file = path.join(r.dir, 'state.md');
+  fs.writeFileSync(file, r.read('state.md').replace('| E1 | spec | `docs/spec-e1.md` |', `| E1 | spec | \`docs/spec-e1.md\`, ${other} |`));
+  r.writeState(completedState(r.sha));
+  const { cell, result } = closedEvidence(r);
+  assert.ok(cell.includes(other) && cell.includes(tick12(r.sha)), cell);
+  assert.equal(result.summarized, false);
 });
 
 test('E61: a second close-from-state leaves state.md as it is, the count does not double', (t) => {
