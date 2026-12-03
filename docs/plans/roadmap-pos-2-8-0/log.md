@@ -3,6 +3,12 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E89 | E89 spec started no branch e89-cwd | `27e0fee` |
+| 2026-12-03 | E88 | branch e88-config deleted (merged at `27e0fee`) | `27e0fee` |
+| 2026-12-03 | E88 | Tokens de subagentes informados pela ferramenta: 779461 (spec, plano, implementação, revisão e correções) | `docs/plans/pos-2-8-0-E88/plan.md` |
+| 2026-12-03 | E88 | roadmap-release.js em 281713 caracteres LF (+448 do teto de 450); sobra de 2 vai para a reserva da DEC-041, agora 437 | `27e0fee` |
+| 2026-12-03 | E88 | Pré-merge verde na árvore 024811d: G2, G4, G6 e G10 (3187 testes, 0 falhas, 8 pulados, 72 s); G5 verde; merge reusa a medida | `27e0fee` |
+| 2026-12-03 | E88 | Revisão opus: libera com correções; o trailer de commit passava sem validação para um git commit de agente e para prompts, agora só aceita linhas no formato de trailer; aviso de locks sem gate; frase de merge e push com a ressalva de que a execução não fez nenhum dos dois | `aa72d66` |
 | 2026-12-03 | E88 | E88 spec e plano commitados; execução iniciada | `69e1c00` |
 | 2026-12-03 | E88 | E88 spec started no branch e88-config | `8f5c73e` |
 | 2026-12-03 | E87 | branch e87-autorizacao deleted (merged at `8f5c73e`) | `8f5c73e` |
