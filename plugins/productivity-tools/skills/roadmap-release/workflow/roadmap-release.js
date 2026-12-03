@@ -992,8 +992,8 @@ function phrases(lang) {
   }
 }
 // statusEvidence (optional) replaces the evidence of set-status only: the CLI appends it to the panel Evidence cell and refuses a cell over the limit,
-// so a long list belongs to the log row. Ordered command list of one record: inflight-add (first: a failed step stops the group), block-close,
-// set-status + log (or block-open), add-decision, add-pending, inflight-remove. Every variable text goes through fitCell with the room the CLI leaves; `cuts` lists the texts that were cut.
+// so a long list belongs to the log row. Ordered command list of one record: inflight-add, block-close, set-status + log (or block-open), add-decision,
+// add-pending, inflight-remove. Every variable text goes through fitCell with the room the CLI leaves; `cuts` lists the texts that were cut.
 function recordCommands({ cli, folder, E, word, piece, blockedBy, evidence, statusEvidence, next, logWhat, decisions, pending, inflight, skipStatus, lang, cellChars, source, blockedStatus }) {
   const P = phrases(lang)
   const max = cellChars || 300
@@ -1747,6 +1747,7 @@ const PF = { type: 'string', enum: ['pass', 'fail'] }
 const S_TASKREVIEW = { ...S_REVIEW, properties: { ...S_REVIEW.properties, verdicts: { type: 'array', items: { type: 'object', properties: { id: STR, open: BOOL }, required: ['id', 'open'] } }, spec: PF, quality: PF } }
 const S_PLANREVIEW = { type: 'object', properties: { ...S_REVIEW.properties, measuredPlanBlob: STR }, required: [...S_REVIEW.required, 'measuredPlanBlob'] }
 const S_LOGGED = { type: 'object', properties: { head: STR, commit: STR }, required: ['head'] }
+const S_LOGHEAD = { type: 'object', properties: { head: STR, files: STRS }, required: ['head', 'files'] }
 const S_CHECKS = { type: 'array', items: { type: 'object', properties: { command: STR, output: STR, exit: INT }, required: ['command', 'output', 'exit'] } }
 const S_IMPL = { type: 'object', properties: { status: { type: 'string', enum: ['DONE', 'DONE_WITH_CONCERNS', 'BLOCKED', 'NEEDS_HUMAN'] }, summary: STR, concerns: STR, humanInputs: HUMAN, needsLock: STR, checks: S_CHECKS }, required: ['status', 'summary', 'checks'] }
 const S_PROGRESS = { type: 'object', properties: { head: STR, clean: BOOL, done: { type: 'array', items: { type: 'object', properties: { n: INT, firstParent: STR, last: STR }, required: ['n', 'firstParent', 'last'] } }, awaitingPerson: { type: 'array', items: INT } }, required: ['head', 'clean', 'done', 'awaitingPerson'] }
@@ -2262,16 +2263,17 @@ Never write or quote a credential, token or key from the owner instruction in an
   const noSpecEdit = () => `Never edit the spec${specRef ? ' ' + specRef : ''} or the plan${planRef ? ' ' + planRef : ''} to satisfy a finding: they are approved, so if an item can only be met by changing them, do not apply it and explain in concerns.`
   const fmtRisk = x => `${x.stage}: [${x.severity}/${x.category}] ${x.description}`
   const acceptRisks = (stage, issues) => out.acceptedRisks.push(...issues.map(i => ({ stage, severity: i.severity, category: i.category, description: i.description, file: i.file })))
-  const persistReviews = async (tag, stages, tip) => {
+  const persistReviews = async (tag, stages, tip, from) => {
     if (!setupOk || (!stages && !out.reviews.length && !out.externalRun.length && !out.recordCuts.length && !(out.tasks || []).length)) return
     const cutsTxt = out.recordCuts.length ? ', plus a section "Textos cortados no registro": one entry per item of recordCuts (origin = source, where it went in, the full text), keeping the earlier entries' : ''
     const ranTxt = out.externalRun.length ? ', plus a section "External effects run": one line per entry of externalRun (item, title or command, status or exit, reviewed), keeping the earlier lines' : ''
     const w = await agent(`${Cs()}
 
 ${stages ? `Run first: ${recAt(stages, tip)} (ignore a failure).\n\n` : ''}Write ${AP.reviews} on the branch ${br}, in the language of the roadmap, with the review log (if that file already exists, keep all it holds and add this run; never remove or rewrite an earlier record): per stage or task, the rounds (round number, reviewer model, tier of the fix that preceded it), the critical/important issues with category and description, the count of minor ones, unresolved items and accepted risks, plus concerns, gates and the human inputs (what, blq, workaround, blocking)${ranTxt}${cutsTxt}. Transcribe faithfully; do not summarize blocking issues. Data: ${JSON.stringify({ reviews: out.reviews, acceptedRisks: out.acceptedRisks, concerns: out.concerns, gates: out.gates, tasks: out.tasks, humanInputs: human, failure: out.error || null, ...(out.externalRun.length ? { externalRun: out.externalRun } : {}), ...(out.recordCuts.length ? { recordCuts: out.recordCuts } : {}) })}
-Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").`,
-      { label: `${E}:review-log${tag ? '-' + tag : ''}`, phase: 'Plan', model: 'sonnet', effort: 'medium' })
+Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from ? ` Return head (git rev-parse HEAD) and files (git diff --name-only ${from}..HEAD).` : ''}`,
+      { label: `${E}:review-log${tag ? '-' + tag : ''}`, phase: 'Plan', model: 'sonnet', effort: 'medium', ...(from && { schema: S_LOGHEAD }) })
     if (w == null) out.concerns.push(`review log${tag ? ' (' + tag + ')' : ''} not written: null agent`)
+    return w
   }
   // Not enumerable: the blocked record, written later, logs its cut texts through them.
   Object.defineProperty(out, 'logPath', { value: () => AP.reviews })
@@ -3271,10 +3273,12 @@ Review (read-only) the gates fix: git -C "${wt}" diff ${preFix}..HEAD. Blocks (d
       exp = null
     }
   }
-  await persistReviews('', !skipFin && 'final', sync.targetTip)  // before the final measurement, which then includes it
   const bg = await branchGates('', null)
   if (!bg.ok) return fail(bg.kind, bg.msg)
-  let validatedHead = bg.head  // the branch head the gates and evidence measured
+  const lg = await persistReviews('', !skipFin && 'final', sync.targetTip, bg.head)
+  const stray = lg && lg.head && lg.files.filter(f => !f.startsWith(AP.dir)).join(', ')
+  if (stray) return fail('conteudo', `review log commit changed files outside ${AP.dir}: ${stray}`)
+  let validatedHead = lg && lg.head || bg.head
 
   // ---------- Merge + post-merge gates + docs (serialized)
   if (TARGET === INTEG) {
@@ -3423,7 +3427,7 @@ const slim = RESULTS.map(r => ({ id: r.id, merged: !!r.merged, broken: !!r.broke
   branch: r.branch, spec: r.spec, plan: r.plan, merge: r.merge ? { commit: r.merge.mergeCommit, conflicts: r.merge.conflicts, gates: r.merge.gates, docsOk: r.merge.docsOk } : undefined,
   tasks: (r.tasks || []).filter(t => t.status !== 'AWAITING AUTHORIZATION').length, concerns: r.concerns || [], acceptedRisks: r.acceptedRisks || [], decisions: (r.decisions || []).length,
   human: (r.human || []).map(h => `${h.blq ? h.blq + ': ' : ''}${h.what}`).slice(0, 12) }))
-const ranList = RESULTS.flatMap(r => r.externalRun || []).filter(e => e.status !== 'BLOCKED')  // proves no effect
+const ranList = RESULTS.flatMap(r => r.externalRun || []).filter(e => e.status !== 'BLOCKED')
 const ownerReview = {
   acceptedRisks: RESULTS.flatMap(r => (r.acceptedRisks || []).map(x => ({ id: r.id, ...x }))),
   decisionsPending: RESULTS.flatMap(r => (r.decisions || []).map(decision => ({ id: r.id, decision }))),

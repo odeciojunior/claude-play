@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPure } from './load-pure.mjs';
+import { exec, card, FULL } from './fixtures/flow-exec.mjs';
 import { truthDivergences } from '../scripts/verify-run.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
@@ -191,4 +192,47 @@ test('2.0.1 AC2: both persist steps hand back fullRef of the head they read', ()
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'roadmap-release.js'), 'utf8').replace(/\r\n/g, '\n');
   assert.equal(src.split('return fullRef(w.head)').length - 1, 2);
   assert.equal(src.split('persistMergeRisks(riskFrom, fullRef(rr.headSha))').length - 1, 1);
+});
+
+// ---- E81 AC1: reviews.md gravado depois dos portões, e o merge valida a cabeça com o log
+const LOG_HEAD = FULL('c7');
+const OWN = ['docs/plans/x-E1/reviews.md', 'docs/plans/x-E1/run.json'];
+// pre-merge sem sync tardio; o log devolve `answer` e o merge declara `second` como segundo pai
+const finalLog = (answer, second) => (l) => (l === 'E1:pre-merge' ? { head: 'abc1234', clean: true, branchHasTarget: true, branchMerged: false }
+  : l === 'E1:review-log' ? answer
+  : l === 'E1:merge' ? { mergeCommit: FULL('e1'), firstParent: 'abc1234', secondParent: second, conflicts: 0, clean: true } : undefined);
+const release = (over) => exec({ cards: [card('E1')], deliverables: ['E1'], over });
+
+test('E81 AC1: o log final vem depois dos portões, traz o resumo medido e o merge passa com a cabeça do log', async () => {
+  const { r, labels, calls } = await release(finalLog({ head: LOG_HEAD, files: OWN }, LOG_HEAD));
+  const at = labels.indexOf('E1:review-log');
+  assert.ok(labels.includes('E1:gates1-1') && at > labels.indexOf('E1:gates1-1') && at > labels.indexOf('E1:evidence1'), labels.join(','));
+  assert.ok(at < labels.indexOf('E1:pre-merge'));
+  assert.equal(labels.filter((l) => l === 'E1:review-log').length, 1, 'nenhuma chamada a mais');
+  const log = calls.find((c) => c.label === 'E1:review-log');
+  const data = JSON.parse(/Data: (\{.*\})\r?\nCommit only that file/.exec(log.prompt)[1]);
+  assert.match(data.gates, /^lint: exit 0 \(baseline: exit 0\) \| unit: exit 0, total 10, skipped 0, failing \[\]/);
+  assert.ok(log.prompt.includes(`git diff --name-only ${FULL('a2')}..HEAD`), 'files desde a cabeça medida');
+  assert.deepEqual(log.opts.schema.required, ['head', 'files']);
+  assert.equal(r.results[0].merged, true, r.results[0].error);
+  assert.deepEqual(r.results[0].concerns, []);
+});
+
+test('E81 AC1: um log final que muda um arquivo fora da pasta do entregável termina conteudo, sem merge', async () => {
+  const { r, labels } = await release(finalLog({ head: LOG_HEAD, files: [...OWN, 'docs/plans/x-E10/a.md', 'src/a.js'] }, LOG_HEAD));
+  assert.equal(r.results[0].merged, false);
+  assert.equal(r.results[0].failKind, 'conteudo');
+  assert.match(r.results[0].error, /outside docs\/plans\/x-E1\/: docs\/plans\/x-E10\/a\.md, src\/a\.js/);
+  assert.ok(!labels.includes('E1:pre-merge') && !labels.includes('E1:merge'), labels.join(','));
+});
+
+test('E81 C1: o log final nulo depois dos portões vira concern e a cabeça validada fica a medida', async () => {
+  const ok = await release(finalLog(null, FULL('a2')));
+  assert.ok(ok.r.results[0].concerns.includes('review log not written: null agent'), ok.r.results[0].concerns.join('\n'));
+  assert.equal(ok.r.results[0].merged, true, ok.r.results[0].error);
+  // o commit saiu mesmo sem resposta: o segundo pai não confere e o merge é desfeito
+  const moved = await release(finalLog(null, LOG_HEAD));
+  assert.equal(moved.r.results[0].merged, false);
+  assert.equal(moved.r.results[0].failKind, 'conteudo');
+  assert.ok(moved.labels.includes('E1:rollback'), moved.labels.join(','));
 });

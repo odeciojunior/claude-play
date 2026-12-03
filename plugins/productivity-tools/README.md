@@ -95,6 +95,7 @@ The skills of this plugin can also be used on Google Antigravity. `<version>` be
   - in agy, the plan fix of the plan review does not check the committed tasks (C1, REQ-011): `roadmap-release-agy.py` checks them only in the plan authoring, and this half of the pair was not ported;
   - in agy, the final review still reads the raw diff, the task review outside the restricted round still uses `git log -p`, and `committed_before` still lists a closed local task with no files as to run before (C3b); this half of the pair was not ported (DEC-004);
   - in agy, `plan_load_fail` still turns a plan refused by a new plan-tool rule into an infra failure, and the frozen-task text given to the plan author does not say that `covers` may drop an id the spec removed (C4); this half of the pair was not ported (DEC-004). The frozen comparison itself already ignores `covers` in agy, which runs the pure functions of the `.js`.
+  - in agy, the final `reviews.md` is still written before the final gates, a wait for authorization or a `BLOCKED` external task still does not record the task state, and the failed `executing` record concern still says the in-flight entry was not recorded (E81); this half of the pair was not ported (DEC-004). The new `recordCommands` order (`inflight-add` first) already applies in agy.
 
 ## License
 

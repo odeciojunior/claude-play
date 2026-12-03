@@ -5460,7 +5460,9 @@ test('E37 T8 (S3-30): recordCmd drops prep above CMD_CAP, calls the callback onc
 });
 
 test('E37 T8 (S3-30, C4): a big red baseline gives approve commands without prep (spec,plan and final), under 6000 characters, one concern', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(bigPre, withSync(null, 'def5678')) });
+  // E81: the final approval is written after the branch gates, so they have to pass against the red baseline
+  const redGates = (l) => (/^E1:gates1-\d$/.test(l) ? { ...bigRed(), headSha: FULL('a2') } : undefined);
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(bigPre, both(redGates, withSync(null, 'def5678'))) });
   const cmds = approveCalls(x.calls);
   assert.ok(cmds.length >= 2, cmds.map((c) => c.label).join(' '));
   assert.ok(cmds.some((c) => c.prompt.includes('approve "/wt/E1" docs/plans/x-E1/ E1 spec,plan ')), cmds.map((c) => c.label).join(' '));
