@@ -4,7 +4,7 @@ Estratégia v1.7 -- 2026-12-03
 1. E95: drop-pending, supersede, measurement, release e now no roadmap.mjs, sem mudar o roadmap-release.js (DEC-050). Runs: executor. Approves: -. Depends on: -.
 2. E94: referências, operator.md e checklist de paridade. Runs: executor. Approves: -. Depends on: item 1.
 3. E96: progresso ao vivo, aviso de tests/ no preflight.mjs e permissões gravadas no diretório git comum. Runs: executor. Approves: -. Depends on: item 2.
-4. E97: candidato com G1 no Windows e G2 a G6, decisão do lote (DEC-008, DEC-039) e publicação. Runs: executor. Approves: dono. Depends on: item 3.
+4. E97: candidato com G1 no Windows e G2 a G6, revisão final, volta 2.10.1 e publicação 2.10.0 sob as condições da DEC-052 e a decisão do lote da DEC-055. Runs: executor. Approves: delegado. Depends on: item 3.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -33,7 +33,7 @@ Estratégia v1.7 -- 2026-12-03
 | E92 | na-branch | `docs/plans/pos-2-8-0-E92/spec.md`, `962f5f7`, `8cbb5c7` | Em release/pos-2.8.0; vai para main com o release |
 | E93 | na-branch | `docs/plans/pos-2-8-0-E93/spec.md`, `c49129a`, `3df3abf` | Em release/pos-2.8.0; vai para main com o release |
 | E94 | nao-iniciado | - | - |
-| E95 | spec | `docs/plans/pos-2-8-0-E95/spec.md` | Escrever spec e plano |
+| E95 | executando | `docs/plans/pos-2-8-0-E95/spec.md`, `6e4f9f3` | Implementar as tarefas do plano |
 | E96 | nao-iniciado | - | - |
 | E97 | nao-iniciado | - | - |
 | E98 | publicado | `e98-release`, `7284f08`, `8edbac1` | - |
