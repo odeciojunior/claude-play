@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E75 | E75 spec started no branch e75-metricas | `f0a704b` |
+| 2026-12-03 | E73 | branch e73-revisoes deleted (merged at f0a704b) | `f0a704b` |
+| 2026-12-03 | E73 | E73 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card; sliceNonce corrigido por recusa de runToken curto; roadmap-release.js intocado | `f0a704b` |
+| 2026-12-03 | E73 | Pré-merge verde na árvore d48b2ec: pares E73-T1 a T3, G2, G4, G5, G6 exit 0, G10 3082 testes, 0 falhas, 8 pulados, 68 s; revisão opus: suíte de onda longa demais passa a rodar o comando inteiro | `8707776` |
 | 2026-12-03 | E73 | E73 spec started no branch e73-revisoes | `cc2727d` |
 | 2026-12-03 | E72 | branch e72-commit deleted (merged at cc2727d) | `cc2727d` |
 | 2026-12-03 | E72 | E72 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `cc2727d` |
