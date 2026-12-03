@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E92 | DEC-045 recorded: teto do E92 850 pela subida única da trava a 286.500; nova rodada presa ao sha da marca; a spec volta ao autor | `decisions.md` |
 | 2026-12-03 | E92 | E92 spec started no branch e92-externo | `e23febc` |
 | 2026-12-03 | E91 | branch e91-medida deleted (merged at `e23febc`) | `e23febc` |
 | 2026-12-03 | E91 | Tokens de subagentes informados pela ferramenta: spec 153634, plano 156193, implementação 196829, revisão 133016, correções 76457; total 716129 | `docs/plans/pos-2-8-0-E91/plan.md` |
