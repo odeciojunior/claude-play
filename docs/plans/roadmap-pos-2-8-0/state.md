@@ -1,17 +1,17 @@
 Estratégia v1.5 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Start E71: captura no Windows acha o programa do PATH; reproduzir o 9009 antes. Runs: executor. Approves: delegado. Depends on: -.
-2. Start E72, depois E73, em série no coordinator.js. Runs: executor. Approves: delegado. Depends on: item 1.
-3. Rodar E75, E76 e E77 a E83, um card por vez, com pré-merge e G10. Runs: executor. Approves: delegado. Depends on: item 2.
+1. Start E72: passo do coordinator commitado por um script só. Runs: executor. Approves: delegado. Depends on: -.
+2. Start E73: revisões e portão de onda sem espera serial. Runs: executor. Approves: delegado. Depends on: item 1.
+3. Rodar E75, E76 e E77 a E83, um card por vez, com pré-merge. Runs: executor. Approves: delegado. Depends on: item 2.
 4. Rodar o G1 no Windows no fim das fases A e B. Runs: executor. Approves: delegado. Depends on: item 3.
 5. Fixar o candidato do E84 e pedir a publicação. Runs: delegado. Approves: dono. Depends on: item 4.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E71 | spec | `docs/plans/pos-2-8-0-E71/spec.md` | Escrever spec e plano; reproduzir o 9009 |
-| E72 | nao-iniciado | - | - |
+| E71 | na-branch | `docs/plans/pos-2-8-0-E71/spec.md`, `573cff7` | Em release/pos-2.8.0; vai para main com o release |
+| E72 | spec | `docs/plans/pos-2-8-0-E72/spec.md` | Escrever spec e plano |
 | E73 | nao-iniciado | - | - |
 | E74 | na-branch | `e74-pre-merge`, `d9bded9` | Em release/pos-2.8.0; o pré-merge roda antes de cada merge do modo Agent daqui em diante |
 | E75 | nao-iniciado | - | - |
@@ -55,7 +55,7 @@ Estratégia v1.5 -- 2026-12-03
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
-| e71-captura | viva | E71, captura no Windows |
+| e72-commit | viva | E72, commit do passo do coordinator |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)

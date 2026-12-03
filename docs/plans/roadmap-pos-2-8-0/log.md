@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E72 | E72 spec started no branch e72-commit | `573cff7` |
+| 2026-12-03 | E71 | branch e71-captura deleted (merged at 573cff7) | `573cff7` |
+| 2026-12-03 | E71 | E71 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `573cff7` |
+| 2026-12-03 | E71 | Pré-merge verde na árvore 05e9efe: par E71-T1, G2, G4, G6 exit 0, G10 3057 testes, 0 falhas, 8 pulados, 67 s; revisão opus achou saída de shim perdida (falso verde), corrigida | `54557cf` |
 | 2026-12-03 | E71 | E71 spec started no branch e71-captura | `e5204bd` |
 | 2026-12-03 | E74 | branch e74-pre-merge deleted (merged at d9bded9) | `d9bded9` |
 | 2026-12-03 | E100 | Critérios 3 e 4 do E100 conferidos como atendidos pelo delegado opus | `02eda7f` |
