@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E97 | E97 AC2: DEC-060 recorded, lote pago dispensado; candidato 2.10.0 em c3fd757 (container 3350 testes, 0 falhas) e volta 2.10.1 em 39c3544 | `c3fd757` |
 | 2026-12-03 | E97 | E97 execution started: versão 2.10.0, nota, decisão do lote e volta 2.10.1 | `1ad6be4` |
 | 2026-12-03 | E96 | branch e96-operador deleted (merged at `8c3688b`) | `8c3688b` |
 | 2026-12-03 | E96 | Tokens informados por agente: spec 118570, plano 130949, implementação 301112, revisão 112271 | `docs/plans/pos-2-8-0-E96/plan.md` |
