@@ -1051,6 +1051,88 @@ test('add-decision: --discarded, --contradicts, --revisit, scope contrato e recu
   refused(cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', 'x'.repeat(301), '--scope', 'local'), 'cell-too-long');
 });
 
+// ---------- E90 T2: add-decision --act, uma decisão por ato ----------
+
+const addAct = (dir, text, extra = [], deliverable = 'E1') =>
+  cli(dir, 'add-decision', '--deliverable', deliverable, '--decision', text, '--scope', 'local', '--act', 'R1', ...extra);
+
+test('E90 AC3: add-decision --act grava o marcador antes da frase de alcance e o mesmo ato com o mesmo texto é no-op', (t) => {
+  const f = makeFolder(t);
+  const r = addAct(f.dir, 'Use SQLite', ['--date', '2026-01-06', '--discarded', 'Postgres']);
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.result, { id: 'DEC-002', existing: false });
+  assert.deepEqual(r.output.changed, ['decisions.md']);
+  assert.equal(cellsOf(decLines(f.read('decisions.md'))[1])[3], 'Use SQLite. [R1] Scope: local.');
+  assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
+  const bytes = snapshot(f.dir);
+  const again = addAct(f.dir, 'Use  SQLite. Scope: local.', ['--discarded', 'MySQL']);
+  assert.equal(again.exitCode, 0, JSON.stringify(again.output.errors));
+  assert.deepEqual(again.output.result, { id: 'DEC-002', existing: true });
+  assert.deepEqual(again.output.changed, []);
+  assert.deepEqual(snapshot(f.dir), bytes);
+});
+
+test('E90 AC3: add-decision --act com texto novo reescreve a linha pendente do ato', (t) => {
+  const f = makeFolder(t);
+  addAct(f.dir, 'Use SQLite', ['--date', '2026-01-06', '--discarded', 'Postgres', '--revisit', 'later']);
+  const before = cellsOf(decLines(f.read('decisions.md'))[1]);
+  const r = addAct(f.dir, 'Use DuckDB', ['--discarded', 'SQLite', '--date', '2026-01-09']);
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.result, { id: 'DEC-002', existing: true });
+  assert.deepEqual(r.output.changed, ['decisions.md']);
+  const lines = decLines(f.read('decisions.md'));
+  assert.equal(lines.length, 2);
+  const after = cellsOf(lines[1]);
+  assert.deepEqual(after, before.map((c, i) => (i === 3 ? 'Use DuckDB. [R1] Scope: local.' : i === 4 ? 'SQLite' : c)));
+  assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
+  addAct(f.dir, 'Use LMDB');
+  assert.equal(cellsOf(decLines(f.read('decisions.md'))[1])[4], 'none stated');
+});
+
+test('E90 AC3: linha ratificada ou rejeitada do ato recebe DEC nova para texto novo e devolve a existente para o mesmo texto', (t) => {
+  for (const verb of [['ratify', 'DEC-002'], ['reject', 'DEC-002', '--decision', 'Use files']]) {
+    const f = makeFolder(t);
+    addAct(f.dir, 'Use SQLite');
+    const done = cli(f.dir, ...verb);
+    assert.equal(done.exitCode, 0, JSON.stringify(done.output.errors));
+    const bytes = snapshot(f.dir);
+    const same = addAct(f.dir, 'Use SQLite');
+    assert.deepEqual(same.output.result, { id: 'DEC-002', existing: true }, verb[0]);
+    assert.deepEqual(same.output.changed, [], verb[0]);
+    assert.deepEqual(snapshot(f.dir), bytes, verb[0]);
+    const old = decLines(f.read('decisions.md')).find((l) => l.startsWith('| DEC-002 '));
+    const fresh = addAct(f.dir, 'Use DuckDB');
+    assert.equal(fresh.exitCode, 0, JSON.stringify(fresh.output.errors));
+    assert.equal(fresh.output.result.existing, false, verb[0]);
+    assert.notEqual(fresh.output.result.id, 'DEC-002', verb[0]);
+    assert.ok(decLines(f.read('decisions.md')).includes(old), verb[0]);
+    // a pendente nova é a que se reescreve; o texto antigo continua achando a linha antiga
+    assert.deepEqual(addAct(f.dir, 'Use LMDB').output.result, { id: fresh.output.result.id, existing: true }, verb[0]);
+    assert.deepEqual(addAct(f.dir, 'Use SQLite').output.result, { id: 'DEC-002', existing: true }, verb[0]);
+  }
+});
+
+test('E90 AC3: o ato vale por entrega, não casa com linha sem marcador e --act inválido ou célula longa são recusados', (t) => {
+  const f = makeFolder(t);
+  assert.equal(addAct(f.dir, 'Use SQLite').output.result.id, 'DEC-002');
+  assert.deepEqual(addAct(f.dir, 'Use SQLite', [], 'E2').output.result, { id: 'DEC-003', existing: false });
+  const plain = () => cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', 'Use SQLite', '--scope', 'local').output.result;
+  assert.deepEqual(plain(), { id: 'DEC-004', existing: false });
+  assert.deepEqual(plain(), { id: 'DEC-004', existing: true });
+  const other = cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', 'Use SQLite', '--scope', 'local', '--act', 'R2.a_b-c');
+  assert.deepEqual(other.output.result, { id: 'DEC-005', existing: false });
+  const bytes = snapshot(f.dir);
+  for (const bad of ['R 1', 'R1]', 'a|b', '', 'R1\n']) {
+    const r = cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', 'Z', '--scope', 'local', '--act', bad);
+    assert.equal(r.exitCode, 2, JSON.stringify(bad));
+  }
+  // 298 sem o marcador, 303 com ele: recusado na linha nova (R3) e na reescrita da pendente (R1)
+  const long = 'x'.repeat(283);
+  for (const id of ['R3', 'R1']) refused(cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', long, '--scope', 'local', '--act', id), 'cell-too-long');
+  assert.deepEqual(snapshot(f.dir), bytes);
+  assert.equal(cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', long, '--scope', 'local').exitCode, 0);
+});
+
 test('AC4: add-pending e inflight-add são idempotentes; inflight-remove tira a linha; nenhum grava log', (t) => {
   const f = makeFolder(t, { mutate: { 'decisions.md': withDec2()['decisions.md'] } });
   const log = f.read('log.md');
