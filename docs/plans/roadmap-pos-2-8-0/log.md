@@ -3,6 +3,13 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E91 | E91 spec started no branch e91-medida | `a312978` |
+| 2026-12-03 | E90 | branch e90-revisao deleted (merged at `a312978`) | `a312978` |
+| 2026-12-03 | E90 | Tokens de subagentes informados pela ferramenta: spec 108985, plano 170602, implementação 286604, revisão 159860, correções 237451; total 963502 | `docs/plans/pos-2-8-0-E90/plan.md` |
+| 2026-12-03 | E90 | roadmap-release.js em 282714 caracteres LF (+724 do teto de 740 da DEC-044); reserva em 336 | `a312978` |
+| 2026-12-03 | E90 | Pré-merge verde na árvore 3ad6e06: G2, G4, G6 e G10 (3214 testes, 0 falhas, 8 pulados, 78 s); G5 verde; merge reusa a medida | `a312978` |
+| 2026-12-03 | E90 | Revisão opus: não liberava; o final-fix parava para sempre diante de decisão já em vigor, corrigido no .js porque o briefing contradizia o arquivo do agente (a retomada cuja nota cita um id de DEC volta a corrigir); mais três correções da revisão | `447dcac` |
+| 2026-12-03 | E90 | DEC-044 recorded: a peça 3 volta ao .js e o teto do E90 passa a 740, com o excedente tirado da reserva | `decisions.md` |
 | 2026-12-03 | E90 | E90 spec e plano commitados; execução iniciada | `b6e55da` |
 | 2026-12-03 | E90 | E90 spec started no branch e90-revisao | `b10de6b` |
 | 2026-12-03 | E89 | branch e89-cwd deleted (merged at `b10de6b`) | `b10de6b` |

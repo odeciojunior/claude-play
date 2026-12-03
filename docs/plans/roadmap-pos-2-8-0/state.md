@@ -1,8 +1,8 @@
 Estratégia v1.6 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Especificar e entregar o E90, teto de 550 caracteres LF no roadmap-release.js (DEC-041). Runs: executor. Approves: delegado. Depends on: -.
-2. Seguir E91, E92, E99 e E93, um card por vez com G10 (DEC-031, DEC-037), e fechar a fase com G1 no Windows. Runs: executor. Approves: delegado. Depends on: item 1.
+1. Especificar e entregar o E91, teto de 500 caracteres LF no roadmap-release.js (DEC-041). Runs: executor. Approves: delegado. Depends on: -.
+2. Seguir E92, E99 e E93, um card por vez com G10 (DEC-031, DEC-037), e fechar a fase com G1 no Windows. Runs: executor. Approves: delegado. Depends on: item 1.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -26,8 +26,8 @@ Estratégia v1.6 -- 2026-12-03
 | E87 | na-branch | `docs/plans/pos-2-8-0-E87/spec.md`, `b2f6aef`, `8f5c73e` | Em release/pos-2.8.0; vai para main com o release |
 | E88 | na-branch | `docs/plans/pos-2-8-0-E88/spec.md`, `69e1c00`, `27e0fee` | Em release/pos-2.8.0; vai para main com o release |
 | E89 | na-branch | `docs/plans/pos-2-8-0-E89/spec.md`, `ae8de5e`, `b10de6b` | Em release/pos-2.8.0; vai para main com o release |
-| E90 | executando | `docs/plans/pos-2-8-0-E90/spec.md`, `b6e55da` | Implementar as tarefas do plano |
-| E91 | nao-iniciado | - | - |
+| E90 | na-branch | `docs/plans/pos-2-8-0-E90/spec.md`, `b6e55da`, `a312978` | Em release/pos-2.8.0; vai para main com o release |
+| E91 | spec | `docs/plans/pos-2-8-0-E91/spec.md` | Escrever spec e plano |
 | E92 | nao-iniciado | - | - |
 | E93 | nao-iniciado | - | - |
 | E94 | nao-iniciado | - | - |
@@ -58,13 +58,16 @@ Estratégia v1.6 -- 2026-12-03
 - (executor) E88: a regra do trailer barra texto livre, mas aceita uma instrução no formato de trailer; uma lista de tokens permitidos fecharia (revisão do E88)
 - (executor) E89: a correção pós-sincronização (delta-fix) roda na worktree do entregável sem a linha CAPTURE (revisão do E89, achado 1)
 - (executor) E89: o braço final-fix-atual de tools/measure não tem a linha CAPTURE que o produto passou a enviar; recopiar antes de uma medição dessa etapa (revisão do E89, achado 3)
+- (executor) E90: qualquer id de DEC na nota desliga a parada antes do final-fix, e uma resposta sem id continua parando (resíduo do bloqueio da revisão)
+- (executor) E90: a regressão escapa quando o achado volta com outra redação e, com byId, um id reaproveitado acusa regressão falsa (revisão do E90, achado 5)
+- (executor) E90: reescrever uma DEC pendente por --act não atualiza o item de ratificação já gravado no state.md
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | release/pos-2.8.0 | viva | Branch de release; 2.9.0 publicada de 8edbac1; recebe as fases C e D |
-| e90-revisao | viva | E90: regressão de achados, final-fix com ruling pendente e rulings; teto de 550 LF no roadmap-release.js (DEC-041) |
+| e91-medida | viva | E91: violações agrupadas, medição vazia, notes e falhas de registro; teto de 500 LF no roadmap-release.js (DEC-041) |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
