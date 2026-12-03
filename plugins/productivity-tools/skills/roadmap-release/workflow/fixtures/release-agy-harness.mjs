@@ -351,7 +351,8 @@ const finalCalls = (calls) => calls.filter((c) => c.role === 'final-reviewer');
 const fwd = (p) => p.replace(/\\/g, '/');
 const planAnswers = (repo, text) => ({ 'plan-author': authorWrites(path.join(artDir(repo, 'E1'), 'plan.md'), text), 'plan-review': REVIEW_OK({ measuredPlanBlob: gitBlob(text) }) });
 
-const TAP_GATE = { name: 'tests', cmd: 'env -u NODE_TEST_CONTEXT node --test --test-reporter=tap tests/', kind: 'tests' };
+// The shell expands the glob: Node 22 loads a directory argument (`tests/`) as a module and runs no test.
+const TAP_GATE = { name: 'tests', cmd: 'env -u NODE_TEST_CONTEXT node --test --test-reporter=tap tests/*.test.mjs', kind: 'tests' };
 const TAP_CONFIG = { gates: [TAP_GATE], projectContext: 'sample' };
 const RETIRED = { file: 'tests/x.test.mjs', name: 'retired', why: 'retired on purpose', gate: 'tests' };
 const FLOOR_REFUSED = '. Declare them in removedTests and resume, or restore them';
