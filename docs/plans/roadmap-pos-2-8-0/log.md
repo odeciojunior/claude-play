@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E84 | DEC-040 recorded: publicar os commits como estão; sem a linha de sessão daqui em diante | `decisions.md` |
+| 2026-12-03 | E84 | Branch volta/productivity-tools-2.9.1 (conteúdo da 2.8.0): G1 no Windows com 3007 testes, 3005 passaram, 0 falhas, 2 pulados (1571448 ms); G2 a G6 verdes | `93f184b` |
+| 2026-12-03 | E84 | Revisão final adversarial do candidato (opus): libera com correções; duas afirmações sobre o agy e o reviewTier null corrigidos antes do G1 | `80cd65d` |
+| 2026-12-03 | E84 | Candidato 2.9.0: G1 no Windows com 3134 testes, 3132 passaram, 0 falhas, 2 pulados (1373176 ms); G2 58 OK; G3 15 OK; G4, G5 e G6 verdes; checker 0 erros | `80cd65d` |
 | 2026-12-03 | - | Tokens de subagentes na fase B, em milhares: E77 380, E78 183, E79 437, E80 418, E81 633, E82 47, E83 427; sessão principal não medida | `log.md` |
 | 2026-12-03 | E84 | E84 execution started: versão 2.9.0 e nota de atualização no release | `9330019` |
 | 2026-12-03 | E84 | DEC-039 recorded: lote pago dispensado para a 2.9.0 pelo delegado opus | `decisions.md` |
