@@ -1106,6 +1106,15 @@ const COMMANDS = {
         if (blqs.length === 1 && blqs[0] === blq && idsIn(it.text, /\bDEC-\d+\b/g).length === 0) stateEdits.push({ op: 'remove', line: it.start, end: it.end });
       }
     }
+    // the note prefix block-open wrote comes off; any other citation of the blocker is still refused below
+    const marks = [`bloqueado por ${blq}; `, `blocked by ${blq}; `];
+    for (const row of inflightRows(ctx).rows) {
+      const mark = marks.find((m) => row.cells[2].startsWith(m));
+      if (!mark) continue;
+      const cells = [...row.cells];
+      cells[2] = cells[2].slice(mark.length);
+      stateEdits.push({ op: 'replace', line: row.line, text: serializeRow(cells) });
+    }
     const cited = [];
     normLines(applyEdits(rawText(ctx, 'state'), stateEdits)).forEach((l, i) => {
       if (citeRe.test(l)) cited.push(`${ctx.roadmap.paths.state}:${i + 1}`);

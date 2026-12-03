@@ -926,6 +926,68 @@ test('E81 AC4/C3: block-open em pasta pt prefixa em português e corta a nota an
   assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
 });
 
+const openE1 = (dir) => {
+  const r = cli(dir, 'block-open', '--what', 'Vendor', '--affects', 'E1', '--unblocks', 'ok', '--date', '2026-01-05');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+};
+const closeBlq1 = (dir) => cli(dir, 'block-close', 'BLQ-1', '--how', 'x', '--date', '2026-01-06');
+const inflightNote = (f, branch) => splitRow(lineSplit(f.read('state.md')).find((l) => l.startsWith(`| ${branch} |`)))[2];
+
+test('E93 peça 4: block-close tira o prefixo do próprio BLQ da nota inflight', (t) => {
+  const f = makeFolder(t, { mutate: { 'state.md': INFLIGHT(['| feat/E1 | live | E1 em execução pelo release |']) } });
+  openE1(f.dir);
+  assert.equal(inflightNote(f, 'feat/E1'), 'blocked by BLQ-1; E1 em execução pelo release');
+  const r = closeBlq1(f.dir);
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.result, { id: 'BLQ-1', restored: ['E1'] });
+  assert.equal(inflightNote(f, 'feat/E1'), 'E1 em execução pelo release');
+});
+
+test('E93 peça 4: em pasta pt o prefixo em português também sai', (t) => {
+  const f = makeFolder(t, { mutate: { 'state.md': INFLIGHT(['| feat/E1 | live | E1 em execução pelo release |']) } });
+  const cfgFile = path.join(f.dir, 'roadmap.config.json');
+  const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  cfg.language = 'pt-BR';
+  fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
+  openE1(f.dir);
+  assert.equal(inflightNote(f, 'feat/E1'), 'bloqueado por BLQ-1; E1 em execução pelo release');
+  const r = closeBlq1(f.dir);
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.equal(inflightNote(f, 'feat/E1'), 'E1 em execução pelo release');
+});
+
+// Linha inflight escrita depois do block-open: antes dele, a citação mudaria o número do BLQ aberto.
+const appendInflight = (f, row) =>f.write('state.md', f.read('state.md').replace('<!-- /roadmap:inflight -->', `${row}\n<!-- /roadmap:inflight -->`));
+
+test('E93 peça 4: o prefixo sai também de linha com status deleted', (t) => {
+  const f = makeFolder(t);
+  openE1(f.dir);
+  appendInflight(f, '| feat/old | deleted | blocked by BLQ-1; E1 old work |');
+  const r = closeBlq1(f.dir);
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.equal(inflightNote(f, 'feat/old'), 'E1 old work');
+});
+
+test('E93 peça 4/C5: o prefixo de BLQ-10 fica; só o prefixo exato de BLQ-1 sai', (t) => {
+  const other = 'blocked by BLQ-10; E2 waits';
+  const f = makeFolder(t, { mutate: { 'state.md': INFLIGHT(['| feat/E1 | live | E1 work |']) } });
+  openE1(f.dir);
+  appendInflight(f, `| feat/E2 | live | ${other} |`);
+  const r = closeBlq1(f.dir);
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.equal(inflightNote(f, 'feat/E1'), 'E1 work');
+  assert.equal(inflightNote(f, 'feat/E2'), other);
+});
+
+test('E93 peça 4: BLQ-1 no meio de uma nota continua blocker-cited e nada muda', (t) => {
+  const f = makeFolder(t);
+  openE1(f.dir);
+  appendInflight(f, '| feat/side | live | waits, blocked by BLQ-1; later |');
+  const before = snapshot(f.dir);
+  refused(closeBlq1(f.dir), 'blocker-cited');
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
 test('prune remove ramo removido e item donot de bloqueio inexistente, sem log; repetir é no-op', (t) => {
   const f = makeFolder(t, {
     mutate: {
