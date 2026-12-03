@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E94 | E94 spec e plano commitados; execução iniciada | `4a2aa9d` |
 | 2026-12-03 | E94 | E94 spec started no branch e94-referencias | `d6d4517` |
 | 2026-12-03 | E95 | branch e95-cli deleted (merged at `d6d4517`) | `d6d4517` |
 | 2026-12-03 | E95 | Tokens informados por agente, último valor: spec 119007, plano 156072, implementação 285003, revisão 123640; valores de agente retomado parecem acumulados | `docs/plans/pos-2-8-0-E95/plan.md` |
