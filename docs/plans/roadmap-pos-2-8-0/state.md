@@ -1,8 +1,8 @@
 Estratégia v1.6 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Especificar e entregar o E89, teto de 350 caracteres LF no roadmap-release.js (DEC-041). Runs: executor. Approves: delegado. Depends on: -.
-2. Seguir E90, E91, E92, E99 e E93, um card por vez com G10 (DEC-031, DEC-037), e fechar a fase com G1 no Windows. Runs: executor. Approves: delegado. Depends on: item 1.
+1. Especificar e entregar o E90, teto de 550 caracteres LF no roadmap-release.js (DEC-041). Runs: executor. Approves: delegado. Depends on: -.
+2. Seguir E91, E92, E99 e E93, um card por vez com G10 (DEC-031, DEC-037), e fechar a fase com G1 no Windows. Runs: executor. Approves: delegado. Depends on: item 1.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -25,8 +25,8 @@ Estratégia v1.6 -- 2026-12-03
 | E86 | na-branch | `docs/plans/pos-2-8-0-E86/spec.md`, `935e5fc`, `197d745` | Em release/pos-2.8.0; vai para main com o release |
 | E87 | na-branch | `docs/plans/pos-2-8-0-E87/spec.md`, `b2f6aef`, `8f5c73e` | Em release/pos-2.8.0; vai para main com o release |
 | E88 | na-branch | `docs/plans/pos-2-8-0-E88/spec.md`, `69e1c00`, `27e0fee` | Em release/pos-2.8.0; vai para main com o release |
-| E89 | executando | `docs/plans/pos-2-8-0-E89/spec.md`, `ae8de5e` | Implementar as tarefas do plano |
-| E90 | nao-iniciado | - | - |
+| E89 | na-branch | `docs/plans/pos-2-8-0-E89/spec.md`, `ae8de5e`, `b10de6b` | Em release/pos-2.8.0; vai para main com o release |
+| E90 | spec | `docs/plans/pos-2-8-0-E90/spec.md` | Escrever spec e plano |
 | E91 | nao-iniciado | - | - |
 | E92 | nao-iniciado | - | - |
 | E93 | nao-iniciado | - | - |
@@ -56,13 +56,15 @@ Estratégia v1.6 -- 2026-12-03
 - (executor) E87: o texto de stopForPerson ainda promete pedir de novo a autorização quando a resposta muda o plano, o que já não vale para tarefa commitada e intacta (revisão do E87, achado 4)
 - (executor) E87: plano em andamento com tarefa commitada recusada por test-first-no-test só sai editando o plan.md à mão, e nenhum doNow diz isso (revisão do E87, achado 3)
 - (executor) E88: a regra do trailer barra texto livre, mas aceita uma instrução no formato de trailer; uma lista de tokens permitidos fecharia (revisão do E88)
+- (executor) E89: a correção pós-sincronização (delta-fix) roda na worktree do entregável sem a linha CAPTURE (revisão do E89, achado 1)
+- (executor) E89: o braço final-fix-atual de tools/measure não tem a linha CAPTURE que o produto passou a enviar; recopiar antes de uma medição dessa etapa (revisão do E89, achado 3)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | release/pos-2.8.0 | viva | Branch de release; 2.9.0 publicada de 8edbac1; recebe as fases C e D |
-| e89-cwd | viva | E89: comandos dos agentes com cwd e briefing sem falso BASELINE; teto de 350 LF no roadmap-release.js (DEC-041) |
+| e90-revisao | viva | E90: regressão de achados, final-fix com ruling pendente e rulings; teto de 550 LF no roadmap-release.js (DEC-041) |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |

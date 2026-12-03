@@ -3,6 +3,13 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E90 | E90 spec started no branch e90-revisao | `b10de6b` |
+| 2026-12-03 | E89 | branch e89-cwd deleted (merged at `b10de6b`) | `b10de6b` |
+| 2026-12-03 | E89 | Tokens de subagentes informados pela ferramenta: 544609 (spec, plano, implementação retomada e revisão) | `docs/plans/pos-2-8-0-E89/plan.md` |
+| 2026-12-03 | E89 | roadmap-release.js em 281990 caracteres LF (+277 do teto de 350); sobra de 73 vai para a reserva da DEC-041, agora 510 | `b10de6b` |
+| 2026-12-03 | E89 | Pré-merge verde na árvore 72fe77a: G2, G4, G6 e G10 (3193 testes, 0 falhas, 8 pulados, 82 s); G5 verde; merge reusa a medida | `b10de6b` |
+| 2026-12-03 | E89 | DEC-043 recorded: REQ-030 descartado, PT-041 não reproduzido; o critério 5 não se aplica e fica sem código | `decisions.md` |
+| 2026-12-03 | E89 | Revisão opus: aprovado para o merge, sem correção obrigatória; o implementador foi retomado depois de um reinício do Windows | `bbcd65a` |
 | 2026-12-03 | E89 | E89 spec e plano commitados; execução iniciada | `ae8de5e` |
 | 2026-12-03 | E89 | E89 spec started no branch e89-cwd | `27e0fee` |
 | 2026-12-03 | E88 | branch e88-config deleted (merged at `27e0fee`) | `27e0fee` |

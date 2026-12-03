@@ -32,7 +32,7 @@
 | REQ-027 | testFirstGap isenta, por marca no plano, verificação, medição interna e teste de conformidade (P27, PT-002, PT-003, PT-022) | functional | SRC-02, SRC-08 | E87 | coberto |
 | REQ-028 | Rever a escada haiku/sonnet das cópias plan-load2 e discovery-retry3 (P28, #20) | functional | SRC-02, SRC-06, DEC-011 | - | fora-de-escopo: DEC-011: gatilho da decisão 019 do pós-2.6.0 não disparou e a mudança altera chamadas contadas |
 | REQ-029 | O config gerado honra locks e não força maxParallel 1 (P29) | functional | SRC-02, SRC-08 | E88 | coberto |
-| REQ-030 | O comando longo do script-runner sai de inline e vai em arquivo, só se a falha do PT-041 for reproduzida (P30, #36) | functional | SRC-02, SRC-06, DEC-010 | E89 | coberto |
+| REQ-030 | O comando longo do script-runner sai de inline e vai em arquivo, só se a falha do PT-041 for reproduzida (P30, #36) | functional | SRC-02, SRC-06, DEC-010, DEC-043 | E89 | fora-de-escopo: DEC-043: PT-041 não reproduzido sem gasto pago; reabre com falha real registrada |
 | REQ-031 | O prompt do task-fix leva --cwd e pede o JSON de exit e sha256 (P31, PT-005) | functional | SRC-02, SRC-08 | E89 | coberto |
 | REQ-032 | O briefing da worktree deixa de chamar o BASE do alvo de BASELINE (P32, PT-006) | functional | SRC-02, SRC-08 | E89 | coberto |
 | REQ-033 | O workflow checa regressão contra achados anteriores antes de esgotar MAXFIX (P33, PT-007) | functional | SRC-02, SRC-08 | E90 | coberto |
