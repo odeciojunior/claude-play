@@ -114,6 +114,40 @@ const isHumanUser = (o) =>
   !o.isMeta &&
   !(Array.isArray(o.message?.content) && o.message.content.some((b) => b?.type === 'tool_result'));
 
+// Each tool_use counts once, even when its message was streamed into several lines.
+function toolUsesOf(lines) {
+  const byId = new Map();
+  for (const o of lines) {
+    if (o?.type !== 'assistant' || !Array.isArray(o.message?.content)) continue;
+    for (const b of o.message.content) {
+      if (b?.type !== 'tool_use') continue;
+      const id = b.id ?? `${o.message.id ?? o.requestId}:${byId.size}`;
+      if (!byId.has(id)) byId.set(id, b);
+    }
+  }
+  return [...byId.values()];
+}
+
+function addCounts(dst, src) {
+  for (const [k, n] of Object.entries(src)) dst[k] = (dst[k] ?? 0) + n;
+}
+
+function countByName(blocks) {
+  const out = {};
+  for (const b of blocks) addCounts(out, { [b.name]: 1 });
+  return out;
+}
+
+// Widens span ({ min, max } in ms, or null) with the valid timestamps of the lines.
+function widenSpan(span, lines) {
+  for (const o of lines) {
+    const t = typeof o?.timestamp === 'string' ? Date.parse(o.timestamp) : NaN;
+    if (Number.isNaN(t)) continue;
+    span = span ? { min: Math.min(span.min, t), max: Math.max(span.max, t) } : { min: t, max: t };
+  }
+  return span;
+}
+
 function measureAgent(lines, prices) {
   const votes = {};
   const counters = newCounters();
@@ -148,24 +182,16 @@ function measureMain(lines, prices) {
     addTokens(acc.tokens, t);
     addCost(acc, costOf(t, fam, prices), fam);
   }
-  // Each Agent/Task tool_use counts once, even when its message was streamed into several lines.
-  const seen = new Set();
+  const uses = toolUsesOf(main);
   const agentCalls = {};
-  for (const o of main) {
-    if (o.type !== 'assistant' || !Array.isArray(o.message?.content)) continue;
-    for (const b of o.message.content) {
-      if (b?.type !== 'tool_use' || (b.name !== 'Agent' && b.name !== 'Task')) continue;
-      const id = b.id ?? `${o.message.id ?? o.requestId}:${seen.size}`;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const k = b.input?.model ?? 'default';
-      agentCalls[k] = (agentCalls[k] ?? 0) + 1;
-    }
+  for (const b of uses) {
+    if (b.name === 'Agent' || b.name === 'Task') addCounts(agentCalls, { [b.input?.model ?? 'default']: 1 });
   }
   const promptBytes = main
     .filter(isHumanUser)
     .reduce((n, o) => n + Buffer.byteLength(textOf(o.message?.content), 'utf8'), 0);
-  return { turns: msgs.length, agentCalls, promptBytes, tokens: acc.tokens, cost: acc.cost, unpriced: acc.unpriced };
+  const toolCalls = countByName(uses);
+  return { turns: msgs.length, agentCalls, toolCalls, promptBytes, tokens: acc.tokens, cost: acc.cost, unpriced: acc.unpriced };
 }
 
 // Role of an agent from its label (meta.description); rules in the order of the spec table.
@@ -296,28 +322,37 @@ export function extract({ root, sessions, runs, prices }) {
     const r = {
       run,
       sessions: sids,
+      duration_ms: null, // sum over sessions of last minus first timestamp; pauses between sessions do not count
+      toolCalls: {}, // by tool name, main context plus agents
       roles: {},
       agents: {}, // per normalized label: { calls, model } (model = dominant family over its agents)
       total: newCounters(),
       reviewRounds: { loops: {}, extra: 0, extraAgents: newCounters() },
       fixAgents: newCounters(), // fix agents outside the task loop (conditional work)
       tasks: { count: 0, loop: newCounters() },
-      main: { turns: 0, agentCalls: {}, promptBytes: 0, tokens: emptyTokens(), cost: null },
+      main: { turns: 0, agentCalls: {}, toolCalls: {}, promptBytes: 0, tokens: emptyTokens(), cost: null },
     };
     const taskIds = new Set();
     const famTally = {};
     for (const sid of sids) {
       const s = bySid.get(sid);
       if (!s) continue;
-      const m = measureMain(readJsonl(s.file), prices);
+      const mainLines = readJsonl(s.file);
+      const m = measureMain(mainLines, prices);
+      let span = widenSpan(null, mainLines);
+      addCounts(r.main.toolCalls, m.toolCalls);
+      addCounts(r.toolCalls, m.toolCalls);
       r.main.turns += m.turns;
       r.main.promptBytes += m.promptBytes;
       addTokens(r.main.tokens, m.tokens);
       if (m.cost !== null) r.main.cost = (r.main.cost ?? 0) + m.cost;
-      for (const [k, n] of Object.entries(m.agentCalls)) r.main.agentCalls[k] = (r.main.agentCalls[k] ?? 0) + n;
+      addCounts(r.main.agentCalls, m.agentCalls);
       for (const f of m.unpriced) unpricedAll.add(f);
       for (const a of listAgents(s.dir)) {
-        const c = measureAgent(readJsonl(a.file), prices);
+        const lines = readJsonl(a.file);
+        span = widenSpan(span, lines);
+        addCounts(r.toolCalls, countByName(toolUsesOf(lines)));
+        const c = measureAgent(lines, prices);
         const role = classifyRole(a.meta.description, { workflow: a.workflow, agentType: a.meta.agentType });
         r.roles[role] ??= { ...newCounters(), agents: 0 };
         addCounters(r.roles[role], c);
@@ -341,6 +376,7 @@ export function extract({ root, sessions, runs, prices }) {
           addCounters(r.tasks.loop, c);
         }
       }
+      if (span) r.duration_ms = (r.duration_ms ?? 0) + (span.max - span.min);
     }
     r.tasks.count = taskIds.size;
     r.reviewRounds.extra = Object.values(r.reviewRounds.loops).reduce((n, max) => n + (max - 1), 0);
