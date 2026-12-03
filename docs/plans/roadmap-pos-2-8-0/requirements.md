@@ -113,4 +113,6 @@
 | REQ-108 | No modo Agent, a medida do branch vale para o pós-merge quando a árvore do merge é igual à validada | functional | SRC-11, DEC-031 | E74 | coberto |
 | REQ-109 | O roadmap-release não repete os gates no pós-merge de árvore idêntica sem merge-fix e consulta o run-record antes da medida antecipada | functional | SRC-11, DEC-031 | E99 | coberto |
 | REQ-110 | A concorrência do node --test no G1 é decidida por medida | measurement | SRC-11, DEC-033 | E98 | coberto |
+| REQ-111 | O gate por card roda o G1 inteiro num container Linux local, e o G1 no Windows roda no fim de cada fase e na publicação | constraint | SRC-12, DEC-037 | E100 | coberto |
+| REQ-112 | Os testes passam no Linux, com causa registrada para cada falha corrigida ou pulada por plataforma | functional | SRC-12, DEC-037 | E100 | coberto |
 <!-- /roadmap:requirements -->

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -90,12 +91,14 @@ function sandbox({ plan = readFileSync(FIXTURE_PLAN, 'utf8'), commits = 'per-ste
 const readState = (sb) => JSON.parse(readFileSync(sb.stateFile, 'utf8'));
 // The proofs prefix the way coordinator.js builds it: sanitized id (55 chars) + '_' + fnv1a(id|path).
 const proofPrefix = (st, bad = /[^A-Za-z0-9._-]/g) => String(st.plan.id).replace(bad, '_').slice(0, 55) + '_' + fnv1a(String(st.plan.id) + '|' + st.plan.path);
-let tokenSeq = 0;
+// The shape of `progress.mjs token` (32 hex). The coordinator pads the slice nonce to the length of the run token, so a
+// token built from process.pid (2 or 3 digits in a Linux container) is too short and the slices of one read differ in size.
+const runToken = () => randomBytes(16).toString('hex');
 const launchArgs = (sb, over = {}) => ({
   plan: sb.planFile.replace(/\\/g, '/'),
   state: sb.stateFile.replace(/\\/g, '/'),
   progress: PROGRESS,
-  runToken: `tok-${process.pid}-${++tokenSeq}`,
+  runToken: runToken(),
   test: `node ${shq(sb.check)}`,
   ...over,
 });

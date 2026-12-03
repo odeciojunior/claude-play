@@ -3,6 +3,20 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E100 | branches e100-runner e e100-linux deleted (merged at 02eda7f) | `02eda7f` |
+| 2026-12-03 | E98 | Critérios 2 a 5 do E98 conferidos como atendidos pelo delegado opus; a décima falha do G1 Linux em 7284f08 era o AC5 do capture, corrigido no E100 | `02eda7f` |
+| 2026-12-03 | E100 | E100 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada (DEC-031); revisão opus aprovou; critérios comparados: o card foi o critério | `02eda7f` |
+| 2026-12-03 | E100 | Gates na árvore ec30af0: G1 Windows 3022/3020/0/2, 1434668 ms; G10 3022 testes, 3016 pass, 0 fail, 6 skip, 77,9 s; G2 58 OK, G3 15 OK, G4 e G6 passam, G5 exit 0 | `39fcf9d` |
+| 2026-12-03 | E100 | E100 execution started | `e100-runner` |
+| 2026-12-03 | E98 | branches e98-release e e98-coord deleted (merged at 7284f08); E98 criteria compared: o card foi o próprio critério, sem spec separada | `7284f08` |
+| 2026-12-03 | E98 | E98 merged into release/pos-2.8.0; fora de docs a árvore é a validada; G1 Linux no merge: 3007 testes, 2991 pass, 10 fail já conhecidas, 6 skip, 49230 ms | `7284f08` |
+| 2026-12-03 | E98 | G1 Windows na árvore 3c1871d: 3007/3005/0/2, 1323571 ms, sem estouro de tempo, nomes iguais aos da base; G2 58 OK, G3 15 OK, G4 e G6 passam, G5 exit 0 | `4332c04` |
+| 2026-12-03 | E100 | strategy v1.5: absorve DEC-038, execução híbrida; sondagem: git status em montagem do disco Windows 12,9 s contra 30 ms no clone do container | `../2026-11-30-roadmap-pos-2-8-0.md` |
+| 2026-12-03 | - | strategy v1.4: absorve DEC-034 a DEC-037; card E100; DEC-030 e DEC-033 substituídas | `../2026-11-30-roadmap-pos-2-8-0.md` |
+| 2026-12-03 | E98 | Teto de criação de processos no Windows medido: cerca de 50/s com 1 a 16 trabalhadores; concorrência fica no padrão | `../../reports/2026-12-03-investigacao-teto-processos.md` |
+| 2026-12-03 | E98 | G1 num container Linux em 4332c04: 3007 testes, 2992 pass, 9 fail só de plataforma (iguais às de 99f73b4), 6 skip, teste de 59 s | `4332c04` |
+| 2026-12-03 | - | DEC-035 recorded: segundo escalonamento ao fable quando o opus não resolver ou não trouxer ganho expressivo | `decisions.md` |
+| 2026-12-03 | E98 | E98: G1 na árvore ca521a2 com 9 falhas por ETIMEDOUT (3007 testes, 2996 pass), 1464855 ms; nomes iguais aos da base; causa em análise pelo delegado opus | `99f73b4` |
 | 2026-12-03 | E98 | E98 execution started | `e98-release` |
 | 2026-12-03 | - | Linha de base com duração por teste em d27412e: G1 3007/3005/0/2, 1713073 ms; 139 testes de release agy e 36 de coordinator agy | `d27412e` |
 | 2026-12-03 | - | DEC-034 recorded: o que pediria o dono passa ao delegado opus, pelo objetivo definido pelo dono | `decisions.md` |
