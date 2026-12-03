@@ -119,7 +119,7 @@ test('agy-routing is pure', () => {
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { readDataBlock, replaceDataBlock } from '../lib/data-block.mjs';
-import { checkPlan, SCHEMA, main } from './plan-tool.mjs';
+import { checkPlan, SCHEMA, main, summarizePlan, formatPlanSummary } from './plan-tool.mjs';
 import { checkSpec, checkRecords, checkRemovedTests } from './spec-tool.mjs';
 
 const PLAN_PATH = path.join(HERE, 'fixtures', 'plan-tool', 'plan.md');
@@ -1078,7 +1078,7 @@ test('E20: plan summary lists tasks with the route of each', () => {
   const data = readDataBlock(PLAN_TEXT).data;
   const rowOf = (t) => {
     const ro = route(t, { hasDependents: data.tasks.some((o) => o.deps.includes(t.n)) });
-    return `| ${t.n} | ${t.title} | ${t.deps.join(', ')} | ${ro.tier} | ${ro.effort} | ${ro.reviewTier} | ${t.external} |`;
+    return `| ${t.n} | ${t.title} | ${t.deps.join(', ')} | ${ro.tier} | ${ro.effort} | ${ro.gate ? ro.reviewTier : '-'} | ${t.external} |`;
   };
   const t1 = data.tasks.find((t) => t.n === 1);
   assert.ok(r.stdout.includes(rowOf(t1)), rowOf(t1));
@@ -1201,4 +1201,42 @@ test('--no-spec with --spec is a usage error (exit 2)', () => {
 
 test('without --no-spec the default check still passes', () => {
   assert.equal(runCli(['check', PLAN_PATH]).status, 0);
+});
+
+// ---- E73 T1: waveTest e revisão só com portão ----
+test('E73 AC2: summary shows no review tier for a step without gate', () => {
+  const data = readDataBlock(PLAN_TEXT).data;
+  const routes = data.tasks.map((t) => ({ t, ro: route(t, { hasDependents: data.tasks.some((o) => o.deps.includes(t.n)) }) }));
+  const open = routes.find((x) => !x.ro.gate);
+  const gated = routes.find((x) => x.ro.gate);
+  assert.ok(open && gated, 'the example plan has a step with gate and one without');
+  const s = summarizePlan(data);
+  assert.equal(s.tasks.find((t) => t.n === open.t.n).reviewTier, null);
+  assert.equal(s.tasks.find((t) => t.n === gated.t.n).reviewTier, gated.ro.reviewTier);
+  const table = formatPlanSummary(s);
+  const rowOf = ({ t, ro }, review) => `| ${t.n} | ${t.title} | ${t.deps.join(', ')} | ${ro.tier} | ${ro.effort} | ${review} | ${t.external} |`;
+  assert.ok(table.includes(rowOf(open, '-')), rowOf(open, '-'));
+  assert.ok(table.includes(rowOf(gated, gated.ro.reviewTier)), rowOf(gated, gated.ro.reviewTier));
+});
+
+test('E73 C5: waveTest without {files}, empty or not a string is a check error', () => {
+  for (const bad of ['npm test', '', 5, null, ['{files}']]) {
+    const r = check(mutate((d) => { d.waveTest = bad; }));
+    const e = r.errors.find((x) => x.ref === 'waveTest');
+    assert.equal(e && e.code, 'field-type', JSON.stringify(bad));
+  }
+});
+
+test('E73 waveTest: known field, carried by emit and leanEmit only when declared', () => {
+  const cmd = 'node --test {files}';
+  const text = mutate((d) => { d.waveTest = cmd; });
+  const r = check(text);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.warnings, []);
+  const full = emit(text).out;
+  assert.equal(full.plan.waveTest, cmd);
+  const lean = leanEmit(full);
+  assert.equal(lean.plan.waveTest, cmd);
+  assert.equal(lean.digest, planDigest({ plan: lean.plan, source: lean.source }));
+  assert.ok(!('waveTest' in leanEmit(emit(PLAN_TEXT).out).plan));
 });
