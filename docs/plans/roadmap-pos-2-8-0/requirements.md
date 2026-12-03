@@ -103,7 +103,7 @@
 | REQ-098 | roadmap.mjs ganha supersede (P55, #38 item 2) | functional | SRC-02, SRC-06, DEC-017 | E95 | coberto |
 | REQ-099 | roadmap.mjs ganha o comando release (P55, #38 item 2) | functional | SRC-02, SRC-06, DEC-017 | E95 | coberto |
 | REQ-100 | roadmap.mjs ganha o comando now (P55, #38 item 2) | functional | SRC-02, SRC-06, DEC-017 | E95 | coberto |
-| REQ-101 | Cada card com par no agy registra a lacuna na seção Open gaps do README do productivity-tools | functional | SRC-01, SRC-03, DEC-004 | E77, E78, E79, E80, E83, E99, E72 | coberto |
+| REQ-101 | Cada card com par no agy registra a lacuna na seção Open gaps do README do productivity-tools | functional | SRC-01, SRC-03, DEC-004 | E72, E73, E77, E78, E79, E80, E81, E83, E86, E87, E88, E89, E90, E91, E92, E99 | coberto |
 | REQ-102 | human-input grava a decisão do dono com origem do dono (P12, C2, #32) | functional | SRC-02, SRC-03, SRC-06 | E78 | coberto |
 | REQ-103 | O comando de shell fora de CAPTURE leva --cwd e pede o JSON de exit e sha256 (P31, PT-029) | functional | SRC-02, SRC-08 | E89 | coberto |
 | REQ-104 | tools/measure/session-metrics.mjs grava a contagem de chamadas por ferramenta (P8, R8) | measurement | SRC-02, SRC-07, SRC-09 | E75 | coberto |

@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | - | pendências retiradas: resolvidas em dc52940 e 6dbe527, risco aceito do E77, agy já no README, tamanho do coordinator coberto pela DEC-042; as demais movidas para E87, E91, E92, E93 e E96 | `state.md` |
+| 2026-12-03 | - | estratégia v1.6 escrita, aprovada pelo delegado (opus, DEC-034) | `../2026-11-30-roadmap-pos-2-8-0.md` |
+| 2026-12-03 | - | DEC-041 e DEC-042 recorded: tetos por card do roadmap-release.js e orçamento do coordinator.js | `decisions.md` |
+| 2026-12-03 | - | critérios de saída das fases A e B conferidos com evidência pelo delegado (opus): f6bb76d, 9330019 e publicação | `8edbac1` |
 | 2026-12-03 | E73 | pendência do sliceNonce retirada: o coordinator recusa runToken com menos de 16 caracteres desde o E73 | `f0a704b` |
 | 2026-12-03 | - | removido de não fazer agora: começar card das fases C e D (E84 publicado) | `DEC-008` |
 | 2026-12-03 | E84 | E84 criteria compared: none changed (sem spec; aceite do card cumprido: G1 no candidato, DEC-039, cache e comentário) | `../2026-11-30-roadmap-pos-2-8-0.md` |

@@ -1,8 +1,8 @@
-Estratégia v1.5 -- 2026-12-03
+Estratégia v1.6 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Revisar o fim das fases A e B (estratégia v1.6) e a folga do roadmap-release.js para a série das fases C e D. Runs: delegado (opus). Approves: delegado. Depends on: -.
-2. Abrir a fase C pelo E86. Runs: executor. Approves: delegado. Depends on: item 1.
+1. Abrir a fase C pelo E86, teto de 450 caracteres LF no roadmap-release.js (DEC-041). Runs: executor. Approves: delegado. Depends on: -.
+2. Seguir E87, E88, E89, E90, E91, E92, E99 e E93, um card por vez com G10 (DEC-031, DEC-037), e fechar a fase com G1 no Windows. Runs: executor. Approves: delegado. Depends on: item 1.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -46,20 +46,9 @@ Estratégia v1.5 -- 2026-12-03
 - (dono) As fontes SRC-07 e SRC-08 ficam fora do git: worktrees não as enxergam; limpar e commitar se um card precisar delas
 - (dono) Acoplamento agy: pedir explicitamente se quiser portar C1, C2, C3a, C3b e C4 (DEC-004)
 - (executor) tools/gate: matar o processo no container no Ctrl+C; Docker caindo deve sair 2; caminho com vírgula no --mount (revisão do E100, achados 1 a 3)
-- (executor) commit-step.mjs: nome de arquivo vira pathspec mágico do git (usar --literal-pathspecs); teste do AC1 conta por rótulo e não por fase (revisão do E72)
-- (executor) E83: coordinator.js em 88794 caracteres LF, flow.test.mjs limita a 90000; subir o limite pede decisão registrada
 - (executor) E73: terceira perda de revisão junto de defeito no mesmo lote reimplementa o passo do zero (revisão do E73, achado 2)
-- (executor) E76: regra de não reler em spec-author.md:33 e plan-author.md:35 fica ambígua para o próprio output (revisão do E75, achado 2)
-- (executor) Série do .js: R_NOCOMMIT em roadmap-release.js segue sem a ordem de gravar scripts pela ferramenta de escrita (risco do card E76)
-- (executor) E77: restauração do plano usa commit -m com o trailer e acusa aviso quando o corretor não commitou (revisão do E77, achado 2, risco aceito)
-- (executor) agy: roadmap-release-agy.py:1452 ainda manda passar a decisão em notes na parada de tarefa (revisão do E78; fora por DEC-004)
-- (executor) E83: sem regra explícita para quando o review-package.mjs falha na revisão final ou de tarefa (revisão do E79, achado 1)
-- (executor) E86: com nota e tarefas commitadas, plano antigo recusado por evidence-connector para na carga com --no-spec; o caminho é corrigir o plan.md à mão (revisão do E80, achado 1)
-- (executor) E87: covers saiu do hash authored e a regra de só tirar id é só texto do prompt; tarefa commitada pode ganhar covers sem ser acusada (revisão do E80, achado 2)
-- (executor) E91: spec ilegível por erro de leitura para como conteudo sem repetir; progress.mjs não separa regra nova de plano editado (revisão do E80, achados 3 e 4)
-- (executor) E86: block-close não tira o prefixo bloqueado por BLQ-n da nota inflight (revisão do E81, achado 8)
-- (executor) E86: tarefa externa BLOCKED com efeito concluído depois fica BLOCKED e some do relatório; roadmap-release.js restoreFromLog, 22 caracteres (revisão do E81, achado 9)
-- (executor) E96: a varredura de 14 dias não alcança .pt-review; só o prune por prefixo a limpa (E83)
+- (executor) Fora dos cards pela folga do .js (DEC-041): com nota e tarefas commitadas, plano antigo recusado por evidence-connector para na carga com --no-spec; corrigir o plan.md à mão (revisão do E80, achado 1)
+- (executor) Fora dos cards pela folga do .js (DEC-041): spec ilegível por erro de leitura para como conteúdo sem repetir; progress.mjs não separa regra nova de plano editado (revisão do E80, achados 3 e 4)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
