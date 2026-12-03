@@ -34,16 +34,18 @@ function parseArgs(argv) {
 }
 
 function run({ root, subject, grep, files, prefix }) {
-  const git = (stage, args) => {
-    const r = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 1024 * 1024 * 64 });
+  const git = (stage, args, globals = []) => {
+    const r = spawnSync('git', [...globals, '-C', root, ...args], { encoding: 'utf8', maxBuffer: 1024 * 1024 * 64 });
     if (r.status === 0) return r.stdout;
     const text = `${r.stderr || ''}${r.stdout || ''}${r.error ? r.error.message : ''}`.trim();
     throw Object.assign(new Error(text.slice(-ERROR_CAP)), { stage });
   };
-  const dirty = git('status', ['status', '--porcelain', '--', ...files]).trim() !== '';
+  // The listed files are names, never globs: `a[1].txt` must not also match `a1.txt`.
+  const onFiles = (stage, args) => git(stage, args, ['--literal-pathspecs']);
+  const dirty = onFiles('status', ['status', '--porcelain', '--', ...files]).trim() !== '';
   if (dirty) {
-    git('add', ['add', '--', ...files]);
-    git('commit', ['commit', '-m', subject, '--', ...files]);
+    onFiles('add', ['add', '--', ...files]);
+    onFiles('commit', ['commit', '-m', subject, '--', ...files]);
   }
   // --grep also matches lines of the body: only a commit whose subject starts with the prefix of the step is its commit.
   const line = git('log', ['log', '-1', '--format=%H %s', '--grep', grep]).split(/\r?\n/)[0].trim();

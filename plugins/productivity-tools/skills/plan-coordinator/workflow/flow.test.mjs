@@ -931,6 +931,19 @@ test('E72: wrong usage exits 2 without a JSON line', () => withSandbox((sb) => {
   assert.match(r.stderr, /usage/i);
 }));
 
+test('E96 C7: a listed name with glob characters commits only that file', () => withSandbox((sb) => {
+  put(sb, 'a1.txt', 'one\n');
+  put(sb, 'a[1].txt', 'two\n');
+  commitAll(sb, ['a1.txt', 'a[1].txt'], 'both');
+  put(sb, 'a1.txt', 'one changed\n');
+  put(sb, 'a[1].txt', 'two changed\n');
+  const r = commitStep(sb, ['a[1].txt']);
+  assert.equal(r.exit, 0, r.stderr);
+  assert.deepEqual(r.out, { ok: true, sha: headSha(sb), subject: 'FX T1: passo', committed: true });
+  assert.equal(sh(sb.dir, 'git', ['show', '--name-only', '--pretty=format:', r.out.sha]), 'a[1].txt');
+  assert.match(sh(sb.dir, 'git', ['status', '--porcelain', '--', 'a1.txt']), /M a1\.txt$/);
+}));
+
 test('E72 AC2: files committed by hand before the wave closes record the HEAD and add no commit of the step', () => withSandbox(async (sb) => {
   let head = null;
   const sim = makeSim(sb, { review: () => {
