@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E89 | E89 spec e plano commitados; execução iniciada | `ae8de5e` |
 | 2026-12-03 | E89 | E89 spec started no branch e89-cwd | `27e0fee` |
 | 2026-12-03 | E88 | branch e88-config deleted (merged at `27e0fee`) | `27e0fee` |
 | 2026-12-03 | E88 | Tokens de subagentes informados pela ferramenta: 779461 (spec, plano, implementação, revisão e correções) | `docs/plans/pos-2-8-0-E88/plan.md` |
