@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E100 | branches e100-runner e e100-linux deleted (merged at 02eda7f) | `02eda7f` |
+| 2026-12-03 | E98 | Critérios 2 a 5 do E98 conferidos como atendidos pelo delegado opus; a décima falha do G1 Linux em 7284f08 era o AC5 do capture, corrigido no E100 | `02eda7f` |
+| 2026-12-03 | E100 | E100 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada (DEC-031); revisão opus aprovou; critérios comparados: o card foi o critério | `02eda7f` |
+| 2026-12-03 | E100 | Gates na árvore ec30af0: G1 Windows 3022/3020/0/2, 1434668 ms; G10 3022 testes, 3016 pass, 0 fail, 6 skip, 77,9 s; G2 58 OK, G3 15 OK, G4 e G6 passam, G5 exit 0 | `39fcf9d` |
 | 2026-12-03 | E100 | E100 execution started | `e100-runner` |
 | 2026-12-03 | E98 | branches e98-release e e98-coord deleted (merged at 7284f08); E98 criteria compared: o card foi o próprio critério, sem spec separada | `7284f08` |
 | 2026-12-03 | E98 | E98 merged into release/pos-2.8.0; fora de docs a árvore é a validada; G1 Linux no merge: 3007 testes, 2991 pass, 10 fail já conhecidas, 6 skip, 49230 ms | `7284f08` |

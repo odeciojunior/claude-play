@@ -1,11 +1,11 @@
 Estratégia v1.5 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Start E100: testes e G10 em container Linux, verdes no Linux. Runs: executor. Approves: delegado. Depends on: -.
-2. Start E74: pré-merge do modo Agent, com o G10 nos gates. Runs: executor. Approves: delegado. Depends on: item 1.
-3. Start E71, depois E72 e E73 em série, um card por vez. Runs: executor. Approves: delegado. Depends on: item 2.
-4. Rodar E75, E76 e E77 a E83. Runs: executor. Approves: delegado. Depends on: item 3.
-5. Fixar o candidato do E84 e pedir a publicação. Runs: delegado. Approves: dono. Depends on: E71 a E83, E98 e E100 integrados.
+1. Start E74: pré-merge do modo Agent, com o G10 nos gates. Runs: executor. Approves: delegado. Depends on: -.
+2. Start E71, depois E72 e E73 em série, um card por vez. Runs: executor. Approves: delegado. Depends on: item 1.
+3. Rodar E75, E76 e E77 a E83. Runs: executor. Approves: delegado. Depends on: item 2.
+4. Rodar o G1 no Windows no fim das fases A e B. Runs: executor. Approves: delegado. Depends on: item 3.
+5. Fixar o candidato do E84 e pedir a publicação. Runs: delegado. Approves: dono. Depends on: item 4.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -37,9 +37,9 @@ Estratégia v1.5 -- 2026-12-03
 | E95 | nao-iniciado | - | - |
 | E96 | nao-iniciado | - | - |
 | E97 | nao-iniciado | - | - |
-| E98 | na-branch | `e98-release`, `7284f08` | Em release/pos-2.8.0; critérios humanos conferidos pelo delegado junto da revisão do E100, que roda o G1 no Windows no release |
+| E98 | na-branch | `e98-release`, `7284f08` | Em release/pos-2.8.0; vai para main com o release |
 | E99 | nao-iniciado | - | - |
-| E100 | executando | `e100-runner` | Executor em container e testes verdes no Linux |
+| E100 | na-branch | `e100-runner`, `02eda7f` | Em release/pos-2.8.0; o delegado confere os critérios 3 e 4 na revisão do próximo card |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -48,13 +48,13 @@ Estratégia v1.5 -- 2026-12-03
 <!-- roadmap:pending -->
 - (dono) As fontes SRC-07 e SRC-08 ficam fora do git: worktrees não as enxergam; limpar e commitar se um card precisar delas
 - (dono) Acoplamento agy: pedir explicitamente se quiser portar C1, C2, C3a, C3b e C4 (DEC-004)
+- (executor) E73: sliceNonce (coordinator.js:1335) completa até o tamanho do runToken e validateArgs não exige tamanho mínimo; token curto quebra a leitura em fatias (revisão do E100)
+- (executor) tools/gate: matar o processo no container no Ctrl+C; Docker caindo deve sair 2; caminho com vírgula no --mount (revisão do E100, achados 1 a 3)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
-| e100-runner | viva | E100, tools/gate |
-| e100-linux | viva | E100, falhas só do Linux |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)
