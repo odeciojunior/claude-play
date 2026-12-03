@@ -49,8 +49,7 @@ Estratégia v1.7 -- 2026-12-03
 - (executor) Fora dos cards pela folga do .js (DEC-041): com nota e tarefas commitadas, plano antigo recusado por evidence-connector para na carga com --no-spec; corrigir o plan.md à mão (revisão do E80, achado 1)
 - (executor) Fora dos cards pela folga do .js (DEC-041): spec ilegível por erro de leitura para como conteúdo sem repetir; progress.mjs não separa regra nova de plano editado (revisão do E80, achados 3 e 4)
 - (executor) check-roadmap.test.mjs r2-3 (parsing linear) tem limite de 1000 ms e falhou sob carga no pré-merge do E86
-- (executor) E86: o run.json commitado ainda leva o caminho local absoluto em outPath dos gates de teste, comportamento anterior a este roadmap (repositório público)
-- (executor) E86: o prep no diretório git comum é um arquivo por gatesKey para todos os alvos e a gravação não é atômica (revisão do E86, achado 6)
+- (executor) E86: o run.json commitado leva o caminho local em outPath (repositório público) e o prep por gatesKey vale para todos os alvos e não é gravado de forma atômica (achado 6)
 - (executor) Fora dos cards pela folga do .js (DEC-041): covers de tarefa commitada pode ganhar id sem ser acusada (peça cortada do E87)
 - (executor) E92: o consumo do item # vive só em memória e uma leitura errada pode relançar; textos depois de not applicable, stopForPerson (autorização que continua válida) e BLOCKED sem a saída ran and failed (preocupações do E92; cobre o achado 4 da revisão do E87)
 - (executor) E87: plano em andamento com tarefa commitada recusada por test-first-no-test só sai editando o plan.md à mão, e nenhum doNow diz isso (revisão do E87, achado 3)
@@ -62,6 +61,7 @@ Estratégia v1.7 -- 2026-12-03
 - (executor) Fora dos cards pela folga do .js (DEC-050): dropStaleBound mantém item # antigo, sem autorizar; o teste do consumo não prova o limite à tarefa (E92); recordCommands falha com texto igual a nome de opção (E93, achado 4)
 - (executor) E95: drop-pending, supersede, reject e ratify deixam órfã uma continuação sem recuo na lista pending, e now sem --json não imprime a lista anterior (revisão do E95)
 - (executor) E96: a varredura de pt-evidence segue link com statSync e apaga fora dela se alguém plantar um link no .git (DEC-059); trocar por lstat e testar com junction
+- (executor) E97: o reuso pós-merge leva caminhos de log já apagados, prepRun não tem o limite CMD_CAP e ruling longa da 2.9.0 pode duplicar (revisão final, achados 2 e 3; limite na nota)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |

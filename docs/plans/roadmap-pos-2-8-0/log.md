@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E97 | Revisão final opus high de 8edbac1..78dc4ab: libera com correções, sem bloqueio; duplicata de ruling com --act e textos corrigidos; tokens 272819 e 132207 | `fc95faf` |
 | 2026-12-03 | E97 | E97 AC2: DEC-060 recorded, lote pago dispensado; candidato 2.10.0 em c3fd757 (container 3350 testes, 0 falhas) e volta 2.10.1 em 39c3544 | `c3fd757` |
 | 2026-12-03 | E97 | E97 execution started: versão 2.10.0, nota, decisão do lote e volta 2.10.1 | `1ad6be4` |
 | 2026-12-03 | E96 | branch e96-operador deleted (merged at `8c3688b`) | `8c3688b` |
