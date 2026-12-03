@@ -3,6 +3,13 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E87 | E87 spec started no branch e87-autorizacao | `197d745` |
+| 2026-12-03 | E86 | branch e86-paradas deleted (merged at `197d745`) | `197d745` |
+| 2026-12-03 | E86 | Tokens de subagentes informados pela ferramenta: 757026 (spec, plano, implementação, revisão e correções) | `docs/plans/pos-2-8-0-E86/plan.md` |
+| 2026-12-03 | E86 | roadmap-release.js em 280849 caracteres LF (+315 do teto de 450); sobra de 135 vai para a reserva da DEC-041, agora 401 | `197d745` |
+| 2026-12-03 | E86 | Um G10 anterior falhou no teste de tempo r2-3 de check-roadmap.test.mjs (4994 ms, limite 1000), com a revisão rodando ao lado; o arquivo sozinho passou com 207 de 207 e o G10 seguinte passou inteiro | `510a6aa` |
+| 2026-12-03 | E86 | Pré-merge verde na árvore 24d8491: G2, G4, G6 e G10 (3144 testes, 0 falhas, 8 pulados, 80 s); G5 verde; merge reusa a medida (árvore igual) | `197d745` |
+| 2026-12-03 | E86 | Revisão opus: libera com correções; corrigidos o log do pós-merge apagado pelo prune, o log local no run.json commitado e dois testes afrouxados; o prep saiu do docs stage (muda a R5 da spec), pela recomendação do revisor | `577b9dd` |
 | 2026-12-03 | E86 | E86 spec e plano commitados; execução iniciada | `935e5fc` |
 | 2026-12-03 | E86 | E86 spec started no branch e86-paradas | `a597960` |
 | 2026-12-03 | - | pendências retiradas: resolvidas em dc52940 e 6dbe527, risco aceito do E77, agy já no README, tamanho do coordinator coberto pela DEC-042; as demais movidas para E87, E91, E92, E93 e E96 | `state.md` |

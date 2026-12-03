@@ -1,8 +1,8 @@
 Estratégia v1.6 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Abrir a fase C pelo E86, teto de 450 caracteres LF no roadmap-release.js (DEC-041). Runs: executor. Approves: delegado. Depends on: -.
-2. Seguir E87, E88, E89, E90, E91, E92, E99 e E93, um card por vez com G10 (DEC-031, DEC-037), e fechar a fase com G1 no Windows. Runs: executor. Approves: delegado. Depends on: item 1.
+1. Especificar e entregar o E87, teto de 450 caracteres LF no roadmap-release.js (DEC-041). Runs: executor. Approves: delegado. Depends on: -.
+2. Seguir E88, E89, E90, E91, E92, E99 e E93, um card por vez com G10 (DEC-031, DEC-037), e fechar a fase com G1 no Windows. Runs: executor. Approves: delegado. Depends on: item 1.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -22,8 +22,8 @@ Estratégia v1.6 -- 2026-12-03
 | E83 | publicado | `docs/plans/pos-2-8-0-E83/spec.md`, `e5bd902`, `8edbac1` | - |
 | E84 | publicado | `release/pos-2.8.0`, `80cd65d`, `8edbac1` | - |
 | E85 | integrado | `docs/plans/roadmap-pos-2-8-0/decisions.md`, `86283a2` | - |
-| E86 | executando | `docs/plans/pos-2-8-0-E86/spec.md`, `935e5fc` | Implementar as quatro tarefas do plano |
-| E87 | nao-iniciado | - | - |
+| E86 | na-branch | `docs/plans/pos-2-8-0-E86/spec.md`, `935e5fc`, `197d745` | Em release/pos-2.8.0; vai para main com o release |
+| E87 | spec | `docs/plans/pos-2-8-0-E87/spec.md` | Escrever spec e plano |
 | E88 | nao-iniciado | - | - |
 | E89 | nao-iniciado | - | - |
 | E90 | nao-iniciado | - | - |
@@ -49,13 +49,16 @@ Estratégia v1.6 -- 2026-12-03
 - (executor) E73: terceira perda de revisão junto de defeito no mesmo lote reimplementa o passo do zero (revisão do E73, achado 2)
 - (executor) Fora dos cards pela folga do .js (DEC-041): com nota e tarefas commitadas, plano antigo recusado por evidence-connector para na carga com --no-spec; corrigir o plan.md à mão (revisão do E80, achado 1)
 - (executor) Fora dos cards pela folga do .js (DEC-041): spec ilegível por erro de leitura para como conteúdo sem repetir; progress.mjs não separa regra nova de plano editado (revisão do E80, achados 3 e 4)
+- (executor) check-roadmap.test.mjs r2-3 (parsing linear) tem limite de 1000 ms e falhou sob carga no pré-merge do E86
+- (executor) E86: o run.json commitado ainda leva o caminho local absoluto em outPath dos gates de teste, comportamento anterior a este roadmap (repositório público)
+- (executor) E86: o prep no diretório git comum é um arquivo por gatesKey para todos os alvos e a gravação não é atômica (revisão do E86, achado 6)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | release/pos-2.8.0 | viva | Branch de release; 2.9.0 publicada de 8edbac1; recebe as fases C e D |
-| e86-paradas | viva | E86: paradas evitáveis no baseline, na nota e no prep; teto de 450 LF no roadmap-release.js (DEC-041) |
+| e87-autorizacao | viva | E87: autorização externa e test-first sem BLQ falso; teto de 450 LF no roadmap-release.js (DEC-041) |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
