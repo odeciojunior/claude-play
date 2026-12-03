@@ -2,129 +2,160 @@
 
 ## Intenção
 
-Fechar três lacunas do lançamento de tarefa externa do `roadmap-release` (REQ-047, REQ-048, REQ-049) e uma da revisão do E81 (achado 9), sem abrir caminho em que um efeito externo rode duas vezes com uma única autorização:
+Fechar três lacunas do lançamento de tarefa externa do `roadmap-release` (REQ-047, REQ-048, REQ-049) e uma da revisão do E81 (achado 9):
 
-1. `authorizeExternal` aceita um item com payload (`{ item, round }`), e o identificador nu continua valendo.
-2. Uma tarefa externa que rodou e falhou ganha um estado próprio ("rodou, falhou, nova rodada autorizada"): ela só roda de novo com uma autorização nova da rodada seguinte, e roda uma vez.
+1. `authorizeExternal` aceita um item com payload (`{ item, mark }`), e o identificador nu continua valendo.
+2. Uma tarefa externa que rodou e falhou ganha um estado próprio ("rodou, falhou, nova rodada autorizada"): ela só roda de novo com uma autorização nova, presa ao sha da marca "ran and failed" mais nova, e roda uma vez.
 3. Em `DONE`, quando o implementador diz que o efeito não se aplica, `recordRun` e `closeEffect` não registram efeito feito.
 4. `restoreFromLog` deixa de trazer de volta a linha `BLOCKED` de uma tarefa externa cujo efeito uma pessoa depois deu como concluído.
 
-Quando houver dúvida, a regra é pedir a autorização de novo. A rodada autorizada se prende à contagem de marcas escritas pela pessoa, e nunca a um texto que uma retomada mecânica possa repetir.
+Nenhum caminho deixa um efeito externo rodar duas vezes com uma única autorização. Diante de qualquer dúvida, inclusive um erro da leitura de progresso, o workflow para e pede a autorização de novo (DEC-045).
 
 ## Escopo
 
 Dentro:
 
-- `plugins/productivity-tools/lib/external-auth.mjs` e as cópias embutidas em `roadmap-release.js` e `coordinator.js`, regeneradas por `scripts/embed.mjs` (DEC-016).
-- `plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js`: leitura de progresso, retenção por autorização, `closeEffect`/`recordRun`, `restoreFromLog`, operação de dúvida e o comentário do argumento.
+- `plugins/productivity-tools/lib/external-auth.mjs`, mais as cópias embutidas em `roadmap-release.js` e `coordinator.js`, regeneradas por `scripts/embed.mjs` (DEC-016).
+- `plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js`:
+  - leitura de progresso;
+  - retenção por autorização;
+  - consumo do item de rodada;
+  - `closeEffect` e `recordRun`;
+  - `restoreFromLog`;
+  - operação de dúvida;
+  - comentário do argumento.
 - `plugins/productivity-tools/agents/implementer.md`: a instrução do campo `effect`.
-- Testes: `skills/plan-coordinator/scripts/progress.test.mjs` (AC1), `skills/roadmap-release/workflow/flow.test.mjs` (AC2, AC3 e a peça 4), e o orçamento em `skills/plan-coordinator/workflow/flow.test.mjs:856-858`, que passa de 90.000 para 91.000 (DEC-042).
-- Documentação: `skills/roadmap-release/references/operator.md` (marca "ran and failed" e item de rodada), `skills/roadmap-release/references/config.md` (forma do item) e a lacuna agy em `plugins/productivity-tools/README.md`, seção Open gaps (REQ-101).
+- Testes:
+  - `skills/plan-coordinator/scripts/progress.test.mjs` (AC1);
+  - `skills/roadmap-release/workflow/flow.test.mjs` (AC2, AC3 e a peça 4);
+  - o orçamento em `skills/plan-coordinator/workflow/flow.test.mjs:856-858`, que passa de 90.000 para 91.000 (DEC-042);
+  - a trava em `skills/roadmap-release/workflow/discovery-slices.test.mjs:122-125`, que passa de 284.500 para 286.500, com o título e a mensagem citando a DEC-045.
+- Documentação:
+  - `skills/roadmap-release/references/operator.md`: a marca "ran and failed" e o item de rodada;
+  - `skills/roadmap-release/references/config.md`: a forma do item;
+  - `plugins/productivity-tools/README.md`, seção Open gaps: a lacuna agy (REQ-101).
 
 Fora:
 
 - Porte ao agy (`roadmap-release-agy.py`, `coordinator-agy.py`). Nenhum porte (DEC-004); só a linha de lacuna no README.
-- Rodadas no `plan-coordinator`. Ele continua recusando relançar passo externo (`external-relaunch` em `progress.mjs`) e recusa item com rodada.
-- Encurtar ou extrair código existente do `.js` (DEC-023). Subir a trava de 284.500 ou usar a reserva de 340 sem decisão do delegado (DEC-041, DEC-044).
+- Rodadas no `plan-coordinator`. Ele continua recusando item com `#` e relançamento de passo externo (`external-relaunch`).
+- Encurtar ou extrair código existente do `.js` (DEC-023). Usar a reserva da série (DEC-045).
 
 O que não fazer:
 
-- Não pôr o item de rodada em nenhum `resumeWith` fora da operação `authorize-external` que o pede.
-- Não aceitar o item nu `E:T<n>` como autorização de rodada nova.
+- Não aceitar o item nu `E:T<n>`, nem `@<fp>` sem `#<sha>`, como autorização de nova rodada.
+- Não manter o item de rodada em `AUTH.items` depois da marca de lançamento.
 - Não gravar linha em `externalRun` para efeito que não se aplica.
 
 ## Medidas e orçamento
 
-Medidas em `e1c8e7e`, em caracteres LF: `roadmap-release.js` tem 283.210, e `coordinator.js` tem 89.761. A trava do `.js` é de 284.500 (`discovery-slices.test.mjs:122-125`). O teto deste card no `.js` é de +500, o que dá no máximo 283.710 (DEC-041, DEC-044). A reserva de 340 serve primeiro o E99 e não é usada aqui. O `coordinator.js` só cresce pela lib embutida e vai até 91.000 (DEC-042).
+Medidas em `e1c8e7e`, em caracteres LF: `roadmap-release.js` tem 283.210, e `coordinator.js` tem 89.761.
 
-Orçamento por peça no `roadmap-release.js`, com estimativa de rascunho:
+- O teto do E92 no `.js` é de +850, ou seja, no máximo 284.060 (DEC-045).
+- A trava sobe uma única vez, para 286.500, neste card.
+- O `coordinator.js` cresce só pela lib embutida, até 91.000 (DEC-042).
+- O E99 mantém o teto de 450, e a reserva de 1.990 serve primeiro a ele. O E92 não usa a reserva.
 
-| Peça | Orçamento (LF) | Estimativa |
+Orçamento por peça no `roadmap-release.js`:
+
+| Peça | Orçamento | Estimativa de rascunho |
 |---|---|---|
-| P1, payload em `external-auth.mjs` (conta igual no `coordinator.js`) | 230 | cerca de 220 |
-| P3, DONE sem efeito | 140 | cerca de 135 |
+| P1, payload na lib (conta igual no `coordinator.js`) | 230 | cerca de 220 |
 | P4, `restoreFromLog` | 30 | cerca de 20 |
-| P2, estado de nova rodada | 100 restantes | cerca de 330 |
+| P3, DONE sem efeito | 140 | cerca de 135 |
+| P2, nova rodada pelo sha | 450 | cerca de 450 a 600 |
 
-P1, P3 e P4 cabem no teto. Pela estimativa, P2 passa o teto em cerca de 230 (H1).
+Ordem de entrega: P1, P4, P3 e P2, medindo os dois arquivos depois de cada peça. Se a soma passar de 850, cortar nesta ordem:
 
-Ordem de entrega: P1, P4, P3 e P2, medindo os dois arquivos depois de cada peça. Se a soma passar de 500, cortar nesta ordem:
-
-1. O comentário novo da lib sai para `references/config.md`, e no código fica só a forma `{ item, round }`.
+1. O comentário novo da lib vai para `references/config.md`, e no código fica só a forma `{ item, mark }`.
 2. A frase nova da operação de dúvida vira uma remissão curta a `references/operator.md`.
-3. O prefixo do status em `recordRun` encurta para `round <k> after a failure: `.
-4. Se ainda passar de 500, a P2 para sem merge e espera H1. P1, P3 e P4 seguem.
+3. O prefixo do status em `recordRun` encurta para `rerun <sha>: `.
 
-O `coordinator.js` só tem a P1. Se passar de 91.000, isso volta ao delegado (DEC-042).
+Acima de 1.020, o card volta ao delegado (gatilho da DEC-045). Se o `coordinator.js` passar de 91.000, também volta ao delegado (DEC-042).
 
 ## Design
 
-**AC1 (payload por item).** Em `lib/external-auth.mjs:2-9`, `parseAuthorizeExternal` passa a aceitar, além das strings de hoje, um objeto `{ item, round }`. `item` segue a gramática atual, e `round` é opcional. As chaves fora de `item` e `round` são recusadas pela mensagem de erro existente (`:7`). O objeto é normalizado para a string canônica `"<item>#<k>"`, ou para `item` puro quando não há `round`. A regex de `:5` ganha o sufixo opcional `(#[1-9]\d*)?` depois do `@<fp>`, e assim uma retomada que devolve a string normalizada passa de novo. `items` continua uma lista de strings. Por isso `isAuthorized` (`:10`), `settleAuth` (`roadmap-release.js:3483-3487`), `boundItems` (`:1670`) e `finalResume` (`:3488-3493`) não mudam.
+**AC1 (payload por item).** Em `lib/external-auth.mjs:2-9`, `parseAuthorizeExternal` passa a aceitar, além das strings de hoje, um objeto `{ item, mark }`. `item` segue a gramática atual, e `mark` é opcional: o sha da marca "ran and failed", com 7 a 40 hex minúsculos. Chaves fora de `item` e `mark` são recusadas pela mensagem de erro existente (`:7`).
 
-Em `externalHold` (`:12-17`) entra um quinto parâmetro, `round = 1`. Com `round > 1`, a busca e o item pedido levam `#<round>`. O item nu, ou o item `@<fp>` sem sufixo, não satisfaz uma rodada, e um item de rodada não satisfaz a primeira execução. Em `bindAuthorizations` (`:18-21`), o item nu de rodada também se prende ao plano: `E18:T4#2` vira `E18:T4@<fp>#2`.
+O objeto é normalizado para a string canônica `"<item>#<mark>"`, ou para `item` puro quando não há `mark`. Na regex de `:5`, o ramo `T` ganha o sufixo opcional `(#[0-9a-f]{7,40})?` depois do `@<fp>`. Assim, uma retomada que devolve a string normalizada passa de novo; `AC`, `gate:` e `checkout:` não aceitam o sufixo. `items` continua uma lista de strings, e por isso não mudam:
 
-No `coordinator.js`, `validateArgs` (`:1127-1134`) continua aceitando só `plan:T<n>@<8 hex>`. Um objeto sem `round` entra como o item puro, e um item com `#k` é recusado pela mensagem atual (R4). A chamada de `:1816` não passa `round`.
+- `isAuthorized` (`:10`);
+- `settleAuth` (`roadmap-release.js:3483-3487`);
+- `boundItems` (`:1670`);
+- `finalResume` (`:3488-3493`).
 
-O teste fica em `plugins/productivity-tools/skills/plan-coordinator/scripts/progress.test.mjs`, que importa `../../../lib/external-auth.mjs`. Ele confere estes casos:
+`externalHold` (`:12-17`) ganha um quinto parâmetro, `mark`. Com `mark`, a busca e o item pedido levam `#<mark>`. O item sem sufixo não satisfaz uma rodada, e um item de rodada não satisfaz a primeira execução. `bindAuthorizations` (`:18-21`) também prende ao plano o item nu de rodada: `E18:T4#ab12cd3` vira `E18:T4@<fp>#ab12cd3`.
 
-- O objeto com `round` é aceito como `"E18:T4#2"`.
-- O objeto sem `round` é aceito como `"E18:T4"`.
-- `"E18:T4"` nu e `"gate:G3"` continuam valendo.
-- Uma chave desconhecida, um `round` não inteiro e um `round` em `gate:` são recusados.
-- `externalHold` com `round = 2` pede `E18:T4@<fp>#2` e aceita `E18:T4#2` e `E18:T4@<fp>#2`.
+No `coordinator.js`, `validateArgs` (`:1127-1134`) continua aceitando só `plan:T<n>@<8 hex>`. Um objeto sem `mark` entra como o item puro, e um item com `#` é recusado pela mensagem atual (R4). A chamada de `:1816` não passa `mark`.
 
-O comentário do argumento em `roadmap-release.js:40` ganha `{ item, round }`. `config.md` descreve a forma.
+O teste fica em `plugins/productivity-tools/skills/plan-coordinator/scripts/progress.test.mjs`, que importa `../../../lib/external-auth.mjs`, e confere:
 
-**AC2 (rodou, falhou, nova rodada autorizada).** A pessoa registra o estado com um commit vazio de assunto `"<E> T<n> awaiting person: ran and failed"`. Esse assunto cai no prefixo `awaiting person:` já lido em `:2960`, e por isso a tarefa sai de `doneMap` e volta como lacuna (`:2968-2970`), como acontece com `confirmed not run`.
+- o objeto com `mark` é aceito como `"E18:T4#ab12cd3"`, e o sem `mark` como `"E18:T4"`;
+- `"E18:T4"` nu e `"gate:G3"` continuam valendo;
+- uma chave desconhecida, um `mark` fora de `[0-9a-f]{7,40}` e um `mark` em `gate:` ou `AC` são recusados;
+- `externalHold` com `mark` pede `E18:T4@<fp>#<mark>`, aceita a forma nua e a presa, e recusa o item sem sufixo.
 
-A leitura de progresso (`marksTxt`, `:2959`) passa a devolver `ranFailed`: o `n` repetido uma vez por commit com esse assunto no intervalo, só para as tarefas cuja marca mais nova é essa. O campo é obrigatório em `S_PROGRESS_EXT` (`:1771`). A rodada exigida é `rnd(n) = ocorrências de n em ranFailed + 1`. Ela entra como quinto argumento de `externalHold` nas três chamadas: `holdOf` (`:2998`), `authorizedExt` (`:3060`) e `held` (`:3062`). Sem o item `#<rnd>`, a tarefa fica em `AWAITING AUTHORIZATION`. A operação `authorize-external` existente (`opTasks`, `:2992-2997`) pede `"<E>:T<n>@<fp>#<k>"` e o põe no `resumeWith`.
+O comentário do argumento em `roadmap-release.js:40` passa a mostrar `{ item, mark }`, e `config.md` descreve a forma.
 
-Com o item, a marca de lançamento é escrita (`:3078`) e o implementador roda uma vez. `recordRun` (`:3039-3043`) prefixa o status com `ran, failed, round <k> authorized: ` quando `rnd > 1`. O log da branch e o resultado dizem o estado.
+**AC2 (rodou, falhou, nova rodada autorizada).** A pessoa registra o estado com um commit vazio de assunto `"<E> T<n> awaiting person: ran and failed"`. A leitura de progresso (`marksTxt`, `roadmap-release.js:2959`) muda em dois pontos:
 
-A operação de dúvida (`:2982-2984`) ganha a terceira saída: se rodou e falhou, a pessoa adiciona a marca, e uma autorização nova é pedida. `operator.md` explica o caso.
+1. Essa marca entra na definição de `launchOpen`. Uma leitura que não a reconhece deixa a tarefa como lançamento aberto.
+2. A leitura passa a devolver `ranFailed: [{ n, sha }]`, com o sha (`%H`) dessa marca, só quando ela é a marca mais nova da tarefa. O campo é obrigatório em `S_PROGRESS_EXT` (`:1771`).
 
-Os testes em `roadmap-release/workflow/flow.test.mjs` conferem:
+No `.js`, o mapa `rf` guarda só as entradas com sha em `/^[0-9a-f]{7,40}$/`, cortado em 12. As tarefas de `rf` saem de `launchOpen` antes de `awaitingPerson` (`:2966-2968`). Elas entram em `awaitingPerson` pelo prefixo `awaiting person:` (`:2960`) e saem de `doneMap` (`:2970`), virando lacuna como `confirmed not run`. `rf[n]` entra como quinto argumento de `externalHold` nas três chamadas: `holdOf` (`:2998`), `authorizedExt` (`:3060`) e `held` (`:3062`).
 
-- Com `ranFailed: [1]` e `authorizeExternal: [{ item: 'E1:T1', round: 2 }]`, o rótulo `E1:t1:impl` é chamado uma vez, e `externalRun` de `E1:T1` começa com `ran, failed, round 2 authorized`.
-- Com só `'E1:T1'`, nenhum implementador roda, a tarefa fica em `AWAITING AUTHORIZATION`, e a operação pede `E1:T1@<fp>#2`.
-- Com `ranFailed: [1, 1]` e o item `#2`, a operação pede `#3`.
+Sem o item `#<sha>`, a tarefa fica em `AWAITING AUTHORIZATION`. A operação existente (`opTasks`, `:2992-2997`) pede `"<E>:T<n>@<fp>#<sha>"` e o põe no `resumeWith`.
+
+Com o item, a marca de lançamento é escrita (`:3078`) e o implementador roda uma vez. Logo depois da marca, o item `#<sha>` sai de `AUTH.items`. É o consumo: nenhum `resumeWith` ou `finalResume` desta execução o leva adiante. `recordRun` (`:3039-3043`) prefixa o status com `ran, failed, rerun authorized (<sha>): ` quando `rf[n]` existe, e o log da branch diz o estado.
+
+Cada saída de leitura errada só pede a autorização de novo:
+
+- Leitura sem `ranFailed`, sem `sha` ou com `sha` inválido: a tarefa continua em `launchOpen`, e a retomada para na operação de dúvida (`:2980-2988`) sem rodar nada.
+- `sha` válido mas errado: a operação pede um item que ninguém autorizou ainda, e nada roda até a pessoa dar essa autorização nova.
+- O sha de uma marca velha: só casa com um item que a pessoa passe de novo à mão, porque o item foi consumido no lançamento anterior.
+
+A operação de dúvida (`:2982-2984`) ganha a terceira saída: se rodou e falhou, a pessoa adiciona a marca, e o workflow pede a autorização presa a ela. `operator.md` explica o caso.
+
+Testes em `roadmap-release/workflow/flow.test.mjs`:
+
+- Com `ranFailed: [{ n: 1, sha: 'ab12cd3ef456' }]` e `authorizeExternal: [{ item: 'E1:T1', mark: 'ab12cd3ef456' }]`, `E1:t1:impl` é chamado uma vez. `externalRun` de `E1:T1` começa com `ran, failed, rerun authorized`, e os `resumeWith` não trazem o item `#`.
+- Com só `'E1:T1'`, nada roda, a tarefa fica em `AWAITING AUTHORIZATION`, e a operação pede `E1:T1@<fp>#ab12cd3ef456`.
+- Com `ranFailed` vazio, ou `sha: 'zz'`, e `launchOpen: [1]`, a retomada para em dúvida e não chama o implementador.
 - `S_PROGRESS_EXT.required` inclui `ranFailed`.
 
-Os casos de borda principais estão em `edgeCases`. Há mais quatro:
+Os fakes de progresso existentes que fixam o texto de `launchOpen` passam a aceitar a entrada nova.
 
-- Uma rodada lançada que cai antes de concluir deixa a marca de lançamento aberta, e a retomada para em dúvida sem relançar, como hoje.
-- Um item de rodada não vale como primeira execução de tarefa sem a marca.
-- O item nu `E18:T4#2` se prende ao plano no primeiro uso.
-- Um item com `#k` passado ao `plan-coordinator` é recusado.
+Outros casos:
 
-**AC3 (DONE sem efeito).** `S_IMPL` (`:1769`) ganha `effect: STR`. Em `externalNote` (`:643`), a frase "report DONE or DONE_WITH_CONCERNS only when the effect finished" passa a dizer "finished or does not apply". `agents/implementer.md`, junto do `:65`, explica o caso: quando o efeito não se aplica, o implementador não roda o efeito, devolve `effect: "not-applicable"` e diz o motivo no resumo (R6).
+- Uma rodada lançada que cai antes de concluir deixa a marca de lançamento aberta, e a retomada para em dúvida, como hoje.
+- Um item de rodada não vale como primeira execução.
+- Um replan (fp novo) deixa o item velho sem casar.
+- Um item `#` passado ao `plan-coordinator` é recusado.
 
-Em `:3095-3100`, com `na = impl.effect === 'not-applicable'`, `recordRun` não roda. `closeEffect` recebe `na`, e `closeSubject` (`:3029`) escreve `"<E> T<n>: external effect not applicable"`. Essa marca fecha a marca de lançamento sem dizer que o efeito foi feito. Ela entra em `doneMap` pelo `^<E> T<n>:`, então nunca relança.
+**AC3 (DONE sem efeito).** `S_IMPL` (`:1769`) ganha `effect: STR`. Em `externalNote` (`:643`), "report DONE or DONE_WITH_CONCERNS only when the effect finished" passa a dizer "finished or does not apply". `agents/implementer.md`, junto do `:65`, explica o caso: o implementador não roda o efeito, devolve `effect: "not-applicable"` e diz o motivo no resumo (R6).
 
-Para a leitura a reconhecer, a entrada `"${TN}: external effect completed"` passa a ser o prefixo `"${TN}: external effect"`. A troca vale na lista de marca mais nova (`:2959`) e na lista que encerra `awaitingPerson` (`:2960`). `effectCompleted` continua exigindo `completed`. As asserções que fixam o texto antigo, `roadmap-release/workflow/flow.test.mjs:2228` e `:2798`, passam a fixar o prefixo, com a mesma garantia (R7).
+Em `:3095-3100`, com `na = impl.effect === 'not-applicable'`, `recordRun` não roda. `closeEffect` recebe `na`, e `closeSubject` (`:3029`) escreve `"<E> T<n>: external effect not applicable"`. Essa marca fecha o lançamento sem dizer que o efeito foi feito. Ela entra em `doneMap` pelo `^<E> T<n>:` e por isso nunca relança.
 
-Teste: o implementador devolve `DONE` com `effect: 'not-applicable'`. A tarefa não tem linha em `externalRun`, e a marca escrita é a de "not applicable", nunca "external effect completed". Uma retomada com essa marca como a mais nova não para em dúvida e não relança.
+Para a leitura reconhecer a marca, a entrada `"${TN}: external effect completed"` vira o prefixo `"${TN}: external effect"` em dois lugares: a lista de marca mais nova (`:2959`) e a que encerra `awaitingPerson` (`:2960`). `effectCompleted` continua exigindo `completed`. As asserções de `roadmap-release/workflow/flow.test.mjs:2228` e `:2798` passam a fixar o prefixo, com a mesma garantia (R7).
 
-**Peça 4 (achado 9 do E81).** Em `:2975`, a lista `unsettled` passada a `restoreFromLog` (`:2312-2318`) ganha `...effectCompleted`. A linha `BLOCKED` restaurada do log some, e `:2977` grava `confirmed by mark`. `annotateHuman` (`:2978`) refaz a marca humana a partir dessa linha.
+Teste: o implementador devolve `DONE` com `effect: 'not-applicable'`.
 
-Teste em `flow.test.mjs`, ao lado de `E81 AC2` (`:6936`): o log tem `E1:T1` `BLOCKED`, e a marca mais nova é "external effect completed". Na retomada, `externalRun` de `E1:T1` tem o status `confirmed by mark` e nenhuma linha `BLOCKED`.
+- `E1:T1` fica fora de `externalRun`.
+- A marca escrita é a de "not applicable", nunca a de "external effect completed".
+- Uma retomada com essa marca como a mais nova não para em dúvida e não relança.
 
-`dropStaleBound` (`:915-920`) não muda. Um item de rodada de plano velho nunca casa com o `fp` novo e só sobra inerte, o que é seguro.
+**Peça 4 (achado 9 do E81).** Em `:2975`, a lista `unsettled` de `restoreFromLog` (`:2312-2318`) ganha `...effectCompleted`. A linha `BLOCKED` restaurada some, `:2977` grava `confirmed by mark`, e `annotateHuman` (`:2978`) refaz a marca humana. Teste ao lado de `E81 AC2` (`flow.test.mjs:6936`): com o log trazendo `E1:T1` `BLOCKED` e "external effect completed" como marca mais nova, a retomada deixa `E1:T1` só com `confirmed by mark`.
 
-**Gates.** O card fecha com estes gates:
+`dropStaleBound` (`:915-920`) não muda: um item de rodada de plano velho nunca casa e fica inerte.
 
-- G10: `node tools/gate/linux-run.mjs` (DEC-037).
-- G2: `lint-plugin.mjs plugins/productivity-tools`.
-- G5: `embed.mjs --check` sobre os quatro alvos.
+**Gates.** O card fecha com G10 (`node tools/gate/linux-run.mjs`, DEC-037), G2 (`lint-plugin.mjs plugins/productivity-tools`) e G5 (`embed.mjs --check` sobre os quatro alvos). A medida dos dois arquivos entra no relato.
 
-A medida dos dois arquivos entra no relato.
-
-**REQ-101.** Uma linha nova em Open gaps de `plugins/productivity-tools/README.md` (`:85-97`) registra que, no agy, `roadmap-release-agy.py` e `coordinator-agy.py` não têm o item com `round`, o estado "ran and failed" nem o efeito "not applicable". O par não foi portado (DEC-004).
+**REQ-101.** Uma linha nova em Open gaps de `plugins/productivity-tools/README.md` (`:85-97`) registra que, no agy, `roadmap-release-agy.py` e `coordinator-agy.py` não têm o item `#<sha>`, o estado "ran and failed" nem o efeito "not applicable": o par não foi portado (DEC-004).
 
 ## Deixado para o plano
 
-- A divisão em tarefas (no máximo 4 arquivos por tarefa) e a ordem P1, P4, P3, P2, com a medida depois de cada uma.
-- O nome exato dos testes e dos fakes de progresso. Os fakes existentes não têm `ranFailed`, e o código lê `prog.ranFailed || []`. Em produção, o campo obrigatório do schema garante a leitura.
+- A divisão em tarefas (no máximo 4 arquivos por tarefa), na ordem P1, P4, P3 e P2, medindo depois de cada uma.
+- O nome exato dos testes e o ajuste dos fakes de progresso. Os fakes antigos não têm `ranFailed`, e o código lê `prog.ranFailed || []`, o que só deixa a tarefa em `launchOpen`.
 - O texto final das frases novas em inglês, dentro do orçamento.
 
 ```json data
@@ -151,8 +182,8 @@ A medida dos dois arquivos entra no relato.
     {
       "id": "R1",
       "question": "Que forma tem o payload por item em authorizeExternal e como ele anda pelo workflow?",
-      "decision": "Objeto { item, round } com chaves desconhecidas recusadas, normalizado em parseAuthorizeExternal para a string \"<item>#<k>\"; items continua lista de strings e a regex aceita o sufixo #k para a retomada.",
-      "basis": "Mantém intactos isAuthorized, settleAuth, boundItems e finalResume, que operam sobre strings, e cabe no orçamento do .js e do coordinator.js (DEC-041, DEC-042).",
+      "decision": "Objeto { item, mark } (mark = sha de 7 a 40 hex da marca \"ran and failed\"), com chaves desconhecidas recusadas, normalizado em parseAuthorizeExternal para a string \"<item>#<mark>\"; items continua lista de strings, e a regex aceita #[0-9a-f]{7,40} só no ramo T, para a retomada.",
+      "basis": "Mantém intactos isAuthorized, settleAuth, boundItems e finalResume, que operam sobre strings; DEC-045 deixa o nome da chave a critério da spec e fixa o sufixo #<sha>.",
       "alternative": "Manter objetos em AUTH.items e ensinar settleAuth, bindAuthorizations e dropStaleBound a lidar com eles.",
       "costIfWrong": "medium",
       "reversible": true,
@@ -162,9 +193,9 @@ A medida dos dois arquivos entra no relato.
     {
       "id": "R2",
       "question": "Como impedir que uma autorização de rodada nova valha para mais de uma execução do efeito?",
-      "decision": "A rodada exigida é 1 + o número de marcas \"<E> T<n> awaiting person: ran and failed\" escritas pela pessoa no intervalo, lido como ranFailed obrigatório no schema; um item #k velho não casa depois de nova falha marcada.",
-      "basis": "A marca é escrita só pela pessoa e fica no git; um resumeWith ou args repetidos não avançam a contagem, então nenhum efeito roda de novo sem autorização nova.",
-      "alternative": "Rodada fixa (#2 para toda nova rodada) ou item preso ao sha da marca.",
+      "decision": "A rodada se prende ao sha da marca \"ran and failed\" mais nova (ranFailed: [{ n, sha }], obrigatório no schema); a marca também entra em launchOpen, e só uma entrada com sha válido a tira de lá; o item #<sha> sai de AUTH.items logo depois da marca de lançamento.",
+      "basis": "DEC-045: com o sha, uma leitura errada ou ausente deixa a tarefa em dúvida ou pede um item novo, e o consumo impede que um resumeWith leve a autorização à rodada seguinte.",
+      "alternative": "Contagem de marcas \"ran and failed\" (versão anterior desta spec, substituída pela DEC-045).",
       "costIfWrong": "high",
       "reversible": true,
       "scope": "contract",
@@ -184,8 +215,8 @@ A medida dos dois arquivos entra no relato.
     {
       "id": "R4",
       "question": "O plan-coordinator aceita item com rodada?",
-      "decision": "Não: validateArgs continua aceitando só plan:T<n>@<8 hex>; objeto sem round entra como o item puro e item com #k é recusado.",
-      "basis": "O coordinator já recusa relançar passo externo (external-relaunch) e a DEC-042 limita sua mudança à lib embutida.",
+      "decision": "Não: validateArgs continua aceitando só plan:T<n>@<8 hex>; objeto sem mark entra como o item puro, e item com # é recusado.",
+      "basis": "DEC-045; o coordinator já recusa relançar passo externo (external-relaunch), e a DEC-042 limita sua mudança à lib embutida.",
       "alternative": "Ensinar rodadas ao coordinator.",
       "costIfWrong": "low",
       "reversible": true,
@@ -226,37 +257,28 @@ A medida dos dois arquivos entra no relato.
       "contradicts": null
     }
   ],
-  "needsPerson": [
-    {
-      "id": "H1",
-      "kind": "decision",
-      "what": "Se a P2 medida passar o teto de 500 do E92 depois da ordem de corte da spec: subir o teto do E92 pela subida única da trava até 286.500 (DEC-041) ou tirar da reserva de 340 que serve primeiro o E99. Recomendação: subida da trava, preservando a reserva do E99.",
-      "why": "A estimativa de rascunho dá cerca de 715 no .js para as quatro peças; a DEC-044 manda rever quando o E92 passa do próprio teto, e só o delegado decide teto e trava.",
-      "blocking": false,
-      "workaround": "P1, P3 e P4 cabem no teto e seguem; a P2 (AC2) para sem merge até a decisão."
-    }
-  ],
+  "needsPerson": [],
   "externalEffects": [],
   "edgeCases": [
     {
       "id": "C1",
-      "input": "Tarefa com marca \"ran and failed\" mais nova e só o item nu ou @fp sem #k em authorizeExternal.",
-      "expected": "Nada roda; AWAITING AUTHORIZATION pedindo \"<E>:T<n>@<fp>#2\"."
+      "input": "Marca \"ran and failed\" mais nova, ranFailed com sha válido e só o item nu ou @<fp> sem #<sha> em authorizeExternal.",
+      "expected": "Nada roda; AWAITING AUTHORIZATION pedindo \"<E>:T<n>@<fp>#<sha>\"."
     },
     {
       "id": "C2",
-      "input": "A rodada 2 roda, falha, a pessoa escreve outra marca \"ran and failed\" e repassa os mesmos args com #2.",
-      "expected": "ranFailed tem n duas vezes; exige #3; o #2 velho não autoriza e o efeito não roda."
+      "input": "A leitura de progresso omite ranFailed, devolve sha inválido, ou devolve o sha de uma marca já usada.",
+      "expected": "Sem sha válido a tarefa fica em launchOpen e a retomada para em dúvida; um sha já usado não casa porque o item foi consumido no lançamento; nada roda sem autorização nova."
     },
     {
       "id": "C3",
       "input": "A rodada volta BLOCKED e a pessoa marca confirmed not run.",
-      "expected": "A marca mais nova não é \"ran and failed\"; a tarefa relança sob o item que já a autorizava, porque nenhum efeito aconteceu."
+      "expected": "A marca mais nova não é \"ran and failed\"; a tarefa relança sob o item sem # que já a autorizava, porque nenhum efeito aconteceu; sem ele, o item é pedido."
     },
     {
       "id": "C4",
       "input": "O plano muda (fingerprint novo) depois de autorizada a rodada.",
-      "expected": "O item @<fp velho>#k não casa; a autorização é pedida de novo para o fp novo."
+      "expected": "O item @<fp velho>#<sha> não casa; a autorização é pedida de novo para o fp novo."
     },
     {
       "id": "C5",
