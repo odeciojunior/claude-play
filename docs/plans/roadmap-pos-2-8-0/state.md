@@ -1,8 +1,10 @@
-Estratégia v1.6 -- 2026-12-03
+Estratégia v1.7 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Fechar a fase C: G1 no Windows e G2 a G6 em release/pos-2.8.0, critérios de saída. Runs: executor. Approves: -. Depends on: -.
-2. Revisar a estratégia (v1.7) absorvendo DEC-043 a DEC-049. Runs: executor. Approves: delegado. Depends on: item 1.
+1. E95: drop-pending, supersede, measurement, release e now no roadmap.mjs, sem mudar o roadmap-release.js (DEC-050). Runs: executor. Approves: -. Depends on: -.
+2. E94: referências, operator.md e checklist de paridade. Runs: executor. Approves: -. Depends on: item 1.
+3. E96: progresso ao vivo, aviso de tests/ no preflight.mjs e permissões gravadas no diretório git comum. Runs: executor. Approves: -. Depends on: item 2.
+4. E97: candidato com G1 no Windows e G2 a G6, decisão do lote (DEC-008, DEC-039) e publicação. Runs: executor. Approves: dono. Depends on: item 3.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -57,12 +59,10 @@ Estratégia v1.6 -- 2026-12-03
 - (executor) E87: plano em andamento com tarefa commitada recusada por test-first-no-test só sai editando o plan.md à mão, e nenhum doNow diz isso (revisão do E87, achado 3)
 - (executor) E88: a regra do trailer barra texto livre, mas aceita uma instrução no formato de trailer; uma lista de tokens permitidos fecharia (revisão do E88)
 - (executor) E89: o delta-fix roda sem a linha CAPTURE e o braço final-fix-atual de tools/measure também não a tem; recopiar antes de medir essa etapa (revisão do E89, achados 1 e 3)
-- (executor) E90: qualquer id de DEC na nota desliga a parada antes do final-fix, e uma resposta sem id continua parando (resíduo do bloqueio da revisão)
-- (executor) E90: a regressão escapa quando o achado volta com outra redação e, com byId, um id reaproveitado acusa regressão falsa (revisão do E90, achado 5)
-- (executor) E90: reescrever uma DEC pendente por --act não atualiza o item de ratificação já gravado no state.md
+- (executor) E90: id de DEC na nota desliga a parada antes do final-fix e resposta sem id continua parando; regressão com outra redação escapa e byId com id reaproveitado acusa falsa (achado 5); --act em DEC pendente não atualiza o item de ratificação já gravado
 - (executor) E91: o concern name: pode cortar o resumo do BLOCKED em 400 caracteres e falhas de gravação do log repetem a ação docs (revisão do E91, achados 3 e 4)
 - (dono) agy: com authorizeExternal em forma de objeto item e mark, o .py quebra ao montar a retomada; a correção no .py é porte e pede o seu pedido (DEC-004, revisão do E92, achado 5)
-- (executor) E99: AC3 aberto, a medida antecipada não consulta o run-record baseline; volta num card depois da divisão do .js (DEC-049, DEC-023)
+- (executor) Fora dos cards pela folga do .js (DEC-050): dropStaleBound mantém item # antigo, sem autorizar; o teste do consumo não prova o limite à tarefa (E92); recordCommands falha com texto igual a nome de opção (E93, achado 4)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
