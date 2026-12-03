@@ -992,8 +992,8 @@ function phrases(lang) {
   }
 }
 // statusEvidence (optional) replaces the evidence of set-status only: the CLI appends it to the panel Evidence cell and refuses a cell over the limit,
-// so a long list belongs to the log row. Ordered command list of one record: block-close, set-status + log (or block-open), add-decision, add-pending,
-// inflight-*. Every variable text goes through fitCell with the room the CLI leaves; `cuts` lists the texts that were cut.
+// so a long list belongs to the log row. Ordered command list of one record: inflight-add (first: a failed step stops the group), block-close,
+// set-status + log (or block-open), add-decision, add-pending, inflight-remove. Every variable text goes through fitCell with the room the CLI leaves; `cuts` lists the texts that were cut.
 function recordCommands({ cli, folder, E, word, piece, blockedBy, evidence, statusEvidence, next, logWhat, decisions, pending, inflight, skipStatus, lang, cellChars, source, blockedStatus }) {
   const P = phrases(lang)
   const max = cellChars || 300
@@ -1006,6 +1006,10 @@ function recordCommands({ cli, folder, E, word, piece, blockedBy, evidence, stat
   }
   const ev = (refs, room) => fitEvidence(refs, room).map(r => '--evidence ' + shq(r))
   const pieceArg = piece ? ['--piece ' + shq(piece)] : []
+  if (inflight && inflight.add) {
+    const note = fit('inflight-add --note', collapseWs(inflight.note) || P.inflightNote(E), max)
+    cmds.push(cliCmd(cli, 'inflight-add', folder, [shq(inflight.add), '--note ' + shq(note)]))
+  }
   if (blockedBy) {
     const others = (blockedBy.affects || []).filter(x => x !== E)
     if (others.length) return { commands: [], cuts: [], error: `${blockedBy.id} also blocks ${others.join(', ')}; close it by hand (manual close with block-close) once every deliverable it affects can go on` }
@@ -1037,10 +1041,6 @@ function recordCommands({ cli, folder, E, word, piece, blockedBy, evidence, stat
   for (const p of pending || []) {
     const text = fit('add-pending --text', p, max - `(${P.owner}) `.length)
     cmds.push(cliCmd(cli, 'add-pending', folder, ['--owner ' + shq(P.owner), '--text ' + shq(text)]))
-  }
-  if (inflight && inflight.add) {
-    const note = fit('inflight-add --note', collapseWs(inflight.note) || P.inflightNote(E), max)
-    cmds.push(cliCmd(cli, 'inflight-add', folder, [shq(inflight.add), '--note ' + shq(note)]))
   }
   if (inflight && inflight.remove) cmds.push(cliCmd(cli, 'inflight-remove', folder, [shq(inflight.remove)]))
   return { commands: cmds, cuts }
@@ -2263,7 +2263,7 @@ Never write or quote a credential, token or key from the owner instruction in an
   const fmtRisk = x => `${x.stage}: [${x.severity}/${x.category}] ${x.description}`
   const acceptRisks = (stage, issues) => out.acceptedRisks.push(...issues.map(i => ({ stage, severity: i.severity, category: i.category, description: i.description, file: i.file })))
   const persistReviews = async (tag, stages, tip) => {
-    if (!setupOk || (!stages && !out.reviews.length && !out.externalRun.length && !out.recordCuts.length)) return
+    if (!setupOk || (!stages && !out.reviews.length && !out.externalRun.length && !out.recordCuts.length && !(out.tasks || []).length)) return
     const cutsTxt = out.recordCuts.length ? ', plus a section "Textos cortados no registro": one entry per item of recordCuts (origin = source, where it went in, the full text), keeping the earlier entries' : ''
     const ranTxt = out.externalRun.length ? ', plus a section "External effects run": one line per entry of externalRun (item, title or command, status or exit, reviewed), keeping the earlier lines' : ''
     const w = await agent(`${Cs()}
@@ -2918,7 +2918,7 @@ ${NO_ASK}`,
   const recRun = await recordStatus(E, STATUSES.executing, [spec.specPath, plan.planPath], { ...recordExtra(), inflight: { add: br, note: '' } })
   if (recRun) out.recordCuts.push(...recRun.cuts)
 
-  if (!recRun || !recRun.ok) out.concerns.push(`the "executing" roadmap record failed (${failedRecord(recRun)}); decisions and the in-flight entry are not recorded yet`)
+  if (!recRun || !recRun.ok) out.concerns.push(`the "executing" roadmap record failed (${failedRecord(recRun)}); check the in-flight block for ${br} and run inflight-add if it is missing`)
 
   // ---------- Tasks (resumable)
   // Only this subject ends the wait: a re-run that commits and then fails is still waiting for the person.
@@ -3037,6 +3037,7 @@ ${NO_ASK}`,
         opTasks(held, nums(x => doneMap[x.n] || x.n < t.n && !(noFiles(x) && x.external === false)), [], t.n)
         opEvidence(heldEvidence())  // one question lists every external item of the plan
         out.held = held[0].item
+        taskLog.push({ n: t.n, title: t.title, status: 'AWAITING AUTHORIZATION' })
         return fail('externo', `external task ${t.n} awaits authorization (${held[0].item})`)
       }
     }
@@ -3061,6 +3062,7 @@ ${NO_ASK}`,
       if (!impl) return fail('infra', `task ${t.n}: null implementer`)
       human.push(...missingFrom(human, impl.humanInputs, humanKey))
       if (impl.concerns) out.concerns.push(`T${t.n}: ${impl.concerns}`)
+      if (authorizedExt && impl.status === 'BLOCKED') recordRun(t, 'BLOCKED')
       if (impl.status === 'BLOCKED') return fail('conteudo', `task ${t.n} BLOCKED: ${impl.summary}${authorizedExt ? `; its launch mark stays open: before running again add \`${confirmedNotRun(t.n)}\` if the effect did not start` : ''}`)
       if (authorizedExt && impl.status === 'NEEDS_HUMAN') return stopForPerson(t, impl)
       if (impl.status === 'DONE' || impl.status === 'DONE_WITH_CONCERNS') {
@@ -3419,8 +3421,9 @@ for (const id of order) RESULTS.push(await runs[id])
 phase('Report')
 const slim = RESULTS.map(r => ({ id: r.id, merged: !!r.merged, broken: !!r.broken, planOnly: !!r.planOnly, skipped: r.skipped, error: r.error, failKind: r.failKind, held: r.held,
   branch: r.branch, spec: r.spec, plan: r.plan, merge: r.merge ? { commit: r.merge.mergeCommit, conflicts: r.merge.conflicts, gates: r.merge.gates, docsOk: r.merge.docsOk } : undefined,
-  tasks: (r.tasks || []).length, concerns: r.concerns || [], acceptedRisks: r.acceptedRisks || [], decisions: (r.decisions || []).length,
+  tasks: (r.tasks || []).filter(t => t.status !== 'AWAITING AUTHORIZATION').length, concerns: r.concerns || [], acceptedRisks: r.acceptedRisks || [], decisions: (r.decisions || []).length,
   human: (r.human || []).map(h => `${h.blq ? h.blq + ': ' : ''}${h.what}`).slice(0, 12) }))
+const ranList = RESULTS.flatMap(r => r.externalRun || []).filter(e => e.status !== 'BLOCKED')  // proves no effect
 const ownerReview = {
   acceptedRisks: RESULTS.flatMap(r => (r.acceptedRisks || []).map(x => ({ id: r.id, ...x }))),
   decisionsPending: RESULTS.flatMap(r => (r.decisions || []).map(decision => ({ id: r.id, decision }))),
@@ -3470,7 +3473,7 @@ Operator actions: ${JSON.stringify(OPS.map(o => ({ ...o, resumeWith: withoutConf
 Resume args: ${JSON.stringify(withoutConfig(resumeFinal))}
 Owner review: ${JSON.stringify(ownerReview)}
 Authorizations given for this run: ${JSON.stringify(AUTH.items)}
-External effects authorized and run: ${JSON.stringify(RESULTS.flatMap(r => r.externalRun || []))}${RESULTS.some(r => (r.externalRun || []).some(e => e.reviewed === false)) ? '\nAn entry with reviewed=false ran, or its implementer reported it done, but its task has not passed review in this run (it may not have been reviewed yet): say so, and still never ask for that effect again.' : ''}
+External effects authorized and run: ${JSON.stringify(ranList)}${ranList.some(e => e.reviewed === false) ?'\nAn entry with reviewed=false ran, or its implementer reported it done, but its task has not passed review in this run (it may not have been reviewed yet): say so, and still never ask for that effect again.' : ''}
 Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs; the merge of ${TARGET} into ${INTEG} and the push are only for the owner to decide; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
 Be factual. List an action to take only from Operator actions and the open human items of the results (human, criteria left open): never invent an action or resume args. An effect listed as authorized and run already happened: never ask for it again. A human item marked "[${RAN_MARK}: ...]" names such an effect: report it as already done and never offer that authorization as an action; any other need the item states stays open. Never state where an external effect came from (this run, an earlier run, a given task) unless the data above or a file you read proves it; otherwise say the origin of an external effect is unknown. Return the report text.`,
   { label: 'report', phase: 'Report', schema: { type: 'object', properties: { report: STR, truthStdout: STR }, required: checkCmd ? ['report', 'truthStdout'] : ['report'] }, model: 'sonnet', effort: 'medium' })))
