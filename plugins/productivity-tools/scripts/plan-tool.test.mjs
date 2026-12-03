@@ -676,7 +676,7 @@ test('emit CLI prints compact one-line JSON', () => {
 });
 
 // DEC-640: the workflow load agent copies emit's stdout; a lean emit keeps only what the loader reads.
-const LEAN_TASK_KEYS = ['authored', 'covers', 'deps', 'external', 'externalDedupe', 'files', 'locks', 'n', 'noCommit', 'route', 'score', 'testFirst', 'title'];
+const LEAN_TASK_KEYS = ['authored', 'deps', 'external', 'externalDedupe', 'files', 'locks', 'n', 'noCommit', 'route', 'score', 'testFirst', 'title'];
 test('DEC-640: emit prints a lean emit with only what the workflow loader reads', () => {
   const r = runCli(['emit', PLAN_PATH]);
   assert.equal(r.status, 0, r.stderr);
@@ -688,9 +688,6 @@ test('DEC-640: emit prints a lean emit with only what the workflow loader reads'
     assert.match(t.authored, /^[0-9a-f]{8}$/);
   }
   assert.equal(r.stdout.trim().split('\n').length, 1);
-  const authoredCovers = readDataBlock(PLAN_TEXT).data.tasks.map((t) => t.covers);
-  assert.ok(authoredCovers.some((c) => c.length));
-  assert.deepEqual(o.plan.tasks.map((t) => t.covers), authoredCovers);
 });
 
 test('DEC-640: emit --full prints exactly the old output', () => {
@@ -727,9 +724,7 @@ test('E80: authored stays when only covers changes', () => {
   const full = emit(PLAN_TEXT).out;
   const base = leanEmit(full).plan.tasks[0].authored;
   full.plan.tasks[0].covers = [...full.plan.tasks[0].covers, 'AC9'];
-  const changed = leanEmit(full).plan.tasks[0];
-  assert.equal(changed.authored, base);
-  assert.deepEqual(changed.covers, full.plan.tasks[0].covers);
+  assert.equal(leanEmit(full).plan.tasks[0].authored, base);
 });
 
 test('emit adds route, wave and fileCount', () => {
