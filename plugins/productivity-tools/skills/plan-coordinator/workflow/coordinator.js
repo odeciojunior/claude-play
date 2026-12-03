@@ -1081,26 +1081,28 @@ function checkRun(stdout, tool, nonce) {
 // </embed>
 // <embed src="../../../lib/external-auth.mjs" exports="strip">
 // Gerado de ../../../lib/external-auth.mjs por plugins/productivity-tools/scripts/embed.mjs; não editar aqui.
-// External-effect authorization. Items: "gate:<name>", "<E>:T<n>" and "<E>:AC<k>" (bare, bind on first use), "<E>:T<n>@<fp>", "<E>:AC<k>@<fp>", "checkout:<target>".
+// External-effect authorization. Items: "gate:<name>", "<E>:T<n>" and "<E>:AC<k>" (bare, bind on first use), "<E>:T<n>@<fp>", "<E>:AC<k>@<fp>", "checkout:<target>", { item, mark }.
 function parseAuthorizeExternal(v) {
   if (v == null || v === '') return { items: [], error: null }
   if (!Array.isArray(v)) return { items: [], error: 'authorizeExternal must be a list of items such as "gate:G3", "E18:T4", "E18:AC1" or "checkout:<target>"' }
-  const re = /^(gate:\S+|[A-Za-z][A-Za-z0-9-]*:(T|AC)[1-9]\d*(@[0-9a-f]{8})?|checkout:\S+)$/
-  const bad = v.findIndex(i => typeof i !== 'string' || !re.test(i))
+  const re = /^(gate:\S+|[A-Za-z][A-Za-z0-9-]*:(?!AC.*#)(T|AC)[1-9]\d*(@[0-9a-f]{8})?(#[0-9a-f]{7,40})?|checkout:\S+)$/
+  const w = v.map(o => { const { item: i, mark: m, ...x } = o || 0
+    return !i?.trim || Object.keys(x).length ? o : m === undefined ? i : m?.trim && /^(?!gate:|checkout:)[^#]*:T[^#]*$/.test(i) ? `${i}#${m}` : o })
+  const bad = w.findIndex(i => typeof i !== 'string' || !re.test(i))
   if (bad !== -1) return { items: [], error: `authorizeExternal item not recognized: ${JSON.stringify(v[bad])}` }
-  return { items: [...new Set(v)], error: null }
+  return { items: [...new Set(w)], error: null }
 }
 function isAuthorized(items, item) { return (items || []).includes(item) }
 // The item to ask for when an external task is not authorized yet (null when it may run). A missing flag counts as external.
-function externalHold(task, E, items, fp) {
+function externalHold(task, E, items, fp, mark) {
   if (task.external === false) return null
-  const bare = `${E}:T${task.n}`
-  const bound = `${bare}@${fp}`
-  return isAuthorized(items, bare) || isAuthorized(items, bound) ? null : bound
+  const bare = `${E}:T${task.n}`, run = mark ? `#${mark}` : ''
+  const bound = `${bare}@${fp}${run}`
+  return isAuthorized(items, bare + run) || isAuthorized(items, bound) ? null : bound
 }
 function bindAuthorizations(items, E, fp) {
-  const re = /^[^:]+:(T|AC)[1-9]\d*$/
-  return (items || []).map(i => (i.startsWith(E + ':') && re.test(i) && i.indexOf('@') < 0 ? `${i}@${fp}` : i))
+  const re = /^[^:]+:(T|AC)[1-9]\d*(?=#|$)/
+  return (items || []).map(i => (i.startsWith(E + ':') && re.test(i) && i.indexOf('@') < 0 ? i.replace(re, `$&@${fp}`) : i))
 }
 // </embed>
 

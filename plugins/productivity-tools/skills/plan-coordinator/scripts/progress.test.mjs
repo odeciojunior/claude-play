@@ -15,6 +15,7 @@ import {
 } from '../../../lib/progress-state.mjs';
 import { emitPlan, checkPlan, buildMap } from '../../../scripts/plan-tool.mjs';
 import { checkPureSource } from '../../../scripts/embed.mjs';
+import { parseAuthorizeExternal, externalHold, bindAuthorizations } from '../../../lib/external-auth.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const libPath = path.join(here, '..', '..', '..', 'lib', 'progress-state.mjs');
@@ -1647,4 +1648,64 @@ test('E73 initState records run.waveTest and the test files of each wave', () =>
   assert.deepEqual(s.waves[1].tests, ['b.test.mjs', 'shared.test.mjs', 'c.test.mjs']);
   assert.deepEqual(s.waves[2].tests, []);
   assert.deepEqual(s.waves[0].tests, [...new Set(byN(1).files.test)]);
+});
+
+// ---- E92 AC1: authorizeExternal takes a payload per item ({ item, mark }), kept as the string "<item>#<mark>"
+const refusedItem = (v) => {
+  const r = parseAuthorizeExternal([v]);
+  assert.deepEqual(r.items, [], JSON.stringify(v));
+  assert.equal(r.error, `authorizeExternal item not recognized: ${JSON.stringify(v)}`);
+};
+
+test('E92 AC1: an item with a mark is read as "<item>#<mark>", and without a mark as the item', () => {
+  const read = (v) => parseAuthorizeExternal(v);
+  assert.deepEqual(read([{ item: 'E18:T4', mark: 'ab12cd3' }]), { items: ['E18:T4#ab12cd3'], error: null });
+  assert.deepEqual(read([{ item: 'E18:T4@0123abcd', mark: 'ab12cd3' }]), { items: ['E18:T4@0123abcd#ab12cd3'], error: null });
+  assert.deepEqual(read([{ item: 'E18:T4', mark: 'a'.repeat(40) }]), { items: [`E18:T4#${'a'.repeat(40)}`], error: null });
+  assert.deepEqual(read([{ item: 'E18:T4' }]), { items: ['E18:T4'], error: null });
+  assert.deepEqual(read([{ item: 'gate:G3' }]), { items: ['gate:G3'], error: null });
+  assert.deepEqual(read(['E18:T4#ab12cd3', { item: 'E18:T4', mark: 'ab12cd3' }]), { items: ['E18:T4#ab12cd3'], error: null }, 'items stay a list of strings without repeats');
+});
+
+test('E92 AC1: the bare identifier, a gate and the normalized string are still accepted', () => {
+  for (const item of ['E18:T4', 'gate:G3', 'E18:T4@0123abcd', 'E18:AC1', 'checkout:main', 'E18:T4#ab12cd3', 'E18:T4@0123abcd#ab12cd3']) {
+    assert.deepEqual(parseAuthorizeExternal([item]), { items: [item], error: null });
+  }
+});
+
+test('E92 AC1: an unknown key, a mark out of shape and a mark outside a task item are refused', () => {
+  refusedItem({ item: 'E18:T4', mark: 'ab12cd3', note: 'x' });
+  refusedItem({ item: 'E18:T4', sha: 'ab12cd3' });
+  refusedItem({ mark: 'ab12cd3' });
+  refusedItem({ item: 7 });
+  for (const mark of ['ab12cd', 'a'.repeat(41), 'AB12CD3', 'zz12cd3', '', 1234567, null, ['ab12cd3']]) refusedItem({ item: 'E18:T4', mark });
+  for (const item of ['gate:G3', 'gate:T1', 'checkout:main', 'checkout:T1', 'E18:AC1', 'E18:T4#ab12cd3', 'E18:T0', 'x']) refusedItem({ item, mark: 'ab12cd3' });
+  refusedItem('E18:AC1#ab12cd3');
+  refusedItem('E18:AC1@0123abcd#ab12cd3');
+  refusedItem('E18:T4#ab12cd');
+  refusedItem('E18:T4#AB12CD3');
+  refusedItem('E18:T4#ab12cd3@0123abcd');
+  refusedItem(['E18:T4']);
+});
+
+test('E92 AC1: externalHold with a mark asks for the item of that run and takes only an item with the same mark', () => {
+  const task = { n: 4, external: true };
+  const fp = '0123abcd';
+  const asked = `E18:T4@${fp}#ab12cd3`;
+  const hold = (items, mark) => externalHold(task, 'E18', items, fp, mark);
+  assert.equal(hold([], 'ab12cd3'), asked);
+  assert.equal(hold(['E18:T4#ab12cd3'], 'ab12cd3'), null);
+  assert.equal(hold([asked], 'ab12cd3'), null);
+  for (const items of [['E18:T4'], [`E18:T4@${fp}`], ['E18:T4#ab12cd4'], ['E18:T5#ab12cd3'], [`E18:T4@${fp}#ab12cd3ef`]]) assert.equal(hold(items, 'ab12cd3'), asked, items[0]);
+  assert.equal(hold(['E18:T4#ab12cd3', asked]), `E18:T4@${fp}`, 'an item of a run does not authorize the first execution');
+  assert.equal(hold(['E18:T4']), null);
+  assert.equal(externalHold({ n: 4, external: false }, 'E18', [], fp, 'ab12cd3'), null);
+});
+
+test('E92 AC1: a bare item with a mark binds to the plan, and one bound to an old fingerprint never matches the new one', () => {
+  const fp = '0123abcd';
+  assert.deepEqual(bindAuthorizations(['E18:T4#ab12cd3'], 'E18', fp), [`E18:T4@${fp}#ab12cd3`]);
+  assert.deepEqual(bindAuthorizations(['E18:T4', 'E18:AC1', 'E19:T4#ab12cd3', 'gate:G3', 'E18:T4@ffffffff#ab12cd3'], 'E18', fp),
+    [`E18:T4@${fp}`, `E18:AC1@${fp}`, 'E19:T4#ab12cd3', 'gate:G3', 'E18:T4@ffffffff#ab12cd3']);
+  assert.equal(externalHold({ n: 4, external: true }, 'E18', ['E18:T4@ffffffff#ab12cd3'], fp, 'ab12cd3'), `E18:T4@${fp}#ab12cd3`);
 });
