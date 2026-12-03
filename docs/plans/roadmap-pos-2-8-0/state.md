@@ -1,9 +1,9 @@
 Estratégia v1.5 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Start E75: sessão medida e specs e planos mais curtos. Runs: executor. Approves: delegado. Depends on: -.
-2. Start E76: sonda barata antes da cota e scripts por escrita. Runs: executor. Approves: delegado. Depends on: item 1.
-3. Rodar E77 a E83, um card por vez, com pré-merge. Runs: executor. Approves: delegado. Depends on: item 2.
+1. Start E76: sonda barata antes da cota e scripts por escrita. Runs: executor. Approves: delegado. Depends on: -.
+2. Start E77, primeiro da série do roadmap-release.js, medindo o tamanho. Runs: executor. Approves: delegado. Depends on: item 1.
+3. Rodar E78 a E83, um card por vez, com pré-merge. Runs: executor. Approves: delegado. Depends on: item 2.
 4. Rodar o G1 no Windows no fim das fases A e B. Runs: executor. Approves: delegado. Depends on: item 3.
 5. Fixar o candidato do E84 e pedir a publicação. Runs: delegado. Approves: dono. Depends on: item 4.
 <!-- /roadmap:now -->
@@ -14,8 +14,8 @@ Estratégia v1.5 -- 2026-12-03
 | E72 | na-branch | `docs/plans/pos-2-8-0-E72/spec.md`, `cc2727d` | Em release/pos-2.8.0; vai para main com o release |
 | E73 | na-branch | `docs/plans/pos-2-8-0-E73/spec.md`, `f0a704b` | Em release/pos-2.8.0; vai para main com o release |
 | E74 | na-branch | `e74-pre-merge`, `d9bded9` | Em release/pos-2.8.0; o pré-merge roda antes de cada merge do modo Agent daqui em diante |
-| E75 | spec | `docs/plans/pos-2-8-0-E75/spec.md` | Escrever spec e plano |
-| E76 | nao-iniciado | - | - |
+| E75 | na-branch | `docs/plans/pos-2-8-0-E75/spec.md`, `2c1a92a` | Em release/pos-2.8.0; vai para main com o release |
+| E76 | spec | `docs/plans/pos-2-8-0-E76/spec.md` | Escrever spec e plano |
 | E77 | nao-iniciado | - | - |
 | E78 | nao-iniciado | - | - |
 | E79 | nao-iniciado | - | - |
@@ -53,12 +53,13 @@ Estratégia v1.5 -- 2026-12-03
 - (executor) commit-step.mjs: nome de arquivo vira pathspec mágico do git (usar --literal-pathspecs); teste do AC1 conta por rótulo e não por fase (revisão do E72)
 - (executor) E83: coordinator.js em 88794 caracteres LF, flow.test.mjs limita a 90000; subir o limite pede decisão registrada
 - (executor) E73: terceira perda de revisão junto de defeito no mesmo lote reimplementa o passo do zero (revisão do E73, achado 2)
+- (executor) E76: regra de não reler em spec-author.md:33 e plan-author.md:35 fica ambígua para o próprio output (revisão do E75, achado 2)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
-| e75-metricas | viva | E75, sessão medida e specs mais curtos |
+| e76-sonda | viva | E76, scripts por escrita e sonda antes da cota |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)

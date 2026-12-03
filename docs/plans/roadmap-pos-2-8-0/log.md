@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E76 | E76 spec started no branch e76-sonda | `2c1a92a` |
+| 2026-12-03 | E75 | branch e75-metricas deleted (merged at 2c1a92a) | `2c1a92a` |
+| 2026-12-03 | E75 | E75 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `2c1a92a` |
+| 2026-12-03 | E75 | E75 AC4 atendido: delegado opus revisou spec-writer/SKILL.md e plan-writer/SKILL.md, sem contradição com a regra dos agentes | `e5ae6b7` |
+| 2026-12-03 | E75 | Pré-merge verde na árvore dab94e6: pares E75-T1 e T2, G2, G4, G6 exit 0, G10 3086 testes, 0 falhas, 8 pulados, 69 s; revisão opus aprovou | `e5ae6b7` |
 | 2026-12-03 | E75 | E75 spec started no branch e75-metricas | `f0a704b` |
 | 2026-12-03 | E73 | branch e73-revisoes deleted (merged at f0a704b) | `f0a704b` |
 | 2026-12-03 | E73 | E73 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card; sliceNonce corrigido por recusa de runToken curto; roadmap-release.js intocado | `f0a704b` |
