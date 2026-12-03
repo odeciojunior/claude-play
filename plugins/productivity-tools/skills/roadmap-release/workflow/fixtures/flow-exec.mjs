@@ -295,6 +295,8 @@ export async function exec({ cards, over, deliverables, config = {}, args = {}, 
     if (/:resync$/.test(l)) return { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'def5678', deltaFiles: ['src/x.js'] };
     if (/test-integrity$/.test(l)) return { deletedTests: [], removedAsserts: 0, skipsAdded: 0, prodChanged: 1, assertsAdded: 1 };
     if (/:reread-g\d+(-retry\d)?$/.test(l)) return lineRefusal(prompt);
+    // E99: by default the tree comparison of the post-merge is unanswered, so the post-merge measures.
+    if (/:merge-reuse$/.test(l)) return { exit: 1, stdout: '' };
     if (/merge-gates/.test(l)) return gm('e1');
     if (/gates\d/.test(l) && !/fix/.test(l)) return gm(/:regates/.test(l) ? 'a3' : 'a2');
     if (/:evidence/.test(l)) return { headSha: /:evidence1/.test(l) ? 'a2' : 'a3', clean: true, results: [{ ac: 'AC1', command: 'npm test -- a', exit: 0 }] };
