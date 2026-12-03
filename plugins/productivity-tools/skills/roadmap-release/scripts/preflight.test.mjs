@@ -256,6 +256,53 @@ test('runPreflight reads settings from CLAUDE_CONFIG_DIR when given', () => {
   assert.ok(runPreflight(dir, { home, ref: 'rel' }).missingRules.length > 0);
 });
 
+// E88: preflight over a repository whose user, project and local settings define attribution.commit (omitted when undefined).
+function trailerRun({ user, project, local, releaseCfgOnRef = true, treeCfg } = {}) {
+  const { root, dir } = repoWithRoadmap(releaseCfgOnRef);
+  const cfgDir = mkdtempSync(join(tmpdir(), 'cc-'));
+  mkdirSync(join(root, '.claude'), { recursive: true });
+  for (const [file, commit] of [[join(cfgDir, 'settings.json'), user], [join(root, '.claude', 'settings.json'), project], [join(root, '.claude', 'settings.local.json'), local]]) {
+    if (commit !== undefined) writeFileSync(file, JSON.stringify({ attribution: { commit } }));
+  }
+  if (treeCfg !== undefined) writeFileSync(join(dir, 'release.config.json'), treeCfg);
+  const r = runPreflight(dir, { home: mkdtempSync(join(tmpdir(), 'home-')), configDir: cfgDir, ref: releaseCfgOnRef ? 'rel' : null });
+  return { ...r, trailerWarnings: r.warnings.filter((w) => w.startsWith('attribution.commit')) };
+}
+const EMPTY_TRAILER = 'attribution.commit is empty in the settings: the workflow still adds its default commit trailer';
+
+test('E88 AC3: trailer is attribution.commit with local over project over user', () => {
+  assert.equal(trailerRun({ user: 'U: u' }).trailer, 'U: u');
+  assert.equal(trailerRun({ user: 'U: u', project: 'P: p' }).trailer, 'P: p');
+  assert.equal(trailerRun({ user: 'U: u', project: 'P: p', local: 'L: l' }).trailer, 'L: l');
+  assert.equal(trailerRun({ user: 'U: u', local: 7 }).trailer, 'U: u');
+});
+
+test('E88 C4: a two-line attribution.commit comes out whole', () => {
+  const two = 'Co-Authored-By: Harness <h@example.invalid>\nHarness-Ref: abc';
+  const r = trailerRun({ project: two });
+  assert.equal(r.trailer, two);
+  assert.deepEqual(r.trailerWarnings, []);
+});
+
+test('E88 AC3: without attribution.commit the trailer is null with no warning', () => {
+  const r = trailerRun();
+  assert.strictEqual(r.trailer, null);
+  assert.deepEqual(r.trailerWarnings, []);
+});
+
+test('E88 AC3: an empty attribution.commit in the winning settings gives null and a warning', () => {
+  const r = trailerRun({ user: 'U: u', local: '' });
+  assert.strictEqual(r.trailer, null);
+  assert.deepEqual(r.trailerWarnings, [EMPTY_TRAILER]);
+  assert.equal(trailerRun({ user: '', project: 'P: p' }).trailer, 'P: p');
+});
+
+test('E88 AC3: the trailer is given even when the preflight has errors', () => {
+  const r = trailerRun({ user: 'U: u', releaseCfgOnRef: false, treeCfg: '{ not json' });
+  assert.ok(r.errors.length > 0);
+  assert.equal(r.trailer, 'U: u');
+});
+
 test('I4: Bash(node:*) is always required, and a narrower node rule does not cover it', () => {
   assert.ok(requiredRules(good()).includes('Bash(node:*)'));
   const cfg = { ...good(), gates: [{ name: 'u', cmd: 'node --test', kind: 'tests' }] };

@@ -4811,12 +4811,12 @@ test('frozen tasks: a note that touches only the tasks not yet committed is comm
 // E77: the plan review reports one defect and the plan load after the fix returns P1.
 const E77_P0 = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false)] };
 const E77_T1_CHANGED = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false, { title: 'changed by the fix' }), tk(2, false)] };
-const e77Run = ({ P1, committed = [1], note, more = () => undefined }) => {
+const e77Run = ({ P1, committed = [1], note, more = () => undefined, args = {} }) => {
   let fixed = false;
   const commit = 'c'.repeat(40);
   let commits = 0;
   const review = { issues: [{ severity: 'critical', category: 'defeito', description: 'plan rejected' }], headSha: 'a1', clean: true, commitsInRange: 2, measuredPlanBlob: B1 };
-  return exec({ cards: [card('E1')], deliverables: ['E1'], args: note ? { notes: { E1: note } } : {},
+  return exec({ cards: [card('E1')], deliverables: ['E1'], args: { ...(note ? { notes: { E1: note } } : {}), ...args },
     over: both(more, planSetup({ taskCommits: 1, committedTasks: committed, nativeSpec: true, nativePlan: true }), (l) => {
       if (l === 'E1:plan-load1') return planLoadOf(fixed ? P1 : E77_P0, 'E1');
       if (l === 'E1:plan-review1') return review;
@@ -4877,6 +4877,25 @@ test('E77 AC3: a plan fix that touches only the tasks not yet committed goes on'
   assert.ok(x.labels.includes('E1:t2:impl'));
   assert.ok(!x.r.operatorActions.some((o) => o.kind === 'plan-frozen-tasks'));
   assert.ok(!x.labels.includes('E1:plan-commit'));
+});
+
+test('E88 AC3 C4: a two-line trailer of the harness reaches every commit of the workflow instead of the fixed one', async () => {
+  const trailer = 'Co-Authored-By: Harness Model <harness@example.invalid>\nHarness-Ref: abc';
+  const noFixed = ({ r, calls }) => {
+    for (const text of [...calls.map((c) => c.prompt), JSON.stringify(r.operatorActions)]) assert.doesNotMatch(text, /noreply(@|%40)anthropic\.com/);
+  };
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { trailer } });
+  assert.equal(x.r.results[0].merged, true);
+  const groups = x.calls.map((c) => verifyArg(c.prompt, 'group')).filter((g) => g && g.finally && g.finally.commit);
+  assert.ok(groups.length > 0, 'record groups with a commit');
+  for (const g of groups) assert.equal(g.finally.commit.message.at(-1), trailer, g.nonce);
+  assert.equal(payloadOf(callOf(x.calls, 'E1:progress').prompt).trailer, trailer);
+  assert.ok(callOf(x.calls, 'E1:spec-commit').prompt.includes(`then the line ${trailer}\n`));
+  noFixed(x);
+  const stopped = await e77Run({ P1: E77_T1_CHANGED, args: { trailer } });
+  e77Stopped(stopped, 'a1');
+  assert.ok(stopped.calls.filter((c) => c.label === 'E1:plan-commit').at(-1).prompt.includes(`-m "${trailer}" -- docs/plans/x-E1/plan.md`));
+  noFixed(stopped);
 });
 
 test('E77 C2: a restore that is not confirmed stops with the warning', async () => {

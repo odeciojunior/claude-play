@@ -163,6 +163,24 @@ test('E88: config.md, operator.md and SKILL.md say the forced 1 holds only while
   }
 });
 
+test('E88: SKILL.md passes the commit trailer of the session, under the user\'s own attribution instructions', () => {
+  const step2 = /\n2\. \*\*Preflight\.\*\*[\s\S]*?\n3\. \*\*/.exec(skillMd);
+  const step4 = /\n4\. \*\*Run the workflow\.\*\*[\s\S]*?\n5\. \*\*/.exec(skillMd);
+  assert.ok(step2 && step4, 'steps 2 and 4');
+  assert.match(step2[0], /\{configPath, [^}]*\btrailer\b[^}]*\}/, 'step 2 lists trailer in the preflight output');
+  const s = step4[0];
+  assert.ok(s.includes('`args.trailer`'), 'step 4 cites args.trailer');
+  assert.match(s, /user's own instructions[^.]*CLAUDE\.md or memory[^.]*prevail over what the harness asks/);
+  assert.match(s, /a line the user forbids[^.]*does not enter the trailer/);
+  assert.match(s, /preflight's `trailer`/);
+  assert.match(s, /default trailer[^.]*report|report[^.]*default trailer/);
+  const resume = s.split('\n').find((l) => l.startsWith('   - Resume:'));
+  assert.ok(resume, 'resume item');
+  assert.match(resume, /`trailer` is replaced[^;]*new session/);
+  assert.match(resume, /removed from `resumeArgs` when the new session has none/);
+  assert.ok(read(path.join(SKILL, 'references', 'config.md')).includes('`attribution.commit`'), 'config.md cites attribution.commit');
+});
+
 test('E74: SKILL.md says how to run from the development tree', () => {
   const line = skillMd.split('\n').find((l) => l.includes('--plugin-dir'));
   assert.ok(line, 'SKILL.md cites --plugin-dir');

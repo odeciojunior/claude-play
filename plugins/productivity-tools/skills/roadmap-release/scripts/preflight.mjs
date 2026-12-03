@@ -636,6 +636,16 @@ function configDivergence(root, ref, refCfg, treeCfg, base) {
   return line;
 }
 
+// Commit trailer of the settings: attribution.commit of the last one that defines it as text; null when none does.
+// An empty text (attribution off) is also null, with a warning, because the workflow then adds its default trailer.
+export function commitTrailerOf(settings, warnings) {
+  const commit = settings.map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
+  if (commit === undefined) return null;
+  if (commit.trim() !== '') return commit;
+  warnings.push('attribution.commit is empty in the settings: the workflow still adds its default commit trailer');
+  return null;
+}
+
 export function runPreflight(folder,{ home = homedir(), ref = null, configDir = process.env.CLAUDE_CONFIG_DIR || null, trackerFrom = HERE, declarePermissions = null, wtRoot = null, platform = process.platform, workflowPath = null, base = null, loadedByName = LOADED_BY_NAME } = {}) {
   const dir = resolve(folder);
   const configPath = join(dir, 'release.config.json');
@@ -686,9 +696,10 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   }
   let missing = [];
   let pending = [];
+  // User, project and local settings, lowest precedence first.
+  const settings = [join(userBase, 'settings.json'), join(root, '.claude', 'settings.json'), join(root, '.claude', 'settings.local.json')].map(readJson);
+  const trailer = commitTrailerOf(settings, warnings);
   if (config && errors.length === 0) {
-    const settings = ['settings.json'].map((f) => join(configDir || join(home, '.claude'), f))
-      .concat([join(root, '.claude', 'settings.json'), join(root, '.claude', 'settings.local.json')]).map(readJson);
     let texts = null;
     try { texts = readRoadmapTexts(root, dir, ref, warnings); } catch (e) {
       warnings.push(`roadmap cards not read, so the {verify} commands of open cards are not in the permission list: ${e.message}`);
@@ -730,7 +741,7 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   const missingDirsHint = wtExists && covered ? null : (wtExists ? `add the absolute path ${wt} to permissions.additionalDirectories in .claude/settings.local.json, or state in the request how it is granted (for example --add-dir)` : `create ${wt} before starting Claude Code: a folder granted by additionalDirectories or --add-dir counts only if it exists when the session starts${covered ? "" : `, and add the absolute path ${wt} to permissions.additionalDirectories in .claude/settings.local.json`}`);
   // New on every call, never inside config: the workflow puts it in its first agent call (the early measure when it runs, otherwise the discovery read), so a resume reads git again instead of a cached answer.
   const runToken = `${new Date().toISOString()}-${randomBytes(6).toString('hex')}`;
-  return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, permissionsDeclared: typeof declarePermissions === 'string' && declarePermissions.trim() !== '' ? declarePermissions : null };
+  return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, permissionsDeclared: typeof declarePermissions === 'string' && declarePermissions.trim() !== '' ? declarePermissions : null, trailer };
 }
 
 // An agent copies the stdout of discover, and a Bash output over ~30 KB reaches it only as a preview. So the output is kept small:
