@@ -55,7 +55,7 @@ Judge compliance and quality in one call, applying both the `spec` and the `qual
 After the briefing the prompt gives, in this order:
 
 - `Mode:` as above, then the task, plan and spec.
-- `Range:` the command to run to read the range under review (`git log -p`, or the package script in `restricted` mode).
+- `Range:` the package command to run to read the range under review (base: the start of the task; in `restricted` mode, the head of the previous round).
 - `Summary:` the implementer's summary, then the implementer's checks, each as `$ command`, `exit N` and its output.
 - `Previous:` the findings of the previous round, when there is one, numbered as listed (see Numbering the findings).
 - `Measure:` the command that counts the commits in the range. Return `headSha`, `clean` and `commitsInRange`, measured with the given command.

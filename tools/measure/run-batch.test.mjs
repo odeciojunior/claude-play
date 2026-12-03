@@ -2438,7 +2438,7 @@ test('B3: a stale final arm is a UsageError', () => {
 
 test('B3: the final arm placeholders are the ones the harness fills', () => {
   const text = (f) => readFileSync(join(here, 'arms', f), 'utf8');
-  assert.deepEqual(placeholdersOf(text('final-review-atual.md')), ['TARGET', 'cardRef', 'lens', 'planPath', 'specPath', 'wt']);
+  assert.deepEqual(placeholdersOf(text('final-review-atual.md')), ['TARGET', 'cardRef', 'diffPath', 'lens', 'planPath', 'pluginRoot', 'specPath', 'wt']);
   assert.deepEqual(placeholdersOf(text('final-fix-atual.md')), ['E', 'issues', 'lockNote', 'noSpecEdit']);
 });
 

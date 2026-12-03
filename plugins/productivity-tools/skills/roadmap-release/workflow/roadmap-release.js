@@ -668,7 +668,7 @@ function buildTaskReviewPrompt(ctx, task, kind, impl) {
   return `${briefing(ctx)}
 
 Mode: ${rr ? 'restricted, ' : ''}${kind}. Task ${task.n} ("${task.title}"), plan ${w}/${ctx.planPath}, spec ${w}/${ctx.specPath}.
-Range: ${rr ? `node "${ctx.pluginRoot}/scripts/review-package.mjs" "${w}" ${ctx.was.head} HEAD "${ctx.diffPath}"` : `git -C "${w}" log -p ${ctx.start}..HEAD`}.${ctx.rangeNote || ''}
+Range: ${ctx.diffPath ? `node "${ctx.pluginRoot}/scripts/review-package.mjs" "${w}" ${rr ? ctx.was.head : ctx.start} HEAD "${ctx.diffPath}"` : `git -C "${w}" log -p ${ctx.start}..HEAD`}.${ctx.rangeNote || ''}
 Summary: ${impl && impl.summary || '(none)'}
 ${fmtChecks(impl && impl.checks)}${ctx.prev ? `
 Previous:
@@ -2957,10 +2957,10 @@ ${NO_ASK}`,
   }
   const nums = f => plan.tasks.filter(f).map(x => x.n)
   const tl = (label, ns) => ns.length ? `${label}: T${ns.join(', T')}` : ''
-  const opTasks = (held, committed, alsoHeld) => {
+  const opTasks = (held, committed, alsoHeld, from = 0) => {
     const hs = held.map(h => h.x.n)
     for (const h of held) op('authorize-external', E, `task ${h.x.n} ("${h.x.title}") of ${E} is external and not authorized: it was not run`,
-      `Authorize it by running again with authorizeExternal including "${h.item}" (externalDedupe: ${h.x.externalDedupe || 'none declared'}); ${tl(`tasks already committed on ${br}`, committed) || `no task of ${E} is ${awaitingPerson.length ? 'complete' : 'committed'} yet on ${br}${tl('; marked by a stopped run, to rerun', awaitingPerson)}`}${tl('; to run before it on resume', nums(x => x.n < h.x.n && ![...committed, ...hs].includes(x.n)))}${tl('; each also awaits its own authorization', nums(x => alsoHeld.includes(x.n) || x.n < h.x.n && hs.includes(x.n)))}`,
+      `Authorize it by running again with authorizeExternal including "${h.item}" (externalDedupe: ${h.x.externalDedupe || 'none declared'}); ${tl(`tasks already committed on ${br}`, committed) || `no task of ${E} is ${awaitingPerson.length ? 'complete' : 'committed'} yet on ${br}${tl('; marked by a stopped run, to rerun', awaitingPerson)}`}${tl('; to run before it on resume', nums(x => x.n >= from && x.n < h.x.n && ![...committed, ...hs].includes(x.n)))}${tl('; each also awaits its own authorization', nums(x => alsoHeld.includes(x.n) || x.n < h.x.n && hs.includes(x.n)))}`,
       { ...A, authorizeExternal: [...boundItems(E), h.item], deliverables: [E] }, { item: h.item })
   }
   const holdOf = xs => xs.map(x => ({ x, item: externalHold(x, E, AUTH.items, fp) })).filter(h => h.item)
@@ -3029,7 +3029,7 @@ ${NO_ASK}`,
     if (!resumed) {
       const held = plan.tasks.filter(x => !doneMap[x.n] && x.n >= t.n).map(x => ({ x, item: externalHold(x, E, AUTH.items, fp) })).filter(h => h.item)
       if (held.length && held[0].x.n === t.n) {
-        opTasks(held, nums(x => doneMap[x.n] || x.n < t.n && !(noFiles(x) && x.external === false)), [])
+        opTasks(held, nums(x => doneMap[x.n] || x.n < t.n && !(noFiles(x) && x.external === false)), [], t.n)
         opEvidence(heldEvidence())  // one question lists every external item of the plan
         out.held = held[0].item
         return fail('externo', `external task ${t.n} awaits authorization (${held[0].item})`)
@@ -3142,7 +3142,7 @@ Return ok (false if a conflict stayed unresolved; then git merge --abort), head,
     async (round, prev) => {
       const rs = await parallel((card.critical ? ['correctness', 'security'] : ['all']).map((lens, li) => () => agent(`${C()}
 
-Mode: review, lens: ${lens}. Diff: git -C "${wt}" diff ${TARGET}...HEAD
+Mode: review, lens: ${lens}. Diff: node "${pluginRoot}/scripts/review-package.mjs" "${wt}" ${sync.targetTip} HEAD "${WT}/_tmp/${E}-final-${lens}.diff"
 Spec ${spec.specPath}, plan ${plan.planPath}, ${cardRef}.${alerts.length ? `\nAlerts: ${alerts.join('; ')}.` : ''}${RM_CLAUSE()}${prev ? `\nPrevious issues (${repeatRule()}):\n${prev}` : ''}`,
         { label: `${E}:final-${li + 1}-r${round}`, schema: S_REVIEW, ...FRA })))
       if (rs.some(x => !x)) return null
