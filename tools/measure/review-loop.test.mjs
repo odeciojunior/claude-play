@@ -398,7 +398,7 @@ test('B3: one review per round with lens all and the prefix is briefing(ctx)', a
   assert.ok(byLabel(installed, 'E5:final-review1').prompt.includes(diffLine(PLUGIN)), byLabel(installed, 'E5:final-review1').prompt);
   assert.ok(!p1.prompt.includes('Previous issues'));
   assert.ok(p1.prompt.startsWith(`You work in the worktree ${SB}, on the branch feat/E5, with the target main.`), p1.prompt);
-  assert.ok(p1.prompt.includes('ENVIRONMENT MEASURED IN THE PREFLIGHT:') && p1.prompt.includes('CURRENT BASELINE OF THE TARGET'));
+  assert.ok(p1.prompt.includes('ENVIRONMENT MEASURED IN THE PREFLIGHT:') && p1.prompt.includes('GATES AT THE BASE OF THE TARGET'));
   assert.deepEqual([p1.model, p1.effort, p1.agentType, p1.phase], ['opus', 'high', 'productivity-tools:final-reviewer', 'Final review']);
   const p2 = byLabel(r, 'E5:final-review2').prompt;
   assert.ok(p2.includes(`Previous issues (${REPEAT}`), p2);
