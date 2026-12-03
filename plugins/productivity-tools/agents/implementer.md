@@ -65,3 +65,4 @@ If the prompt lists problems to fix, work in fix mode. Otherwise work in impleme
   - `DONE_WITH_CONCERNS`: complete, with doubts described in `concerns`.
   - `BLOCKED`: impossible without changing the plan, or it needs a lock you do not hold (set `needsLock=<name>`).
   - `NEEDS_HUMAN`: depends on human input; fill `humanInputs` and implement a placeholder.
+  - In an authorized external task whose effect does not apply (the target needs no change): do not run it, and return `DONE` with `effect: "not-applicable"`, saying why in `summary`. In every other case leave `effect` out; an effect that ran, even in part, is never "not-applicable".
