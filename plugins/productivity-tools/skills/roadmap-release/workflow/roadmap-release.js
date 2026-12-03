@@ -534,6 +534,7 @@ function frozenTaskDiffs(prevPlan, nextPlan, committed) {
     const b = find(nextPlan, n)
     if (!b) out.push(`task ${n} is committed but missing from the new plan`)
     else if (JSON.stringify(canon(authoredTask(a))) !== JSON.stringify(canon(authoredTask(b)))) out.push(`task ${n} is committed but changed in the new plan`)
+    else if (b.covers?.some(c => !a.covers?.includes(c))) out.push(`task ${n} is committed but gained a covers id`)
   }
   return out
 }

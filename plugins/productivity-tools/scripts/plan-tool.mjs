@@ -656,9 +656,9 @@ export function emitPlan(text, { planPath, root = null, specText = null, specPat
 }
 
 // DEC-640: the lean emit holds only what the workflow loader reads (id, roadmap, tasks and evidence rows; per task the
-// fields of tasksFromPlan and of the route recalculation). `authored` hashes the author fields left out (writes, produces,
-// consumes, checks), so a change in a frozen task still shows. `covers` is only traceability and stays out: a committed task
-// may drop a criterion the spec removed. The digest covers exactly what is printed.
+// fields of tasksFromPlan, of the route recalculation and of the frozen comparison). `authored` hashes the author fields left
+// out (writes, produces, consumes, checks), so a change in a frozen task still shows. `covers` goes as a list, outside the
+// hash: a committed task may drop a criterion the spec removed but not gain one. The digest covers exactly what is printed.
 export function leanEmit(full) {
   const { plan, source } = full;
   const lean = {
@@ -667,7 +667,7 @@ export function leanEmit(full) {
     roadmap: plan.roadmap,
     tasks: plan.tasks.map((t) => ({
       n: t.n, title: t.title, deps: t.deps, files: t.files, score: t.score, testFirst: t.testFirst, locks: t.locks,
-      external: t.external, externalDedupe: t.externalDedupe, noCommit: t.noCommit, route: t.route,
+      external: t.external, externalDedupe: t.externalDedupe, noCommit: t.noCommit, route: t.route, covers: t.covers,
       authored: fnv1a(JSON.stringify(canon({ writes: t.writes, produces: t.produces, consumes: t.consumes, checks: t.checks }))),
     })),
     evidence: plan.evidence,

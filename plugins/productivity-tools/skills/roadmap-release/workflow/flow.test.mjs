@@ -4288,6 +4288,19 @@ test('frozenTaskDiffs flags a changed or missing committed task and ignores the 
   assert.deepEqual(pure.frozenTaskDiffs(prev, reordered, [1, 2, 3]), []);
 });
 
+test('E87 C5: covers of a committed task may only drop ids', () => {
+  const pure = loadPure();
+  const lean = fixtureEmit().plan;
+  for (const t of lean.tasks) assert.ok(Array.isArray(t.covers), `task ${t.n}: the lean emit carries covers`);
+  const withCovers = (covers) => { const p = JSON.parse(JSON.stringify(lean)); p.tasks[0].covers = covers; return p; };
+  const prev = withCovers(['AC1', 'AC2', 'AC3']);
+  assert.deepEqual(pure.frozenTaskDiffs(prev, withCovers(['AC1', 'AC2', 'AC3', 'AC4']), [1]), ['task 1 is committed but gained a covers id']);
+  assert.deepEqual(pure.frozenTaskDiffs(prev, withCovers(['AC1', 'AC2', 'AC4']), [1]), ['task 1 is committed but gained a covers id']);
+  assert.deepEqual(pure.frozenTaskDiffs(prev, withCovers(['AC1', 'AC2']), [1]), []);
+  assert.deepEqual(pure.frozenTaskDiffs(prev, withCovers(['AC3', 'AC1']), [1]), []);
+  assert.deepEqual(pure.frozenTaskDiffs(prev, withCovers(['AC1', 'AC2', 'AC3', 'AC4']), [2]), []);
+});
+
 test('AC2: a branch with task commits and no native spec stops with previous-version and writes no spec', async () => {
   const { r, labels } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'E1:setup' ? { ok: true, worktree: '/wt/E1', baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 2, committedTasks: [1, 2], nativeSpec: false, nativePlan: false } : undefined) });
   assert.equal(r.results.find((x) => x.id === 'E1').failKind, 'conteudo');
