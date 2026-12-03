@@ -3,6 +3,12 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E92 | E92 spec started no branch e92-externo | `e23febc` |
+| 2026-12-03 | E91 | branch e91-medida deleted (merged at `e23febc`) | `e23febc` |
+| 2026-12-03 | E91 | Tokens de subagentes informados pela ferramenta: spec 153634, plano 156193, implementação 196829, revisão 133016, correções 76457; total 716129 | `docs/plans/pos-2-8-0-E91/plan.md` |
+| 2026-12-03 | E91 | roadmap-release.js em 283210 caracteres LF (+496 do teto de 500); reserva em 340 | `e23febc` |
+| 2026-12-03 | E91 | Pré-merge verde na árvore 0c999f6: G2, G4, G6 e G10 (3229 testes, 0 falhas, 8 pulados, 70 s); G5 verde; merge reusa a medida | `e23febc` |
+| 2026-12-03 | E91 | Revisão opus: nenhum bloqueio; corrigida a divergência falsa de reviews.md ausente em entrega que não rodou ou parou por pessoa, e o plan-author passa a deixar check mudo fora da tarefa de medição | `209865a` |
 | 2026-12-03 | E91 | E91 spec e plano commitados; execução iniciada | `98a4db6` |
 | 2026-12-03 | E91 | E91 spec started no branch e91-medida | `a312978` |
 | 2026-12-03 | E90 | branch e90-revisao deleted (merged at `a312978`) | `a312978` |
