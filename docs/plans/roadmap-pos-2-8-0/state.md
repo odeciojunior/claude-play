@@ -1,11 +1,10 @@
 Estratégia v1.5 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Start E82: autores conferem invariantes e campos da fonte. Runs: executor. Approves: delegado. Depends on: -.
-2. Start E83: plan-coordinator alinhado ao caminho corrigido. Runs: executor. Approves: delegado. Depends on: item 1.
-3. Rodar o G1 no Windows no fim da fase B. Runs: executor. Approves: delegado. Depends on: item 2.
-4. Fixar o candidato do E84 com a decisão do lote (DEC-008). Runs: delegado. Approves: delegado. Depends on: item 3.
-5. Publicar o E84 com a autorização do dono para push e tag. Runs: executor. Approves: dono. Depends on: item 4.
+1. Start E83: plan-coordinator alinhado ao caminho corrigido. Runs: executor. Approves: delegado. Depends on: -.
+2. Rodar o G1 no Windows no fim da fase B. Runs: executor. Approves: delegado. Depends on: item 1.
+3. Fixar o candidato do E84 com a decisão do lote (DEC-008). Runs: delegado. Approves: delegado. Depends on: item 2.
+4. Publicar o E84 com a autorização do dono para push e tag. Runs: executor. Approves: dono. Depends on: item 3.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -21,8 +20,8 @@ Estratégia v1.5 -- 2026-12-03
 | E79 | na-branch | `docs/plans/pos-2-8-0-E79/spec.md`, `57e017a` | Em release/pos-2.8.0; vai para main com o release |
 | E80 | na-branch | `docs/plans/pos-2-8-0-E80/spec.md`, `3705c9d` | Em release/pos-2.8.0; vai para main com o release |
 | E81 | na-branch | `docs/plans/pos-2-8-0-E81/spec.md`, `d7c8121` | Em release/pos-2.8.0; vai para main com o release |
-| E82 | spec | `docs/plans/pos-2-8-0-E82/spec.md` | Escrever spec e plano |
-| E83 | nao-iniciado | - | - |
+| E82 | na-branch | `docs/plans/pos-2-8-0-E82/spec.md`, `7f4f22e` | Em release/pos-2.8.0; vai para main com o release |
+| E83 | spec | `docs/plans/pos-2-8-0-E83/spec.md` | Escrever spec e plano |
 | E84 | nao-iniciado | - | - |
 | E85 | integrado | `docs/plans/roadmap-pos-2-8-0/decisions.md`, `86283a2` | - |
 | E86 | nao-iniciado | - | - |
@@ -68,7 +67,7 @@ Estratégia v1.5 -- 2026-12-03
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
-| e82-autores | viva | E82, autores conferem invariantes e campos |
+| e83-coordinator | viva | E83, plan-coordinator alinhado ao caminho corrigido |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)

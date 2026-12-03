@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E83 | E83 spec started no branch e83-coordinator | `7f4f22e` |
+| 2026-12-03 | E82 | branch e82-autores deleted (merged at 7f4f22e) | `7f4f22e` |
+| 2026-12-03 | E82 | E82 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `7f4f22e` |
+| 2026-12-03 | E82 | Pré-merge verde na árvore 46b0752: par E82-T1, G2, G4, G6 exit 0, G10 3119 testes, 0 falhas, 8 pulados, 70 s; duas frases em agentes, plano escrito pelo orquestrador; revisão junto da revisão final do E83 | `7f4f22e` |
 | 2026-12-03 | E82 | E82 spec started no branch e82-autores | `d7c8121` |
 | 2026-12-03 | E81 | branch e81-estado deleted (merged at d7c8121) | `d7c8121` |
 | 2026-12-03 | E81 | E81 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `d7c8121` |
