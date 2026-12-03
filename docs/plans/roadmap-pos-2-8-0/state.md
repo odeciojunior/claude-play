@@ -4,7 +4,7 @@ Estratégia v1.7 -- 2026-12-03
 1. E95: drop-pending, supersede, measurement, release e now no roadmap.mjs, sem mudar o roadmap-release.js (DEC-050). Runs: executor. Approves: -. Depends on: -.
 2. E94: referências, operator.md e checklist de paridade. Runs: executor. Approves: -. Depends on: item 1.
 3. E96: progresso ao vivo, aviso de tests/ no preflight.mjs e permissões gravadas no diretório git comum. Runs: executor. Approves: -. Depends on: item 2.
-4. E97: candidato com G1 no Windows e G2 a G6, decisão do lote (DEC-008, DEC-039) e publicação. Runs: executor. Approves: dono. Depends on: item 3.
+4. E97: candidato com G1 no Windows e G2 a G6, revisão final, volta 2.10.1 e publicação 2.10.0 sob as condições da DEC-052 e a decisão do lote da DEC-055. Runs: executor. Approves: delegado. Depends on: item 3.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
