@@ -97,6 +97,18 @@ test('spec-author and plan-author never search the plugin folder and edit only w
   }
 });
 
+test('E75 AC3: spec-author and plan-author cite file:line instead of re-reading the code', () => {
+  for (const n of ['spec-author.md', 'plan-author.md']) {
+    const t = read(n);
+    for (const p of [
+      'cite `file:line` instead of paraphrasing or pasting code',
+      'Read with `offset`/`limit`',
+      'never re-read a file already read in this call',
+    ]) assert.ok(t.includes(p), `${n}: ${p}`);
+    assert.doesNotMatch(t, /Read the code the (card|spec) touches until/, n);
+  }
+});
+
 test('script-runner runs once and returns the wrapper line, never the inner output (DEC-052)', () => {
   const t = read('script-runner.md');
   assert.ok(t.includes('one Bash call in total, never a second run'));
