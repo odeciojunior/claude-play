@@ -188,6 +188,24 @@ test('E88: SKILL.md passes the commit trailer of the session, under the user\'s 
   assert.match(configMd, /cited by no gate/, 'config.md says the unlocked warning');
 });
 
+test('E94: config.md names the local copy the preflight measures in the development loop', () => {
+  assert.ok(read(path.join(SKILL, 'references', 'config.md')).includes('local copy'), 'config.md says local copy');
+});
+
+test('E94: operator.md says the closing marks are read by the start of the subject', () => {
+  const s = section(operatorMd, '## Known limits');
+  assert.ok(!s.includes('read exactly'), 'Known limits does not say read exactly');
+  assert.ok(s.includes('starts with'), 'Known limits says starts with');
+});
+
+test('E94: the delivery checklist of roadmap-release.js checks the parity with the .py workflow', () => {
+  const rule = read(path.join(SKILL, '..', '..', '..', '..', '.claude', 'rules', 'workflows-and-lib.md'));
+  const s = section(rule, '## Delivery checklist: roadmap-release.js');
+  assert.ok(s.includes('roadmap-release-agy.py'), 'the checklist cites roadmap-release-agy.py');
+  assert.ok(s.includes('Open gaps'), 'the checklist cites Open gaps');
+  assert.ok(!read(path.join(SKILL, '..', '..', 'README.md')).includes('no delivery checklist item checks the parity'), 'the gap left the README');
+});
+
 test('E74: SKILL.md says how to run from the development tree', () => {
   const line = skillMd.split('\n').find((l) => l.includes('--plugin-dir'));
   assert.ok(line, 'SKILL.md cites --plugin-dir');
