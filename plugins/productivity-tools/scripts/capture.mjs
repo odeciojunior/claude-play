@@ -316,8 +316,8 @@ function findBash(platform, env) {
 }
 
 const WIN_EXTS = ['.com', '.exe', '.bat', '.cmd'];
-// Dentro de aspas o cmd.exe ainda expande % (e ! com expansao atrasada), e aspas e quebras de linha encerram o argumento.
-const CMD_UNSAFE = /["%!\r\n\0]/;
+// Dentro de aspas o cmd.exe ainda expande % (e ! com expansao atrasada), aspas e quebras de linha encerram o argumento, e o call dobra ^.
+const CMD_UNSAFE = /["%!^\r\n\0]/;
 
 function envGet(env, name) {
   const key = Object.keys(env).find((k) => k.toLowerCase() === name.toLowerCase());
@@ -344,12 +344,13 @@ export function resolveWin32(name, env) {
 }
 
 // Spawn de um .bat/.cmd pelo cmd.exe: /s tira so o par de aspas externo; cada parte segue entre aspas.
+// O call e o que traz a saida do shim: sem ele, um shim que termina em "|| exit /b" sai com 0 mesmo tendo falhado.
 export function shimCommand(shimPath, args, env) {
   if ([shimPath, ...args].some((a) => CMD_UNSAFE.test(a)) || args.some((a) => a.endsWith('\\'))) {
-    throw new UsageError(`não dá para passar com segurança ao cmd.exe o shim ${fwd(shimPath)}: o caminho ou um argumento tem aspas, %, !, quebra de linha ou NUL, ou um argumento termina em barra invertida; use --bash "<string>"`);
+    throw new UsageError(`não dá para passar com segurança ao cmd.exe o shim ${fwd(shimPath)}: o caminho ou um argumento tem aspas, %, !, ^, quebra de linha ou NUL, ou um argumento termina em barra invertida; use --bash "<string>"`);
   }
   const quoted = [shimPath, ...args].map((a) => `"${a}"`).join(' ');
-  return { file: envGet(env, 'ComSpec') || 'cmd.exe', args: ['/d', '/s', '/v:off', '/c', `"${quoted}"`], windowsVerbatimArguments: true };
+  return { file: envGet(env, 'ComSpec') || 'cmd.exe', args: ['/d', '/s', '/v:off', '/c', `"call ${quoted}"`], windowsVerbatimArguments: true };
 }
 
 export function spawnPlan(program, { platform, env }) {

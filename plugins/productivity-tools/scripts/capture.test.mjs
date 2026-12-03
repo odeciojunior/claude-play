@@ -1165,7 +1165,7 @@ test('E71 AC1: shim .cmd e .bat achados no PATH rodam, com o cmdDigest do comand
       assert.equal(resolveWin32(name, env), found);
       assert.equal(resolveWin32(file, env), found);
       assert.deepEqual(shimCommand(found, ['um', 'dois tres', ''], { comspec: 'X:/cmd.exe' }), {
-        file: 'X:/cmd.exe', args: ['/d', '/s', '/v:off', '/c', `""${found}" "um" "dois tres" """`], windowsVerbatimArguments: true,
+        file: 'X:/cmd.exe', args: ['/d', '/s', '/v:off', '/c', `"call "${found}" "um" "dois tres" """`], windowsVerbatimArguments: true,
       });
       assert.equal(shimCommand(found, [], {}).file, 'cmd.exe');
       assert.deepEqual(spawnPlan([name, 'um'], { platform: 'win32', env }), shimCommand(found, ['um'], env));
@@ -1206,7 +1206,7 @@ test('E71 R3: PATH em ordem, so PATHEXT permitido, entrada com aspas, relativa i
 test('E71 C1: argumento com metacaractere do cmd chega literal ao shim', () => {
   const echoArgs = 'console.log(JSON.stringify(process.argv.slice(2)));\n';
   withShims({ 'e71argv.cmd': bat(`"${process.execPath}" "%~dp0argv.js" %*`), 'argv.js': echoArgs }, (dir, env) => {
-    const args = ['a&echo INJ', 'b|c<d>e^f', '(x) y', ''];
+    const args = ['a&echo INJ', 'b|c<d>e f', '(x) y', ''];
     assert.ok(shimCommand(path.join(dir, 'e71argv.cmd'), args, env).args.at(-1).includes('"a&echo INJ"'));
     if (WIN) {
       withRepo((repo) => {
@@ -1223,9 +1223,9 @@ test('E71 C1: argumento com metacaractere do cmd chega literal ao shim', () => {
 test('E71 C2: o que nao da para escapar e recusado sem rodar nem gravar nada', () => {
   withShims({ 'e71rec.cmd': bat('echo rodou> "%~dp0marcador.txt"') }, (dir, env) => {
     const shim = path.join(dir, 'e71rec.cmd');
-    const bad = ['%PATH%', 'oi!', 'a"b', 'a\rb', 'a\nb', 'a\0b', 'fim\\'];
+    const bad = ['%PATH%', 'oi!', 'x^y', 'a"b', 'a\rb', 'a\nb', 'a\0b', 'fim\\'];
     for (const arg of bad) assert.throws(() => shimCommand(shim, ['ok', arg], env), /--bash/, JSON.stringify(arg));
-    for (const c of ['"', '%', '!', '\r', '\n', '\0']) assert.throws(() => shimCommand(`C:/a${c}b/x.cmd`, [], env), /--bash/, JSON.stringify(c));
+    for (const c of ['"', '%', '!', '^', '\r', '\n', '\0']) assert.throws(() => shimCommand(`C:/a${c}b/x.cmd`, [], env), /--bash/, JSON.stringify(c));
     assert.doesNotThrow(() => shimCommand(shim, ['a\\b'], env));
     if (WIN) {
       withRepo((repo) => {
@@ -1238,6 +1238,36 @@ test('E71 C2: o que nao da para escapar e recusado sem rodar nem gravar nada', (
         assert.ok(!fs.existsSync(path.join(repo, '.git', 'pt-evidence')));
       });
     }
+  });
+});
+
+// Sem call, o cmd /c perde a saida de um shim que termina em "|| exit /b" ou "|| goto :eof".
+test('E71 AC1: a saida diferente de zero do shim chega a captura', { skip: !WIN && 'cmd.exe so no Windows' }, () => {
+  const fail = (code, tail) => bat(`"${process.execPath}" -e "process.exit(${code})" ${tail}`);
+  withShims({ 'e71exit.cmd': fail(4, '|| exit /b'), 'e71eof.cmd': fail(7, '|| goto :eof'), 'e71plain.cmd': fail(3, '') }, (dir, env) => {
+    for (const [name, code] of [['e71exit', 4], ['e71eof', 7], ['e71plain', 3]]) {
+      withRepo((repo) => {
+        const r = runWin(repo, env, name);
+        assert.equal(r.code, code, r.line);
+        assert.equal(JSON.parse(r.line).exit, code);
+      });
+    }
+  });
+});
+
+test('E71 C1: pasta do shim com espaco, & e parenteses roda com argumentos literais', { skip: !WIN && 'cmd.exe so no Windows' }, () => {
+  withShims({}, (dir, env) => {
+    const sub = path.join(dir, 'pasta a&b (x)');
+    fs.mkdirSync(sub);
+    fs.writeFileSync(path.join(sub, 'argv.js'), 'console.log(JSON.stringify(process.argv.slice(2)));\n');
+    fs.writeFileSync(path.join(sub, 'e71dir.cmd'), bat(`"${process.execPath}" "%~dp0argv.js" %*`));
+    env.Path = `${sub};${env.Path}`;
+    const args = ['um dois', 'c&d', '(y)'];
+    withRepo((repo) => {
+      const r = runWin(repo, env, 'e71dir', ...args);
+      assert.equal(r.code, 0, r.line);
+      assert.equal(fs.readFileSync(JSON.parse(r.line).path, 'utf8'), `${JSON.stringify(args)}\n`);
+    });
   });
 });
 
