@@ -216,6 +216,12 @@ test('E73: a wave before a gated step runs the whole command, and none stays non
   assert.equal(P.waveGateCmd(waveState(), 1, 'none'), 'none');
 });
 
+test('E73: a wave suite too long to launch runs the whole command', () => {
+  const many = (n) => waveState({ waves: [{ n: 1, tests: Array.from({ length: n }, (_, i) => `tests/arquivo-de-teste-${i}.test.mjs`) }, { n: 2, tests: ['c'] }] });
+  assert.equal(P.waveGateCmd(many(300), 1, FULL), FULL);
+  assert.notEqual(P.waveGateCmd(many(20), 1, FULL), FULL);
+});
+
 test('E73 C1: validateArgs refuses a short runToken and names progress.mjs token', () => {
   const ok = { plan: 'a', state: 'b' };
   for (const runToken of ['abc', 'x'.repeat(15)]) assert.match(P.validateArgs({ ...ok, runToken }).error ?? '', /progress\.mjs token/);

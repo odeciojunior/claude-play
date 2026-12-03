@@ -1230,12 +1230,13 @@ function samePlan(statePath, planArg) {
 }
 
 // The command of a wave gate: the suite of the wave (run.waveTest), or the whole command when there is no suite or no
-// test file, on the last wave, and on rework (a step of a later wave is already gated).
+// test file, on the last wave, on rework (a step of a later wave is already gated) and when the suite is too long to launch.
 function waveGateCmd(state, wave, full) {
   const w = state.waves.find((x) => x.n === wave)
   const suite = state.run.waveTest
   if (full === 'none' || !suite || !w || !w.tests || w.tests.length === 0 || state.waves.every((x) => x.n <= wave) || state.steps.some((s) => s.wave > wave && s.gated)) return full
-  return suite.split('{files}').join(w.tests.map(shq).join(' '))
+  const cmd = suite.split('{files}').join(w.tests.map(shq).join(' '))
+  return cmd.length > CMD_CAP - 1500 ? full : cmd
 }
 
 // The --events argument of progress.mjs apply: encodeURIComponent of { expect, events, digest }.
