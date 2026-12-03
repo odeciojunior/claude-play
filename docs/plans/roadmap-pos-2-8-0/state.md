@@ -1,8 +1,8 @@
 Estratégia v1.6 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Especificar e entregar o E93, de preferência sem tocar o roadmap-release.js (folga de 327, DEC-049). Runs: executor. Approves: delegado. Depends on: -.
-2. Fechar a fase C com G1 no Windows e revisar a estratégia (DEC-043 a DEC-049). Runs: executor. Approves: delegado. Depends on: item 1.
+1. Fechar a fase C: G1 no Windows e G2 a G6 em release/pos-2.8.0, critérios de saída. Runs: executor. Approves: -. Depends on: -.
+2. Revisar a estratégia (v1.7) absorvendo DEC-043 a DEC-049. Runs: executor. Approves: delegado. Depends on: item 1.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -29,7 +29,7 @@ Estratégia v1.6 -- 2026-12-03
 | E90 | na-branch | `docs/plans/pos-2-8-0-E90/spec.md`, `b6e55da`, `a312978` | Em release/pos-2.8.0; vai para main com o release |
 | E91 | na-branch | `docs/plans/pos-2-8-0-E91/spec.md`, `98a4db6`, `e23febc` | Em release/pos-2.8.0; vai para main com o release |
 | E92 | na-branch | `docs/plans/pos-2-8-0-E92/spec.md`, `962f5f7`, `8cbb5c7` | Em release/pos-2.8.0; vai para main com o release |
-| E93 | executando | `docs/plans/pos-2-8-0-E93/spec.md`, `c49129a` | Implementar as tarefas do plano |
+| E93 | na-branch | `docs/plans/pos-2-8-0-E93/spec.md`, `c49129a`, `3df3abf` | Em release/pos-2.8.0; vai para main com o release |
 | E94 | nao-iniciado | - | - |
 | E95 | nao-iniciado | - | - |
 | E96 | nao-iniciado | - | - |
@@ -69,7 +69,6 @@ Estratégia v1.6 -- 2026-12-03
 |---|---|---|
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | release/pos-2.8.0 | viva | Branch de release; 2.9.0 publicada de 8edbac1; recebe as fases C e D |
-| e93-tracker | viva | E93: tracker aceita o que o workflow manda; evitar o roadmap-release.js (folga de 327 até a trava, DEC-049) |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |

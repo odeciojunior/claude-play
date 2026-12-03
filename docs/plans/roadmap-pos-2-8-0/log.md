@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E93 | branch e93-tracker deleted (merged at `3df3abf`) | `3df3abf` |
+| 2026-12-03 | E93 | Tokens informados por agente: spec 99767, plano 90969, implementação 128202, revisão 106496 | `docs/plans/pos-2-8-0-E93/plan.md` |
+| 2026-12-03 | E93 | Pré-merge verde na árvore 2590fbb: G2, G4, G6 e G10 (3276 testes, 0 falhas, 8 pulados, 69 s); G5 verde; merge reusa a medida; roadmap-release.js sem mudança | `3df3abf` |
+| 2026-12-03 | E93 | Revisão opus: nenhum bloqueio nem correção antes do merge; podem ficar cinco pontos, entre eles recordCommands do .js falhar com texto igual a nome de opção e block-close com prefixos empilhados | `336f6c5` |
 | 2026-12-03 | E93 | E93 spec e plano commitados; execução iniciada | `c49129a` |
 | 2026-12-03 | E93 | E93 spec started no branch e93-tracker | `43c2272` |
 | 2026-12-03 | E99 | branch e99-reuso deleted (merged at `43c2272`) | `43c2272` |
