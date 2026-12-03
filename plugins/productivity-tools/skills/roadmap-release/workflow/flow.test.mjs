@@ -4123,7 +4123,7 @@ test('rulingDecisions maps scope and alternative', () => {
   const pure = loadPure();
   assert.deepEqual(
     pure.rulingDecisions([rl({ decision: 'A.', scope: 'contract', alternative: 'B' }), rl({ decision: 'C.', scope: 'local', alternative: 'D' })]),
-    [{ text: 'A.', scope: 'contrato', discarded: 'B' }, { text: 'C.', scope: 'local', discarded: 'D' }],
+    [{ text: 'A.', scope: 'contrato', discarded: 'B', act: 'R1' }, { text: 'C.', scope: 'local', discarded: 'D', act: 'R1' }],
   );
 });
 
@@ -4637,6 +4637,91 @@ test('a reused native spec without owner note calls no author and records no dup
   assert.equal(two.r.results[0].planOnly, true);
   assert.equal(seenDecisions.size, 1);
   assert.ok(promptCommands(two.calls.find((c) => /^E1:status-c$/.test(c.label)).prompt).some((c) => /add-decision/.test(c)));
+});
+
+// ---- E90 T3: one DEC per act, and the rulings are not lost ----
+const e90Spec = (decision) => specWith({ rulings: [ruling({ id: 'R1', decision })] });
+const addsOf = (cmds) => cmds.filter((c) => / add-decision /.test(c));
+
+test('E90 AC3: a plan-only run and a full run with the ruling R1 rewritten record one DEC, always with --act', async () => {
+  seenDecisions.clear();
+  ratifiedDecisions.clear();
+  const one = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { mode: 'plan-only' }, over: e90Spec('Use the cache.') });
+  const two = await exec({ cards: [card('E1')], deliverables: ['E1'], over: e90Spec('Use the shared cache.') });
+  assert.equal(one.r.results[0].planOnly, true);
+  assert.equal(two.r.results[0].merged, true);
+  assert.equal(seenDecisions.size, 1);
+  for (const run of [one, two]) {
+    const adds = addsOf(recordRuns(run.calls));
+    assert.ok(adds.length > 0);
+    assert.ok(adds.every((c) => / --act R1(?!\S)/.test(c)), adds.join('\n'));
+  }
+  seenDecisions.clear();
+});
+
+test('E90 AC3: a deliverable that stops before executing records the rulings with the blocked record', async () => {
+  seenDecisions.clear();
+  const spec = e90Spec('Use the cache.');
+  const issue = { issues: [{ severity: 'critical', category: 'defeito', description: 'x' }], headSha: 'a1', clean: true, commitsInRange: 2, measuredPlanBlob: B1 };
+  const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { maxFixRounds: 0 }, over: (l) => (l === 'E1:plan-review1' ? issue : spec(l)) });
+  assert.equal(r.results[0].failKind, 'conteudo');
+  assert.ok(!labels.includes('E1:t1:impl'), labels.join(' '));
+  const cmds = recordRuns(calls);
+  assert.ok(cmds.some((c) => / block-open /.test(c)), cmds.join('\n'));
+  assert.equal(addsOf(cmds).length, 1, cmds.join('\n'));
+  assert.match(addsOf(cmds)[0], / --act R1(?!\S)/);
+  seenDecisions.clear();
+});
+
+test('E90 AC3: the post-merge record carries the rulings only when the executing record failed', async () => {
+  const run = async (fail) => {
+    seenDecisions.clear();
+    const spec = e90Spec('Use the cache.');
+    const out = await exec({ cards: [card('E1')], deliverables: ['E1'], over: fail ? both(spec, (l) => (isGroupCopy(l) ? { exit: 0, stdout: 'PLACEHOLDER' } : undefined)) : spec });
+    assert.equal(out.r.results[0].merged, true);
+    assert.equal(out.r.results[0].concerns.some((x) => /"executing" roadmap record failed/.test(x)), fail, out.r.results[0].concerns.join('\n'));
+    assert.ok(!out.labels.includes('E1:docs2'), `the first docs round passes: ${out.labels.join(' ')}`);
+    return addsOf(promptCommands(out.calls.find((c) => c.label === 'E1:docs1').prompt));
+  };
+  const failed = await run(true);
+  assert.equal(failed.length, 1, failed.join('\n'));
+  assert.match(failed[0], / --act R1(?!\S)/);
+  assert.deepEqual(await run(false), []);
+  seenDecisions.clear();
+});
+
+test('E90 AC2: a final decision finding stops before the fix until the owner note cites a DEC id; then the final-fix aligns the code', async () => {
+  const run = async (note) => {
+    seenDecisions.clear();
+    let fixed = false;
+    return exec({ cards: [card('E1')], deliverables: ['E1'], args: note ? { notes: { E1: note } } : {}, over: (l) => {
+      if (l === 'E1:final-fix1') { fixed = true; return { status: 'DONE', summary: 'f', checks: [] }; }
+      if (/^E1:final-\d+-r\d+$/.test(l)) return { issues: fixed ? [] : [{ severity: 'critical', category: 'decisao', description: 'ruling R1: spec and code diverge' }], headSha: 'a1', clean: true, commitsInRange: 2 };
+      return undefined;
+    } });
+  };
+  for (const note of [undefined, '', 'keep it as registered']) {
+    const stopped = await run(note);
+    assert.ok(stopped.labels.includes('E1:final-1-r1'), stopped.labels.join(' '));
+    assert.ok(!stopped.labels.includes('E1:final-fix1'), `${note}: ${stopped.labels.join(' ')}`);
+    assert.equal(stopped.r.results[0].failKind, 'decisao', String(note));
+  }
+  const resumed = await run('keep DEC-21 as registered');
+  assert.ok(resumed.labels.includes('E1:final-fix1'), `${resumed.r.results[0].error} ${resumed.labels.join(' ')}`);
+  assert.equal(resumed.r.results[0].merged, true, resumed.r.results[0].error);
+  seenDecisions.clear();
+});
+
+test('E90 C3: recordCommands counts the act marker in the room of a long ruling and keeps the whole text in cuts', () => {
+  const rc = (decision) => PU.recordCommands({ ...RC, lang: 'en', skipStatus: true, decisions: [decision] });
+  const long = 'x'.repeat(283);  // fits without the marker, not with it
+  assert.deepEqual(rc({ text: long, scope: 'local' }).cuts, []);
+  const r = rc({ text: long, scope: 'local', act: 'R12' });
+  assert.match(r.commands[0], / --act R12 --json$/);
+  assert.ok(`${shqValue(r.commands[0], '--decision')}. [R12] Scope: local.`.length <= 300, r.commands[0]);
+  assert.equal(r.cuts.length, 1);
+  assert.equal(r.cuts[0].full, long);
+  assert.doesNotMatch(rc({ text: 'Use X.', scope: 'local' }).commands[0], /--act/);
 });
 
 test('the spec fixer keeps its text and adds the block sentence', async () => {

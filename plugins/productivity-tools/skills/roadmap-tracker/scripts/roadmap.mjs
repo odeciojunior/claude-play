@@ -39,7 +39,7 @@ export const COMMAND_NAMES = [
 const VALUE_OPTIONS = {
   date: false, what: false, evidence: true, next: true, deliverable: false, sha: false, only: false,
   affects: false, unblocks: false, piece: false, since: false, how: false, note: false, owner: false,
-  text: false, decision: false, scope: false, discarded: false, revisit: false, contradicts: false, amend: false, state: false,
+  text: false, decision: false, scope: false, discarded: false, revisit: false, contradicts: false, amend: false, state: false, act: false,
 };
 const FLAGS = ['json', 'help', 'dry-run'];
 
@@ -62,7 +62,7 @@ Write commands:
   block-close <BLQ-n> --how <text> [--evidence <ref>] [--next E<n>=<text>]...
   prune
   refresh-checker [--date]
-  add-decision --deliverable <E<n>|-> --decision <text> --scope <local|contrato> [--discarded <t>] [--revisit <t>] [--contradicts <t>] [--date]
+  add-decision --deliverable <E<n>|-> --decision <text> --scope <local|contrato> [--discarded <t>] [--revisit <t>] [--contradicts <t>] [--act <id>] [--date]
   add-pending --owner <owner> --text <text>
   inflight-add <branch> [--note <text>]
   inflight-remove <branch>
@@ -1194,19 +1194,37 @@ const COMMANDS = {
     const deliverable = deliverableArg(opts.deliverable);
     const base = withPeriod(stripScope(opts.decision));
     if (base === '.') throw usage('--decision is empty');
-    const phrase = scopePhrase(ctx, opts.scope);
+    // --act names the act (a ruling) the row records; its marker sits before the scope phrase, so SCOPE_TAIL_RE still matches.
+    const { act } = opts;
+    if (act !== undefined && !/^[A-Za-z0-9_.-]+$/.test(act)) throw usage(`--act takes letters, digits, ".", "_" and "-", got "${act}"`);
+    const marker = act === undefined ? '' : ` [${act}]`;
+    const text = `${base}${marker} ${scopePhrase(ctx, opts.scope)}`;
+    const discarded = opts.discarded !== undefined ? collapse(opts.discarded) : 'none stated';
     const { bl, rows } = decisionRows(ctx);
-    const dup = rows.find((r) => r.cells[7] === 'executor' && r.cells[2] === deliverable && withPeriod(stripScope(r.cells[3])) === base);
+    const mine = rows.filter((r) => r.cells[7] === 'executor' && r.cells[2] === deliverable);
+    const dup = mine.find((r) => (act === undefined ? withPeriod(stripScope(r.cells[3])) === base : stripScope(r.cells[3]) === base + marker));
     if (dup) {
       ctx.result = { id: dup.cells[0], existing: true };
       commitWrites(ctx, new Map());
       return;
     }
     const v = ctx.roadmap.config.vocab;
+    // A new text for an act whose row is still pending rewrites that row; a decided row stays and the text gets its own DEC.
+    const open = act !== undefined && mine.find((r) => r.cells[8] === v.decisionPending && stripScope(r.cells[3]).endsWith(marker));
+    if (open) {
+      const cells = [...open.cells];
+      cells[3] = text;
+      cells[4] = discarded;
+      if (opts.contradicts !== undefined) cells[5] = collapse(opts.contradicts);
+      if (opts.revisit !== undefined) cells[6] = collapse(opts.revisit);
+      cells.forEach((c, i) => checkCell(ctx, `decision cell ${i + 1}`, c));
+      commitEdits(ctx, new Map([['decisions', [{ op: 'replace', line: open.line, text: serializeRow(cells) }]]]));
+      ctx.result = { id: open.cells[0], existing: true };
+      return;
+    }
     const id = nextId(ctx.folder, ctx.roadmap.strategyPath, 'DEC');
     const cells = [
-      id, ctx.today, deliverable, `${base} ${phrase}`,
-      opts.discarded !== undefined ? collapse(opts.discarded) : 'none stated',
+      id, ctx.today, deliverable, text, discarded,
       opts.contradicts !== undefined ? collapse(opts.contradicts) : '-',
       opts.revisit !== undefined ? collapse(opts.revisit) : '-',
       'executor', v.decisionPending,

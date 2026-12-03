@@ -640,6 +640,113 @@ test('AC2: runReviewLoop hands the next review the previous findings and the mea
   assert.deepEqual(seen[1], { iss: [F('F1')], head: 'h1' });
 });
 
+// ---- E90 T1: regression against earlier rounds, and no final-fix over a decision ----
+const D = (description, over = {}) => ({ severity: 'critical', category: 'defeito', file: 'a.js', description, ...over });
+// rounds[i] = the findings of review i + 1; the last entry repeats.
+const runRounds = async (rounds, { stage = 'T1:spec', maxFix = 2, ...opt } = {}) => {
+  const fixes = [];
+  const tiers = [];
+  const env = { maxFix, blqIds: new Set(), reviews: [], concerns: [], acceptRisks() {} };
+  let n = 0;
+  const res = await P2.runReviewLoop(env, stage, async () => ({ issues: rounds[Math.min(n++, rounds.length - 1)], headSha: 'h', clean: true, commitsInRange: 1 }),
+    async (iss, k, tier) => { fixes.push(k); tiers.push(tier); return { status: 'DONE' }; }, r => r.issues, { tier: 'sonnet', reviewModel: 'opus', ...opt });
+  return { res, fixes, tiers, env, reviewed: n };
+};
+
+test('E90 AC1: a finding fixed in an earlier round that returns stops the loop as a regression', async () => {
+  for (const maxFix of [2, 3]) {
+    const { res, fixes, env, reviewed } = await runRounds([[D('finding A')], [D('finding B')], [D('finding A')], []], { maxFix });
+    assert.equal(res.ok, false);
+    assert.equal(res.kind, 'conteudo');
+    assert.match(res.msg, /^T1:spec: regression after fix 2\b/);
+    assert.match(res.msg, /adjust (the )?spec or plan/);
+    assert.match(res.msg, /a\.js finding A/);
+    assert.doesNotMatch(res.msg, /finding B/);
+    assert.deepEqual(fixes, [1, 2]);
+    assert.equal(reviewed, 3);
+    assert.equal(env.reviews.length, 1);
+    assert.deepEqual(env.reviews[0].unresolved, [D('finding A')]);
+  }
+  const dec = D('finding A', { category: 'decisao' });
+  assert.equal((await runRounds([[dec], [D('finding B')], [dec], []])).res.kind, 'decisao');
+});
+
+test('E90 C1: with byId the same id with other wording two rounds later is a regression', async () => {
+  const rounds = [[D('null deref', { id: 'F1' })], [D('other', { id: 'F2' })], [D('foo may dereference null', { id: 'F1' })], []];
+  const on = await runRounds(rounds, { byId: true, maxFix: 3 });
+  assert.equal(on.res.ok, false);
+  assert.match(on.res.msg, /regression after fix 2\b/);
+  assert.match(on.res.msg, /foo may dereference null/);
+  assert.deepEqual(on.fixes, [1, 2]);
+  const off = await runRounds(rounds, { maxFix: 3 });
+  assert.equal(off.res.ok, true);
+  assert.deepEqual(off.fixes, [1, 2, 3]);
+});
+
+test('E90 AC1: a finding that persists since the previous round keeps the escalation and is not a regression', async () => {
+  const { res, tiers } = await runRounds([[D('finding A')]], { tier: 'haiku' });
+  assert.deepEqual(tiers, ['haiku', 'sonnet', 'opus']);
+  assert.match(res.msg, /reappeared after a fix at opus/);
+  assert.doesNotMatch(res.msg, /regression/);
+});
+
+test('E90 AC2: with decide a decision finding stops the loop before the fix', async () => {
+  const dec = D('ruling R1: spec and code diverge', { category: 'decisao' });
+  const first = await runRounds([[D('plain bug'), dec], []], { stage: 'final', decide: true });
+  assert.equal(first.res.ok, false);
+  assert.equal(first.res.kind, 'decisao');
+  assert.match(first.res.msg, /^final\b/);
+  assert.match(first.res.msg, /ruling R1: spec and code diverge/);
+  assert.doesNotMatch(first.res.msg, /plain bug/);
+  assert.deepEqual(first.fixes, []);
+  assert.equal(first.reviewed, 1);
+  assert.equal(first.env.reviews.length, 1);
+  assert.equal(first.env.reviews[0].unresolved.length, 2);
+  const later = await runRounds([[D('plain bug')], [dec], []], { stage: 'final', decide: true });
+  assert.equal(later.res.kind, 'decisao');
+  assert.deepEqual(later.fixes, [1]);
+});
+
+test('E90 C2: without decide a decision finding goes to the fix, in a task, spec or final stage', async () => {
+  const dec = D('ruling R1: spec and code diverge', { category: 'decisao' });
+  for (const stage of ['T1:spec', 'spec', 'final']) {
+    const { res, fixes } = await runRounds([[dec], []], { stage });
+    assert.equal(res.ok, true, stage);
+    assert.deepEqual(fixes, [1], stage);
+  }
+});
+
+test('E90 AC2: only the final reviewLoop passes decide, off once the owner note cites a DEC id', () => {
+  assert.equal((SRC.match(/\bdecide: /g) || []).length, 1);
+  const body = SRC.slice(SRC.indexOf('const finalLoop = skipFin'));
+  assert.ok(body.slice(0, body.indexOf('if (!finalLoop.ok)')).includes('decide: !/DEC-\\d/.test(noteE) }'));
+});
+
+test('E90 AC2: final-reviewer.md classifies a divergence on a ruling or a pending DEC as a critical decision', () => {
+  const agent = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'agents', 'final-reviewer.md'), 'utf8').replace(/\r\n/g, '\n');
+  const rest = agent.slice(agent.indexOf('\n## Review mode\n') + 1);
+  const line = rest.slice(0, rest.indexOf('\n## ')).split('\n').find(l => /diverge/.test(l));
+  assert.ok(line, 'the divergence rule is in Review mode');
+  for (const re of [/ruling of the spec/, /pending DEC/, /status pending in `decisions\.md`/, /`category: decisao`/, /`severity: critical`/, /citing the id of the ruling or of the DEC/]) assert.match(line, re);
+});
+
+test('E90 AC2: final-reviewer.md keeps decisao for a pending DEC only; a kept or in-force one is a defect the fix aligns', () => {
+  const agent = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'agents', 'final-reviewer.md'), 'utf8').replace(/\r\n/g, '\n');
+  const rest = agent.slice(agent.indexOf('\n## Review mode\n') + 1);
+  const line = rest.slice(0, rest.indexOf('\n## ')).split('\n').find(l => /diverge/.test(l));
+  assert.ok(line, 'the divergence rule is in Review mode');
+  assert.ok(line.includes('The `decisao` classification applies only to a ruling of the spec whose DEC is still pending, or to a pending DEC of the deliverable'), line);
+  assert.ok(line.includes("When the owner's instruction keeps the DEC or the ruling, citing its id, or the DEC or ruling is in force, the divergence is `category: defeito` and the fix aligns the code."), line);
+});
+
+test('E90 AC1: a new decision finding in the regression round keeps the decision kind', async () => {
+  const dec = D('ruling R1: spec and code diverge', { category: 'decisao' });
+  const { res } = await runRounds([[D('finding A')], [D('finding B')], [D('finding A'), dec], []]);
+  assert.equal(res.ok, false);
+  assert.match(res.msg, /regression after fix 2\b/);
+  assert.equal(res.kind, 'decisao');
+});
+
 // ---- E21 T11: default half of AC3 (spec and quality reviews) ----
 test("AC3: by default each task gets the spec and quality reviews on today's model", () => {
   const body = SRC.slice(SRC.indexOf('async function runDeliverable'));
