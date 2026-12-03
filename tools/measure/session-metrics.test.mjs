@@ -474,3 +474,86 @@ test('E38 AC1 (B10): isFixLabel rejects *-fix-review and *-fix-probe while match
   assert.equal(c.structural.sonnet, 0);
   assert.equal(c.bytes, 10 + 6 + 7 + 8 + 4);
 });
+
+// ---- E75: duration and tool calls per run
+
+// Builds a transcript root with one project; each session is { main: [lines], agents: [[lines]] }.
+function sessionsRoot(sessions) {
+  const base = mkdtempSync(join(tmpdir(), 'sm-e75-'));
+  const proj = join(base, 'p');
+  mkdirSync(proj, { recursive: true });
+  const jsonl = (lines) => lines.map((o) => JSON.stringify(o)).join('\n') + '\n';
+  const sids = sessions.map((s, n) => {
+    const sid = `00000000-0000-4000-8000-0000000000b${n}`;
+    writeFileSync(join(proj, `${sid}.jsonl`), jsonl(s.main));
+    const sub = join(proj, sid, 'subagents');
+    mkdirSync(sub, { recursive: true });
+    (s.agents ?? []).forEach((lines, i) => writeFileSync(join(sub, `agent-a${i}.jsonl`), jsonl(lines)));
+    return sid;
+  });
+  return { base, sids };
+}
+
+const at = (time, extra = {}) => ({ type: 'user', message: { role: 'user', content: 'go' }, timestamp: time, ...extra });
+
+const uses = (id, blocks, extra = {}) => ({
+  type: 'assistant',
+  requestId: `r-${id}`,
+  message: {
+    id,
+    role: 'assistant',
+    model: 'claude-sonnet-4-5',
+    content: blocks.map(([toolId, name]) => ({ type: 'tool_use', id: toolId, name, input: {} })),
+    usage: { input_tokens: 1, output_tokens: 1 },
+  },
+  ...extra,
+});
+
+test('E75 AC1: duration_ms sums max-min timestamp per session, over main and agents', () => {
+  const { base, sids } = sessionsRoot([
+    {
+      // 10:00:00 (main) to 10:00:09 (agent)
+      main: [at('2026-01-01T10:00:00.000Z'), at('not a date'), at('2026-01-01T10:00:04.000Z')],
+      agents: [[at('2026-01-01T10:00:09.000Z', { isSidechain: true })]],
+    },
+    {
+      // one hour later: 11:00:00 (agent) to 11:00:02.500 (main sidechain line)
+      main: [at('2026-01-01T11:00:01.000Z'), at('2026-01-01T11:00:02.500Z', { isSidechain: true })],
+      agents: [[at('2026-01-01T11:00:00.000Z', { isSidechain: true })]],
+    },
+  ]);
+  try {
+    const { runs } = extract({ root: base, prices, runs: [{ run: 'x', sessions: sids }] });
+    assert.equal(runs[0].duration_ms, 9000 + 2500);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('E75 C1: duration_ms is null without any timestamp', () => {
+  const { runs } = extract({ root, prices });
+  assert.ok(runs.length > 0);
+  for (const r of runs) assert.equal(r.duration_ms, null, r.run);
+});
+
+test('E75 AC2: counts tool_use by name, once per id, in main and agents', () => {
+  const { base, sids } = sessionsRoot([
+    {
+      main: [
+        { type: 'user', message: { role: 'user', content: 'go' } },
+        uses('m1', [['t1', 'Bash']]),
+        uses('m1', [['t1', 'Bash'], ['t2', 'Read']]),
+        uses('m2', [['t3', 'Agent']]),
+      ],
+      agents: [[uses('a1', [['t4', 'Read']], { isSidechain: true }), uses('a1', [['t4', 'Read']], { isSidechain: true })]],
+    },
+  ]);
+  try {
+    const r = extract({ root: base, prices, sessions: sids }).runs[0];
+    assert.deepEqual(r.main.toolCalls, { Bash: 1, Read: 1, Agent: 1 });
+    assert.deepEqual(r.toolCalls, { Bash: 1, Read: 2, Agent: 1 });
+    assert.deepEqual(r.main.agentCalls, { default: 1 });
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
