@@ -6724,3 +6724,39 @@ test('E81 AC2: a tarefa externa autorizada que volta BLOCKED grava externalRun B
   const local = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan([tk(1, false)], blocked) });
   assert.ok(!('externalRun' in logData(local, 'E1:review-log-failed')), 'tarefa local não vira efeito externo');
 });
+
+// ---- E87: autorização de tarefa commitada sobrevive à troca do fingerprint
+const FP_A = 'aaaaaaaa';
+const FP_B = 'bbbbbbbb';
+
+test('E87 AC1: o item de tarefa commitada passa a casar no externalHold do fingerprint novo', () => {
+  const task = { n: 1, external: true };
+  const old = [`E87:T1@${FP_A}`];
+  assert.equal(PU.externalHold(task, 'E87', old, FP_B), `E87:T1@${FP_B}`);
+  const items = PU.rebindCommitted(old, 'E87', FP_B, [1, 2]);
+  assert.deepEqual(items, [`E87:T1@${FP_B}`]);
+  assert.equal(PU.externalHold(task, 'E87', items, FP_B), null);
+});
+
+test('E87 C1: o item de tarefa não commitada continua sem casar e sai no dropStaleBound', () => {
+  const old = [`E87:T3@${FP_A}`, `E87:T10@${FP_A}`];
+  const items = PU.rebindCommitted(old, 'E87', FP_B, [1]);
+  assert.deepEqual(items, old);
+  assert.equal(PU.externalHold({ n: 3, external: true }, 'E87', items, FP_B), `E87:T3@${FP_B}`);
+  assert.deepEqual(PU.dropStaleBound(items, { E87: FP_B }), []);
+  assert.deepEqual(PU.rebindCommitted(old, 'E87', FP_B, []), old, 'sem tarefa commitada nada muda');
+});
+
+test('E87 C3: outro entregável não muda e o item no fingerprint antigo e no novo aparece uma vez só', () => {
+  const items = [`E87:T2@${FP_A}`, `E88:T2@${FP_A}`, `E87:T2@${FP_B}`, 'E87:T2', 'gate:G3', `XE87:T2@${FP_A}`];
+  assert.deepEqual(PU.rebindCommitted(items, 'E87', FP_B, [2]), [`E87:T2@${FP_B}`, `E88:T2@${FP_A}`, 'E87:T2', 'gate:G3', `XE87:T2@${FP_A}`]);
+});
+
+test('E87: o item de critério no fingerprint antigo não muda', () => {
+  const items = [`E87:AC1@${FP_A}`];
+  assert.deepEqual(PU.rebindCommitted(items, 'E87', FP_B, [1]), items);
+});
+
+test('E87 C2: a religação vem depois de BOUND[E] = fp e só com arquivo de plano na branch', () => {
+  assert.match(SRC, /BOUND\[E\] = fp\r?\n\s*if \(hasPlanFile\) AUTH\.items = rebindCommitted\(AUTH\.items, E, fp, committedTasks\)\r?\n/);
+});

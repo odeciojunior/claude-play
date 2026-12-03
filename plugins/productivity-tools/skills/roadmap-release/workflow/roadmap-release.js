@@ -912,6 +912,11 @@ function dropStaleBound(items, bound) {
     return !m || bound[m[1]] === undefined || bound[m[1]] === m[2]
   })
 }
+// Committed tasks keep their authorization.
+function rebindCommitted(items, E, fp, committed) {
+  const re = RegExp(`^(${E}:T(${committed.join('|')}))@.+`)
+  return [...new Set(items.map(i => i.replace(re, `$1@${fp}`)))]
+}
 // Items not yet in the list, by key, also dropping repeats among the new items.
 function missingFrom(list, items, key) {
   const seen = new Set((list || []).map(key))
@@ -2902,6 +2907,7 @@ ${NO_ASK}`,
   log(`${E}: plan with ${plan.tasks.length} tasks`)
   const fp = planFingerprint(plan.tasks, plan.planBlob)
   BOUND[E] = fp
+  if (hasPlanFile) AUTH.items = rebindCommitted(AUTH.items, E, fp, committedTasks)
   const heldEvidence = () => evidenceHolds(normalizePlanAc(cardAc, plan.ac), E, AUTH.items, fp)
   const opEvidence = held => {
     for (const h of held) op('authorize-external', E, `the acceptance evidence of criterion ${h.ac} of ${E} runs a command with an external effect and is not authorized, so it was not run: ${h.commands.join(' ; ')}`,
