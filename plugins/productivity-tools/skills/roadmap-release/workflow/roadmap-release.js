@@ -523,7 +523,7 @@ function evidenceFromPlan(plan) {
   return ((plan && plan.evidence) || []).map(e => ({ ac: e.ac, kind: e.kind, command: e.command, testRef: e.testRef === undefined ? null : e.testRef, blq: e.blq, external: e.external, externalDedupe: e.externalDedupe }))
 }
 // Differences on committed tasks between two plans (canonical JSON of the authored fields; derived wave, fileCount and route are ignored); a committed task missing from the next plan is a difference.
-const authoredTask = t => { const { wave, fileCount, route, ...rest } = t || {}; return rest }
+const authoredTask = t => { const { wave, fileCount, route, covers, ...rest } = t || {}; return rest }
 function frozenTaskDiffs(prevPlan, nextPlan, committed) {
   const find = (p, n) => ((p && p.tasks) || []).find(t => t.n === n)
   const out = []
@@ -539,7 +539,12 @@ function frozenTaskDiffs(prevPlan, nextPlan, committed) {
 function checkPlanLoad(t, { E, RM } = {}) {
   if (!t || typeof t !== 'object') return { ok: false, why: 'the load agent returned nothing' }
   if (!Number.isInteger(t.emitExit)) return { ok: false, why: 'the load agent did not return the exit code of emit' }
-  if (t.emitExit !== 0) return { ok: false, why: `plan-tool emit exited ${t.emitExit}: ${collapseWs(t.checkStdout || t.emitStdout).slice(0, 1500)}` }
+  if (t.emitExit !== 0) {
+    const why = `plan-tool emit exited ${t.emitExit}: ${collapseWs(t.checkStdout || t.emitStdout).slice(0, 1500)}`
+    let codes
+    try { codes = JSON.parse(t.checkStdout).errors.map(e => e.code).join() } catch {}
+    return codes ? { ok: false, rule: true, why: `(${codes}): ${why}` } : { ok: false, why }
+  }
   const r = loadPlanEmit(t.emitStdout, { E, RM })
   if (!r.ok) return r
   const blob = String(t.blob || '').trim()
@@ -2636,7 +2641,7 @@ ${ONE_CMD} ${NO_ASK}`,
     for (let k = 1; k <= 5; k++) {
       const t = await once(k)
       const v = t && t.loadWhy ? { ok: false, why: t.loadWhy } : check(t)
-      if (v.ok) return v
+      if (v.ok || v.rule) return v
       why = v.why
     }
     return { ok: false, why }
@@ -2739,7 +2744,7 @@ ${NO_ASK}`,
   const hasPlanFile = setup.nativePlan === true
   const reusedPlanAsIs = hasPlanFile && !noteE
   const frozen = hasPlanFile && !!noteE && committedTasks.length > 0
-  const planLoadFail = why => fail('infra', `plan load: integrity digest not confirmed (${why})`)
+  const planLoadFail = v => v.rule ? fail('conteudo', `plan refused by a plan-tool rule ${v.why}`) : fail('infra', `plan load: integrity digest not confirmed (${v.why})`)
   const planRules = `Plan rules of this run:
 - ${NO_ASK}
 - The header of the prose of the plan carries this exact line:
@@ -2757,7 +2762,7 @@ ${NO_ASK}`,
   // The digest is recalculated here from the emit.
   // useSpec false: the frozen plan is read with --no-spec.
   const loadPlan = (useSpec = true) => load3(k => planLoadOnce(k, useSpec), t => ({ ...checkPlanLoad(t, { E, RM }), head: t && t.head }))
-  const frozenRule = `Tasks already committed on this branch (${committedTasks.join(', ')}) are frozen: each keeps its number, its text and every field of its block. Only tasks not yet committed may change, and a new task gets a number greater than the largest existing one.\n`
+  const frozenRule = `Tasks already committed on this branch (${committedTasks.join(', ')}) are frozen: each keeps its number, its text and every field of its block (covers may only drop an id the spec no longer has). Only tasks not yet committed may change, and a new task gets a number greater than the largest existing one.\n`
   // Restores the plan and stops.
   const stopFrozen = async (diffs, who, tries, cmd, hint) => {
     const restored = cmd && await agent(`${Cs()}
@@ -2788,13 +2793,13 @@ ${Cn()}`,
   let planBlobNow = ''
   if (reusedPlanAsIs) {
     planLoad = await loadPlan()
-    if (!planLoad.ok) return planLoadFail(planLoad.why)
+    if (!planLoad.ok) return planLoadFail(planLoad)
     planBlobNow = planLoad.blob
   } else {
     let prevPlan = null
     if (frozen) {
       const first = await loadPlan(false)
-      if (!first.ok) return planLoadFail(first.why)
+      if (!first.ok) return planLoadFail(first)
       prevPlan = first.plan
     }
     let diffs = []
@@ -2802,7 +2807,7 @@ ${Cn()}`,
       const authored = await planAuthorOnce(diffs)
       if (authored == null) return fail('infra', 'plan: null agent')
       planLoad = await loadPlan()
-      if (!planLoad.ok) return planLoadFail(planLoad.why)
+      if (!planLoad.ok) return planLoadFail(planLoad)
       diffs = frozen ? frozenTaskDiffs(prevPlan, planLoad.plan, committedTasks) : []
       if (!diffs.length) break
     }
@@ -2816,7 +2821,7 @@ ${Cn()}`,
     planLoad.head = cm.head
     if (planCommitted && !planBlobNow) {  // committed without its blob: measure it again, the load before the commit saw the old one
       planLoad = await loadPlan()
-      if (!planLoad.ok) return planLoadFail(planLoad.why)
+      if (!planLoad.ok) return planLoadFail(planLoad)
       planBlobNow = planLoad.blob
     }
   }
@@ -2868,7 +2873,7 @@ ${NO_ASK}`,
         { label: `${E}:plan-fix${k}`, phase: 'Plan', model: tier, effort: effortFor(tier) })
       if (!fx) return null
       const again = await loadPlan()
-      if (!again.ok) { planLoadErr = again.why; return null }
+      if (!again.ok) { planLoadErr = again; return null }
       const diffs = base ? frozenTaskDiffs(base, again.plan, committedTasks) : []
       if (diffs.length) { fixDiffs = diffs; return null }
       planLoad = again

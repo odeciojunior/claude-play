@@ -132,13 +132,18 @@ function planChanged(state, stateFile) {
   return { changed: e.out.digest !== state.plan.digest, ask: null };
 }
 
-// Id fora da regra (plano antigo): o dono precisa renomear, não é "plano mudou". Outros erros do check seguem como plan-changed.
-// Texto curto: cabe no read assinado.
+// Plano antigo (id fora da regra, ou regra que entrou no check na 2.8.0): o dono precisa corrigir o plano, não é "plano mudou".
+// Outros erros do check seguem como plan-changed. Texto curto: cabe no read assinado.
+const NEW_RULES = ['evidence-connector', 'external-test-first'];
+
 function invalidPlanAsk(errors) {
   const ids = errors.filter((x) => (x.code === 'id-invalid' && x.top === true) || (x.code === 'spec-invalid' && Array.isArray(x.inner) && x.inner.some((i) => i.code === 'id-invalid' && i.top === true)));
-  if (!ids.length) return null;
-  const list = ids.slice(0, 3).map((x) => x.code + ': ' + String(x.message).slice(0, 160)).join('; ');
-  return 'o plano não passa no check (' + list + '); renomeie o id em plan.md e spec.md (mesmo valor, ^[A-Za-z0-9._-]{1,64}$), rode init --restart e relance sem answers';
+  const list = (items, max) => items.slice(0, 3).map((x) => x.code + ': ' + String(x.message).slice(0, max)).join('; ');
+  if (ids.length) return 'o plano não passa no check (' + list(ids, 160) + '); renomeie o id em plan.md e spec.md (mesmo valor, ^[A-Za-z0-9._-]{1,64}$), rode init --restart e relance sem answers';
+  // Dentro de spec-invalid o inner só tem código e ref: a mensagem é a do erro de fora.
+  const rules = errors.flatMap((x) => (x.code === 'spec-invalid' ? (x.inner || []).map((i) => ({ code: i.code, message: x.message })) : [x])).filter((x) => NEW_RULES.includes(x.code));
+  if (!rules.length) return null;
+  return 'o plano não passa numa regra nova do check (' + list(rules, 100) + '); corrija plan.md (ou spec.md), rode init --restart e relance sem answers';
 }
 
 const NO_PLAN_QUESTION = 'não há plano em docs/plans/ que corresponda; quer escrever o plano agora com a skill plan-writer?';

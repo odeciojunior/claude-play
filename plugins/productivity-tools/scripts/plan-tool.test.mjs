@@ -683,6 +683,13 @@ test('DEC-640: authored changes when a frozen task checks or produces change', (
   assert.equal(leanEmit(emit(PLAN_TEXT).out).plan.tasks[0].authored, base);
 });
 
+test('E80: authored stays when only covers changes', () => {
+  const full = emit(PLAN_TEXT).out;
+  const base = leanEmit(full).plan.tasks[0].authored;
+  full.plan.tasks[0].covers = [...full.plan.tasks[0].covers, 'AC9'];
+  assert.equal(leanEmit(full).plan.tasks[0].authored, base);
+});
+
 test('emit adds route, wave and fileCount', () => {
   const { out } = emit(PLAN_TEXT);
   const [t1, , , , t5] = out.plan.tasks;

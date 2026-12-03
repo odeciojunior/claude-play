@@ -93,7 +93,8 @@ The skills of this plugin can also be used on Google Antigravity. `<version>` be
   - the agy `plan-coordinator` still commits a step with several git calls and its own log parsing, not through `commit-step.mjs`;
   - the agy `plan-coordinator` (`coordinator-agy.py`) still reviews one step at a time, runs the whole test command at every wave gate and does not require the minimum `runToken` length;
   - in agy, the plan fix of the plan review does not check the committed tasks (C1, REQ-011): `roadmap-release-agy.py` checks them only in the plan authoring, and this half of the pair was not ported;
-  - in agy, the final review still reads the raw diff, the task review outside the restricted round still uses `git log -p`, and `committed_before` still lists a closed local task with no files as to run before (C3b); this half of the pair was not ported (DEC-004).
+  - in agy, the final review still reads the raw diff, the task review outside the restricted round still uses `git log -p`, and `committed_before` still lists a closed local task with no files as to run before (C3b); this half of the pair was not ported (DEC-004);
+  - in agy, `plan_load_fail` still turns a plan refused by a new plan-tool rule into an infra failure, and the frozen-task text given to the plan author does not say that `covers` may drop an id the spec removed (C4); this half of the pair was not ported (DEC-004). The frozen comparison itself already ignores `covers` in agy, which runs the pure functions of the `.js`.
 
 ## License
 
