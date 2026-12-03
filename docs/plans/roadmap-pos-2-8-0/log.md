@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E99 | DEC-049 recorded: peça 1 fica (teto 1.140), peça 2 sai com AC3 aberto; reuso só sem install; prep do E86 aceito; tokens da implementação 249112 e do delegado 139053 | `decisions.md` |
 | 2026-12-03 | E99 | E99 spec revista e plano commitados; execução iniciada | `44daa23` |
 | 2026-12-03 | E99 | DEC-048 recorded: teto do E99 850 no roadmap-release.js, as duas peças ficam, reserva em pelo menos 606; tokens do delegado 113237 e 125038 | `decisions.md` |
 | 2026-12-03 | E99 | DEC-047 recorded: o pós-merge reusa a medida quando só os dois arquivos de registro do card diferem, com cinco condições; a spec volta ao autor | `decisions.md` |
