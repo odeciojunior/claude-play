@@ -63,6 +63,7 @@ Estratégia v1.6 -- 2026-12-03
 - (executor) E90: reescrever uma DEC pendente por --act não atualiza o item de ratificação já gravado no state.md
 - (executor) E91: o motivo do bloqueio leva o concern inteiro que começa por name: e pode cortar o resumo do BLOCKED em 400 caracteres (revisão do E91, achado 3)
 - (executor) E91: várias falhas de gravação do log repetem a ação docs e uma falha transitória deixa a ação velha (revisão do E91, achado 4)
+- (dono) agy: com authorizeExternal em forma de objeto item e mark, o .py quebra ao montar a retomada; a correção no .py é porte e pede o seu pedido (DEC-004, revisão do E92, achado 5)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
