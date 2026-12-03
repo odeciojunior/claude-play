@@ -135,6 +135,16 @@ test('E76 AC3: plan-author asks for a cheap probe before the task that spends qu
     .includes('A task that spends quota (a paid API, an external test) is preceded by a cheap probe task (one minimal call or a dry-run) that checks credential, target and format first.'));
 });
 
+test('E82 AC1: plan-author searches the global tests of invariants and enumerations before listing the files', () => {
+  assert.ok(section('plan-author.md', '## Process', '## Fixed rules')
+    .includes('Before listing the files of a task, search the repository for global tests of invariants and of enumerations (a test that counts, lists or scans what the task touches) and put each one that applies in the task.'));
+});
+
+test('E82 AC2: spec-author checks the field list of the source item by item', () => {
+  assert.ok(section('spec-author.md', '## Process', '## Fixed rules')
+    .includes('When the source lists fields (a table, a schema, an enumeration), check that list item by item and say in the Design where each item lands.'));
+});
+
 test('E76 qualificador: the rule against re-reading is limited to the code of the repository', () => {
   for (const n of ['spec-author.md', 'plan-author.md']) {
     assert.ok(read(n).includes('never re-read a file already read in this call (code of the repository; your own `output` may be re-read to fix a `check` error)'), n);
