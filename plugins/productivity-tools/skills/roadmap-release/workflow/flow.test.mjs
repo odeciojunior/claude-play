@@ -6757,6 +6757,26 @@ test('E87: o item de critério no fingerprint antigo não muda', () => {
   assert.deepEqual(PU.rebindCommitted(items, 'E87', FP_B, [1]), items);
 });
 
+const internalTask = (testFirst) => ({ n: 1, title: 't1', external: false, noCommit: false, files: ['tests/a.test.mjs'], testFirst });
+
+test('E87 AC2: tarefa interna de verificação, medição ou conformidade isenta e sem checks não é reprovada', () => {
+  for (const reason of ['verificação: só roda a suíte', 'medição: conta o tamanho', 'conformidade: teste de comportamento que já existe']) {
+    assert.equal(PU.testFirstGap(internalTask({ exempt: reason }), { status: 'DONE', checks: [] }, false, { noncePrefix: 'E1:t1:' }), '', reason);
+  }
+});
+
+test('E87 AC3: tarefa interna testFirst com só um check verde segue reprovada, com e sem noncePrefix', () => {
+  const command = 'node --test tests/a.test.mjs';
+  const line = (nonce, exit) => ({ command, exit, output: captureLine({ nonce, task: 'E1-T1', bash: command, tests: true }, null, { exit, total: 1 }) });
+  const cap = { noncePrefix: 'E1:t1:' };
+  const green = { status: 'DONE', checks: [line('E1:t1:2', 0)] };
+  assert.match(PU.testFirstGap(internalTask(true), green, false, cap), /^task 1: test-first without a failing capture line then the same one passing \(1 checks\)$/);
+  assert.match(PU.testFirstGap(internalTask(true), green, false), /^task 1: test-first without a failing check then the same check passing \(1 checks\)$/);
+  // controle: o mesmo par com o vermelho antes passa, então a recusa acima vem só da falta do par
+  const pair = { status: 'DONE', checks: [line('E1:t1:1', 1), line('E1:t1:2', 0)] };
+  assert.equal(PU.testFirstGap(internalTask(true), pair, false, cap), '');
+});
+
 test('E87 C2: a religação vem depois de BOUND[E] = fp e só com arquivo de plano na branch', () => {
   assert.match(SRC, /BOUND\[E\] = fp\r?\n\s*if \(hasPlanFile\) AUTH\.items = rebindCommitted\(AUTH\.items, E, fp, committedTasks\)\r?\n/);
 });
