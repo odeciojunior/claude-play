@@ -28,7 +28,7 @@ Estratégia v1.6 -- 2026-12-03
 | E89 | na-branch | `docs/plans/pos-2-8-0-E89/spec.md`, `ae8de5e`, `b10de6b` | Em release/pos-2.8.0; vai para main com o release |
 | E90 | na-branch | `docs/plans/pos-2-8-0-E90/spec.md`, `b6e55da`, `a312978` | Em release/pos-2.8.0; vai para main com o release |
 | E91 | na-branch | `docs/plans/pos-2-8-0-E91/spec.md`, `98a4db6`, `e23febc` | Em release/pos-2.8.0; vai para main com o release |
-| E92 | spec | `docs/plans/pos-2-8-0-E92/spec.md` | Escrever spec e plano |
+| E92 | executando | `docs/plans/pos-2-8-0-E92/spec.md`, `962f5f7` | Implementar as tarefas do plano |
 | E93 | nao-iniciado | - | - |
 | E94 | nao-iniciado | - | - |
 | E95 | nao-iniciado | - | - |
