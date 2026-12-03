@@ -19,6 +19,8 @@
 //        (os <seq>-line.json saem junto com a pasta da task ou, na varredura de 14 dias, como qualquer arquivo velho)
 //        --task-prefix: apaga as pastas <p><resto> de pt-evidence e os arquivos <p><resto> de pt-evidence/review/ (resto sem hifen,
 //        ex.: final.txt, worktree.diff; subpastas de review/ nunca) e varre o que tem mais de 14 dias. No win32 o prefixo ignora a caixa.
+//        Apaga pela mesma regra os arquivos de <raiz da árvore de trabalho>/.pt-review/ (o .gitignore fica; sem varredura por idade);
+//        os nomes entram em removedReview junto dos de review/.
 //        Saida: {tool,command:'prune',[nonce],removed:[pastas],removedReview:[arquivos],swept:[caminhos relativos a pt-evidence
 //        dos arquivos apagados pela varredura de 14 dias],digest}. Se a linha passar de MAX_COPY_BYTES corta swept (depois removedReview e
 //        removed, se ainda assim passar), mantem as primeiras entradas em ordem e acrescenta sweptCut:<n omitidos> (removedReviewCut, removedCut).
@@ -205,7 +207,7 @@ function runPrune(argv, platform, now) {
     if (!TASK_RE.test(o.prefix)) throw new UsageError('--task-prefix ausente ou fora de ^[A-Za-z0-9._-]+$ (sem barras)');
     if (o.prefix === '.' || o.prefix === '..') throw new UsageError('--task-prefix inválido');
   }
-  const { gitDir } = gitDirOrThrow(o.cwd);
+  const { cwd, gitDir } = gitDirOrThrow(o.cwd);
   const root = path.join(gitDir, 'pt-evidence');
   const cutoff = now() - KEEP_MS;
   if (o.older !== undefined) {
@@ -221,9 +223,16 @@ function runPrune(argv, platform, now) {
   const list = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; } };
   const removed = list(root).filter((d) => d.isDirectory() && mine(d.name)).map((d) => d.name).sort();
   for (const name of removed) fs.rmSync(path.join(root, name), { recursive: true, force: true });
-  const reviewDir = path.join(root, 'review');
-  const removedReview = list(reviewDir).filter((d) => d.isFile() && mine(d.name)).map((d) => d.name).sort();
-  for (const name of removedReview) fs.rmSync(path.join(reviewDir, name), { force: true });
+  const top = gitOut(['-C', cwd, 'rev-parse', '--show-toplevel']); // null sem árvore de trabalho
+  const removedReview = [];
+  for (const dir of [path.join(root, 'review'), ...(top ? [path.join(top, '.pt-review')] : [])]) {
+    for (const d of list(dir)) {
+      if (!d.isFile() || d.name === '.gitignore' || !mine(d.name)) continue;
+      fs.rmSync(path.join(dir, d.name), { force: true });
+      removedReview.push(d.name);
+    }
+  }
+  removedReview.sort();
   const swept = [];
   sweep(root, cutoff, true, swept);
   swept.sort();

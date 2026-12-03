@@ -1314,3 +1314,39 @@ test('E71 AC3: fora do win32 e com separador no nome o programa segue cru', () =
     });
   });
 });
+
+// ---- E83: prune limpa tambem <raiz>/.pt-review/
+test('E83: prune --task-prefix also removes <root>/.pt-review/<prefix>* and lists them with the old review files', () => {
+  withRepo((repo) => {
+    const tree = path.join(repo, '.pt-review');
+    for (const f of ['.gitignore', 'E41-final.txt', 'E41-T1.txt', 'E41-T1.txt.diff', 'E41-v2-final.txt', 'outro-T1.txt']) put(tree, f);
+    put(tree, 'E41-sub/a.txt');
+    put(path.join(repo, '.git', 'pt-evidence'), 'review/E41-old.txt');
+    fs.mkdirSync(path.join(repo, 'sub'));
+    const r = runCli(['prune', '--task-prefix', 'E41-', '--cwd', fwd(path.join(repo, 'sub'))]);
+    assert.equal(r.code, 0, r.stderr + r.stdout);
+    assert.deepEqual(JSON.parse(r.stdout).removedReview, ['E41-T1.txt', 'E41-T1.txt.diff', 'E41-final.txt', 'E41-old.txt']);
+    assert.deepEqual(fs.readdirSync(tree).sort(), ['.gitignore', 'E41-sub', 'E41-v2-final.txt', 'outro-T1.txt']);
+  });
+});
+
+test('E83: prune never removes the .gitignore of .pt-review, even with a prefix that matches it', () => {
+  withRepo((repo) => {
+    const tree = path.join(repo, '.pt-review');
+    put(tree, '.gitignore', '*');
+    const r = runCli(['prune', '--task-prefix', '.git', '--cwd', fwd(repo)]);
+    assert.equal(r.code, 0, r.stderr + r.stdout);
+    assert.deepEqual(JSON.parse(r.stdout).removedReview, []);
+    assert.equal(fs.existsSync(path.join(tree, '.gitignore')), true);
+  });
+});
+
+test('E83: prune without a work tree (cwd inside .git) changes nothing in .pt-review', () => {
+  withRepo((repo) => {
+    put(path.join(repo, '.pt-review'), 'E41-final.txt');
+    const r = runCli(['prune', '--task-prefix', 'E41-', '--cwd', fwd(path.join(repo, '.git'))]);
+    assert.equal(r.code, 0, r.stderr + r.stdout);
+    assert.deepEqual(JSON.parse(r.stdout).removedReview, []);
+    assert.equal(fs.existsSync(path.join(repo, '.pt-review', 'E41-final.txt')), true);
+  });
+});
