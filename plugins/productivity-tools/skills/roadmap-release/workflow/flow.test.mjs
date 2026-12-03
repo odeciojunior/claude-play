@@ -4019,6 +4019,7 @@ test('parseDecision: scope sentence, trailing parenthetical, default contrato', 
 
 // ---- E8 T1: embedded copies, artifact paths, plugin root
 import { embedFile } from '../../../scripts/embed.mjs';
+import { leanEmit } from '../../../scripts/plan-tool.mjs';
 import { route as libRoute } from '../../../lib/routing.mjs';
 import { planDigest as libPlanDigest } from '../../../lib/plan-digest.mjs';
 
@@ -4943,6 +4944,53 @@ test('checkPlanLoad accepts a faithful emit and rejects exit, digest and blob pr
   assert.equal(PURE_X.checkPlanLoad({ ...good, blob: 'nope' }, args).blob, '');
   for (const bad of [null, { ...good, emitExit: undefined }, { ...good, emitExit: 1, checkStdout: 'ERR x' }, withDigestOff(good), { ...good, emitStdout: '{' }]) assert.equal(PURE_X.checkPlanLoad(bad, args).ok, false, JSON.stringify(bad).slice(0, 80));
   assert.match(PURE_X.checkPlanLoad({ ...good, emitExit: 1, checkStdout: 'ERR x' }, args).why, /ERR x/);
+  for (const checkStdout of ['ERR x', '{"errors":[]}', '{}', 'null']) assert.equal(PURE_X.checkPlanLoad({ ...good, emitExit: 1, checkStdout }, args).rule, undefined, checkStdout);
+  const refused = PURE_X.checkPlanLoad({ ...good, ...ruleRefusal('evidence-connector') }, args);
+  assert.equal(refused.rule, true);
+  assert.match(refused.why, /^\(evidence-connector\): /);
+});
+
+// E80: the plan load when plan-tool check refuses the plan by a rule.
+const ruleRefusal = (code) => ({ checkExit: 1, checkStdout: JSON.stringify({ tool: 'plan-tool', errors: [{ code, ref: 'AC1', message: 'refused' }] }), emitExit: 1, emitStdout: '', head: 'a1', clean: true });
+const e80Stopped = ({ r, labels }, code, loads) => {
+  assert.equal(r.results[0].failKind, 'conteudo');
+  assert.ok(r.results[0].error.includes(`plan refused by a plan-tool rule (${code})`), r.results[0].error);
+  assert.ok(!r.operatorActions.some((o) => o.kind === 'infra'));
+  assert.ok(r.operatorActions.some((o) => o.kind === 'defect' && o.deliverable === 'E1'));
+  assert.ok(!JSON.stringify(r).includes('Run again (the stages reuse'));
+  assert.deepEqual(labels.filter((l) => /^E1:plan-load\d$/.test(l)), loads);
+  assert.ok(!labels.some((l) => /:t\d+:impl/.test(l)), 'no task runs');
+};
+
+test('E80 AC2: a reused old plan refused by a new rule is a content failure and the load is not repeated', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'],
+    over: both(planSetup({ nativeSpec: true, nativePlan: true }), (l) => (/^E1:plan-load\d$/.test(l) ? ruleRefusal('evidence-connector') : undefined)) });
+  e80Stopped(x, 'evidence-connector', ['E1:plan-load1']);
+});
+
+// The emit of a plan whose tasks carry covers, hashed into authored by the real leanEmit.
+const coversLoad = (...covers) => {
+  const load = planLoadOf({ ...OLD_DEFAULT_PLAN, tasks: covers.map((_, i) => tk(i + 1, false)) }, 'E1');
+  const o = JSON.parse(load.emitStdout);
+  return { ...load, emitStdout: JSON.stringify(leanEmit({ ...o, plan: { ...o.plan, tasks: o.plan.tasks.map((t, i) => ({ ...t, covers: covers[i] })) } })) };
+};
+const e80Corrected = (after) => {
+  let n = 0;
+  return exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: 'drop AC2 from the spec' } },
+    over: both(planSetup({ taskCommits: 1, committedTasks: [1], nativeSpec: true, nativePlan: true }), (l) => (l === 'E1:plan-load1' ? (n++ === 0 ? coversLoad(['AC1', 'AC2'], ['AC1']) : after) : undefined)) });
+};
+
+test('E80 AC3: a committed task that drops a removed criterion from covers passes the frozen comparison', async () => {
+  const { r, labels, calls } = await e80Corrected(coversLoad(['AC1'], ['AC1']));
+  assert.ok(!r.operatorActions.some((o) => o.kind === 'plan-frozen-tasks'));
+  assert.equal(labels.filter((l) => l === 'E1:plan').length, 1);
+  assert.match(calls.find((c) => c.label === 'E1:plan').prompt, /covers may only drop an id the spec no longer has/);
+  assert.ok(labels.includes('E1:plan-commit'));
+});
+
+test('E80 AC3: a corrected plan still refused with cover-unknown is a content failure, not infra', async () => {
+  const x = await e80Corrected(ruleRefusal('cover-unknown'));
+  e80Stopped(x, 'cover-unknown', ['E1:plan-load1', 'E1:plan-load1']);
 });
 
 // E8 T7: artifacts live in docs/plans/<roadmap slug>-<E>/, the spec and plan stages never name superpowers, and the fixed rules ask for simple commands.
