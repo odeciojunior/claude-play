@@ -170,14 +170,33 @@ test('check passa com as quatro pecas presentes, lendo o literal do roadmap-rele
   assert.equal(r.out.integrity.removedAsserts, 0);
 });
 
-test('check grava tambem o diff do worktree quando ha mudanca nao commitada', (t) => {
+test('check falha com mudanca nao commitada e grava o diff do worktree para o revisor', (t) => {
   const f = fixture(t);
   f.evidence();
   write(f.repo, 'src/feature.mjs', 'export const feature = 2;\n');
   const r = f.check();
-  assert.equal(r.code, 0, JSON.stringify(r.out));
+  failsOnly(r, 'gate');
+  assert.match(r.out.missing[0].detail, /não commitada/);
   assert.deepEqual(r.out.review.map((p) => path.basename(p)), ['E1-premerge.diff', 'E1-worktree.diff']);
   assert.match(fs.readFileSync(r.out.review[1], 'utf8'), /\+export const feature = 2;/);
+});
+
+test('check falha com arquivo novo nao rastreado, que o gate mediria fora da arvore de HEAD', (t) => {
+  const f = fixture(t);
+  f.evidence();
+  write(f.repo, 'tests/new.test.mjs', KEPT_TEST);
+  const r = f.check();
+  failsOnly(r, 'gate');
+  assert.match(r.out.missing[0].detail, /não commitada/);
+});
+
+test('check falha com teste pulado acrescentado na entrega', (t) => {
+  const f = fixture(t, { branch: (repo) => write(repo, 'tests/kept.test.mjs', KEPT_TEST + "test.skip('depois', () => {});\n") });
+  f.evidence();
+  const r = f.check();
+  failsOnly(r, 'integrity');
+  assert.equal(r.out.integrity.skipsAdded, 1);
+  assert.match(r.out.missing[0].detail, /pulados/);
 });
 
 test('check falha sem o par vermelho e verde de uma tarefa test-first', (t) => {

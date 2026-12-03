@@ -240,6 +240,8 @@ function checkIntegrity(opts, selection, plan, gates, miss) {
     miss('integrity', `a test-integrity não foi medida: ${e.message}`);
     return null;
   }
+  // removedTests declara remocao, nao teste pulado: um skip acrescentado reprova sempre.
+  if (integrity.skipsAdded > 0) miss('integrity', `testes pulados, só ou comentados acrescentados: ${integrity.skipsAdded}`);
   if (!integrity.deletedTests.length && integrity.removedAsserts === 0) return integrity;
   const { why, verified } = confirmRemoved(opts, selection, plan, integrity, gates);
   if (why) miss('integrity', `testes apagados: ${integrity.deletedTests.join(', ') || 'nenhum'}; asserções removidas: ${integrity.removedAsserts}; ${why}`);
@@ -253,6 +255,10 @@ function check(opts) {
   const plan = loadPlan(opts, miss);
   const pairs = checkPairs(opts, plan, miss);
   const review = checkReview(opts, selection.base, miss);
+  // O nonce e a arvore de HEAD: um gate que testa a worktree mediria conteudo que o merge nao leva.
+  if (git(opts.repo, 'status', '--porcelain', '--untracked-files=all').trim()) {
+    miss('gate', 'worktree com mudança não commitada: o gate mediu conteúdo fora da árvore de HEAD; commite ou descarte e rode os gates de novo');
+  }
   const gates = checkGates(opts, selection, miss);
   const integrity = checkIntegrity(opts, selection, plan, gates, miss);
   const ok = missing.length === 0;
