@@ -21,4 +21,4 @@ For every deliverable that changes the behavior of `roadmap-release.js`:
 
 - **Parity listed:** The spec or the delivery note lists each change and says whether `roadmap-release-agy.py` got the same one.
 - **Gap recorded:** Without a port, the gap goes into Open gaps of `plugins/productivity-tools/README.md` (REQ-101, DEC-004).
-- **agy tests:** The `roadmap-release-agy-*.test.mjs` tests run in the card gate (G10).
+- **agy tests:** The `roadmap-release-agy-*.test.mjs` tests run in the card gate (`node tools/gate/linux-run.mjs`).
