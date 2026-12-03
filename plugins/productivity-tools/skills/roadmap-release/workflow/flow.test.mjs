@@ -4646,6 +4646,7 @@ const assertDecideStep = (act) => {
   assert.match(act.doNow, /roadmap-tracker/);
   assert.match(act.doNow, /docs\/plans\/roadmap-x\/decisions\.md on integracao\/x and commit it/);
   assert.match(act.doNow, /records only executor decisions/);
+  assert.match(act.doNow, /To keep the registered decision, cite its DEC id in notes./);
   assert.equal(act.resumeWith.notes.E1, DECIDE_NOTES);
 };
 
@@ -4761,6 +4762,53 @@ test('AC7: a costly irreversible ruling stops after the spec commit without writ
   const other = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { approveRulings: { E1: [PURE_X.approveKey({ ...costly, decision: 'Keep the table.' })] } }, over });
   assert.ok(!other.labels.includes('E1:plan'));
   assert.ok(other.r.operatorActions.some((o) => o.kind === 'approve-ruling' && o.doNow.includes(key)));
+});
+
+// E78: a decisão do dono em approve-ruling e human-input é registrada pelo roadmap-tracker antes da retomada.
+const assertOwnerStep = (doNow) => {
+  assert.match(doNow, /docs\/plans\/roadmap-x\/decisions\.md on integracao\/x and commit it/);
+  assert.match(doNow, /a DEC of origin user/);
+  assert.match(doNow, /Contradicts field naming any DEC it goes against/);
+  assert.match(doNow, /citing that DEC in notes/);
+};
+const e78NoDecision = async (over) => {
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: 'DEC-21, registered by the roadmap-tracker, is the owner decision' } }, over });
+  const cmds = recordRuns(calls);
+  assert.ok(cmds.length > 0, JSON.stringify(r.operatorActions));
+  assert.ok(cmds.every((c) => !/ add-decision /.test(c)), cmds.join('\n'));
+};
+
+test('E78 AC1: approve-ruling tells to record the refusal through the roadmap-tracker', async () => {
+  const costly = ruling({ id: 'R2', decision: 'Drop the table.', costIfWrong: 'high', reversible: false });
+  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: specWith({ rulings: [costly] }) });
+  const act = r.operatorActions.find((o) => o.kind === 'approve-ruling' && o.deliverable === 'E1');
+  assert.ok(act);
+  assert.match(act.doNow, /To refuse, first record the owner's decision with the roadmap-tracker/);
+  assertOwnerStep(act.doNow);
+  assert.ok(!('approveRulings' in act.resumeWith));
+});
+
+test('E78 AC1: a resume citing the recorded DEC after approve-ruling adds no decision', async () => {
+  await e78NoDecision(() => undefined);
+});
+
+test('E78 AC2: human-input tells to record a decision through the roadmap-tracker', async () => {
+  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: specWith({ needsPerson: [np({ id: 'H1', what: 'key', blocking: true })] }) });
+  const act = r.operatorActions.find((o) => o.kind === 'human-input' && o.deliverable === 'E1');
+  assert.ok(act, JSON.stringify(r.operatorActions));
+  assert.match(act.doNow, /for a decision, first record the owner's decision with the roadmap-tracker/);
+  assertOwnerStep(act.doNow);
+  assert.match(act.doNow, /Never put a secret in notes/);
+  assert.equal(act.resumeWith.notes.E1, '<owner answer>');
+});
+
+test('E78: operator.md says the same for human-input and approve-ruling', () => {
+  const doc = readFileSync(new URL('../references/operator.md', import.meta.url), 'utf8').split(/\r?\n/);
+  for (const kind of ['human-input', 'approve-ruling']) {
+    const row = doc.find((l) => l.startsWith(`| \`${kind}\``));
+    assert.ok(row, kind);
+    for (const re of [/roadmap-tracker/, /origin `user`/, /commit/, /citing that DEC in `notes`/]) assert.match(row, re, kind);
+  }
 });
 
 test('the spec author gets the native contract', async () => {

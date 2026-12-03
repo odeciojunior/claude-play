@@ -2153,7 +2153,8 @@ const LANG = disc.language || ''
 const CELL_CHARS = Number.isInteger(disc.cellChars) && disc.cellChars > 0 ? disc.cellChars : 300
 const absFolder = INTWT.replace(/\/+$/, '') + '/' + RM.replace(/\/+$/, '')
 // Text of the decision action (spec and review stops).
-const DECIDE = `To keep the registered decision, say so in notes. To change it, first record the owner's decision with the roadmap-tracker in ${RM}decisions.md on ${TARGET} and commit it: a DEC of origin user, the replaced DEC marked as superseded by it. Then run again citing that DEC in notes. This run records only executor decisions: one given only in notes would be recorded as the executor's, pending ratification.`
+const OWNER_DEC = `first record the owner's decision with the roadmap-tracker in ${RM}decisions.md on ${TARGET} and commit it: a DEC of origin user, its Contradicts field naming any DEC it goes against, the replaced DEC marked as superseded by it. Then run again citing that DEC in notes. This run records only executor decisions: one given only in notes would be recorded as the executor's, pending ratification.`
+const DECIDE = `To keep the registered decision, cite its DEC id in notes. To change it, ${OWNER_DEC}`
 // Last status word written per deliverable (segment "code" when the cell has labels), starting from the discovery.
 const pieceOf = c => (statusSegments(c.cell).some(sg => sg.label) ? 'code' : '')
 const lastWord = new Map(disc.cards.map(c => {
@@ -2710,7 +2711,7 @@ ${NO_ASK}`,
   if (stopsOfKind('humano').length) {
     const blockingHuman = specHuman.filter(h => h.blocking)
     op('human-input', E, blockingHuman.map(h => `${h.blq ? h.blq + ': ' : ''}${h.what}`).join('; '),
-      'Provide the data (or the decision) and run again passing the answer in notes. Never put a secret in notes: set an environment variable and name it', { ...A, deliverables: [E], notes: { ...(A.notes || {}), [E]: '<owner answer>' } })
+      `Provide the data and run again passing it in notes; for a decision, ${OWNER_DEC} Never put a secret in notes: set an environment variable and name it`, { ...A, deliverables: [E], notes: { ...(A.notes || {}), [E]: '<owner answer>' } })
     return fail('humano', `blocking human input: ${blockingHuman.map(h => h.what).join('; ')}`)
   }
   if (stopsOfKind('decisao').length) {
@@ -2722,7 +2723,7 @@ ${NO_ASK}`,
     const list = rulingList(stopsOfKind('approve-ruling').map(x => x.id))
     const keys = rulings.filter(r => r.costIfWrong === 'high' && r.reversible === false).map(approveKey)
     op('approve-ruling', E, `the spec of ${E} (committed at ${AP.spec}) holds ruling(s) that are costly if wrong and cannot be undone, so the plan was not written: ${list}`,
-      `Read the ruling(s) in ${AP.spec} on the branch ${br}. To accept them, run again adding approveRulings:${JSON.stringify({ [E]: keys })} to the args, typed by you: each key ties the approval to the exact text of its decision, so a decision that changes asks again. To refuse, pass the decision in notes. The resume args leave approveRulings out on purpose`,
+      `Read the ruling(s) in ${AP.spec} on the branch ${br}. To accept them, run again adding approveRulings:${JSON.stringify({ [E]: keys })} to the args, typed by you: each key ties the approval to the exact text of its decision, so a decision that changes asks again. To refuse, ${OWNER_DEC} The resume args leave approveRulings out on purpose`,
       { ...A, deliverables: [E] })
     return fail('externo', `waiting for the approval of costly irreversible ruling(s): ${list}`)
   }
