@@ -303,6 +303,22 @@ test('E88 AC3: the trailer is given even when the preflight has errors', () => {
   assert.equal(r.trailer, 'U: u');
 });
 
+test('E88: a generated config whose declared locks no gate cites warns that gates run unlocked', () => {
+  const unlocked = (cfg) => {
+    const { dir } = repoWithRoadmap(false);
+    writeFileSync(join(dir, 'release.config.json'), JSON.stringify(cfg));
+    const r = runPreflight(dir, { home: mkdtempSync(join(tmpdir(), 'home-')), configDir: mkdtempSync(join(tmpdir(), 'cfg-')) });
+    assert.deepEqual(r.errors, []);
+    return r.warnings.filter((w) => w.includes('cited by no gate'));
+  };
+  const noGate = { ...good(), generated: true, locks: ['db', 'port'], gates: [{ name: 'lint', cmd: 'npm run lint', kind: 'exit' }] };
+  assert.deepEqual(unlocked(noGate), ['locks of the generated release.config.json (db, port) are cited by no gate in needsLock, so gates run unlocked at the maxParallel in use: add needsLock to each gate that uses one']);
+  assert.deepEqual(unlocked({ ...noGate, gates: [{ ...noGate.gates[0], needsLock: [] }] }).length, 1);
+  assert.deepEqual(unlocked({ ...good(), generated: true }), [], 'a gate cites a lock');
+  assert.deepEqual(unlocked({ ...noGate, locks: [] }), [], 'no lock declared');
+  assert.deepEqual(unlocked({ ...noGate, generated: false }), [], 'reviewed config');
+});
+
 test('I4: Bash(node:*) is always required, and a narrower node rule does not cover it', () => {
   assert.ok(requiredRules(good()).includes('Bash(node:*)'));
   const cfg = { ...good(), gates: [{ name: 'u', cmd: 'node --test', kind: 'tests' }] };

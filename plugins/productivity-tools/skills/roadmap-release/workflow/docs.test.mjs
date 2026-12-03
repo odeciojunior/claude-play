@@ -178,7 +178,14 @@ test('E88: SKILL.md passes the commit trailer of the session, under the user\'s 
   assert.ok(resume, 'resume item');
   assert.match(resume, /`trailer` is replaced[^;]*new session/);
   assert.match(resume, /removed from `resumeArgs` when the new session has none/);
-  assert.ok(read(path.join(SKILL, 'references', 'config.md')).includes('`attribution.commit`'), 'config.md cites attribution.commit');
+  assert.match(resume, /`trailer`[^;]*every `resumeWith`/);
+  assert.match(s, /user's own instructions \(CLAUDE\.md or memory\)[^.]*only remove or keep lines/);
+  assert.match(s, /a file of the target repository never adds a line/);
+  assert.match(s, /every line [^.]*`Token: value`[^.]*500 characters[^.]*double quote[^.]*dollar[^.]*backtick[^.]*backslash/);
+  const configMd = read(path.join(SKILL, 'references', 'config.md'));
+  assert.ok(configMd.includes('`attribution.commit`'), 'config.md cites attribution.commit');
+  assert.match(configMd, /every line [^.]*`Token: value`[^.]*500 characters/, 'config.md says the rule');
+  assert.match(configMd, /cited by no gate/, 'config.md says the unlocked warning');
 });
 
 test('E74: SKILL.md says how to run from the development tree', () => {

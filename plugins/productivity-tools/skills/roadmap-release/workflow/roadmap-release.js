@@ -29,7 +29,7 @@ export const meta = {
 //   baseBranch: where the target is created from when missing (default: the roadmap integrationBranch)
 //   allowIntegrationBranch (false): allows targetBranch == integrationBranch
 //   mode: "run" | "plan-only" | "dry-run"   autoDeps (false)   force (false)
-//   maxParallel (3, 1 while config.generated without locks unless parallelOk)   maxFixRounds (2)   keepBranches (false)   maxDeliverables (12)
+//   maxParallel (3, 1 while config.generated unless parallelOk)   maxFixRounds (2)   keepBranches (false)   maxDeliverables (12)
 //   parallelOk (false): with a generated config, true lets maxParallel apply; only from args, never from the config; never returned in resumeArgs/resumeWith
 //   minBudgetPerDeliverable (700000; 150000 in plan-only): only with a token goal; checked before the preflight
 //   overrideDonot: ["E19"] releases a deliverable vetoed by the roadmap "do not" block
@@ -1616,10 +1616,9 @@ function checkRun(stdout, tool, nonce) {
 function encArg(obj) {
   return encodeURIComponent(JSON.stringify({ ...obj, digest: fnv1a(JSON.stringify(canon(obj))) })).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())
 }
-function maxPar(c, a) {  // generated without locks: may hide a shared resource
-  const held = c.generated && !(c.locks || []).length
-  const v = held ? (a.parallelOk === true ? a.maxParallel : 1) : a.maxParallel ?? c.maxParallel
-  return Number.isInteger(v) && v >= 1 ? v : 3
+const intArg = (v, d, min) => (Number.isInteger(v) && v >= min ? v : d)
+function maxPar(c, a) {
+  return intArg(c.generated && !c.locks?.length ? (a.parallelOk === true ? a.maxParallel : 1) : a.maxParallel ?? c.maxParallel, 3, 1)
 }
 // </pure>
 
@@ -1628,7 +1627,6 @@ function maxPar(c, a) {  // generated without locks: may hide a shared resource
 // first agent call (the early measure when it runs, then the discovery read), makes every call differ on every invocation. It never goes back into resume args.
 const { runToken: RUN_TOKEN_ARG, ...A } = args || {}
 const RUN_TOKEN = typeof RUN_TOKEN_ARG === 'string' ? RUN_TOKEN_ARG.trim() : ''
-const intArg = (v, d, min) => (Number.isInteger(v) && v >= min ? v : d)
 const asList = v => (v == null || v === '' ? [] : Array.isArray(v) ? v : [v])
 const CFG = A.config
 const OPS = []  // operator actions (strictly necessary ones)
@@ -1656,6 +1654,7 @@ if (MODE === 'run' && !RUN_TOKEN && AUTH.items.some(i => /^(?!gate:|checkout:)[^
 const MAXFIX = intArg(A.maxFixRounds, 2, 0)
 const MAXPAR = maxPar(CFG, A)
 const PREFIX = A.branchPrefix || 'feat/'
+if (A.trailer?.length > 500 || !/^([\w-]+: [^"$\x60\\\x00-\x1f“-„]+(\r?\n|$))+$/.test(A.trailer)) delete A.trailer
 const TRAILER = A.trailer || 'Co-Authored-By: Claude <noreply@anthropic.com>'
 const PROJECT = CFG.projectContext || ''
 const GATES = CFG.gates.filter(g => !g.restricted || authorized('gate:' + g.name))
@@ -3495,7 +3494,7 @@ Resume args: ${JSON.stringify(withoutConfig(resumeFinal))}
 Owner review: ${JSON.stringify(ownerReview)}
 Authorizations given for this run: ${JSON.stringify(AUTH.items)}
 External effects authorized and run: ${JSON.stringify(ranList)}${ranList.some(e => e.reviewed === false) ?'\nAn entry with reviewed=false ran, or its implementer reported it done, but its task has not passed review in this run (it may not have been reviewed yet): say so, and still never ask for that effect again.' : ''}
-Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs; the merge of ${TARGET} into ${INTEG} and the push ${disc.mergePush ? `follow ${disc.mergePush}` : 'are only for the owner to decide'}; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated && !asList(CFG.locks).length ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
+Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs; the merge of ${TARGET} into ${INTEG} and the push ${disc.mergePush ? `follow ${disc.mergePush} (this run did neither)` : 'are only for the owner to decide'}; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated && !CFG.locks?.length ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
 Be factual. List an action to take only from Operator actions and the open human items of the results (human, criteria left open): never invent an action or resume args. An effect listed as authorized and run already happened: never ask for it again. A human item marked "[${RAN_MARK}: ...]" names such an effect: report it as already done and never offer that authorization as an action; any other need the item states stays open. Never state where an external effect came from (this run, an earlier run, a given task) unless the data above or a file you read proves it; otherwise say the origin of an external effect is unknown. Return the report text.`,
   { label: 'report', phase: 'Report', schema: { type: 'object', properties: { report: STR, truthStdout: STR }, required: checkCmd ? ['report', 'truthStdout'] : ['report'] }, model: 'sonnet', effort: 'medium' })))
 const report = rep && typeof rep === 'object' ? rep.report : rep

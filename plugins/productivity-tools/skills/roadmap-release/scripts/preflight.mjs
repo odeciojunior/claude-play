@@ -636,13 +636,20 @@ function configDivergence(root, ref, refCfg, treeCfg, base) {
   return line;
 }
 
+// The trailer reaches a shell command and agent prompts, and settings can be versioned in the target repository. So only lines of the
+// git trailer shape "Token: value" pass, without control characters, double quotes (straight or typographic), dollar, backtick or
+// backslash. The same rule as the one roadmap-release.js applies to args.trailer: change both together.
+const TRAILER_MAX_CHARS = 500;
+const TRAILER_SHAPE = /^([\w-]+: [^"$\x60\\\x00-\x1f“-„]+(\r?\n|$))+$/;
+
 // Commit trailer of the settings: attribution.commit of the last one that defines it as text; null when none does.
-// An empty text (attribution off) is also null, with a warning, because the workflow then adds its default trailer.
+// An empty text (attribution off) or a text outside the rule above is also null, with a warning, because the workflow then adds its default trailer.
 export function commitTrailerOf(settings, warnings) {
   const commit = settings.map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
   if (commit === undefined) return null;
-  if (commit.trim() !== '') return commit;
-  warnings.push('attribution.commit is empty in the settings: the workflow still adds its default commit trailer');
+  if (commit.trim() === '') warnings.push('attribution.commit is empty in the settings: the workflow still adds its default commit trailer');
+  else if (commit.length > TRAILER_MAX_CHARS || !TRAILER_SHAPE.test(commit)) warnings.push(`attribution.commit is not a safe commit trailer (every line "Token: value", at most ${TRAILER_MAX_CHARS} characters, no double quote, dollar, backtick, backslash or control character): the workflow adds its default commit trailer`);
+  else return commit;
   return null;
 }
 
@@ -700,6 +707,10 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   const settings = [join(userBase, 'settings.json'), join(root, '.claude', 'settings.json'), join(root, '.claude', 'settings.local.json')].map(readJson);
   const trailer = commitTrailerOf(settings, warnings);
   if (config && errors.length === 0) {
+    // Declared locks release the maxParallel 1 of a generated config, but only a gate that cites one serializes on it.
+    if (generated && asList(config.locks).length && !config.gates.some((g) => asList(g.needsLock).length)) {
+      warnings.push(`locks of the generated release.config.json (${config.locks.join(', ')}) are cited by no gate in needsLock, so gates run unlocked at the maxParallel in use: add needsLock to each gate that uses one`);
+    }
     let texts = null;
     try { texts = readRoadmapTexts(root, dir, ref, warnings); } catch (e) {
       warnings.push(`roadmap cards not read, so the {verify} commands of open cards are not in the permission list: ${e.message}`);
