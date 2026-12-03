@@ -132,9 +132,9 @@ function planChanged(state, stateFile) {
   return { changed: e.out.digest !== state.plan.digest, ask: null };
 }
 
-// Plano antigo (id fora da regra, ou regra que entrou no check na 2.8.0): o dono precisa corrigir o plano, não é "plano mudou".
+// Plano antigo (id fora da regra, ou regra que entrou no check a partir da 2.8.0): o dono precisa corrigir o plano, não é "plano mudou".
 // Outros erros do check seguem como plan-changed. Texto curto: cabe no read assinado.
-const NEW_RULES = ['evidence-connector', 'external-test-first'];
+const NEW_RULES = ['evidence-connector', 'external-test-first', 'test-first-no-test'];
 
 function invalidPlanAsk(errors) {
   const ids = errors.filter((x) => (x.code === 'id-invalid' && x.top === true) || (x.code === 'spec-invalid' && Array.isArray(x.inner) && x.inner.some((i) => i.code === 'id-invalid' && i.top === true)));

@@ -984,6 +984,24 @@ test('plan refused by a new check rule after init (evidence-connector): next and
   assert.ok(fs.readFileSync(sb.state).equals(before));
 }));
 
+test('plan refused by a new check rule after init (test-first-no-test): next and read name the rule, not plan-changed', () => withSandbox((sb) => {
+  assert.equal(cli(['init', sb.plan]).code, 0);
+  const t = fs.readFileSync(sb.plan, 'utf8');
+  const own = /"testFirst": true,[\s\S]*?"test": \[[^\]]*\]/.exec(t);
+  assert.ok(own);
+  fs.writeFileSync(sb.plan, t.replace(own[0], own[0].replace(/"test": \[[^\]]*\]$/, '"test": []')));
+  const before = fs.readFileSync(sb.state);
+  const n = JSON.parse(cli(['next', sb.state, '--json']).out).action;
+  assert.equal(n.action, 'ask');
+  assert.match(n.question, /regra nova do check \(test-first-no-test: /);
+  assert.match(n.question, /corrija plan\.md \(ou spec\.md\), rode init --restart e relance sem answers/);
+  const j = JSON.parse(cli(['read', sb.state, '--nonce', 'N', '--json']).out);
+  assert.equal(j.planChanged, true);
+  assert.match(j.planAsk, /test-first-no-test/);
+  assert.ok(j.planAsk.length < 600);
+  assert.ok(fs.readFileSync(sb.state).equals(before));
+}));
+
 test('next and apply refuse state-schema', () => withSandbox((sb) => {
   assert.equal(cli(['init', sb.plan]).code, 0);
   const state = readJson(sb.state);
