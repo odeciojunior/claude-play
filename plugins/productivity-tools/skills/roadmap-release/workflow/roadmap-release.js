@@ -2825,7 +2825,7 @@ ${Cn()}`,
   if (!plan.tasks.length) return fail('infra', 'plan: no tasks')
   let planLoadErr = ''
   let fixDiffs
-  const base = hasPlanFile && committedTasks.length ? { plan: planLoad.plan, head: hd(planLoad.head) } : null
+  const base = hasPlanFile && committedTasks.length ? planLoad.plan : null
   const planGaps = () => {
     const gap = description => ({ severity: 'critical', category: 'defeito', description })
     const tasks = plan.tasks || []
@@ -2868,7 +2868,7 @@ ${NO_ASK}`,
       if (!fx) return null
       const again = await loadPlan()
       if (!again.ok) { planLoadErr = again.why; return null }
-      const diffs = base ? frozenTaskDiffs(base.plan, again.plan, committedTasks) : []
+      const diffs = base ? frozenTaskDiffs(base, again.plan, committedTasks) : []
       if (diffs.length) { fixDiffs = diffs; return null }
       planLoad = again
       plan = planFrom(again, again.blob, false)
@@ -2877,7 +2877,7 @@ ${NO_ASK}`,
     r => [...reviewTruth(r, plan.reused ? 0 : spec.reused ? 1 : 2, `${TARGET}..HEAD (spec + plan)`), ...planBlobGaps(r), ...planGaps()],
     { tier: 'sonnet', reviewModel: 'opus' })
   if (fixDiffs) return stopFrozen(fixDiffs, 'the plan fix', '',
-    base.head && `Run: git -C "${wt}" checkout ${base.head} -- ${AP.plan} and then: git -C "${wt}" commit -m "${E}: plan restore" -m "${TRAILER}" -- ${AP.plan}`,
+    hd(planLoad.head) && `Run: git -C "${wt}" checkout ${hd(planLoad.head)} -- ${AP.plan} and then: git -C "${wt}" commit -m "${E}: plan restore" -m "${TRAILER}" -- ${AP.plan}`,
     'Answer the plan review in notes')
   if (planLoadErr) return planLoadFail(planLoadErr)
   if (!planLoop.ok) return fail(planLoop.kind, planLoop.msg)

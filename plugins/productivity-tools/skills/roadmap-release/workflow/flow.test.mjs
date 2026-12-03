@@ -5104,6 +5104,18 @@ test('E77 AC1: with an owner note the restore goes back to the commit of the aut
   e77Stopped(x, 'c'.repeat(40));
 });
 
+test('E77: a rewrite in the second fix round restores the plan accepted in the first one', async () => {
+  let fixes = 0;
+  const kept = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false, { title: 'changed by the fix' })] };
+  const x = await e77Run({ P1: E77_T1_CHANGED, more: (l) => {
+    if (l === 'E1:plan-load1') return fixes === 0 ? planLoadOf(E77_P0, 'E1') : planLoadOf(fixes === 1 ? kept : E77_T1_CHANGED, 'E1', { head: fixes === 1 ? 'b2' : 'c3' });
+    if (l === 'E1:plan-review2') return { issues: [{ severity: 'critical', category: 'defeito', description: 'still rejected' }], headSha: 'b2', clean: true, commitsInRange: 3, measuredPlanBlob: B1 };
+    if (l === 'E1:plan-fix1' || l === 'E1:plan-fix2') { fixes++; return 'plan fixed'; }
+    return undefined;
+  } });
+  e77Stopped(x, 'b2');
+});
+
 test('E77 AC2: a plan fix that renumbers a committed task stops the same way', async () => {
   const x = await e77Run({ committed: [2], P1: { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(3, false, { title: 't2' })] } });
   e77Stopped(x, 'a1');
