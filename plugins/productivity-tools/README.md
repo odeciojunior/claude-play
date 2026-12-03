@@ -89,7 +89,8 @@ The skills of this plugin can also be used on Google Antigravity. `<version>` be
   - the owner's choice is recorded as a ruling of the executor (#32);
   - in agy, commands run by subprocess, so `BASH_RUN` and the `CMD_CAP` limit of `run-record approve` do not apply; verdicts go through the same `recordVerdict` as the `.js`;
   - no delivery checklist item checks the parity between the `.js` and `.py` workflows;
-  - CAPTURE, the review package and the removed tests floor are proven only in simulated runtime.
+  - CAPTURE, the review package and the removed tests floor are proven only in simulated runtime;
+  - the agy `plan-coordinator` still commits a step with several git calls and its own log parsing, not through `commit-step.mjs`.
 
 ## License
 
