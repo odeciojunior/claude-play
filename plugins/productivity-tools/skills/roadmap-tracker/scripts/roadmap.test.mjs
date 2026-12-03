@@ -1575,6 +1575,11 @@ const AC1_CASES = [
     args: () => ['reject', 'DEC-002', '--decision', 'Use Postgres', '--date', '2026-01-08'],
     expect: { 'decisions.md': [1, 2, /^\| DEC-00[23] \|/], 'state.md': [1, 0, /Ratify DEC-002/], 'log.md': [0, 1, /DEC-002 rejected/] },
   },
+  {
+    name: 'drop-pending',
+    args: () => ['drop-pending', '--match', 'storage choice', '--date', '2026-01-05'],
+    expect: { 'state.md': [1, 0, /storage choice/], 'log.md': [0, 1, /pending item dropped/] },
+  },
 ];
 
 for (const [variant, opts] of [['LF', { eol: '\n' }], ['CRLF com BOM e NFD', { eol: '\r\n', bom: true, nfdLine: true }]]) {
@@ -2223,3 +2228,96 @@ test('E32: SKILL.md names status --deliverable for one card', () => {
   assert.ok(line, 'linha "Read-only query" ausente');
   assert.ok(line.includes('roadmap.mjs status "<folder>" --deliverable E<n>'), line);
 });
+
+// ---------- E95 T1: drop-pending ----------
+
+import { COMMAND_NAMES } from './roadmap.mjs';
+
+const logAdded = (before, after) => lineDiff(before, after).added;
+const listsCommand = (name) => {
+  assert.ok(COMMAND_NAMES.includes(name), name);
+  const r = spawnCli('--help');
+  assert.ok(r.stdout.split(/\r?\n/).some((l) => l.startsWith(`  ${name} `)), `--help sem a linha de ${name}`);
+};
+const addPendingItems = (...items) => ({
+  'state.md': (x) => x.replace('<!-- /roadmap:pending -->', `${items.map((i) => `- ${i}`).join('\n')}\n<!-- /roadmap:pending -->`),
+});
+
+test('E95 AC1: drop-pending tira o item de state.md e o log o cita', (t) => {
+  const f = makeFolder(t);
+  const state = f.read('state.md');
+  const log = f.read('log.md');
+  const r = cli(f.dir, 'drop-pending', '--match', 'storage   choice', '--date', '2026-01-05');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.changed, ['state.md', 'log.md']);
+  assert.deepEqual(r.output.result, { dropped: ['(owner) Confirm the storage choice.'] });
+  assert.deepEqual(lineDiff(state, f.read('state.md')), { removed: ['- (owner) Confirm the storage choice.'], added: [] });
+  assert.deepEqual(logAdded(log, f.read('log.md')), [
+    '| 2026-01-05 | - | pending item dropped: (owner) Confirm the storage choice. | `state.md` |',
+  ]);
+  assert.equal(checkerErrors(f), 0);
+});
+
+test('E95 AC1: drop-pending com dois --match tira os dois com uma linha de log; opções e pt', (t) => {
+  const f = makeFolder(t, { mutate: addPendingItems('(owner) Pick the vendor.', '(owner) Keep this one.\n  with a continuation') });
+  const log = f.read('log.md');
+  const r = cli(f.dir, 'drop-pending', '--match', 'vendor', '--match', 'storage choice', '--date', '2026-01-05');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.result.dropped, ['(owner) Confirm the storage choice.', '(owner) Pick the vendor.']);
+  assert.ok(!/vendor|storage choice\./.test(f.read('state.md').split('<!-- roadmap:pending -->')[1]));
+  assert.ok(f.read('state.md').includes('(owner) Keep this one.\n  with a continuation'));
+  assert.deepEqual(logAdded(log, f.read('log.md')), [
+    '| 2026-01-05 | - | 2 pending items dropped: (owner) Confirm the storage choice.; (owner) Pick the vendor. | `state.md` |',
+  ]);
+  assert.equal(checkerErrors(f), 0);
+  // continuação sai junto; --deliverable, --evidence e --what dados vencem o padrão
+  const log2 = f.read('log.md');
+  const r2 = cli(f.dir, 'drop-pending', '--match', 'with a continuation', '--deliverable', 'E1', '--evidence', 'docs/x.md', '--what', 'Done elsewhere', '--date', '2026-01-06');
+  assert.equal(r2.exitCode, 0, JSON.stringify(r2.output.errors));
+  assert.ok(!f.read('state.md').includes('Keep this one'));
+  assert.ok(!f.read('state.md').includes('with a continuation'));
+  assert.deepEqual(logAdded(log2, f.read('log.md')), ['| 2026-01-06 | E1 | Done elsewhere | `docs/x.md` |']);
+  const pt = makeFolder(t, { mutate: addPendingItems('(owner) Escolher o fornecedor.') });
+  const cfg = path.join(pt.dir, 'roadmap.config.json');
+  fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace('"language": "en"', '"language": "pt-BR"'));
+  const ptLog = pt.read('log.md');
+  okRun(cli(pt.dir, 'drop-pending', '--match', 'fornecedor', '--date', '2026-01-05'));
+  assert.ok(logAdded(ptLog, pt.read('log.md'))[0].includes('| pendência retirada: (owner) Escolher o fornecedor. |'));
+  const pt2 = makeFolder(t, { mutate: addPendingItems('(owner) Escolher o fornecedor.') });
+  fs.writeFileSync(path.join(pt2.dir, 'roadmap.config.json'), fs.readFileSync(cfg, 'utf8'));
+  const pt2Log = pt2.read('log.md');
+  okRun(cli(pt2.dir, 'drop-pending', '--match', 'fornecedor', '--match', 'storage', '--date', '2026-01-05'));
+  assert.ok(logAdded(pt2Log, pt2.read('log.md'))[0].includes('| 2 pendências retiradas: '));
+});
+
+test('E95 C1: drop-pending recusa sem escrever', (t) => {
+  const f = makeFolder(t, { mutate: addPendingItems('(owner) Confirm the vendor choice.') });
+  const before = snapshot(f.dir);
+  refused(cli(f.dir, 'drop-pending', '--match', 'nothing like this'), 'not-found');
+  const amb = cli(f.dir, 'drop-pending', '--match', 'Confirm the');
+  refused(amb, 'ambiguous');
+  assert.ok(amb.output.errors[0].message.includes('Confirm the storage choice.'), amb.output.errors[0].message);
+  assert.ok(amb.output.errors[0].message.includes('Confirm the vendor choice.'), amb.output.errors[0].message);
+  refused(cli(f.dir, 'drop-pending', '--match', 'vendor', '--match', 'the vendor choice'), 'usage', 2);
+  refused(cli(f.dir, 'drop-pending'), 'usage', 2);
+  refused(cli(f.dir, 'drop-pending', '--match', '   '), 'usage', 2);
+  refused(cli(f.dir, 'drop-pending', 'vendor', '--match', 'vendor'), 'usage', 2);
+  refused(cli(f.dir, 'drop-pending', '--match', 'vendor', '--deliverable', 'X1'), 'usage', 2);
+  // um segundo --match que não casa derruba a chamada inteira
+  refused(cli(f.dir, 'drop-pending', '--match', 'vendor', '--match', 'nothing like this'), 'not-found');
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
+test('E95 AC1: o What padrão longo cabe em cellChars, termina em reticências e não parte um id', (t) => {
+  const item = `(owner) ${'a'.repeat(265)} DEC-001 tail`;
+  const f = makeFolder(t, { mutate: addPendingItems(item) });
+  const log = f.read('log.md');
+  const r = cli(f.dir, 'drop-pending', '--match', 'DEC-001 tail', '--date', '2026-01-05');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  const what = splitRow(logAdded(log, f.read('log.md'))[0])[2];
+  assert.ok(what.length <= 300, String(what.length));
+  assert.equal(what, `pending item dropped: (owner) ${'a'.repeat(265)}…`);
+  assert.equal(checkerErrors(f), 0);
+});
+
+test('E95: drop-pending está em COMMAND_NAMES e no --help', () => listsCommand('drop-pending'));

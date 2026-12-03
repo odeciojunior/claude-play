@@ -33,6 +33,7 @@ export const COMMAND_NAMES = [
   'status', 'brief', 'next-id', 'pending-decisions', 'verify-commit',
   'log', 'set-status', 'integrate', 'block-open', 'block-close', 'prune', 'refresh-checker',
   'add-decision', 'add-pending', 'inflight-add', 'inflight-remove', 'ratify', 'reject', 'close-from-state',
+  'drop-pending',
 ];
 
 // Options that take a value; `true` marks the ones that may repeat.
@@ -40,6 +41,7 @@ const VALUE_OPTIONS = {
   date: false, what: false, evidence: true, next: true, deliverable: false, sha: false, only: false,
   affects: false, unblocks: false, piece: false, since: false, how: false, note: false, owner: false,
   text: false, decision: false, scope: false, discarded: false, revisit: false, contradicts: false, amend: false, state: false, act: false,
+  match: true,
 };
 const FLAGS = ['json', 'help', 'dry-run'];
 
@@ -69,6 +71,7 @@ Write commands:
   ratify <DEC-NNN>... [--amend <text> [--revisit <t>]] [--date] [--what]   one log row per call; --amend only with one DEC
   reject <DEC-NNN> --decision <text> [--discarded <t>] [--revisit <t>] [--date] [--what]
   close-from-state <folder> --state <progress.json> [--dry-run]   close the deliverable of a completed coordinator state (on-branch), else lift it to plan
+  drop-pending --match <text>... [--deliverable <E<n>|->] [--evidence <ref>]... [--what] [--date]   each --match is part of exactly one pending item
 
 Flags: --json (machine output, same exit code), --help; options take the next argument or --name=value.
 Exit codes: 0 done or no-op; 1 refused by rule, nothing changed; 2 usage, read or write failure.
@@ -538,6 +541,16 @@ const collapse = (s) => norm(String(s)).replace(/\s+/g, ' ').trim();
 const SCOPE_TAIL_RE = /\s*(?:Alcance|Scope):\s*(?:local|contrato|contract)\.?\s*$/i;
 const stripScope = (s) => collapse(s).replace(SCOPE_TAIL_RE, '');
 const withPeriod = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
+const LIST_MARKER_RE = /^\s*(?:\d+[.)]|[-*+])\s+/;
+const itemText = (it) => collapse(it.text.replace(LIST_MARKER_RE, ''));
+
+// A default --what too long for a cell is cut at the last space that leaves room for the ellipsis, so no id is split.
+function fitWhat(ctx, text) {
+  const max = ctx.roadmap.config.limits.cellChars;
+  if (text.length <= max) return text;
+  const space = text.lastIndexOf(' ', max - 1);
+  return `${text.slice(0, space > 0 ? space : max - 1)}…`;
+}
 
 function checkCell(ctx, label, text) {
   const max = ctx.roadmap.config.limits.cellChars;
@@ -1415,6 +1428,40 @@ const COMMANDS = {
     if (stateEdits.length) edits.set('state', stateEdits);
     commitEdits(ctx, edits);
     ctx.result = { id, supersedes: dec };
+  },
+
+  'drop-pending'(ctx) {
+    const { opts } = ctx;
+    if (ctx.args.length) throw usage('drop-pending takes options only');
+    const matches = (opts.match || []).map(collapse);
+    if (matches.length === 0) throw usage('drop-pending needs --match <text>');
+    if (matches.includes('')) throw usage('--match is empty');
+    const deliverable = deliverableArg(opts.deliverable === undefined ? '-' : opts.deliverable);
+    const pend = listItems(ctx, 'pending');
+    if (!pend) throw usage('state.md has no readable pending block');
+    const texts = pend.items.map(itemText);
+    const chosen = new Set();
+    for (const m of matches) {
+      const hits = texts.flatMap((text, i) => (text.includes(m) ? [i] : []));
+      if (hits.length === 0) throw new Refusal('not-found', `no pending item contains "${m}"`);
+      if (hits.length > 1) {
+        throw new Refusal('ambiguous', `"${m}" is in ${hits.length} pending items: ${hits.map((i) => `"${texts[i].slice(0, 80)}"`).join('; ')}`);
+      }
+      if (chosen.has(hits[0])) throw usage(`two --match name the same pending item: "${texts[hits[0]].slice(0, 80)}"`);
+      chosen.add(hits[0]);
+    }
+    const picked = [...chosen].sort((a, b) => a - b);
+    const dropped = picked.map((i) => texts[i]);
+    const pt = ctx.lang === 'pt';
+    const lead = dropped.length === 1
+      ? (pt ? 'pendência retirada' : 'pending item dropped')
+      : `${dropped.length} ${pt ? 'pendências retiradas' : 'pending items dropped'}`;
+    const what = opts.what !== undefined ? opts.what : fitWhat(ctx, `${lead}: ${dropped.join('; ')}`);
+    const evidence = opts.evidence && opts.evidence.length ? opts.evidence : [ctx.roadmap.paths.state];
+    const logEdit = logRow(ctx, { deliverable, what, evidence, date: ctx.today });
+    const stateEdits = picked.map((i) => ({ op: 'remove', line: pend.items[i].start, end: pend.items[i].end }));
+    commitEdits(ctx, new Map([['state', stateEdits], ['log', [logEdit]]]));
+    ctx.result = { dropped };
   },
 };
 
