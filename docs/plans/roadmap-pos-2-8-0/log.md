@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E74 | E74 execution started; spec e plano em 80f5318 | `80f5318` |
 | 2026-12-03 | E100 | branches e100-runner e e100-linux deleted (merged at 02eda7f) | `02eda7f` |
 | 2026-12-03 | E98 | Critérios 2 a 5 do E98 conferidos como atendidos pelo delegado opus; a décima falha do G1 Linux em 7284f08 era o AC5 do capture, corrigido no E100 | `02eda7f` |
 | 2026-12-03 | E100 | E100 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada (DEC-031); revisão opus aprovou; critérios comparados: o card foi o critério | `02eda7f` |

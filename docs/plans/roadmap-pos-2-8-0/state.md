@@ -13,7 +13,7 @@ Estratégia v1.5 -- 2026-12-03
 | E71 | nao-iniciado | - | - |
 | E72 | nao-iniciado | - | - |
 | E73 | nao-iniciado | - | - |
-| E74 | nao-iniciado | - | - |
+| E74 | executando | `e74-pre-merge` | Implementar o plano do E74 com os gates da v1.5 |
 | E75 | nao-iniciado | - | - |
 | E76 | nao-iniciado | - | - |
 | E77 | nao-iniciado | - | - |
@@ -55,6 +55,7 @@ Estratégia v1.5 -- 2026-12-03
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
+| e74-pre-merge | viva | E74, pré-merge do modo Agent |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)
