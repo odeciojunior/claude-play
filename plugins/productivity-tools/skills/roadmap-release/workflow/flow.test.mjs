@@ -5449,28 +5449,33 @@ test('E86 AC3: with the spec and plan reviews skipped, progress records the base
   assert.deepEqual(pay.baseline.gates, [{ name: 'lint', ran: true, exit: 0, log: 'p' }, { name: 'unit', ran: true, exit: 0, log: 'p', total: 10, skipped: 0, failedNames: [], outPath: 'p', outSha: '0' }]);
 });
 
-test('E86 AC3: the docs stage records the baseline refreshed after the merge, and its run does not count against the record', async () => {
-  const mine = makeRecordMock(() => [card('E1')]);
-  const over = (l, prompt) => {
-    if (/merge-gates/.test(l)) return gm('e1', { total: 12 });
-    if (l === 'E1:docs1') return { runs: [{ command: prepCmdOf(prompt), exit: 0, stdout: '' }, ...mine.run(prompt, 'E1').runs] };
-    if (l === 'E1:docs-read1') return { ...mine.read('E1'), pendingDecisions: '', head: 'm2' };
-    return undefined;
-  };
-  const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+test('E86 AC3: the docs stage carries no prep command; the baseline refreshed after the merge reaches the next record', async () => {
+  const over = (l) => (/merge-gates|^E2:(re)?gates/.test(l) ? gm(/merge/.test(l) ? 'e1' : 'a2', { total: 12 }) : undefined);
+  const { r, calls } = await exec({ cards: [card('E1'), card('E2', { deps: ['E1'] })], deliverables: ['E1', 'E2'], over });
   const p = calls.find((c) => c.label === 'E1:docs1').prompt;
-  const at = p.indexOf(PREP_LINE);
-  assert.ok(at > 0 && at < p.indexOf('1. Project docs:'), p.slice(0, 400));
-  assert.ok(p.includes("' (ignore a failure; leave it out of runs).\n1. Project docs:"));
-  const pay = prepOf(p);
-  assert.equal(pay.targetHead, 'e1'.padEnd(40, '0'));
-  assert.equal(pay.baseline.headSha, pay.targetHead);
-  assert.equal(pay.gatesKey, gatesKeyOf());
-  assert.deepEqual(pay.baseline.gates.map((g) => [g.name, g.exit, g.total]), [['lint', 0, undefined], ['unit', 0, 12]]);
+  assert.ok(!/run-record\.mjs" prep |Run first:/.test(p), p.slice(0, 600));
   assert.equal(r.results[0].merged, true, r.results[0].error);
-  assert.ok(!labels.includes('E1:docs2'), labels.join(' '));
+  const next = payloadOf(calls.find((c) => c.label === 'E2:progress').prompt).prep;
+  assert.equal(next.targetHead, next.baseline.headSha);
+  assert.equal(next.gatesKey, gatesKeyOf());
+  assert.deepEqual(next.baseline.gates.map((g) => [g.name, g.exit, g.total]), [['lint', 0, undefined], ['unit', 0, 12]]);
   const readme = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'README.md'), 'utf8');
-  assert.ok(readme.includes('in agy, a delivery note that starts with `executor:` still turns off the reuse of spec and plan, the prep is not written by `run-record.mjs prep` nor follows the baseline after the merge, and the baseline shown to the agent has no capture log path (E86); this half of the pair was not ported (DEC-004).'));
+  assert.ok(readme.includes('in agy, a delivery note that starts with `executor:` still turns off the reuse of spec and plan, the prep is neither written by `run-record.mjs prep` nor built from the baseline in force (the `.js` builds it from that baseline in `run-record approve` and writes it by `prep` only in the progress prompt when both reviews are skipped, so nothing records it after the last merge of a run), and the baseline shown to the agent has no capture log path (E86); this half of the pair was not ported (DEC-004).'));
+});
+
+test('E86: the post-merge gate logs go to a capture task that the prune of the deliverable does not match', async () => {
+  const over = (l, p) => (l === 'E1:merge-gates1-2' ? miscopied(p, gm('e1')) : l === 'E1:merge-gates1-2:reread-g0' ? reread(p, GATES[1], UNIT_COUNTS) : undefined);
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+  assert.equal(r.results[0].merged, true, r.results[0].error);
+  const tasksOf = (re) => calls.filter((c) => re.test(c.label)).flatMap((c) => [...c.prompt.matchAll(/capture\.mjs" (?:run|line) --nonce \S+ --task (\S+)/g)].map((m) => m[1]));
+  const prefix = /capture\.mjs" prune --task-prefix (\S+)/.exec(calls.find((c) => c.label === 'E1:prune-evidence').prompt)[1];
+  assert.equal(prefix, 'E1-');
+  const merge = tasksOf(/^E1:merge-gates/);
+  assert.deepEqual(merge, ['E1merge-gates', 'E1merge-gates', 'E1merge-gates']); // two groups and one read-back
+  for (const t of merge) assert.ok(!t.startsWith(prefix), t);
+  const branch = tasksOf(/^E1:(re)?gates/);
+  assert.ok(branch.length >= 2 && branch.every((t) => t === 'E1-gates'), branch.join(' '));
+  assert.ok(ffRead(join('references', 'operator.md')).includes('The post-merge gates write to `<E>merge-gates/`, which that prune leaves to the 14-day sweep, and the log path of a baseline reused from the prep may no longer exist (14-day sweep or removed integration worktree).'));
 });
 
 test('AC2: the final review runs again when the target moved', async () => {
@@ -5483,17 +5488,25 @@ test('AC2: the final review runs again when the target moved', async () => {
   assert.ok(p.indexOf('run-record.mjs') < p.indexOf('Write docs/plans/x-E1/reviews.md'));
 });
 
+// E86: the status record and the head reread after it, with that head as a full sha, so the prep built from it is asserted in 40 hex.
+const fullHeadReread = () => {
+  const mine = makeRecordMock(() => [card('E1')]);
+  return (l, p) => {
+    if (!/^E1:status-/.test(l)) return undefined;
+    return /-read/.test(l) ? { ...mine.read('E1'), head: FULL('abc1234') } : { exit: 0, stdout: groupStdout(p, mine.run(p, 'E1').runs) };
+  };
+};
+
 test('E23: progress records spec and plan only after a review ran', async () => {
-  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'] });
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: fullHeadReread() });
   const p = calls.find((c) => c.label === 'E1:progress').prompt;
   assert.ok(p.startsWith(`Run first: ${approvePrefix('spec,plan')}`), p.slice(0, 200));
   assert.ok(!p.startsWith('Read-only'));
   const pay = payloadOf(p);
   assert.equal(typeof pay.trailer, 'string');
-  // the target head in force when the prompt is built: the one reread after the status record
-  assert.equal(pay.prep.targetHead, 'abc1234');
+  assert.equal(pay.prep.targetHead, FULL('abc1234'));
   assert.equal(pay.prep.gatesKey, loadPure().fnv1a(JSON.stringify(loadPure().canon(GATES))));
-  assert.equal(pay.prep.baseline.headSha, 'abc1234');
+  assert.equal(pay.prep.baseline.headSha, 'abc1234'.padEnd(40, '0'));
   const skipped = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup(RUN_REC) });
   const sp = skipped.calls.find((c) => c.label === 'E1:progress').prompt;
   assert.ok(sp.startsWith(`Run first: node "${RR_PATH}" prep "`), sp.slice(0, 200));
@@ -6509,7 +6522,8 @@ test('E49 AC1: a miscopied early measure is read back before the discovery and t
 
 test('E49 AC1: with a valid early measure the preflight measures nothing and its record and baseline are ignored', async () => {
   const back = { ...preflightOf({ ...unreadable(gm('fff9999')), clean: false }), recorded: 'rejected' };
-  const x = await earlyRun({ also: (l) => (l === 'preflight' ? back : undefined) });
+  const reread40 = fullHeadReread();
+  const x = await earlyRun({ also: (l, p) => (l === 'preflight' ? back : reread40(l, p)) });
   assert.equal(invalidBaseline(x.r), undefined, JSON.stringify(x.r.operatorActions));
   assert.equal(x.r.results[0].merged, true);
   assert.deepEqual(rereads(x.calls), []);
@@ -6520,7 +6534,7 @@ test('E49 AC1: with a valid early measure the preflight measures nothing and its
   assert.doesNotMatch(/^Return ok.*$/m.exec(p)[0], /recorded|baseline/);
   assert.deepEqual(x.labels.slice(0, 3), ['preflight-early', 'discovery', 'preflight']);
   const prep = payloadOf(callOf(x.calls, 'E1:progress').prompt).prep;
-  assert.equal(prep.baseline.headSha, 'abc1234'); // E86: lastGood, the head reread after the status record
+  assert.equal(prep.baseline.headSha, FULL('abc1234')); // E86: lastGood, the head reread after the status record
   assert.equal(prep.targetHead, prep.baseline.headSha);
   assert.deepEqual(prep.baseline.gates.map((g) => [g.name, g.exit, g.total]), [['lint', 0, undefined], ['unit', 0, 10]]);
   assert.ok(!('skipped' in prep.baseline) && !('integrationWorktree' in prep.baseline), JSON.stringify(prep.baseline));

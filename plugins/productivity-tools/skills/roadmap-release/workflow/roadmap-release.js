@@ -1842,7 +1842,7 @@ const WT = String(A.wtRoot).replace(/\/+$/, '')
 const gateDesc = def => `${def.name} (${def.kind}${def.invariant ? ', invariant' : ''}${lockList(def).length ? `, needs lock ${lockList(def).join('+')}` : ''}): ${def.cmd}`
 // The nonce of the capture line of gate i (a gate name may hold spaces: capture takes only ^[A-Za-z0-9:._@-]{1,160}$) and its task.
 const gateNonce = (label, i) => `${RUN_TAG}:${label}:g${i}`.replace(/[^A-Za-z0-9:._@-]/g, '_')
-const gateTask = label => String(label).replace(/:.*/, '').replace(/[^A-Za-z0-9._-]/g, '_') + '-gates'
+const gateTask = label => String(label).replace(/:(merge)?.*/, '$1').replace(/[^A-Za-z0-9._-]/g, '_') + '-gates'
 const measureTxt = (defs, nonceOf, dir, task) => `${BEFORE_EVIDENCE.length && defs.some(d => lockList(d).length) ? `Before measuring the gates that need a lock, bring the state they depend on up, running in order: ${BEFORE_EVIDENCE.map(c => `"${c}"`).join('; ')}. If one fails, report ran=false for those gates.
 ` : ''}For each gate run the line under it${String(dir).startsWith('"<') ? `, with ${dir} replaced by the integration worktree path of step 2 (keep the double quotes) and nothing else changed` : ', unchanged'} (its exit is the gate's), and report { name, ran, exit, capture }, capture being the JSON line it prints, copied literally:\n${defs.map((d, i) => `- ${gateDesc(d)}${d.kind === 'tests' ? '' : ' (no test counts; the capture line is still required, copied literally)'}\n  node "${pluginRootOf(A.trackerCli)}/scripts/capture.mjs" run --nonce ${nonceOf(i)} --task ${task}${d.kind === 'tests' ? ' --tests' : ''} --cwd ${dir} --brief --bash ${shq(d.cmd)}`).join('\n')}\nFor "tests" gates also report total = tests executed, skipped = tests skipped, failedNames = each failing test as path/of/file::test name (a file that does not even load counts as path/of/file::(collect)); they only count when the output is not node:test or the gate ignores failures when files change. The capture line has no output: take them from the file at its path (Read, offset/limit). A non-zero exit requires failedNames and failedNames require a non-zero exit. ran=false only when the command cannot run at all. Real numbers, never estimates.`
 // A refused capture line, or a gate left out of the measure, is read back with capture.mjs line (no new measure, no lock); only capturedMeasure
@@ -2415,12 +2415,10 @@ Review (read-only) the post-merge fix: git -C "${INTWT}" diff ${preFix}..HEAD. B
       pending: human.filter(ranHuman).map(h => h.what), lang: LANG, cellChars: CELL_CHARS, source: reviewsTxt(), blockedStatus: STATUSES.blocked }).commands
     let docs = null, meas = null, verdict = null, docsMeasure = null
     let cmds = docsFirst
-    const prepCmd = prepRun()
     for (let k = 0; k < 2; k++) {
       docs = await agent(`${Cn()}
 
 DOCS STAGE of deliverable ${E} in the integration worktree ${INTWT} (branch ${TARGET}); merge ${mergeCommit}. Only this stage edits the project docs and ${RM}.
-Run first: ${prepCmd} (ignore a failure; leave it out of runs).
 1. Project docs: ${DOCS.instructions || '(no project docs instructions configured: skip this item)'}
 2. Roadmap: ${E} goes to "${STATUS_AFTER_MERGE}"${STATUS_AFTER_MERGE !== STATUSES.integrated[0] ? ` (merged into ${TARGET}, not yet into the integrationBranch ${INTEG})` : ''}, ${br} leaves the inflight block, and the accepted risks, pending human inputs and criteria without automatic evidence go to pending. Run exactly these commands, in this order, and stop at the first one whose exit is not 0:
 ${cmds.length ? numbered(cmds) : '(none: everything of this item is already recorded)'}
@@ -2439,7 +2437,7 @@ ${BASH_ONLY}`,
       const rd = mm ? await readBack(E, `${E}:docs-read${k + 1}`, 'Docs', INTWT, absFolder, docPiece) : null
       meas = rd && mm ? { ...rd, measureOk: mm.measureOk, measureDetails: mm.measureDetails } : null
       if (docs && meas) {
-        const maybeSet = new Set([...docsMaybe, prepCmd])
+        const maybeSet = new Set(docsMaybe)
         verdict = recordVerdict({ expected: cmds, results: { error: docs.error, runs: (docs.runs || []).filter(r => !(r && maybeSet.has(r.command) && !cmds.includes(r.command))) }, read: { status: meas.status, brief: meas.brief, pendingDecisions: '', head: meas.head, porcelain: '', exits: meas.exits }, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedStatus: STATUSES.blocked })
         if (!cmds.length) verdict.failures = verdict.failures.filter(f => f !== 'the record agent ran no command')
         verdict.ok = verdict.failures.length === 0
