@@ -776,7 +776,7 @@ test('B2 T5: the implementer prompt carries the CAPTURE line, the final review p
   assert.equal(pk.length, 1, 'per-step commits and no noCommit file: no worktree package: ' + diff);
   assert.equal(pk[0].tip, 'HEAD');
   assert.equal(pk[0].out, `${pk[0].root}/.pt-review/${id}-final.txt`, diff);
-  assert.ok(diff.includes('ls-files --others --exclude-standard'), diff);
+  assert.ok(diff.includes('ls-files --others --exclude-standard (read each listed file)'), diff);
   const prune = byAgent(sim, RUNNER).filter((c) => /capture\.mjs" prune --task-prefix /.test(c.cmd));
   assert.equal(prune.length, 1);
   assert.ok(prune[0].cmd.includes(`--task-prefix '${id}-'`) || prune[0].cmd.includes(`--task-prefix ${id}-`), prune[0].cmd);

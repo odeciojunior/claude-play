@@ -1544,7 +1544,7 @@ const finalPrompt = () => {
   return [
     'Mode: review, lens: all',
     `Final review of the whole change of plan ${S.plan.id} (${ROOT}/${S.plan.path}), read-only, in ${ROOT}.`,
-    `Diff: ${pkgCmd(base, 'HEAD', 'final')} (read that file by offset and limit)${tree}, and ${gitC()} ls-files --others --exclude-standard (the steps are committed one by one: ${gitC()} log -p ${base}..HEAD shows them).`,
+    `Diff: ${pkgCmd(base, 'HEAD', 'final')} (read that file by offset and limit)${tree}, and ${gitC()} ls-files --others --exclude-standard (read each listed file) (the steps are committed one by one: ${gitC()} log -p ${base}..HEAD shows them).`,
     `Steps:\n${steps}`,
     bl ? `Baseline of the tests: exit ${bl.exit}${bl.failedNames && bl.failedNames.length ? `, already failing: ${bl.failedNames.join('; ')}` : ''}.` : 'Baseline of the tests: none recorded.',
     'Look for broken contracts between steps, regressions outside the changed files and acceptance criteria with no test. Give each finding its file.',

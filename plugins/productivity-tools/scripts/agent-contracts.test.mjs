@@ -160,6 +160,14 @@ test('E76 qualificador: the rule against re-reading is limited to the code of th
   }
 });
 
+test('E83: the reviewers know what the WORKTREE tip is when the package command fails', () => {
+  for (const n of ['task-reviewer.md', 'final-reviewer.md']) {
+    const t = read(n);
+    assert.ok(t.includes('(the tip `WORKTREE` is the working tree: `git -C <root> diff <base> [-- <files>]`)'), n);
+    assert.ok(t.includes('Evidence files in that folder, or at the path the command in the prompt names, are the only thing you may write.'), n);
+  }
+});
+
 test('script-runner runs once and returns the wrapper line, never the inner output (DEC-052)', () => {
   const t = read('script-runner.md');
   assert.ok(t.includes('one Bash call in total, never a second run'));

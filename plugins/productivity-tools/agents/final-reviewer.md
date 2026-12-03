@@ -26,9 +26,9 @@ Read the `Mode:` line of the prompt.
 
 ## Reading a range
 
-A diff or a range log is never read in a single Bash output. The package of `review-package.mjs` (the command in the prompt gives it; it prints `path`, `sha256` and `lines`) is the file you read, at the path of that command: the plan coordinator puts it in `.pt-review/` at the repository root. Read that file with `Read` with `offset`/`limit` of up to 400 lines, page by page, and cite the path and the sha256 in the review. Without a command in the prompt, send the output to a file in `.pt-review/`. Evidence files in that folder are the only thing you may write.
+A diff or a range log is never read in a single Bash output. The package of `review-package.mjs` (the command in the prompt gives it; it prints `path`, `sha256` and `lines`) is the file you read, at the path of that command: the plan coordinator puts it in `.pt-review/` at the repository root. Read that file with `Read` with `offset`/`limit` of up to 400 lines, page by page, and cite the path and the sha256 in the review. Without a command in the prompt, send the output to a file in `.pt-review/`. Evidence files in that folder, or at the path the command in the prompt names, are the only thing you may write.
 
-When the package command fails, cite the error and the exit code. If its refs resolve, write the same range with `git -C <root> diff` to a file in `.pt-review/` (the name of the package plus `.diff`; if the folder is missing, create it with a `.gitignore` containing `*`) and read it the same way. If they do not resolve, return a finding of category `decisao` with the error. You never approve without reading the diff.
+When the package command fails, cite the error and the exit code. If its refs resolve (the tip `WORKTREE` is the working tree: `git -C <root> diff <base> [-- <files>]`), write the same range with `git -C <root> diff` to a file in `.pt-review/` (the name of the package plus `.diff`; if the folder is missing, create it with a `.gitignore` containing `*`) and read it the same way. If they do not resolve, return a finding of category `decisao` with the error. You never approve without reading the diff.
 
 ## Review mode
 
