@@ -1,7 +1,7 @@
-Estratégia v1.7 -- 2026-12-03
+Estratégia v1.8 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Revisão de fecho do roadmap (fase D publicada; absorver DEC-052 a DEC-061). Runs: executor. Approves: delegado. Depends on: -.
+1. Roadmap encerrado na v1.8: abrir o próximo roadmap com a divisão do roadmap-release.js por workflow() como primeiro card (DEC-056) e a lista pending como fonte. Runs: dono. Approves: dono. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -42,32 +42,32 @@ Estratégia v1.7 -- 2026-12-03
 |---|---|---|---|---|
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
+- (dono) Próximo roadmap: o primeiro card divide o roadmap-release.js por workflow() numa etapa contígua, com as mesmas chamadas contadas e retomada equivalente (DEC-023, DEC-056); destrava REQ-113, a peça 2 do E99, dropStaleBound e recordCommands
+- (dono) agy (DEC-004, DEC-057): porte de C1, C2, C3a, C3b e C4 e a quebra do .py com authorizeExternal em objeto (revisão do E92, achado 5) só com pedido direto do dono
 - (dono) As fontes SRC-07 e SRC-08 ficam fora do git: worktrees não as enxergam; limpar e commitar se um card precisar delas
-- (dono) Acoplamento agy: pedir explicitamente se quiser portar C1, C2, C3a, C3b e C4 (DEC-004)
+- (executor) Issues depois da 2.10.0: #34 (item 1) e #41 (medição paga do caminho antecipado, P02) abertas; #32 pelo agy; #16, #20, #36, #39 e #42 sem comentário (DEC-054, DEC-061)
 - (executor) tools/gate: matar o processo no container no Ctrl+C; Docker caindo deve sair 2; caminho com vírgula no --mount (revisão do E100, achados 1 a 3)
 - (executor) E73: terceira perda de revisão junto de defeito no mesmo lote reimplementa o passo do zero (revisão do E73, achado 2)
-- (executor) Fora dos cards pela folga do .js (DEC-041): com nota e tarefas commitadas, plano antigo recusado por evidence-connector para na carga com --no-spec; corrigir o plan.md à mão (revisão do E80, achado 1)
-- (executor) Fora dos cards pela folga do .js (DEC-041): spec ilegível por erro de leitura para como conteúdo sem repetir; progress.mjs não separa regra nova de plano editado (revisão do E80, achados 3 e 4)
+- (executor) Depois da divisão do .js (DEC-041): plano antigo recusado por evidence-connector para na carga com --no-spec; spec ilegível para como conteúdo; progress.mjs não separa regra nova de plano editado (E80, achados 1, 3 e 4); covers de tarefa commitada ganha id sem acusação (E87)
 - (executor) check-roadmap.test.mjs r2-3 (parsing linear) tem limite de 1000 ms e falhou sob carga no pré-merge do E86
 - (executor) E86: o run.json commitado leva o caminho local em outPath (repositório público) e o prep por gatesKey vale para todos os alvos e não é gravado de forma atômica (achado 6)
-- (executor) Fora dos cards pela folga do .js (DEC-041): covers de tarefa commitada pode ganhar id sem ser acusada (peça cortada do E87)
 - (executor) E92: o consumo do item # vive só em memória e uma leitura errada pode relançar; textos depois de not applicable, stopForPerson (autorização que continua válida) e BLOCKED sem a saída ran and failed (preocupações do E92; cobre o achado 4 da revisão do E87)
 - (executor) E87: plano em andamento com tarefa commitada recusada por test-first-no-test só sai editando o plan.md à mão, e nenhum doNow diz isso (revisão do E87, achado 3)
 - (executor) E88: a regra do trailer barra texto livre, mas aceita uma instrução no formato de trailer; uma lista de tokens permitidos fecharia (revisão do E88)
 - (executor) E89: o delta-fix roda sem a linha CAPTURE e o braço final-fix-atual de tools/measure também não a tem; recopiar antes de medir essa etapa (revisão do E89, achados 1 e 3)
 - (executor) E90: id de DEC na nota desliga a parada antes do final-fix e resposta sem id continua parando; regressão com outra redação escapa e byId com id reaproveitado acusa falsa (achado 5); --act em DEC pendente não atualiza o item de ratificação já gravado
 - (executor) E91: o concern name: pode cortar o resumo do BLOCKED em 400 caracteres e falhas de gravação do log repetem a ação docs (revisão do E91, achados 3 e 4)
-- (dono) agy: com authorizeExternal em forma de objeto item e mark, o .py quebra ao montar a retomada; a correção no .py é porte e pede o seu pedido (DEC-004, revisão do E92, achado 5)
-- (executor) Fora dos cards pela folga do .js (DEC-050): dropStaleBound mantém item # antigo, sem autorizar; o teste do consumo não prova o limite à tarefa (E92); recordCommands falha com texto igual a nome de opção (E93, achado 4)
+- (executor) Depois da divisão do .js (DEC-050): dropStaleBound mantém item # antigo, sem autorizar; o teste do consumo não prova o limite à tarefa (E92); recordCommands falha com texto igual a nome de opção (E93, achado 4)
 - (executor) E95: drop-pending, supersede, reject e ratify deixam órfã uma continuação sem recuo na lista pending, e now sem --json não imprime a lista anterior (revisão do E95)
-- (executor) E96: a varredura de pt-evidence segue link com statSync e apaga fora dela se alguém plantar um link no .git (DEC-059); trocar por lstat e testar com junction
+- (executor) E96: a varredura de pt-evidence segue link com statSync e apaga fora dela se alguém plantar um link no .git (DEC-059); trocar por lstat e testar com junction antes de nova publicação de capture.mjs
 - (executor) E97: o reuso pós-merge leva caminhos de log já apagados, prepRun não tem o limite CMD_CAP e ruling longa da 2.9.0 pode duplicar (revisão final, achados 2 e 3; limite na nota)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
-| release/pos-2.8.0 | viva | Branch de release; 2.9.0 publicada de 8edbac1; recebe as fases C e D |
+| volta/productivity-tools-2.10.1 | viva | No remoto; volta da 2.10.0: conteúdo de 8edbac1 (2.9.0) numerado 2.10.1, G1 verde em 39c3544 |
+| release/pos-2.8.0 | viva | Só local (DEC-053); 2.9.0 de 8edbac1 e 2.10.0 de b94f026; igual a main depois do fecho; apagar ao abrir o próximo roadmap |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |

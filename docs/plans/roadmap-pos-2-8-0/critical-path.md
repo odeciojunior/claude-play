@@ -81,4 +81,4 @@ graph LR
   E99 --> E97
 ```
 
-Caminho crítico: E77 -> E78 -> E79 -> E80 -> E81 -> E84 -> E86 -> E87 -> E88 -> E89 -> E90 -> E91 -> E92 -> E99 -> E97. Próximo gate por trilha: ver `state.md`.
+Caminho crítico: E77 -> E78 -> E79 -> E80 -> E81 -> E84 -> E86 -> E87 -> E88 -> E89 -> E90 -> E91 -> E92 -> E99 -> E97. Todo publicado (2.9.0 em 8edbac1, 2.10.0 em b94f026); roadmap encerrado na estratégia v1.8, sem gate pendente.

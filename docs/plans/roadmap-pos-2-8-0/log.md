@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E97 | E97 criteria compared: none changed (AC1 G1 326 s, AC2 DEC-060, AC3 cache 2.10.0, AC4 issues DEC-061) | `b94f026` |
+| 2026-12-03 | - | strategy v1.8: fecha a fase D e o roadmap; absorve DEC-052 a DEC-061; aprovada pelo delegado (opus) | `docs/plans/2026-11-30-roadmap-pos-2-8-0.md` |
 | 2026-12-03 | E97 | AC4: comentário da 2.10.0 na #15 (E94), fechada | `https://github.com/odeciojunior/claude-play/issues/15#issuecomment-7395267394` |
 | 2026-12-03 | E97 | AC4: comentário da 2.10.0 na #41 (E91 e E94), aberta | `https://github.com/odeciojunior/claude-play/issues/41#issuecomment-7395266857` |
 | 2026-12-03 | E97 | AC4: comentário da 2.10.0 na #38 (E95), fechada | `https://github.com/odeciojunior/claude-play/issues/38#issuecomment-7395266361` |
