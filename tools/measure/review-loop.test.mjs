@@ -413,6 +413,13 @@ test('B3: refutou-tudo', async () => {
   assert.deepEqual(r.result.verify, { calls: 1, refutedByRound: { 1: 1 } });
 });
 
+test('E90: the final loop script passes decide as the product does: a decision finding stops it before any fix', async () => {
+  const r = await runFinal(finalScript(), [frev([{ ...fnd('[fab] ruling diverges'), category: 'decisao' }]), frev([])]);
+  assert.deepEqual(r.seq, ['E5:final-review1']);
+  assert.equal(r.result.ok, false);
+  assert.equal(r.result.kind, 'decisao');
+});
+
 // ---- E27 C2 (T1): frozen task loop script of correcao-semeada-A, both arms (LF), before the lenses branch exists ----
 const sha256Lf = (t) => createHash('sha256').update(t.replace(/\r\n/g, '\n')).digest('hex');
 const GOLDEN_TASK_LOOP_ATUAL = 'ad16e5750dcc10842ed067a61ac510aca4dde29e48ddf673a615ab059079b653';

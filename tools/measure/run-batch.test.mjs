@@ -3063,7 +3063,7 @@ test('B3: startup refusals on the final slice', async () => {
     const cases = [
       [FRA, noFra],
       ...[
-        "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true })",
+        "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: true })",
         'FR.adversarial === true && bl.length',
         "card.critical ? ['correctness', 'security'] : ['all']",
         'reviewTruth(r, 1,',
@@ -3347,6 +3347,13 @@ test('B3: loopResult applies splitRefuted before reviewTruth in the final stage'
   order.length = 0;
   await loopResult(hFinal('adversarial'), [entry('E5:final-review1', trv([]))], P, none);
   assert.deepEqual(order, ['truth:0:1:main..HEAD']);
+});
+
+test('E90: the replay of the final stage passes decide: a decision finding stops it with no fix asked', async () => {
+  const P = loadPure();
+  const dec = trv([{ ...F_PARENT, category: 'decisao' }]);
+  const rep = await loopResult(hFinal(), [entry('E5:final-review1', dec)], P, { seededCommit: 'a'.repeat(40) });
+  assert.deepEqual([rep.reviews, rep.fixes, rep.ok, rep.kind], [1, 0, false, 'decisao']);
 });
 
 test('B3: replay ok equals script ok in the four arms (task atual and restrita, final atual and adversarial)', async () => {

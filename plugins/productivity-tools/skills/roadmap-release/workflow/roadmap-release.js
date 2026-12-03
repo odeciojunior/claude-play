@@ -590,10 +590,13 @@ async function runReviewLoop(env, stage, review, fix, truth, opt = {}) {
   if (!r) { record(r); return { ok: false, kind: 'infra', msg: `${stage}: null review` } }
   let iss = truth(r)
   const lim = opt.once ? Math.min(1, env.maxFix) : env.maxFix
-  let bonus = false
+  let bonus = false, old = []
+  const halt = (why, l) => (record(r, iss), { ok: false, kind: kindOf(l), msg: `${stage}: ${why}:\n${fmt(l)}` })
   for (let k = 1; iss.length && env.maxFix > 0 && k <= lim + (bonus ? 1 : 0); k++) {
     const fixable = iss.filter(i => isHard(i, env.blqIds))  // ambiente/fora-do-escopo/pelo-plano do not spend a fix
     if (!fixable.length) break
+    const dec = fixable.filter(i => opt.decide && i.category === 'decisao')
+    if (dec.length) return halt('decide before a fix', dec)
     const fx = await fix(fixable, k, tier)
     if (!fx) { record(r, iss); return { ok: false, kind: 'infra', msg: `${stage}: null fix` } }
     if (fx.status === 'BLOCKED') { record(r, iss); return { ok: false, kind: 'conteudo', msg: `${stage}: fix BLOCKED: ${fx.summary}` } }
@@ -605,6 +608,9 @@ async function runReviewLoop(env, stage, review, fix, truth, opt = {}) {
     note(k + 1, fixTier, reviewer)
     if (!r) { record(r, iss); return { ok: false, kind: 'infra', msg: `${stage}: null re-review` } }
     iss = truth(r)
+    const back = iss.filter(i => sameFinding(old, [i], env.blqIds, opt.byId) && !sameFinding(fixable, [i], env.blqIds, opt.byId))
+    if (back.length) return halt(`regression after fix ${k}; adjust spec or plan per the log`, back)
+    old.push(...fixable)
     if (sameFinding(fixable, iss, env.blqIds, opt.byId)) {
       const up = nextTier(tier, true)
       if (!up) {
@@ -3188,7 +3194,7 @@ ${fmt(bl)}`, { label: `${E}:final-verify-r${round}`, schema: S_VERIFY, ...FRA })
 Fix the final review problems below and commit "${E} final-fix: ...". ${lockNote(planLocks)} ${noSpecEdit()}${capOf(`final${k}`, `${E}-final`)}
 ${fmt(iss)}`, { label: `${E}:final-fix${k}`, phase: 'Final review', model: tier, effort: effortFor(tier) })),
     r => reviewTruth(r, 1, `${TARGET}..HEAD`),
-    { tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true })
+    { tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: true })
   if (!finalLoop.ok) return fail(finalLoop.kind, finalLoop.msg)
 
   // ---------- Gates on the branch (+ reviewed fix); every criterion is proved by a command that ran.

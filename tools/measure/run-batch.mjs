@@ -962,7 +962,7 @@ const STAGE_CALL = {
   'spec-review': { call: "reviewLoop('spec',", literal: "{ tier: 'opus', reviewModel: 'opus' })", name: 'spec' },
   'plan-review': { call: "reviewLoop('plan',", literal: "{ tier: 'sonnet', reviewModel: 'opus' })", name: 'plan' },
   'task-review': { call: 'reviewLoop(`T${t.n}:${kind}`,', literal: '{ tier: implModel(t), reviewModel: reviewModelFor(t), haltOn:', name: 'spec' },
-  'final-review': { call: "reviewLoop('final',", literal: "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true })", name: 'final' },
+  'final-review': { call: "reviewLoop('final',", literal: "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: true })", name: 'final' },
 };
 // The final stage: FRA is declared before the call (searched from `const FR = CFG.finalReview`, or in the whole text); the rest sits inside the call.
 const FINAL_FR_MARK = 'const FR = CFG.finalReview';
@@ -1270,7 +1270,7 @@ export function buildFinalLoopScript({ pure, scenario, opts }) {
     `const H_SCHEMA_VERIFY = ${JSON.stringify(VERIFY_SCHEMA)}`,
     `const H_SCHEMA_FIX = ${JSON.stringify(TASK_FIX_SCHEMA)}`,
     `const H_SCHEMA_FINAL_FIX = ${JSON.stringify(FINAL_FIX_SCHEMA)}`,
-    `const H_OPT = ${JSON.stringify({ tier: opt.tier, reviewModel: opt.reviewModel })}`,
+    `const H_OPT = ${JSON.stringify({ tier: opt.tier, reviewModel: opt.reviewModel, decide: true })}`,
     'const H_accepted = []',
     'const H_verify = { calls: 0, refutedByRound: {} }',
     `const H_env = { maxFix: ${opt.maxFix}, blqIds: new Set(), reviews: [], concerns: [], acceptRisks: (s, iss) => { H_accepted.push(...iss) } }`,
@@ -2275,7 +2275,7 @@ async function replayLoop(h, entries, P, scenario, once) {
     : final
     ? (r) => P.reviewTruth(r, 1, 'main..HEAD')
     : (r) => P.reviewTruth(r, 0, 'main..HEAD');
-  const res = await P.runReviewLoop(env, STAGE_CALL[h.stage].name, review, fix, truth, { tier: opt.tier, reviewModel: opt.reviewModel, ...(task ? { byId: true } : {}), ...(once ? { once: true } : {}) });
+  const res = await P.runReviewLoop(env, STAGE_CALL[h.stage].name, review, fix, truth, { tier: opt.tier, reviewModel: opt.reviewModel, ...(task ? { byId: true } : {}), ...(final ? { decide: true } : {}), ...(once ? { once: true } : {}) });
   return { res, used, calls, reviews, fixTiers, restrictedRounds };
 }
 
