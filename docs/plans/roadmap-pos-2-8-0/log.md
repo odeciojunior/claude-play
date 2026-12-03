@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E77 | E77 execution started; spec e plano em 67a2fbd, teto do .js 279366 caracteres LF (R1 da spec) | `67a2fbd` |
+| 2026-12-03 | - | Tokens de subagentes por card, em milhares: E98 329, E100 387, E74 463, E71 327, E72 329, E73 454, E75 295, E76 154; investigações de tempo cerca de 700; sessão principal não medida | `log.md` |
+| 2026-12-03 | - | Fase A fechada em f6bb76d: G1 Windows 3090/3088/0/2, 1481747 ms; G2 58 OK, G3 15 OK, G4 e G6 passam, G5 exit 0 | `f6bb76d` |
 | 2026-12-03 | E77 | E77 spec started no branch e77-congelamento | `04d9ffe` |
 | 2026-12-03 | E76 | branch e76-sonda deleted (merged at 04d9ffe) | `04d9ffe` |
 | 2026-12-03 | E76 | E76 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card; o card não mexe no R_NOCOMMIT do roadmap-release.js, que segue sem a ordem de escrita | `04d9ffe` |
