@@ -198,6 +198,7 @@ function gateFromCapture(def, g, expect) {
   const o = JSON.parse(raw.replace(/\s+$/, ''))
   if (!Number.isInteger(o.exit)) return null
   const r = { name: def.name, ran: true, exit: o.exit }
+  if (typeof o.path === 'string') r.log = o.path
   if (def.kind !== 'tests') return r
   const e = o.extract
   if (e && e.format !== 'unknown' && !def.ignoreFailuresWhenChanged && Number.isInteger(e.total) && Array.isArray(e.failedNames)) {
@@ -746,7 +747,7 @@ function integrityAlerts(integ) {
 function integrityAckMatches(ack, E, sha) {
   return !!ack && typeof ack === 'object' && typeof ack[E] === 'string' && !!sha && ack[E] === sha
 }
-const resultTxt = r => (r ? 'exit ' + r.exit + (typeof r.total === 'number' ? ', total ' + r.total + ', skipped ' + (r.skipped || 0) + ', failing [' + (r.failedNames || []).join(', ') + ']' + (r.failedNamesCut > 0 ? ' +' + r.failedNamesCut + ' cut' : '') : '') + (r.fallback ? ' (fallback: figures from the agent, not from capture)' : '') : 'not measured')
+const resultTxt = r => (r ? 'exit ' + r.exit + (typeof r.total === 'number' ? ', total ' + r.total + ', skipped ' + (r.skipped || 0) + ', failing [' + (r.failedNames || []).join(', ') + ']' + (r.failedNamesCut > 0 ? ' +' + r.failedNamesCut + ' cut' : '') : '') + (r.fallback ? ' (fallback: figures from the agent, not from capture)' : '') + (r.log ? ', log ' + r.log : '') : 'not measured')
 function gateSummary(defs, m, base) {
   if (!m) return 'not measured'
   return (defs || []).map(d => d.name + ': ' + resultTxt(gateResult(m, d.name)) + ' (baseline: ' + resultTxt((base || {})[d.name]) + ')').join(' | ')

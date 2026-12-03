@@ -334,7 +334,7 @@ test('E42 AC1: an exit gate with a real --brief capture enters the measure and i
   const line = realCapture(def, nonce, {}, { brief: true });
   assert.equal('tail' in JSON.parse(line), false);
   const m = capturedMeasure([def], meas([{ name: 'lint', ran: true, exit: 5, capture: line }]), () => nonce);
-  assert.deepEqual(m.gates, [{ name: 'lint', ran: true, exit: 0 }]);
+  assert.deepEqual(m.gates, [{ name: 'lint', ran: true, exit: 0, log: JSON.parse(line).path }]);
   assert.equal(validMeasure(m, null, [def]), true);
   assert.deepEqual(measureProblems(m, null, [def]), []);
 });
@@ -442,6 +442,29 @@ test('E36 gateFromCapture keeps outPath and outSha only for a tests gate that is
   assert.equal(unk.fallback, true);
   assert.equal('outPath' in unk, false);
   assert.equal('outSha' in unk, false);
+});
+
+test('E86 a red baseline shown to the agent carries the failed names and the path of the capture log', () => {
+  const nonce = 'n:E86:g0';
+  const lint = { name: 'lint', kind: 'exit', cmd: 'node -e 0' };
+  const smoke = { name: 'smoke', kind: 'tests', cmd: 'node --test s.test.mjs' };
+  const from = (def, g, extract) => gateFromCapture(def, { name: def.name, ...g, capture: capJson(def, nonce, extract) }, expectOf(def, nonce));
+  const unit = from(UNIT, {}, ex());
+  const exit = from(lint, {}, null);
+  const fallback = from(smoke, { total: 5, failedNames: ['z'] }, ex({ format: 'unknown' }));
+  assert.deepEqual([unit.log, exit.log, fallback.log], ['p', 'p', 'p']);
+  const base = { unit, lint: exit, smoke: fallback };
+  assert.equal(gateSummary([UNIT, lint, smoke], { gates: [unit, exit, fallback] }, base).split(' | ')[0],
+    'unit: exit 1, total 63, skipped 0, failing [a, b], log p (baseline: exit 1, total 63, skipped 0, failing [a, b], log p)');
+  assert.equal(gateSummary([lint], { gates: [exit] }, {}), 'lint: exit 1, log p (baseline: not measured)');
+  assert.equal(gateSummary([smoke], { gates: [fallback] }, {}),
+    'smoke: exit 1, total 5, skipped 0, failing [z] (fallback: figures from the agent, not from capture), log p (baseline: not measured)');
+  // a capture line without a string path gives no log field
+  const bare = signedLine({ tool: 'capture', nonce, cmdDigest: commandDigest({ bash: lint.cmd }), exit: 1 });
+  const noPath = gateFromCapture(lint, { name: 'lint', capture: bare }, expectOf(lint, nonce));
+  assert.equal(noPath.exit, 1);
+  assert.equal('log' in noPath, false);
+  assert.equal(gateSummary([lint], { gates: [noPath] }, {}), 'lint: exit 1 (baseline: not measured)');
 });
 
 test('E36 validMeasure accepts a measure whose gates carry outPath and outSha', () => {
