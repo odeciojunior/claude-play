@@ -419,7 +419,7 @@ if (fileURLToPath(import.meta.url) === fs.realpathSync(globalThis.process.argv[1
   } else {
     const i = args.indexOf('--exit');
     const exit = i >= 0 ? Number(args[i + 1]) : null;
-    const file = args.find((a, k) => a !== '--exit' && k !== i + 1);
+    const file = args.find((a, k) => a !== '--exit' && (i < 0 || k !== i + 1));
     console.log(JSON.stringify(extractTests(fs.readFileSync(file, 'utf8'), exit)));
   }
 }

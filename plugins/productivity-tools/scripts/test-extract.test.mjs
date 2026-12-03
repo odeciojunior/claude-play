@@ -238,6 +238,24 @@ test('CLI imprime o JSON', () => {
   }
 });
 
+test('CLI lê o arquivo sem --exit e com o arquivo depois da opção', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-extract-cli-'));
+  try {
+    const f = path.join(dir, 'out.txt');
+    fs.writeFileSync(f, 'nada');
+    const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'test-extract.mjs');
+    const bare = spawnSync(process.execPath, [script, f], { encoding: 'utf8' });
+    assert.equal(bare.status, 0, bare.stderr);
+    assert.equal(JSON.parse(bare.stdout).exit, null);
+    assert.equal(JSON.parse(bare.stdout).format, 'unknown');
+    const after = spawnSync(process.execPath, [script, '--exit', '1', f], { encoding: 'utf8' });
+    assert.equal(after.status, 0, after.stderr);
+    assert.equal(JSON.parse(after.stdout).exit, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const ALL_SUITE = [
   "const { describe, it } = require('node:test');",
   "describe('grupo', () => {",
