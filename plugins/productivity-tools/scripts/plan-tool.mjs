@@ -438,6 +438,9 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
       if (t.external === true && t.testFirst === true) {
         err('external-test-first', ref, 'tarefa externa com "testFirst": true: o efeito roda uma vez, então não há execução vermelha antes da verde; declare "testFirst": { "exempt": "<motivo>" }; se a tarefa entrega código, ele e o teste dele vão numa tarefa interna anterior');
       }
+      if (t.testFirst === true && t.files.test.length === 0) {
+        err('test-first-no-test', ref, 'tarefa com "testFirst": true sem teste em "files.test": liste o teste que falha antes do código ou declare "testFirst": { "exempt": "<verificação|medição|conformidade>: <motivo>" }');
+      }
       if (isStr(data.roadmap)) {
         const root = normPath(data.roadmap).replace(/\/+$/, '') + '/';
         const inside = [...writeSet(t)].filter((p) => (p + '/').startsWith(root));

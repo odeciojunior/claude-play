@@ -144,6 +144,11 @@ test('E76 AC3: plan-author asks for a cheap probe before the task that spends qu
     .includes('A task that spends quota (a paid API, an external test) is preceded by a cheap probe task (one minimal call or a dry-run) that checks credential, target and format first.'));
 });
 
+test('E87 AC2: plan-author exempts verification, measurement and conformance tasks from test-first', () => {
+  assert.ok(section('plan-author.md', '## Fixed rules')
+    .includes('An internal task that only verifies (runs gates or suites without changing code), only measures (size, count, time) or only adds a conformance test for behaviour that already exists, and so passes on its first run, declares `testFirst: { exempt: "<verificação|medição|conformidade>: <motivo>" }`; a task that changes code stays `testFirst: true`.'));
+});
+
 test('E82 AC1: plan-author searches the global tests of invariants and enumerations before listing the files', () => {
   assert.ok(section('plan-author.md', '## Process', '## Fixed rules')
     .includes('Before listing the files of a task, search the repository for global tests of invariants and of enumerations (a test that counts, lists or scans what the task touches) and put each one that applies in the task.'));
