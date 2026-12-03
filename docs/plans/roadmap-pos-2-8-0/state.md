@@ -1,8 +1,8 @@
 Estratégia v1.5 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Start E79: revisão final e lista de commits pelo pacote de revisão. Runs: executor. Approves: delegado. Depends on: -.
-2. Start E80, depois E81, em série no roadmap-release.js. Runs: executor. Approves: delegado. Depends on: item 1.
+1. Start E80: plano antigo recusado com a causa certa, série do roadmap-release.js. Runs: executor. Approves: delegado. Depends on: -.
+2. Start E81: estado gravado antes de parar e coerente no tracker. Runs: executor. Approves: delegado. Depends on: item 1.
 3. Rodar E82 e E83, um card por vez. Runs: executor. Approves: delegado. Depends on: item 2.
 4. Rodar o G1 no Windows no fim da fase B. Runs: executor. Approves: delegado. Depends on: item 3.
 5. Fixar o candidato do E84 e pedir a publicação. Runs: delegado. Approves: dono. Depends on: item 4.
@@ -18,8 +18,8 @@ Estratégia v1.5 -- 2026-12-03
 | E76 | na-branch | `docs/plans/pos-2-8-0-E76/spec.md`, `04d9ffe` | Em release/pos-2.8.0; vai para main com o release |
 | E77 | na-branch | `docs/plans/pos-2-8-0-E77/spec.md`, `e77-congelamento`, `f025e57` | Em release/pos-2.8.0; vai para main com o release |
 | E78 | na-branch | `docs/plans/pos-2-8-0-E78/spec.md`, `c0bfe3c` | Em release/pos-2.8.0; vai para main com o release |
-| E79 | spec | `docs/plans/pos-2-8-0-E79/spec.md` | Escrever spec e plano |
-| E80 | nao-iniciado | - | - |
+| E79 | na-branch | `docs/plans/pos-2-8-0-E79/spec.md`, `57e017a` | Em release/pos-2.8.0; vai para main com o release |
+| E80 | spec | `docs/plans/pos-2-8-0-E80/spec.md` | Escrever spec e plano |
 | E81 | nao-iniciado | - | - |
 | E82 | nao-iniciado | - | - |
 | E83 | nao-iniciado | - | - |
@@ -57,12 +57,13 @@ Estratégia v1.5 -- 2026-12-03
 - (executor) Série do .js: R_NOCOMMIT em roadmap-release.js segue sem a ordem de gravar scripts pela ferramenta de escrita (risco do card E76)
 - (executor) E77: restauração do plano usa commit -m com o trailer e acusa aviso quando o corretor não commitou (revisão do E77, achado 2, risco aceito)
 - (executor) agy: roadmap-release-agy.py:1452 ainda manda passar a decisão em notes na parada de tarefa (revisão do E78; fora por DEC-004)
+- (executor) E83: sem regra explícita para quando o review-package.mjs falha na revisão final ou de tarefa (revisão do E79, achado 1)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
-| e79-pacote | viva | E79, revisão final pelo pacote de revisão |
+| e80-planoantigo | viva | E80, plano antigo recusado com a causa certa |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)

@@ -3,6 +3,12 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E80 | E80 spec started no branch e80-planoantigo | `57e017a` |
+| 2026-12-03 | E79 | branch e79-pacote deleted (merged at 57e017a) | `57e017a` |
+| 2026-12-03 | E79 | E79 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card; tarefa noCommit rodada nesta execução sai da lista a rodar antes | `57e017a` |
+| 2026-12-03 | E79 | E79 AC4 atendido: delegado opus conferiu a lacuna agy do C3b na seção Open gaps do README do productivity-tools | `57e017a` |
+| 2026-12-03 | E79 | Para a decisão de lote (DEC-008): E79 não acrescenta nem reordena chamada de agente no caminho feliz; muda o texto do Diff da revisão final e do Range da revisão de tarefa, e cada revisor roda um review-package.mjs e lê o arquivo em partes | `57e017a` |
+| 2026-12-03 | E79 | Pré-merge verde na árvore 25f62c6: pares E79-T1 e T2, G2, G4, G6 exit 0, G10 3104 testes, 0 falhas, 8 pulados, 69 s; roadmap-release.js 279543 caracteres LF (teto 279550); revisão opus aprovou | `57e017a` |
 | 2026-12-03 | E79 | E79 spec started no branch e79-pacote | `c0bfe3c` |
 | 2026-12-03 | E78 | branch e78-decisao deleted (merged at c0bfe3c) | `c0bfe3c` |
 | 2026-12-03 | E78 | E78 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `c0bfe3c` |
