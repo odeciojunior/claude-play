@@ -1089,6 +1089,18 @@ test('E90 AC3: add-decision --act com texto novo reescreve a linha pendente do a
   assert.equal(cellsOf(decLines(f.read('decisions.md'))[1])[4], 'none stated');
 });
 
+test('E90 AC3: a reescrita da linha pendente do ato grava --contradicts e --revisit quando dados e mantém as células sem eles', (t) => {
+  const f = makeFolder(t);
+  addAct(f.dir, 'Use SQLite', ['--date', '2026-01-06']);
+  const r = addAct(f.dir, 'Use DuckDB', ['--contradicts', 'DEC-001', '--revisit', 'after  E2']);
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.result, { id: 'DEC-002', existing: true });
+  const cells = () => cellsOf(decLines(f.read('decisions.md'))[1]);
+  assert.deepEqual([cells()[5], cells()[6]], ['DEC-001', 'after E2']);
+  assert.equal(addAct(f.dir, 'Use LMDB').exitCode, 0);
+  assert.deepEqual([cells()[3], cells()[5], cells()[6]], ['Use LMDB. [R1] Scope: local.', 'DEC-001', 'after E2']);
+});
+
 test('E90 AC3: linha ratificada ou rejeitada do ato recebe DEC nova para texto novo e devolve a existente para o mesmo texto', (t) => {
   for (const verb of [['ratify', 'DEC-002'], ['reject', 'DEC-002', '--decision', 'Use files']]) {
     const f = makeFolder(t);

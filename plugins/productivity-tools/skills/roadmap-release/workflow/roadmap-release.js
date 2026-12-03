@@ -591,7 +591,7 @@ async function runReviewLoop(env, stage, review, fix, truth, opt = {}) {
   let iss = truth(r)
   const lim = opt.once ? Math.min(1, env.maxFix) : env.maxFix
   let bonus = false, old = []
-  const halt = (why, l) => (record(r, iss), { ok: false, kind: kindOf(l), msg: `${stage}: ${why}:\n${fmt(l)}` })
+  const halt = (why, l) => (record(r, iss), { ok: false, kind: kindOf(iss), msg: `${stage}: ${why}:\n${fmt(l)}` })
   for (let k = 1; iss.length && env.maxFix > 0 && k <= lim + (bonus ? 1 : 0); k++) {
     const fixable = iss.filter(i => isHard(i, env.blqIds))  // ambiente/fora-do-escopo/pelo-plano do not spend a fix
     if (!fixable.length) break

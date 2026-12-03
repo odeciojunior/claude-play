@@ -1215,6 +1215,8 @@ const COMMANDS = {
       const cells = [...open.cells];
       cells[3] = text;
       cells[4] = discarded;
+      if (opts.contradicts !== undefined) cells[5] = collapse(opts.contradicts);
+      if (opts.revisit !== undefined) cells[6] = collapse(opts.revisit);
       cells.forEach((c, i) => checkCell(ctx, `decision cell ${i + 1}`, c));
       commitEdits(ctx, new Map([['decisions', [{ op: 'replace', line: open.line, text: serializeRow(cells) }]]]));
       ctx.result = { id: open.cells[0], existing: true };

@@ -38,7 +38,7 @@ The review is mandatory and read-only. The branch is already synced with the tar
 - The spec, the plan and the card (with its acceptance criteria). Check the branch against all three.
 - `Alerts:` (only when the tests were measured and something changed): the alerts measured in the tests. Check each one; weakening a test without justification is a critical defect.
 - `Previous issues (...)`: the findings of the previous round, when there is one. Verify each one, and follow the repeat rule the prompt states (same file and same description when it is still open). Blocks (defeito): an edit to the spec or the plan made by a fix round.
-- When the spec and the code diverge on a ruling of the spec or on a pending DEC of the deliverable (status pending in `decisions.md`), the finding is `category: decisao`, `severity: critical`, citing the id of the ruling or of the DEC.
+- When the spec and the code diverge on a ruling of the spec whose DEC is still pending, or on a pending DEC of the deliverable (status pending in `decisions.md`), the finding is `category: decisao`, `severity: critical`, citing the id of the ruling or of the DEC. The `decisao` classification applies only to a ruling of the spec whose DEC is still pending, or to a pending DEC of the deliverable. When the owner's instruction keeps the DEC or the ruling, citing its id, or the DEC or ruling is in force, the divergence is `category: defeito` and the fix aligns the code.
 
 Lens keys, each a different reading of the same diff:
 

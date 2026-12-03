@@ -730,6 +730,23 @@ test('E90 AC2: final-reviewer.md classifies a divergence on a ruling or a pendin
   for (const re of [/ruling of the spec/, /pending DEC/, /status pending in `decisions\.md`/, /`category: decisao`/, /`severity: critical`/, /citing the id of the ruling or of the DEC/]) assert.match(line, re);
 });
 
+test('E90 AC2: final-reviewer.md keeps decisao for a pending DEC only; a kept or in-force one is a defect the fix aligns', () => {
+  const agent = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'agents', 'final-reviewer.md'), 'utf8').replace(/\r\n/g, '\n');
+  const rest = agent.slice(agent.indexOf('\n## Review mode\n') + 1);
+  const line = rest.slice(0, rest.indexOf('\n## ')).split('\n').find(l => /diverge/.test(l));
+  assert.ok(line, 'the divergence rule is in Review mode');
+  assert.ok(line.includes('The `decisao` classification applies only to a ruling of the spec whose DEC is still pending, or to a pending DEC of the deliverable'), line);
+  assert.ok(line.includes("When the owner's instruction keeps the DEC or the ruling, citing its id, or the DEC or ruling is in force, the divergence is `category: defeito` and the fix aligns the code."), line);
+});
+
+test('E90 AC1: a new decision finding in the regression round keeps the decision kind', async () => {
+  const dec = D('ruling R1: spec and code diverge', { category: 'decisao' });
+  const { res } = await runRounds([[D('finding A')], [D('finding B')], [D('finding A'), dec], []]);
+  assert.equal(res.ok, false);
+  assert.match(res.msg, /regression after fix 2\b/);
+  assert.equal(res.kind, 'decisao');
+});
+
 // ---- E21 T11: default half of AC3 (spec and quality reviews) ----
 test("AC3: by default each task gets the spec and quality reviews on today's model", () => {
   const body = SRC.slice(SRC.indexOf('async function runDeliverable'));
