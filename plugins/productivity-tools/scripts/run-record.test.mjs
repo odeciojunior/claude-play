@@ -118,6 +118,34 @@ test('run-record baseline prints the matching prep or exits 1', () => {
 const run = (...a) => spawnSync(process.execPath, [SCRIPT, ...a], { encoding: 'utf8' });
 const prepPath = (repo, key) => join(repo, '.git', `run-record-prep-${key}.json`);
 
+test('E99: baseline without branch:dir pairs reads only the prep file (C5)', () => {
+  const repo = makeRepo();
+  try {
+    const head = git(repo, 'rev-parse', 'HEAD');
+    const recorded = { targetHead: head, gatesKey: 'k1', baseline: { G1: 'run.json' } };
+    rr('approve', repo, DIR, 'E9', 'spec', '-', payload({ prep: recorded, trailer: TRAILER }));
+    // a run.json matches this target and gates key, but with no pair named it is never read
+    const none = run('baseline', repo, head, 'k1');
+    assert.equal(none.status, 1, none.stderr);
+    assert.equal(none.stdout, '');
+    const saved = { targetHead: head, gatesKey: 'k1', baseline: { G1: 'prep' } };
+    rr('prep', repo, payload(saved));
+    const ok = run('baseline', repo, head, 'k1');
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.deepEqual(JSON.parse(ok.stdout), saved);
+    for (const [target, key] of [[head, 'k2'], ['HEAD', 'k1'], ['nowhere', 'k1']]) {
+      const miss = run('baseline', repo, target, key);
+      assert.equal(miss.status, 1, `${target} ${key}: ${miss.stderr}`);
+      assert.equal(miss.stdout, '');
+    }
+    // another gatesKey recorded for the same commit stays invisible to this one
+    rr('prep', repo, payload({ targetHead: head, gatesKey: 'k3', baseline: { G1: 'other' } }));
+    assert.equal(run('baseline', repo, head, 'k2').status, 1);
+    assert.equal(run('baseline', repo).status, 2);
+    assert.equal(run('baseline', repo, head).status, 2);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
 test('E86: prep records the new baseline outside the history and baseline prints it', () => {
   const repo = makeRepo();
   try {
