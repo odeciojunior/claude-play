@@ -32,6 +32,7 @@ Data: 2026-12-03. Sobre a 2.8.0. Entrega as fases A e B do roadmap pós-2.8.0: *
 ## Compatibilidade
 
 - `waveTest` é opcional no `plan/1`; sem ele o portão de onda roda o comando inteiro, como antes.
+- No resumo do plano, o tier de revisão de uma tarefa sem portão passa a sair vazio (`null`, ou `-` na tabela).
 - Um plano antigo recusado por uma regra do `plan-tool` (`evidence-connector`, `external-test-first`) agora para como falha de conteúdo no `roadmap-release`. Com tarefas já commitadas e nota, é preciso corrigir o `plan.md` no branch do entregável.
 - O `plan-coordinator` recusa `runToken` com menos de 16 caracteres; o do `progress.mjs token` tem 32.
 - **Execuções em andamento:** se puder, termine as execuções antes de atualizar.
@@ -43,7 +44,7 @@ Data: 2026-12-03. Sobre a 2.8.0. Entrega as fases A e B do roadmap pós-2.8.0: *
 
 ## Limites conhecidos
 
-- **Nada foi portado ao agy.** As lacunas de cada card estão na seção "Open gaps" do README do plugin.
+- **Nenhuma mudança própria do agy foi portada.** O que vem das funções e dos scripts compartilhados com o `.js` já vale lá: a revisão de tarefa pelo pacote, a comparação de tarefas congeladas que ignora `covers` e o `inflight-add` como primeiro comando do registro. As lacunas de cada card estão na seção "Open gaps" do README do plugin.
 - Tarefa commitada pode mudar `covers` sem ser acusada; a regra de só retirar um critério removido é apenas texto do prompt.
 - Tarefa externa que voltou `BLOCKED` e teve o efeito concluído depois continua `BLOCKED` e sai da lista de efeitos executados do relatório.
 - `block-close` não retira o prefixo de bloqueio da nota em andamento.
