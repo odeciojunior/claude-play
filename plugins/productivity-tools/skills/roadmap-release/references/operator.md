@@ -11,6 +11,7 @@ What to do with the actions a `roadmap-release` run returns.
 - Without the interface (claude -p)
 - Integrity alerts
 - Releasing parallelism on a generated config
+- Agent mode and the integration queue
 - Known limits
 
 ## Action kinds
@@ -100,6 +101,23 @@ Without a commit, pass `parallelOk: true` and `maxParallel` in the args of the r
 ## Evidence folder, cleanup and resume
 
 Every command run through `capture.mjs run` keeps its output in `<absolute git-dir>/pt-evidence/<E>-T<n>/`, `<E>-gates/` or `<E>-load/`, outside the working tree and outside `docs/` (DEC-026). `capture.mjs run` deletes files older than 14 days. The CLEANUP of each deliverable runs `capture.mjs prune --task-prefix '<E>-'`, which also sweeps what is older than 14 days; `capture.mjs list` shows what is there. The review diffs of this skill live in `${WT}/_tmp/`, not in `review/`. A worktree's folder disappears with the worktree. Reports cite only the path, the sha256 and the exit code, never the output. Runs started on 2.4.0 cannot be resumed with `resumeFromRunId` (DEC-028): launch again with a new `runToken`. A capture line the workflow refuses, or a gate left out of the measure, is read back by a script-runner with `capture.mjs line --nonce <n> --task <id>` without measuring the gates again; when the read-back fails too, its reason follows `; reread: ` in the reason of that gate. The read-back of a gate ends on a refusal of `line` carrying the nonce asked or on the first literal line with that nonce; every other failure (a copy that is not literal, an empty or missing answer) repeats, up to five tries.
+
+## Agent mode and the integration queue
+
+A delivery made with subagents, without the `Workflow` tool, gets the Workflow's checks from `scripts/pre-merge.mjs` of this plugin before each merge. `<scripts>` below is that `scripts/` folder, `<wt>` the delivery's worktree, and the commands go through the Bash tool.
+
+Deliveries that are ready enter a queue, and only the head of the queue integrates. Each delivery syncs once, with the current target, before its own merge. The order is: sync, `pre-merge gates`, the gates, `pre-merge check`, merge; then the next delivery.
+
+1. Sync the branch with the current target and commit everything that is going to merge.
+2. `node <scripts>/pre-merge.mjs gates --repo <wt> --base <target> --card <E> --gates <gates.json>` prints `tree`, `nonce` and the gates the diff asks for. The gates file is a list of `{name, cmd, paths?, replaces?}`: a gate without `paths` always runs; with `paths` (regular expressions over the repository path) it runs when a changed file matches; the gate named in `replaces` of a chosen gate is dropped.
+3. Run each gate in the background, one at a time, never in parallel: `node <scripts>/capture.mjs run --nonce <nonce> --task <E>-gate-<name> --cwd <wt> --tests --brief --bash '<cmd>'`.
+4. `node <scripts>/pre-merge.mjs check --repo <wt> --base <target> --card <E> --gates <gates.json> --spec <spec.md> --plan <plan.md> --release-js <this skill>/workflow/roadmap-release.js` exits 1 and lists in `missing` whatever is absent: the red and green pair of a test-first task, the review package (the paths in `review` go to the reviewer, including the worktree diff of a `noCommit` step), the test-integrity measure or a green gate of the current tree. A commit after the gates changes the tree, so they run again.
+5. Merge only on exit 0.
+6. `node <scripts>/pre-merge.mjs reuse --repo <repo> --merge <merge sha> --validated <validated sha>` decides the post-merge measure: equal trees (exit 0) reuse the branch's measure, different trees (exit 1) mean measure again. Copy the printed line, with both trees, into the roadmap's `log.md`.
+
+The red and green evidence of each test-first task lives in the `capture.mjs` task `<E>-T<n>`, with a nonce that starts with `<E>:` (for example `<E>:T<n>:red` and `<E>:T<n>:green`) and the same command in both runs.
+
+A removed test or assert passes `check` only when declared in `removedTests` of the spec or the plan and confirmed by `test-extract.mjs removed` against the output of a test gate. A gate whose output lists only failures cannot show that a removed test no longer runs; the confirmation then rests on the name being gone from the file.
 
 ## Known limits
 
