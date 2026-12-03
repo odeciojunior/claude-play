@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E77 | E77 spec started no branch e77-congelamento | `04d9ffe` |
+| 2026-12-03 | E76 | branch e76-sonda deleted (merged at 04d9ffe) | `04d9ffe` |
+| 2026-12-03 | E76 | E76 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card; o card não mexe no R_NOCOMMIT do roadmap-release.js, que segue sem a ordem de escrita | `04d9ffe` |
+| 2026-12-03 | E76 | Pré-merge verde na árvore 9d10141: par E76-T1, G2, G4, G6 exit 0, G10 3090 testes, 0 falhas, 8 pulados, 69 s; revisão opus aprovou | `04d9ffe` |
 | 2026-12-03 | E76 | E76 spec started no branch e76-sonda | `2c1a92a` |
 | 2026-12-03 | E75 | branch e75-metricas deleted (merged at 2c1a92a) | `2c1a92a` |
 | 2026-12-03 | E75 | E75 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `2c1a92a` |
