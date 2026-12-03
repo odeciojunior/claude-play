@@ -164,7 +164,7 @@ test('E86: prep records the new baseline outside the history and baseline prints
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 
-test('E86: approve writes run.json without the log path of the baseline gates; the prep file keeps it', () => {
+test('E86/E101: approve writes run.json without log and outPath of the baseline gates; the prep file keeps both', () => {
   const repo = makeRepo();
   try {
     const head = git(repo, 'rev-parse', 'HEAD');
@@ -172,7 +172,7 @@ test('E86: approve writes run.json without the log path of the baseline gates; t
     const unit = { name: 'unit', ran: true, exit: 0, total: 10, outPath: '/local/unit.out', outSha: '0' };
     const local = { targetHead: head, gatesKey: 'k1', baseline: { headSha: head, clean: true, gates: [{ ...lint, log: '/local/lint.out' }, { ...unit, log: '/local/unit.out' }] } };
     rr('approve', repo, DIR, 'E9', 'spec,plan', '-', payload({ prep: local, trailer: TRAILER }));
-    const clean = { ...local, baseline: { ...local.baseline, gates: [lint, unit] } };
+    const clean = { ...local, baseline: { ...local.baseline, gates: [lint, { name: 'unit', ran: true, exit: 0, total: 10, outSha: '0' }] } };
     assert.deepEqual(JSON.parse(git(repo, 'show', `HEAD:${DIR}run.json`)).prep, clean);
     rr('prep', repo, payload(local));
     assert.deepEqual(JSON.parse(readFileSync(prepPath(repo, 'k1'), 'utf8')), local);
