@@ -4366,7 +4366,7 @@ test('E91 AC5/C5: notes given as a list are refused before any agent, template i
   for (const E1 of [['a', 'b'], ['<owner instruction>', '<DEC recorded by the roadmap-tracker, or keep the current one>']]) {
     const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1 } } });
     assert.equal(r.status, 'error', JSON.stringify(E1));
-    assert.equal(r.error, "notes still hold the template text or a list instead of one text, without the owner's answer: E1");
+    assert.equal(r.error, "notes still hold the template text or a list, without the owner's answer: E1");
     assert.equal(calls.length, 0);
   }
 });
@@ -7115,6 +7115,12 @@ test('E91 AC3: the check payload names the roadmap slug and the branch prefix, s
   const p = verifyArg(calls.find((c) => c.label === 'report').prompt, 'check');
   assert.equal(p.slug, 'x');
   assert.equal(p.prefix, 'feat/');
+});
+
+test('E91 AC3: the check payload carries the failKind of each deliverable, so a stop for a person is not accused of a missing log', async () => {
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1, launchOpen) });
+  const p = verifyArg(calls.find((c) => c.label === 'report').prompt, 'check');
+  assert.equal(p.reported[0].failKind, 'humano');
 });
 
 test('E91 AC8: a review log that was not written is an operator action, besides the concern', async () => {

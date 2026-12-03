@@ -142,6 +142,11 @@ test('E91 AC7: plan-author asks for a smoke of the CLI before a measurement task
     .includes('A measurement task (`testFirst.exempt` starting with `medição`) is preceded by a smoke of the CLI it uses (one minimal call that must print at least one line, in an earlier task or as the first check of the same task), and its measurement command prints one line per record, with no header, so that zero records show up as zero lines.'));
 });
 
+test('E91: plan-author keeps silent checks out of a measurement task', () => {
+  assert.ok(section('plan-author.md', '## Fixed rules')
+    .includes('Every other check of a measurement task prints at least one line on stdout; a silent check (`node --check`, a `--check` flag, `git status --porcelain`) goes in another task.'));
+});
+
 test('E91: spec-author and plan-author write scripts with the Write tool, never with a heredoc', () => {
   for (const n of ['spec-author.md', 'plan-author.md']) {
     assert.ok(section(n, '## Fixed rules')

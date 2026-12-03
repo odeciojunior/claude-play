@@ -105,8 +105,15 @@ test('E91 AC3: check accuses the review log the report cites when it is not on i
   assert.deepEqual(b.json.truth.reviewsMissing, []);
   // not merged, with a branch that does not hold its log
   r.git('branch', 'feat/E2', r.base);
-  const c = run('check', slugged());
+  const unmerged = (o) => slugged({ reported: [{ id: 'E1', merged: true, broken: false, planOnly: false }, { id: 'E2', merged: false, broken: false, planOnly: false, ...o }] });
+  const c = run('check', unmerged({ failKind: 'conteudo' }));
   assert.deepEqual(c.json.divergences, [missing('E2', 'feat/E2')]);
+  // an orphan branch of a deliverable that did not run (no failKind), and a stop for a person (nothing is written on purpose), are not accused
+  for (const o of [{}, { failKind: 'humano' }]) {
+    const n = run('check', unmerged(o));
+    assert.deepEqual(n.json.divergences, [], JSON.stringify(o));
+    assert.deepEqual(n.json.truth.reviewsMissing, [], JSON.stringify(o));
+  }
   // without slug the output is the one of before
   const d = run('check', checkPayload(r));
   assert.equal(d.json.ok, true, d.stdout);

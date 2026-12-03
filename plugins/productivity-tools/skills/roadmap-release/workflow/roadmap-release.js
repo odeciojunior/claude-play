@@ -1653,7 +1653,7 @@ if (!RUN_TOKEN) return { status: 'error', error: 'runToken is missing: launch th
 if (typeof A.trackerCli !== 'string' || !A.trackerCli.trim()) return { status: 'error', error: 'args.trackerCli is missing: run scripts/preflight.mjs and pass its trackerCli' }
 if (!['run', 'plan-only', 'dry-run'].includes(MODE)) return { status: 'error', error: `invalid mode: ${MODE}` }
 const unfilledNotes = Object.keys(A.notes || {}).filter(k => Array.isArray(A.notes[k]) || /^\s*<.*>\s*$/.test(String(A.notes[k])))
-if (unfilledNotes.length) return { status: 'error', error: `notes still hold the template text or a list instead of one text, without the owner's answer: ${unfilledNotes.join(', ')}` }
+if (unfilledNotes.length) return { status: 'error', error: `notes still hold the template text or a list, without the owner's answer: ${unfilledNotes.join(', ')}` }
 if (!A.wtRoot) return { status: 'error', error: 'args.wtRoot is missing: the skill passes <dirname(repo)>/<basename(repo)>-wt (or the folder the user named)' }
 // An authorized task is never launched without a run token: fail before paying for discovery, preflight and the plan.
 if (MODE === 'run' && !RUN_TOKEN && AUTH.items.some(i => /^(?!gate:|checkout:)[^:]+:T[1-9]\d*/.test(i))) return { status: 'error', error: 'runToken is missing: run preflight again and pass its runToken (an authorized external task is never launched without it)' }
@@ -3467,7 +3467,7 @@ for (const r of RESULTS) {
 // Final deterministic check: what the agents claimed is compared with git itself.
 const claims = RESULTS.filter(r => r.merged && r.merge && r.merge.mergeCommit).map(r => ({ id: r.id, commit: r.merge.mergeCommit }))
 const CHECK_NONCE = `${RUN_TAG}:check`
-const checkFull = MODE === 'plan-only' ? '' : `node "${VERIFY_RUN}" check ${encArg({ nonce: CHECK_NONCE, repo: REPO, intwt: INTWT, wtRoot: WT, target: TARGET, lastGood, order, claims, reported: slim.map(r => ({ id: r.id, merged: r.merged, broken: r.broken, planOnly: r.planOnly })), integBroken: !!(integBroken || foreignHold), slug: disc.roadmapSlug, prefix: PREFIX })}`
+const checkFull = MODE === 'plan-only' ? '' : `node "${VERIFY_RUN}" check ${encArg({ nonce: CHECK_NONCE, repo: REPO, intwt: INTWT, wtRoot: WT, target: TARGET, lastGood, order, claims, reported: slim.map(r => ({ id: r.id, merged: r.merged, broken: r.broken, planOnly: r.planOnly, failKind: r.failKind })), integBroken: !!(integBroken || foreignHold), slug: disc.roadmapSlug, prefix: PREFIX })}`
 const checkTooBig = checkFull.length > CMD_CAP
 const checkCmd = checkTooBig ? '' : checkFull
 const ids = order.join('-').slice(0, 60)
