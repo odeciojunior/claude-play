@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSync, copyFileSync, renameSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, isAbsolute, sep } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -1782,4 +1782,292 @@ test('E96 C2: npm test and a glob under plugins/ cite no tests folder', () => {
     assert.deepEqual(r.errors, [], cmd);
     assert.deepEqual(r.absent, [], cmd);
   }
+});
+
+// ---- E96 AC3: the permission declaration kept in the git common dir
+const DECL_FILE = 'pt-declared-permissions.json';
+const DAY_MS = 24 * 3600 * 1000;
+const TEXT = 'granted by managed settings';
+const ignored = (reason) => `stored permission declaration ignored: ${reason}; declare again with --declare-permissions "<text>"`;
+const notStored = (cause) => `permission declaration not stored: ${cause}; it applies to this run only`;
+const NOT_COMPUTED = 'the permission rules were not computed in this run';
+const FORGET_WINS = '--forget-permissions wins over --declare-permissions: the stored declaration was removed and none applies to this run';
+const declWarnings = (r) => r.warnings.filter((w) => /permission declaration|--forget-permissions/.test(w));
+const stateOf = (r) => ({ text: r.permissionsDeclared, source: r.permissionsSource, at: r.permissionsDeclaredAt, warnings: declWarnings(r) });
+const NONE = { text: null, source: null, at: null, warnings: [] };
+const flagState = (text, warnings = []) => ({ text, source: 'flag', at: null, warnings });
+const resignDecl = (file, change) => {
+  const { digest, ...rest } = JSON.parse(readFileSync(file, 'utf8'));
+  const next = change(rest);
+  writeFileSync(file, JSON.stringify({ ...next, digest: fnv1a(JSON.stringify(canon(next))) }));
+};
+const declFiles = (gitDir) => readdirSync(gitDir).filter((n) => n.startsWith('pt-declared'));
+const grant = (home, permissions) => writeSettings(join(home, '.claude'), 'settings.json', { permissions });
+
+// One repository with the reviewed config on `rel`, one home, no CLAUDE_CONFIG_DIR: every call of a case sees the same environment.
+function declCase() {
+  const { root, dir } = repoWithRoadmap(true);
+  const home = mkdtempSync(join(tmpdir(), 'home-'));
+  const file = join(root, '.git', DECL_FILE);
+  const run = (extra = {}) => runPreflight(dir, { home, configDir: null, ref: 'rel', ...extra });
+  const declare = (text = TEXT, extra = {}) => run({ declarePermissions: text, ...extra });
+  const declaredAt = () => JSON.parse(readFileSync(file, 'utf8')).declaredAt;
+  return { root, dir, home, file, run, declare, declaredAt };
+}
+// The next run without the flag refuses the stored file for `reason`, and leaves it exactly as it is.
+function refused(c, reason, extra = {}) {
+  const before = readFileSync(c.file);
+  assert.deepEqual(stateOf(c.run(extra)), { ...NONE, warnings: [ignored(reason)] });
+  assert.ok(readFileSync(c.file).equals(before), 'the doubtful file is neither removed nor rewritten');
+}
+
+test('E96 AC3: a declaration is stored in the git common dir and holds in the next run without the flag', () => {
+  const c = declCase();
+  const first = c.declare();
+  assert.ok(first.missingRules.length > 0);
+  assert.deepEqual(stateOf(first), flagState(TEXT));
+  const record = JSON.parse(readFileSync(c.file, 'utf8'));
+  assert.deepEqual(Object.keys(record).sort(), ['declaredAt', 'digest', 'env', 'repo', 'schema', 'text', 'unmet']);
+  assert.equal(record.schema, 'declared-permissions/1');
+  assert.equal(record.text, TEXT);
+  const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: c.dir, encoding: 'utf8' }).trim();
+  assert.equal(record.repo, fnv1a(common.replace(/\\/g, '/')));
+  assert.deepEqual(record.env, { platform: process.platform, config: fnv1a(join(c.home, '.claude')) });
+  assert.deepEqual(record.unmet, { rules: first.missingRules, dirs: first.missingDirs });
+  const { digest, ...rest } = record;
+  assert.equal(digest, fnv1a(JSON.stringify(canon(rest))));
+  const second = c.run();
+  assert.deepEqual(stateOf(second), { text: TEXT, source: 'stored', at: record.declaredAt, warnings: [] });
+  assert.deepEqual(second.missingRules, first.missingRules);
+  assert.equal(git(c.root, 'status', '--porcelain', '--untracked-files=all'), '');
+  assert.equal(existsSync(join(c.root, '.claude')), false, 'no settings file in the repository');
+  assert.equal(existsSync(join(c.home, '.claude')), false, 'no settings file in the home');
+  assert.deepEqual(declFiles(join(c.root, '.git')), [DECL_FILE], 'no temporary file is left');
+});
+
+test('E96 AC3: from a linked worktree the declaration goes to the common dir and holds there and in the main checkout', () => {
+  const c = declCase();
+  const base = mkdtempSync(join(tmpdir(), 'pf-linked-'));
+  const linked = join(base, 'linked');
+  git(c.root, 'worktree', 'add', '-q', '--detach', linked, 'main');
+  const there = (extra = {}) => runPreflight(join(linked, 'docs', 'plans', 'roadmap-x'), { home: c.home, configDir: null, ref: 'rel', ...extra });
+  assert.equal(there({ declarePermissions: TEXT }).permissionsSource, 'flag');
+  assert.deepEqual(declFiles(join(c.root, '.git')), [DECL_FILE]);
+  assert.deepEqual(declFiles(join(c.root, '.git', 'worktrees', 'linked')), []);
+  assert.equal(there().permissionsSource, 'stored');
+  assert.equal(c.run().permissionsDeclared, TEXT);
+  assert.equal(git(linked, 'status', '--porcelain', '--untracked-files=all'), '');
+  assert.equal(git(c.root, 'status', '--porcelain', '--untracked-files=all'), '');
+});
+
+test('E96 AC3: without a stored declaration nothing is declared and nothing is warned', () => {
+  const c = declCase();
+  assert.deepEqual(stateOf(c.run()), NONE);
+  assert.deepEqual(stateOf(c.run({ forgetPermissions: true })), NONE);
+  assert.deepEqual(declFiles(join(c.root, '.git')), []);
+});
+
+test('E96 C4: a corrupt, edited or malformed file is a doubt: null, a warning and the file left alone', () => {
+  const doubt = (reason, spoil) => {
+    const c = declCase();
+    c.declare();
+    spoil(c.file);
+    refused(c, reason);
+  };
+  doubt('the file is not readable JSON', (f) => writeFileSync(f, '{ nope'));
+  doubt('unknown schema', (f) => writeFileSync(f, 'null'));
+  doubt('unknown schema', (f) => resignDecl(f, (r) => ({ ...r, schema: 'declared-permissions/2' })));
+  doubt('digest does not match', (f) => writeFileSync(f, readFileSync(f, 'utf8').replace(TEXT, 'edited by hand')));
+  doubt('digest does not match', (f) => { const r = JSON.parse(readFileSync(f, 'utf8')); delete r.digest; writeFileSync(f, JSON.stringify(r)); });
+  for (const text of ['', '   ', 7, 'agy', ' AGY ']) doubt('it holds no usable text', (f) => resignDecl(f, (r) => ({ ...r, text })));
+  for (const declaredAt of ['yesterday', '2026-01-01', 7, null]) doubt('declaredAt is not a valid date', (f) => resignDecl(f, (r) => ({ ...r, declaredAt })));
+  for (const unmet of [undefined, null, { rules: 'Bash', dirs: [] }, { rules: [], dirs: null }, { rules: [7], dirs: [] }]) doubt('unknown schema', (f) => resignDecl(f, (r) => ({ ...r, unmet })));
+});
+
+test('E96 AC3: a file that is not a regular file is not read', (t) => {
+  const c = declCase();
+  mkdirSync(c.file);
+  assert.deepEqual(stateOf(c.run()), { ...NONE, warnings: [ignored('the file is not readable JSON')] });
+  rmSync(c.file, { recursive: true });
+  c.declare();
+  const copy = join(c.root, '.git', 'copy.json');
+  renameSync(c.file, copy);
+  try { symlinkSync(copy, c.file, 'file'); } catch (e) { if (e.code === 'EPERM') return t.skip('the system refuses to create a file link'); throw e; }
+  assert.deepEqual(stateOf(c.run()), { ...NONE, warnings: [ignored('the file is not readable JSON')] });
+});
+
+test('E96 C4: the declaration holds for 7 days and not from more than 5 minutes ahead', () => {
+  const c = declCase();
+  const now = Date.parse('2026-05-10T12:00:00.000Z');
+  c.declare(TEXT, { now });
+  const at = c.declaredAt();
+  assert.equal(at, '2026-05-10T12:00:00.000Z');
+  for (const later of [0, 7 * DAY_MS, -5 * 60 * 1000]) assert.equal(c.run({ now: now + later }).permissionsSource, 'stored', String(later));
+  refused(c, `it is older than 7 days (declared ${at})`, { now: now + 7 * DAY_MS + 1 });
+  refused(c, `it is older than 7 days (declared ${at})`, { now: now + 8 * DAY_MS });
+  refused(c, `declaredAt is in the future (${at})`, { now: now - 5 * 60 * 1000 - 1 });
+});
+
+test('E96 AC3: another repository or another environment makes the declaration a doubt', () => {
+  const c = declCase();
+  c.declare();
+  refused(c, 'it was made in another environment (platform or Claude configuration folder)', { home: mkdtempSync(join(tmpdir(), 'home-')) });
+  refused(c, 'it was made in another environment (platform or Claude configuration folder)', { configDir: mkdtempSync(join(tmpdir(), 'cc-')) });
+  refused(c, 'it was made in another environment (platform or Claude configuration folder)', { platform: process.platform === 'darwin' ? 'linux' : 'darwin' });
+  const other = declCase();
+  copyFileSync(c.file, other.file);
+  refused({ ...other, run: (extra) => other.run({ home: c.home, ...extra }) }, 'it was made for another repository');
+});
+
+test('E96 C3: a rule missing now that was not missing when declared is not covered; a rule granted since still is', () => {
+  const c = declCase();
+  grant(c.home, { allow: ['Bash(npm:*)'] });
+  assert.ok(!c.declare().missingRules.includes('Bash(npm:*)'));
+  grant(c.home, { allow: ['Bash(npm:*)', 'Bash(git:*)'] });
+  const less = c.run();
+  assert.ok(!less.missingRules.includes('Bash(git:*)'));
+  assert.equal(less.permissionsSource, 'stored', 'a rule that is no longer missing does not void it');
+  grant(c.home, { allow: [] });
+  refused(c, 'it does not cover the missing rule(s) Bash(npm:*)');
+});
+
+test('E96 AC3: a folder missing now that was not missing when declared is not covered', () => {
+  const c = declCase();
+  const wt = `${mkdtempSync(join(tmpdir(), 'pf-wt-'))}`.split(sep).join('/');
+  grant(c.home, { additionalDirectories: [wt] });
+  assert.deepEqual(c.declare(TEXT, { wtRoot: wt }).missingDirs, []);
+  assert.equal(c.run({ wtRoot: wt }).permissionsSource, 'stored');
+  grant(c.home, {});
+  refused(c, `it does not cover the missing folder(s) ${wt}`, { wtRoot: wt });
+  c.declare(TEXT, { wtRoot: wt });
+  assert.equal(c.run({ wtRoot: wt }).permissionsSource, 'stored');
+  refused(c, `it does not cover the missing folder(s) ${wt}-other`, { wtRoot: `${wt}-other` });
+});
+
+test('E96 AC3: without the permission rules of this run nothing is stored and a stored declaration is not used', () => {
+  const c = declCase();
+  c.declare();
+  const config = join(c.dir, 'release.config.json');
+  writeFileSync(config, '{ not json');
+  const before = readFileSync(c.file);
+  const bad = c.run({ ref: null });
+  assert.ok(bad.errors.length > 0);
+  assert.deepEqual(stateOf(bad), { ...NONE, warnings: [ignored(NOT_COMPUTED)] });
+  assert.deepEqual(stateOf(c.run({ ref: null, declarePermissions: 'other' })), flagState('other', [notStored(NOT_COMPUTED)]));
+  assert.ok(readFileSync(c.file).equals(before));
+  // The cards cannot be read, so the commands they need are missing from the rule list: the same doubt.
+  writeFileSync(config, JSON.stringify({ ...good(), generated: false }));
+  writeFileSync(join(c.dir, 'roadmap.config.json'), '{ not json');
+  const partial = c.run({ ref: null });
+  assert.deepEqual(partial.errors, []);
+  assert.deepEqual(stateOf(partial), { ...NONE, warnings: [ignored(NOT_COMPUTED)] });
+  assert.deepEqual(stateOf(c.run({ ref: null, declarePermissions: 'other' })), flagState('other', [notStored(NOT_COMPUTED)]));
+  assert.ok(readFileSync(c.file).equals(before));
+});
+
+test('E96 AC3: --forget-permissions removes only the stored file, also next to --declare-permissions', () => {
+  const c = declCase();
+  c.declare();
+  const others = () => readdirSync(join(c.root, '.git')).filter((n) => n !== DECL_FILE).sort();
+  const before = others();
+  assert.deepEqual(stateOf(c.run({ forgetPermissions: true })), NONE);
+  assert.equal(existsSync(c.file), false);
+  assert.deepEqual(others(), before);
+  assert.deepEqual(stateOf(c.run()), NONE);
+  c.declare();
+  assert.deepEqual(stateOf(c.declare('new text', { forgetPermissions: true })), { ...NONE, warnings: [FORGET_WINS] });
+  assert.equal(existsSync(c.file), false);
+});
+
+test('E96 AC3: the agy text applies to the run only: never stored, and a stored declaration is left alone', () => {
+  const c = declCase();
+  for (const text of ['agy', ' AGY ']) assert.deepEqual(stateOf(c.declare(text)), flagState(text));
+  assert.deepEqual(declFiles(join(c.root, '.git')), []);
+  c.declare();
+  const before = readFileSync(c.file);
+  assert.deepEqual(stateOf(c.declare('agy')), flagState('agy'));
+  assert.ok(readFileSync(c.file).equals(before));
+});
+
+test('E96 AC3: an empty flag declares nothing and neither reads nor writes the file', () => {
+  const c = declCase();
+  for (const text of ['', '   ']) assert.deepEqual(stateOf(c.declare(text)), NONE);
+  assert.deepEqual(declFiles(join(c.root, '.git')), []);
+  writeFileSync(c.file, '{ nope');
+  assert.deepEqual(stateOf(c.declare('')), NONE);
+  assert.equal(readFileSync(c.file, 'utf8'), '{ nope');
+});
+
+test('E96 AC3: a failed write or removal is a warning, and the declared text still applies to this run', () => {
+  const c = declCase();
+  mkdirSync(c.file);
+  const r = c.declare();
+  const [warning, ...more] = declWarnings(r);
+  assert.deepEqual([r.permissionsDeclared, r.permissionsSource, more], [TEXT, 'flag', []]);
+  assert.ok(warning.startsWith('permission declaration not stored: ') && warning.endsWith('; it applies to this run only'), warning);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(declFiles(join(c.root, '.git')), [DECL_FILE], 'the temporary file is removed');
+  for (const extra of [{}, { declarePermissions: TEXT }]) {
+    const f = c.run({ forgetPermissions: true, ...extra });
+    assert.deepEqual([f.permissionsDeclared, f.permissionsSource], [null, null]);
+    const w = declWarnings(f);
+    assert.equal(w.length, 1, w.join());
+    assert.ok(w[0].startsWith('stored permission declaration not removed: '), w[0]);
+  }
+  assert.equal(existsSync(c.file), true, 'a folder at that path is never removed');
+});
+
+test('E96 AC3: outside a git repository nothing is read nor written', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pf-nogit-'));
+  writeFileSync(join(dir, 'release.config.json'), JSON.stringify({ ...good(), generated: false }));
+  writeFileSync(join(dir, 'roadmap.config.json'), JSON.stringify({ strategy: 's.md' }));
+  writeFileSync(join(dir, 's.md'), 'x\n');
+  const home = mkdtempSync(join(tmpdir(), 'home-'));
+  const run = (extra = {}) => runPreflight(dir, { home, configDir: null, ...extra });
+  const r = run({ declarePermissions: TEXT });
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(stateOf(r), flagState(TEXT, [notStored('not inside a git repository')]));
+  assert.deepEqual(stateOf(run()), NONE);
+  assert.deepEqual(stateOf(run({ forgetPermissions: true })), { ...NONE, warnings: ['stored permission declaration not removed: not inside a git repository'] });
+  assert.deepEqual(readdirSync(dir).sort(), ['release.config.json', 'roadmap.config.json', 's.md']);
+});
+
+test('E96 AC3: GIT_DIR in the environment does not move the file to another repository', () => {
+  const c = declCase();
+  const other = repoWithRoadmap(false);
+  const home = c.home;
+  const env = { ...process.env, HOME: home, USERPROFILE: home, GIT_DIR: join(other.root, '.git') };
+  delete env.CLAUDE_CONFIG_DIR;
+  const r = spawnSync(process.execPath, [PF_CLI, c.dir, '--declare-permissions', TEXT], { encoding: 'utf8', env });
+  assert.equal(JSON.parse(r.stdout).permissionsSource, 'flag', r.stdout + r.stderr);
+  assert.deepEqual(declFiles(join(other.root, '.git')), []);
+});
+
+test('E96 AC3: through the CLI the declaration is kept between runs and --forget-permissions removes it', () => {
+  const c = declCase();
+  const env = { ...process.env, HOME: c.home, USERPROFILE: c.home };
+  delete env.CLAUDE_CONFIG_DIR;
+  const cli = (...args) => {
+    const r = spawnSync(process.execPath, [PF_CLI, ...args], { encoding: 'utf8', env });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  assert.equal(cli(c.dir, '--ref', 'rel', '--declare-permissions', TEXT).permissionsSource, 'flag');
+  const stored = cli(c.dir, '--ref', 'rel');
+  assert.deepEqual(stateOf(stored), { text: TEXT, source: 'stored', at: c.declaredAt(), warnings: [] });
+  assert.deepEqual(stateOf(cli('--forget-permissions', c.dir, '--ref', 'rel')), NONE);
+  assert.equal(existsSync(c.file), false);
+  cli(c.dir, '--ref', 'rel', '--declare-permissions', TEXT);
+  assert.deepEqual(stateOf(cli(c.dir, '--forget-permissions', '--ref', 'rel', '--declare-permissions', 'x')), { ...NONE, warnings: [FORGET_WINS] });
+  assert.equal(existsSync(c.file), false);
+  // A flag of the preflight is never the text of a declaration whose text is missing.
+  cli(c.dir, '--ref', 'rel', '--declare-permissions', TEXT);
+  assert.deepEqual(stateOf(cli(c.dir, '--ref', 'rel', '--declare-permissions', '--forget-permissions')), { ...NONE, warnings: [FORGET_WINS] });
+  assert.equal(existsSync(c.file), false);
+  const swallowed = cli(c.dir, '--ref', 'rel', '--declare-permissions', '--base', 'main');
+  assert.deepEqual(stateOf(swallowed), NONE);
+  assert.equal(existsSync(c.file), false);
+  const usage = spawnSync(process.execPath, [PF_CLI, '--forget-permissions'], { encoding: 'utf8', env });
+  assert.equal(usage.status, 2);
+  assert.match(usage.stderr, /--forget-permissions/);
 });

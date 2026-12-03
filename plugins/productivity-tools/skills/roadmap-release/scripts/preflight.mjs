@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Preflight for the roadmap-release skill: validates (or derives) release.config.json
-// and checks permission rules. Read-only: it never writes any file or setting.
-import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+// and checks permission rules. The only thing it writes is the permission declaration (--declare-permissions),
+// in the git common dir (--forget-permissions removes it); it never writes a setting or a file of the repository.
+import { readFileSync, existsSync, readdirSync, statSync, lstatSync, writeFileSync, renameSync, rmSync, unlinkSync } from 'node:fs';
 import { join, resolve, isAbsolute, relative, sep, dirname, posix, win32 } from 'node:path';
 import { homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -337,11 +338,129 @@ export function missingDirs(wtRoot, entries, { platform = process.platform, home
   });
   return covered ? [] : [String(wtRoot).replace(/\\/g, '/').replace(/(.)\/+$/, '$1')];
 }
-function mainCheckout(from) {
+function gitCommonDir(from, env = process.env) {
   try {
-    const common = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: from, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-    return dirname(common);
-  } catch { return repoRoot(from); }
+    return execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: from, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch { return null; }
+}
+function mainCheckout(from) {
+  const common = gitCommonDir(from);
+  return common === null ? repoRoot(from) : dirname(common);
+}
+
+// The permission declaration kept between runs (DEC-050): one file in the git common dir, never a Claude setting nor a repository
+// file. The file is untrusted input and its digest only detects corruption or a careless edit: any doubt asks for a new declaration,
+// and a stored one never covers a rule or folder that was not already missing when it was made.
+const DECLARATION_FILE = 'pt-declared-permissions.json';
+const DECLARATION_SCHEMA = 'declared-permissions/1';
+const DECLARATION_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
+const DECLARATION_SKEW_MS = 5 * 60 * 1000;
+const NO_REPOSITORY = 'not inside a git repository';
+const NOT_COMPUTED = 'the permission rules were not computed in this run';
+
+// The text the skill adds by itself on Antigravity: stored, it would also hold in a Claude Code run.
+const isAutomatic = (text) => text.trim().toLowerCase() === 'agy';
+const digestOf = (record) => fnv1a(JSON.stringify(canon(record)));
+
+// Where the file lives and what ties it to this repository and environment; null outside git. Variables that point git elsewhere
+// are dropped, so the folder alone decides where the file is.
+function declarationPlace(from, { platform, userBase }) {
+  const env = { ...process.env };
+  for (const key of ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE']) delete env[key];
+  const common = gitCommonDir(from, env);
+  // A git too old for --path-format echoes it back: not an absolute path, so nothing is read or written.
+  if (common === null || !isAbsolute(common)) return null;
+  return { file: join(common, DECLARATION_FILE), repo: fnv1a(common.replace(/\\/g, '/')), env: { platform, config: fnv1a(resolve(userBase)) } };
+}
+
+// Atomic: a temporary file in the same folder, then rename. Returns the cause of a failure, or null.
+function storeDeclaration(place, { text, unmet, now }) {
+  const record = { schema: DECLARATION_SCHEMA, declaredAt: new Date(now).toISOString(), text, repo: place.repo, env: place.env, unmet };
+  const tmp = `${place.file}.${randomBytes(6).toString('hex')}.tmp`;
+  try {
+    writeFileSync(tmp, `${JSON.stringify({ ...record, digest: digestOf(record) }, null, 2)}\n`, { flag: 'wx' });
+    renameSync(tmp, place.file);
+    return null;
+  } catch (e) {
+    try { rmSync(tmp, { force: true }); } catch { /* nothing to remove */ }
+    return e.message;
+  }
+}
+
+// Removes that one file (a link itself, never its target; never a folder). Returns the cause of a failure, or null.
+function forgetDeclaration(place) {
+  if (place === null) return NO_REPOSITORY;
+  try { unlinkSync(place.file); return null; } catch (e) { return e.code === 'ENOENT' ? null : e.message; }
+}
+
+const isTextList = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+// Why a parsed record does not hold now, or null when every check passes. Comparisons are written so that anything unexpected fails.
+function declarationDoubt(record, place, { computed, missing, missingFolders, now }) {
+  if (record?.schema !== DECLARATION_SCHEMA) return 'unknown schema';
+  const { digest, ...rest } = record;
+  if (digest !== digestOf(rest)) return 'digest does not match';
+  const { text, declaredAt, unmet } = record;
+  if (typeof text !== 'string' || text.trim() === '' || isAutomatic(text)) return 'it holds no usable text';
+  const at = typeof declaredAt === 'string' ? Date.parse(declaredAt) : NaN;
+  if (!Number.isFinite(at) || new Date(at).toISOString() !== declaredAt) return 'declaredAt is not a valid date';
+  const age = now - at;
+  if (!(age <= DECLARATION_MAX_AGE_MS)) return `it is older than 7 days (declared ${declaredAt})`;
+  if (!(age >= -DECLARATION_SKEW_MS)) return `declaredAt is in the future (${declaredAt})`;
+  if (record.repo !== place.repo) return 'it was made for another repository';
+  if (record.env?.platform !== place.env.platform || record.env?.config !== place.env.config) return 'it was made in another environment (platform or Claude configuration folder)';
+  if (!isTextList(unmet?.rules) || !isTextList(unmet?.dirs)) return 'unknown schema';
+  if (!computed) return NOT_COMPUTED;
+  const rules = missing.filter((r) => !unmet.rules.includes(r));
+  if (rules.length) return `it does not cover the missing rule(s) ${rules.join(', ')}`;
+  const folders = missingFolders.filter((d) => !unmet.dirs.includes(d));
+  if (folders.length) return `it does not cover the missing folder(s) ${folders.join(', ')}`;
+  return null;
+}
+
+// The stored declaration: null when there is no file, { text, declaredAt } when it holds, else { doubt }. It only reads.
+function readDeclaration(place, current) {
+  const unreadable = { doubt: 'the file is not readable JSON' };
+  try {
+    if (!lstatSync(place.file).isFile()) return unreadable;
+  } catch (e) {
+    return e.code === 'ENOENT' ? null : unreadable;
+  }
+  try {
+    const record = JSON.parse(readFileSync(place.file, 'utf8'));
+    const doubt = declarationDoubt(record, place, current);
+    return doubt === null ? { text: record.text, declaredAt: record.declaredAt } : { doubt };
+  } catch { return unreadable; }
+}
+
+// The declaration of this run: from the flag (stored for the next ones), from the stored file, or none.
+function resolveDeclaration({ declarePermissions, forgetPermissions, place, computed, missing, missingFolders, now, warnings }) {
+  const none = { permissionsDeclared: null, permissionsSource: null, permissionsDeclaredAt: null };
+  const flagged = declarePermissions !== null;
+  if (forgetPermissions) {
+    const cause = forgetDeclaration(place);
+    if (cause !== null) warnings.push(`stored permission declaration not removed: ${cause}`);
+    else if (flagged) warnings.push('--forget-permissions wins over --declare-permissions: the stored declaration was removed and none applies to this run');
+    return none;
+  }
+  if (flagged) {
+    // An empty flag declares nothing, and neither reads nor writes the file.
+    if (typeof declarePermissions !== 'string' || declarePermissions.trim() === '') return none;
+    if (!isAutomatic(declarePermissions)) {
+      const cause = place === null ? NO_REPOSITORY
+        : !computed ? NOT_COMPUTED
+          : storeDeclaration(place, { text: declarePermissions, unmet: { rules: missing, dirs: missingFolders }, now });
+      if (cause !== null) warnings.push(`permission declaration not stored: ${cause}; it applies to this run only`);
+    }
+    return { ...none, permissionsDeclared: declarePermissions, permissionsSource: 'flag' };
+  }
+  const stored = place === null ? null : readDeclaration(place, { computed, missing, missingFolders, now });
+  if (stored === null) return none;
+  if (stored.doubt !== undefined) {
+    warnings.push(`stored permission declaration ignored: ${stored.doubt}; declare again with --declare-permissions "<text>"`);
+    return none;
+  }
+  return { permissionsDeclared: stored.text, permissionsSource: 'stored', permissionsDeclaredAt: stored.declaredAt };
 }
 
 function readJson(p) {
@@ -663,7 +782,7 @@ export function commitTrailerOf(settings, warnings) {
   return null;
 }
 
-export function runPreflight(folder,{ home = homedir(), ref = null, configDir = process.env.CLAUDE_CONFIG_DIR || null, trackerFrom = HERE, declarePermissions = null, wtRoot = null, platform = process.platform, workflowPath = null, base = null, loadedByName = LOADED_BY_NAME } = {}) {
+export function runPreflight(folder,{ home = homedir(), ref = null, configDir = process.env.CLAUDE_CONFIG_DIR || null, trackerFrom = HERE, declarePermissions = null, forgetPermissions = false, now = Date.now(), wtRoot = null, platform = process.platform, workflowPath = null, base = null, loadedByName = LOADED_BY_NAME } = {}) {
   const dir = resolve(folder);
   const configPath = join(dir, 'release.config.json');
   const root = repoRoot(dir);
@@ -716,7 +835,10 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   // User, project and local settings, lowest precedence first.
   const settings = [join(userBase, 'settings.json'), join(root, '.claude', 'settings.json'), join(root, '.claude', 'settings.local.json')].map(readJson);
   const trailer = commitTrailerOf(settings, warnings);
+  // Whether missingRules below is the whole list: only then can a stored permission declaration be compared with it.
+  let rulesComputed = false;
   if (config && errors.length === 0) {
+    rulesComputed = true;
     // Declared locks release the maxParallel 1 of a generated config, but only a gate that cites one serializes on it.
     if (generated && asList(config.locks).length && !config.gates.some((g) => asList(g.needsLock).length)) {
       warnings.push(`locks of the generated release.config.json (${config.locks.join(', ')}) are cited by no gate in needsLock, so gates run unlocked at the maxParallel in use: add needsLock to each gate that uses one`);
@@ -729,12 +851,14 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
     }
     let texts = null;
     try { texts = readRoadmapTexts(root, dir, ref, warnings); } catch (e) {
+      rulesComputed = false;
       warnings.push(`roadmap cards not read, so the {verify} commands of open cards are not in the permission list: ${e.message}`);
       warnings.push(`pending executor decisions not read: ${e.message}`);
     }
     let cards = [];
     if (texts) {
       try { cards = openCardCommands(parseRoadmapTexts({ strategy: texts.strategy, files: texts.files }), texts.config.vocab || {}); } catch (e) {
+        rulesComputed = false;
         warnings.push(`roadmap cards not read, so the {verify} commands of open cards are not in the permission list: ${e.message}`);
       }
     }
@@ -766,9 +890,10 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   const covered = missingD.length === 0;
   if (!wtExists) missingD.splice(0, missingD.length, wt);
   const missingDirsHint = wtExists && covered ? null : (wtExists ? `add the absolute path ${wt} to permissions.additionalDirectories in .claude/settings.local.json, or state in the request how it is granted (for example --add-dir)` : `create ${wt} before starting Claude Code: a folder granted by additionalDirectories or --add-dir counts only if it exists when the session starts${covered ? "" : `, and add the absolute path ${wt} to permissions.additionalDirectories in .claude/settings.local.json`}`);
+  const declaration = resolveDeclaration({ declarePermissions, forgetPermissions, place: declarationPlace(dir, { platform, userBase }), computed: rulesComputed, missing, missingFolders: missingD, now, warnings });
   // New on every call, never inside config: the workflow puts it in its first agent call (the early measure when it runs, otherwise the discovery read), so a resume reads git again instead of a cached answer.
   const runToken = `${new Date().toISOString()}-${randomBytes(6).toString('hex')}`;
-  return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, permissionsDeclared: typeof declarePermissions === 'string' && declarePermissions.trim() !== '' ? declarePermissions : null, trailer };
+  return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, ...declaration, trailer };
 }
 
 // An agent copies the stdout of discover, and a Bash output over ~30 KB reaches it only as a preview. So the output is kept small:
@@ -835,8 +960,12 @@ else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.me
   const ref = ri >= 0 ? argv[ri + 1] : null;
   if (ri >= 0) argv.splice(ri, 2);
   const di = argv.indexOf('--declare-permissions');
-  const declarePermissions = di >= 0 ? (argv[di + 1] ?? '') : null;
-  if (di >= 0) argv.splice(di, 2);
+  // A flag of this script is never the text of a declaration whose text is missing: it would be stored, and the flag ignored.
+  const text = di >= 0 && !['--declare-permissions', '--forget-permissions', '--ref', '--base', '--wt-root'].includes(argv[di + 1]) ? argv[di + 1] : undefined;
+  const declarePermissions = di >= 0 ? (text ?? '') : null;
+  if (di >= 0) argv.splice(di, text === undefined ? 1 : 2);
+  const fi = argv.indexOf('--forget-permissions');
+  if (fi >= 0) argv.splice(fi, 1);
   const wi = argv.indexOf("--wt-root");
   const wtRoot = wi >= 0 ? (argv[wi + 1] ?? "") : null;
   if (wi >= 0) argv.splice(wi, 2);
@@ -845,10 +974,10 @@ else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.me
   if (bi >= 0) argv.splice(bi, 2);
   const folder = argv[0];
   if (!folder) {
-    console.error('usage: node preflight.mjs <roadmap-folder> [--ref <target-branch>] [--base <base-branch>] [--declare-permissions "<text>"] [--wt-root <path>]');
+    console.error('usage: node preflight.mjs <roadmap-folder> [--ref <target-branch>] [--base <base-branch>] [--declare-permissions "<text>"] [--forget-permissions] [--wt-root <path>]');
     process.exit(2);
   }
-  const result = runPreflight(folder, { ref, base, declarePermissions, wtRoot: wtRoot || null });
+  const result = runPreflight(folder, { ref, base, declarePermissions, forgetPermissions: fi >= 0, wtRoot: wtRoot || null });
   console.log(JSON.stringify(result, null, 2));
   process.exit(result.errors.length ? 1 : 0);
 }
