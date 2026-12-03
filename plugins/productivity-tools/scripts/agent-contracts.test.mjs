@@ -55,12 +55,21 @@ test('reviewers never read a range diff or log from one Bash output and read the
   for (const n of ['task-reviewer.md', 'final-reviewer.md']) {
     const t = read(n);
     assert.ok(t.includes('never read in a single Bash output'), n);
-    assert.ok(t.includes('pt-evidence/review/'), n);
-    assert.ok(t.includes('git rev-parse --absolute-git-dir'), n);
-    assert.ok(t.includes('review-package.mjs'), n);
-    assert.ok(t.includes('`path`, `sha256` and `lines`'), n);
-    assert.ok(t.includes('Read` with `offset`/`limit` of up to 400 lines'), n);
-    assert.ok(t.includes('cite the path and the sha256'), n);
+    assert.ok(!t.includes('pt-evidence'), n);
+    assert.ok(!t.includes('absolute-git-dir'), n);
+    const s = section(n, '## Reading a range', n === 'task-reviewer.md' ? '## Numbering the findings' : '## Review mode');
+    assert.ok(s.includes('The package of `review-package.mjs` (the command in the prompt gives it; it prints `path`, `sha256` and `lines`) is the file you read'), n);
+    assert.ok(s.includes('`.pt-review/` at the repository root'), n);
+    assert.ok(s.includes('Read` with `offset`/`limit` of up to 400 lines'), n);
+    assert.ok(s.includes('cite the path and the sha256'), n);
+    assert.ok(s.includes('Without a command in the prompt, send the output to a file in `.pt-review/`'), n);
+    // E83 R5: what to do when the package command fails
+    assert.ok(s.includes('cite the error and the exit code'), n);
+    assert.ok(s.includes('`git -C <root> diff`'), n);
+    assert.ok(s.includes('the name of the package plus `.diff`'), n);
+    assert.ok(s.includes('a `.gitignore` containing `*`'), n);
+    assert.ok(s.includes('a finding of category `decisao` with the error'), n);
+    assert.ok(s.includes('You never approve without reading the diff'), n);
   }
   assert.match(read('task-reviewer.md'), /`restricted` mode keeps reading the package/);
 });
@@ -148,6 +157,14 @@ test('E82 AC2: spec-author checks the field list of the source item by item', ()
 test('E76 qualificador: the rule against re-reading is limited to the code of the repository', () => {
   for (const n of ['spec-author.md', 'plan-author.md']) {
     assert.ok(read(n).includes('never re-read a file already read in this call (code of the repository; your own `output` may be re-read to fix a `check` error)'), n);
+  }
+});
+
+test('E83: the reviewers know what the WORKTREE tip is when the package command fails', () => {
+  for (const n of ['task-reviewer.md', 'final-reviewer.md']) {
+    const t = read(n);
+    assert.ok(t.includes('(the tip `WORKTREE` is the working tree: `git -C <root> diff <base> [-- <files>]`)'), n);
+    assert.ok(t.includes('Evidence files in that folder, or at the path the command in the prompt names, are the only thing you may write.'), n);
   }
 });
 

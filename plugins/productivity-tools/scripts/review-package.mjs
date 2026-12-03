@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 // Gera um único arquivo de revisão para um intervalo de commits: cabeçalho (base, ponta,
 // log do intervalo) seguido de `git diff base tip`. Uso: node review-package.mjs <repo> <base> <tip> <out>
+// Com <tip> igual a WORKTREE o diff é `git diff base` na árvore de trabalho (0 commits, log vazio, sem arquivo não
+// rastreado, sem conferir ancestralidade) e aceita `-- <arquivo>...` como pathspec.
+// Numa pasta de saída chamada .pt-review grava um .gitignore com `*`, para nada dela aparecer no git.
 // Sai com 0 e imprime JSON ok; sai com 1 e imprime {"ok":false,"error":...} se a ref não
 // resolve ou a base não é ancestral da ponta (nada é gravado); sai com 2 se o uso estiver errado.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const GIT_OPTS = { encoding: 'utf8', maxBuffer: 1024 * 1024 * 512, stdio: ['ignore', 'pipe', 'pipe'] };
@@ -30,6 +33,7 @@ export function writePackage(out, text, io = { mkdirSync, writeFileSync }) {
   for (let attempt = 0; ; attempt++) {
     try {
       io.mkdirSync(dirname(out), { recursive: true });
+      if (basename(dirname(out)) === '.pt-review') io.writeFileSync(join(dirname(out), '.gitignore'), '*\n', 'utf8');
       io.writeFileSync(out, text, 'utf8');
       return;
     } catch (e) {
@@ -38,7 +42,8 @@ export function writePackage(out, text, io = { mkdirSync, writeFileSync }) {
   }
 }
 
-export function buildPackage(repo, base, tip, out) {
+export function buildPackage(repo, base, tip, out, files = []) {
+  const worktree = tip === 'WORKTREE';
   let baseSha;
   let tipSha;
   try {
@@ -46,20 +51,24 @@ export function buildPackage(repo, base, tip, out) {
   } catch {
     fail(`ref base não resolve: ${base}`);
   }
-  try {
-    tipSha = resolveCommit(repo, tip);
-  } catch {
-    fail(`ref ponta não resolve: ${tip}`);
-  }
-  try {
-    git(repo, ['merge-base', '--is-ancestor', baseSha, tipSha]);
-  } catch {
-    fail(`a base ${base} não é ancestral da ponta ${tip}`);
+  if (worktree) tipSha = tip;
+  else {
+    try {
+      tipSha = resolveCommit(repo, tip);
+    } catch {
+      fail(`ref ponta não resolve: ${tip}`);
+    }
+    try {
+      git(repo, ['merge-base', '--is-ancestor', baseSha, tipSha]);
+    } catch {
+      fail(`a base ${base} não é ancestral da ponta ${tip}`);
+    }
   }
 
-  const log = git(repo, ['log', '--format=%h %s', `${baseSha}..${tipSha}`]);
-  const commits = Number(git(repo, ['rev-list', '--count', `${baseSha}..${tipSha}`]).trim());
-  const diff = git(repo, ['diff', baseSha, tipSha]);
+  const range = `${baseSha}..${tipSha}`;
+  const log = worktree ? '' : git(repo, ['log', '--format=%h %s', range]);
+  const commits = worktree ? 0 : Number(git(repo, ['rev-list', '--count', range]).trim());
+  const diff = git(repo, worktree ? ['diff', baseSha, '--', ...files] : ['diff', baseSha, tipSha]);
 
   const text = [
     '# Pacote de revisão',
@@ -87,12 +96,13 @@ export function buildPackage(repo, base, tip, out) {
 }
 
 function main(argv) {
-  if (argv.length !== 4) {
-    process.stderr.write('uso: node review-package.mjs <repo> <base> <tip> <out>\n');
+  const [repo, base, tip, out, sep, ...files] = argv;
+  const paths = tip === 'WORKTREE' && sep === '--' && files.length > 0;
+  if (argv.length !== 4 && !paths) {
+    process.stderr.write('uso: node review-package.mjs <repo> <base> <tip> <out> | <repo> <base> WORKTREE <out> [-- <arquivo>...]\n');
     process.exit(2);
   }
-  const [repo, base, tip, out] = argv;
-  const result = buildPackage(repo, base, tip, out);
+  const result = buildPackage(repo, base, tip, out, files);
   process.stdout.write(`${JSON.stringify(result)}\n`);
 }
 

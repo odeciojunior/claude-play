@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -131,4 +131,125 @@ test('writePackage refaz o mkdir e tenta de novo quando o write der ENOENT (past
   assert.throws(() => writePackage('p.md', 't', other), { code: 'EACCES' });
   const always = { mkdirSync: () => {}, writeFileSync: () => { throw Object.assign(new Error('gone'), { code: 'ENOENT' }); } };
   assert.throws(() => writePackage('p.md', 't', always), { code: 'ENOENT' });
+});
+
+// ---- E83: pacote da arvore de trabalho em .pt-review
+function dirtyRepo() {
+  const repo = makeRepo();
+  writeFileSync(join(repo, 'a.txt'), 'um\ndois\nsujo-a\n');
+  writeFileSync(join(repo, 'b.txt'), 'tres\nsujo-b\n');
+  writeFileSync(join(repo, 'novo.txt'), 'nao-rastreado\n');
+  return repo;
+}
+
+test('E83: WORKTREE packs git diff of the base against the working tree, with 0 commits and no untracked file', () => {
+  const repo = dirtyRepo();
+  try {
+    const out = join(repo, '.pt-review', 'p-worktree.txt');
+    const res = run([repo, 'HEAD', 'WORKTREE', out]);
+    assert.equal(res.status, 0, res.stderr + res.stdout);
+    const json = JSON.parse(res.stdout);
+    assert.deepEqual(Object.keys(json), ['ok', 'path', 'base', 'tip', 'commits', 'bytes', 'sha256', 'lines']);
+    assert.equal(json.tip, 'WORKTREE');
+    assert.equal(json.commits, 0);
+    assert.equal(json.base, git(repo, ['rev-parse', 'HEAD']).trim());
+    const text = readFileSync(out, 'utf8');
+    assert.ok(text.includes('Ponta: WORKTREE\nCommits: 0\n'), text);
+    assert.ok(text.includes('## Log do intervalo\n\n\n\n## Diff'), text);
+    assert.ok(text.includes('+sujo-a') && text.includes('+sujo-b'), text);
+    assert.ok(!text.includes('nao-rastreado'), 'untracked files stay out');
+    assert.equal(json.sha256, createHash('sha256').update(readFileSync(out)).digest('hex'));
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('E83: WORKTREE with -- restricts the diff to the pathspec', () => {
+  const repo = dirtyRepo();
+  try {
+    const out = join(repo, '.pt-review', 'p-T1.txt');
+    const res = run([repo, 'HEAD', 'WORKTREE', out, '--', 'b.txt', 'nao-existe.txt']);
+    assert.equal(res.status, 0, res.stderr + res.stdout);
+    const text = readFileSync(out, 'utf8');
+    assert.ok(text.includes('+sujo-b'), text);
+    assert.ok(!text.includes('sujo-a'), text);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('E83: invalid forms exit 2 and write nothing', () => {
+  const repo = dirtyRepo();
+  try {
+    const out = join(repo, '.pt-review', 'x.txt');
+    for (const args of [
+      [repo, 'HEAD', 'WORKTREE', out, '--'],
+      [repo, 'HEAD', 'WORKTREE', out, 'a.txt'],
+      [repo, 'HEAD', 'WORKTREE', out, 'a.txt', 'b.txt'],
+      [repo, 'HEAD~1', 'HEAD', out, '--', 'a.txt'],
+    ]) assert.equal(run(args).status, 2, args.join(' '));
+    assert.equal(existsSync(join(repo, '.pt-review')), false);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('E83: WORKTREE with an unknown base exits 1 and writes nothing', () => {
+  const repo = dirtyRepo();
+  try {
+    const res = run([repo, 'ref-que-nao-existe', 'WORKTREE', join(repo, '.pt-review', 'x.txt')]);
+    assert.equal(res.status, 1);
+    assert.equal(JSON.parse(res.stdout).ok, false);
+    assert.equal(existsSync(join(repo, '.pt-review')), false);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('E83: .pt-review ignores itself, so status and ls-files --others show nothing of it', () => {
+  const repo = makeRepo();
+  try {
+    assert.equal(run([repo, 'HEAD~1', 'HEAD', join(repo, '.pt-review', 'p-final.txt')]).status, 0);
+    assert.equal(readFileSync(join(repo, '.pt-review', '.gitignore'), 'utf8').trim(), '*');
+    assert.equal(git(repo, ['status', '--porcelain']), '');
+    assert.equal(git(repo, ['ls-files', '--others', '--exclude-standard']), '');
+    // another folder name gets no .gitignore
+    assert.equal(run([repo, 'HEAD~1', 'HEAD', join(repo, 'outra', 'p.txt')]).status, 0);
+    assert.deepEqual(readdirSync(join(repo, 'outra')), ['p.txt']);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('E83: in a linked worktree the package stays under its own root', () => {
+  const repo = makeRepo();
+  const holder = mkdtempSync(join(tmpdir(), 'review-package-wt-'));
+  try {
+    const wt = join(holder, 'com espaco');
+    git(repo, ['worktree', 'add', '-q', '--detach', wt]);
+    writeFileSync(join(wt, 'a.txt'), 'um\ndois\nno-worktree\n');
+    const out = join(wt, '.pt-review', 'p-T1.txt');
+    const res = run([wt, 'HEAD', 'WORKTREE', out, '--', 'a.txt']);
+    assert.equal(res.status, 0, res.stderr + res.stdout);
+    assert.ok(readFileSync(out, 'utf8').includes('+no-worktree'));
+    assert.equal(git(wt, ['ls-files', '--others', '--exclude-standard']), '');
+    assert.equal(existsSync(join(repo, '.pt-review')), false);
+  } finally {
+    rmSync(holder, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('E83: writePackage recreates .pt-review and its .gitignore after an ENOENT', () => {
+  const calls = [];
+  let failures = 1;
+  const io = {
+    mkdirSync: () => calls.push('mkdir'),
+    writeFileSync: (f, t) => {
+      calls.push(f.endsWith('.gitignore') ? `ignore:${t.trim()}` : 'write');
+      if (!f.endsWith('.gitignore') && failures-- > 0) throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+    },
+  };
+  writePackage(join('x', '.pt-review', 'p.txt'), 'texto', io);
+  assert.deepEqual(calls, ['mkdir', 'ignore:*', 'write', 'mkdir', 'ignore:*', 'write']);
 });
