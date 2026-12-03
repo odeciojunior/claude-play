@@ -211,7 +211,7 @@ test('E81 AC1: o log final vem depois dos portões, traz o resumo medido e o mer
   assert.equal(labels.filter((l) => l === 'E1:review-log').length, 1, 'nenhuma chamada a mais');
   const log = calls.find((c) => c.label === 'E1:review-log');
   const data = JSON.parse(/Data: (\{.*\})\r?\nCommit only that file/.exec(log.prompt)[1]);
-  assert.match(data.gates, /^lint: exit 0 \(baseline: exit 0\) \| unit: exit 0, total 10, skipped 0, failing \[\]/);
+  assert.match(data.gates, /^lint: exit 0, log p \(baseline: exit 0, log p\) \| unit: exit 0, total 10, skipped 0, failing \[\], log p \(baseline: /);
   assert.ok(log.prompt.includes(`git diff --name-only ${FULL('a2')}..HEAD`), 'files desde a cabeça medida');
   assert.deepEqual(log.opts.schema.required, ['head', 'files']);
   assert.equal(r.results[0].merged, true, r.results[0].error);
