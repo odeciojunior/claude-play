@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runCapture } from './capture.mjs';
+import { runCapture, resolveWin32, shimCommand, spawnPlan, notFoundError } from './capture.mjs';
 import { gitBash } from './git-bash.mjs';
 import { MAX_COPY_BYTES, SLICE_BYTES, utf8Length, commandDigest, checkCapture, checkSlice, joinSlices, canon, fnv1a } from '../lib/plan-digest.mjs';
 
@@ -1134,5 +1134,183 @@ test('E44 C4: portao vitest vermelho com --tests, com e sem --brief', () => {
         assert.match(o.tail, /Tests {2}1 failed \| 2 passed \| 1 skipped \| 1 todo \(5\)/);
       }
     }
+  });
+});
+
+// E71: no win32 o programa sai do PATH e do PATHEXT; o que depende do cmd.exe fica num if de plataforma.
+const WIN = process.platform === 'win32';
+
+function withShims(files, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capture-shim-'));
+  try {
+    for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), content);
+    const env = cleanEnv();
+    const old = Object.keys(env).filter((k) => k.toLowerCase() === 'path').map((k) => [k, env[k]]);
+    for (const [k] of old) delete env[k];
+    env.Path = [dir, ...old.map(([, v]) => v)].join(';');
+    return fn(dir, env);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const bat = (...lines) => ['@echo off', ...lines, ''].join('\r\n');
+const runArgs = (repo, ...program) => ['run', '--nonce', 'E71', '--task', 'E71-T1', '--cwd', fwd(repo), '--', ...program];
+const runWin = (repo, env, ...program) => runCapture(runArgs(repo, ...program), { env });
+
+test('E71 AC1: shim .cmd e .bat achados no PATH rodam, com o cmdDigest do comando pedido', () => {
+  withShims({ 'e71cmd.cmd': bat('echo saida-cmd %1'), 'e71bat.bat': bat('echo saida-bat %1') }, (dir, env) => {
+    for (const [name, file, word] of [['e71cmd', 'e71cmd.cmd', 'saida-cmd'], ['e71bat', 'e71bat.bat', 'saida-bat']]) {
+      const found = path.join(dir, file);
+      assert.equal(resolveWin32(name, env), found);
+      assert.equal(resolveWin32(file, env), found);
+      assert.deepEqual(shimCommand(found, ['um', 'dois tres', ''], { comspec: 'X:/cmd.exe' }), {
+        file: 'X:/cmd.exe', args: ['/d', '/s', '/v:off', '/c', `"call "${found}" "um" "dois tres" """`], windowsVerbatimArguments: true,
+      });
+      assert.equal(shimCommand(found, [], {}).file, 'cmd.exe');
+      assert.deepEqual(spawnPlan([name, 'um'], { platform: 'win32', env }), shimCommand(found, ['um'], env));
+      if (WIN) {
+        withRepo((repo) => {
+          const r = runWin(repo, env, name, 'um');
+          assert.equal(r.code, 0, r.line);
+          const o = JSON.parse(r.line);
+          assert.equal(fs.readFileSync(o.path, 'utf8'), `${word} "um"\r\n`);
+          assert.equal(o.cmdDigest, commandDigest({ argv: [name, 'um'] }));
+        });
+      }
+    }
+  });
+});
+
+test('E71 R3: PATH em ordem, so PATHEXT permitido, entrada com aspas, relativa ignorada e .exe pelo spawn cru', () => {
+  withShims({ 'e71ord.exe': '', 'e71js.js': '' }, (first, env) => {
+    withShims({ 'e71ord.cmd': bat(), 'e71two.cmd': bat(), 'e71two.bat': bat() }, (second) => {
+      const e = { PATH: ['', '.', `"${first}"`, second].join(';') };
+      assert.equal(resolveWin32('e71ord', e), path.join(first, 'e71ord.exe'));
+      assert.deepEqual(spawnPlan(['e71ord', 'a%b'], { platform: 'win32', env: e }), { file: 'e71ord', args: ['a%b'], windowsVerbatimArguments: false });
+      assert.equal(resolveWin32('e71two', { ...e, pathext: '.JS;.BAT;.CMD' }), path.join(second, 'e71two.bat'));
+      assert.equal(resolveWin32('e71two', { ...e, PathExt: '.CMD;.BAT' }), path.join(second, 'e71two.cmd'));
+      assert.equal(resolveWin32('e71js', { ...e, PATHEXT: '.JS' }), null);
+      assert.equal(resolveWin32('e71nada', env), null);
+      const cwd = process.cwd();
+      process.chdir(second);
+      try {
+        assert.equal(resolveWin32('e71two', { Path: '.' }), null);
+      } finally {
+        process.chdir(cwd);
+      }
+    });
+  });
+});
+
+test('E71 C1: argumento com metacaractere do cmd chega literal ao shim', () => {
+  const echoArgs = 'console.log(JSON.stringify(process.argv.slice(2)));\n';
+  withShims({ 'e71argv.cmd': bat(`"${process.execPath}" "%~dp0argv.js" %*`), 'argv.js': echoArgs }, (dir, env) => {
+    const args = ['a&echo INJ', 'b|c<d>e f', '(x) y', ''];
+    assert.ok(shimCommand(path.join(dir, 'e71argv.cmd'), args, env).args.at(-1).includes('"a&echo INJ"'));
+    if (WIN) {
+      withRepo((repo) => {
+        const r = runWin(repo, env, 'e71argv', ...args);
+        assert.equal(r.code, 0, r.line);
+        const out = fs.readFileSync(JSON.parse(r.line).path, 'utf8');
+        assert.equal(out, `${JSON.stringify(args)}\n`);
+        assert.ok(!/^INJ/m.test(out));
+      });
+    }
+  });
+});
+
+test('E71 C2: o que nao da para escapar e recusado sem rodar nem gravar nada', () => {
+  withShims({ 'e71rec.cmd': bat('echo rodou> "%~dp0marcador.txt"') }, (dir, env) => {
+    const shim = path.join(dir, 'e71rec.cmd');
+    const bad = ['%PATH%', 'oi!', 'x^y', 'a"b', 'a\rb', 'a\nb', 'a\0b', 'fim\\'];
+    for (const arg of bad) assert.throws(() => shimCommand(shim, ['ok', arg], env), /--bash/, JSON.stringify(arg));
+    for (const c of ['"', '%', '!', '^', '\r', '\n', '\0']) assert.throws(() => shimCommand(`C:/a${c}b/x.cmd`, [], env), /--bash/, JSON.stringify(c));
+    assert.doesNotThrow(() => shimCommand(shim, ['a\\b'], env));
+    if (WIN) {
+      withRepo((repo) => {
+        for (const arg of bad) {
+          const r = runWin(repo, env, 'e71rec', arg);
+          assert.equal(r.code, 2, r.line);
+          assert.match(JSON.parse(r.line).error, /--bash/);
+        }
+        assert.ok(!fs.existsSync(path.join(dir, 'marcador.txt')));
+        assert.ok(!fs.existsSync(path.join(repo, '.git', 'pt-evidence')));
+      });
+    }
+  });
+});
+
+// Sem call, o cmd /c perde a saida de um shim que termina em "|| exit /b" ou "|| goto :eof".
+test('E71 AC1: a saida diferente de zero do shim chega a captura', { skip: !WIN && 'cmd.exe so no Windows' }, () => {
+  const fail = (code, tail) => bat(`"${process.execPath}" -e "process.exit(${code})" ${tail}`);
+  withShims({ 'e71exit.cmd': fail(4, '|| exit /b'), 'e71eof.cmd': fail(7, '|| goto :eof'), 'e71plain.cmd': fail(3, '') }, (dir, env) => {
+    for (const [name, code] of [['e71exit', 4], ['e71eof', 7], ['e71plain', 3]]) {
+      withRepo((repo) => {
+        const r = runWin(repo, env, name);
+        assert.equal(r.code, code, r.line);
+        assert.equal(JSON.parse(r.line).exit, code);
+      });
+    }
+  });
+});
+
+test('E71 C1: pasta do shim com espaco, & e parenteses roda com argumentos literais', { skip: !WIN && 'cmd.exe so no Windows' }, () => {
+  withShims({}, (dir, env) => {
+    const sub = path.join(dir, 'pasta a&b (x)');
+    fs.mkdirSync(sub);
+    fs.writeFileSync(path.join(sub, 'argv.js'), 'console.log(JSON.stringify(process.argv.slice(2)));\n');
+    fs.writeFileSync(path.join(sub, 'e71dir.cmd'), bat(`"${process.execPath}" "%~dp0argv.js" %*`));
+    env.Path = `${sub};${env.Path}`;
+    const args = ['um dois', 'c&d', '(y)'];
+    withRepo((repo) => {
+      const r = runWin(repo, env, 'e71dir', ...args);
+      assert.equal(r.code, 0, r.line);
+      assert.equal(fs.readFileSync(JSON.parse(r.line).path, 'utf8'), `${JSON.stringify(args)}\n`);
+    });
+  });
+});
+
+test('E71 C3: arquivo sem extensao ao lado do .bat e ignorado', () => {
+  withShims({ e71py: '#!/bin/sh\n', 'e71py.bat': bat('echo do-bat') }, (dir, env) => {
+    assert.equal(resolveWin32('e71py', env), path.join(dir, 'e71py.bat'));
+    if (WIN) {
+      withRepo((repo) => {
+        const r = runWin(repo, env, 'e71py');
+        assert.equal(r.code, 0, r.line);
+        assert.equal(fs.readFileSync(JSON.parse(r.line).path, 'utf8'), 'do-bat\r\n');
+      });
+    }
+  });
+});
+
+test('E71 AC2: saida 9009 no win32 vira programa nao encontrado, sem evidencia', () => {
+  const msg = notFoundError('e71falta', { platform: 'win32', bash: false, status: 9009 });
+  assert.match(msg, /programa não encontrado: e71falta .*9009.*--bash/);
+  assert.equal(notFoundError('e71falta', { platform: 'linux', bash: false, status: 9009 }), null);
+  assert.equal(notFoundError('e71falta', { platform: 'win32', bash: true, status: 9009 }), null);
+  assert.equal(notFoundError('e71falta', { platform: 'win32', bash: false, status: 1 }), null);
+  withShims({ 'e71falta.cmd': bat('exit /b 9009') }, (dir, env) => {
+    if (WIN) {
+      withRepo((repo) => {
+        const r = runWin(repo, env, 'e71falta');
+        assert.equal(r.code, 2, r.line);
+        assert.deepEqual(JSON.parse(r.line), { tool: 'capture', error: msg });
+        assert.ok(!fs.existsSync(path.join(repo, '.git', 'pt-evidence', 'E71-T1')));
+      });
+    }
+  });
+});
+
+test('E71 AC3: fora do win32 e com separador no nome o programa segue cru', () => {
+  withShims({ 'e71cru.cmd': bat('echo nao') }, (dir, env) => {
+    const raw = (file) => ({ file, args: ['%x%'], windowsVerbatimArguments: false });
+    assert.deepEqual(spawnPlan(['e71cru', '%x%'], { platform: 'linux', env }), raw('e71cru'));
+    for (const name of ['./e71cru', 'sub\\e71cru']) assert.deepEqual(spawnPlan([name, '%x%'], { platform: 'win32', env }), raw(name));
+    withRepo((repo) => {
+      const r = runCapture(runArgs(repo, 'e71cru'), { platform: 'linux', env });
+      assert.equal(r.code, 2, r.line);
+      assert.equal(JSON.parse(r.line).error, 'programa não encontrado: e71cru');
+    });
   });
 });
