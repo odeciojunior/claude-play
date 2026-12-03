@@ -56,7 +56,7 @@ function checkAgainstMap(maxWidth) {
   const r = checkPlan(planText, { planPath });
   const m = buildMap(r.data, r.levels, { maxWidth });
   const state = stateFor(maxWidth);
-  assert.deepEqual(state.waves, m.waves.map((w) => ({ n: w.n, tasks: w.tasks.map((t) => t.n) })));
+  assert.deepEqual(state.waves.map(({ n, tasks }) => ({ n, tasks })), m.waves.map((w) => ({ n: w.n, tasks: w.tasks.map((t) => t.n) })));
   for (const w of m.waves) {
     for (const t of w.tasks) {
       const s = step(state, t.n);
@@ -142,7 +142,7 @@ test('nextAction order', () => {
   assert.deepEqual(nextAction(launched), { action: 'await', steps: [1], agentIds: ['a1'] });
 
   const review = withSteps(approved(s0), { 1: { status: 'review-owed' } });
-  assert.deepEqual(nextAction(review), { action: 'review', step: 1, reviewTier: 'opus' });
+  assert.deepEqual(nextAction(review), { action: 'review', step: 1, steps: [1], reviewTier: 'opus' });
 
   const gate = withSteps(approved(s0), { 1: { status: 'pass' } });
   gate.run.waveGateOwed = 1;
@@ -614,7 +614,7 @@ test('answer value writes the note and returns to pending', () => {
 // Final-fix E7: DEC-206, run presa em onda anterior, entradas manuais antes do portão final.
 test('review action names opus for a gated step whatever the routing reviewTier', () => {
   const c = withSteps(approved(stateFor()), { 1: { status: 'review-owed', gate: true, reviewTier: 'sonnet' } });
-  assert.deepEqual(nextAction(c), { action: 'review', step: 1, reviewTier: 'opus' });
+  assert.deepEqual(nextAction(c), { action: 'review', step: 1, steps: [1], reviewTier: 'opus' });
 });
 
 // Percorre as ondas deixando T3 e T5 retidos e avança até a última onda.
@@ -747,7 +747,7 @@ for (const width of [null, 2]) {
     const text = fs.readFileSync(sb.plan, 'utf8');
     const c = checkPlan(text, { planPath: sb.plan });
     const m = buildMap(c.data, c.levels, { maxWidth: width ?? 4 });
-    assert.deepEqual(state.waves, m.waves.map((w) => ({ n: w.n, tasks: w.tasks.map((t) => t.n) })));
+    assert.deepEqual(state.waves.map(({ n, tasks }) => ({ n, tasks })), m.waves.map((w) => ({ n: w.n, tasks: w.tasks.map((t) => t.n) })));
     for (const w of m.waves) {
       for (const t of w.tasks) {
         const s = state.steps.find((x) => x.n === t.n);
@@ -821,7 +821,7 @@ test('AC2: next in a fresh process returns the next action from the file alone',
   writeJson(sb.state, state);
   r = cli(['next', sb.state, '--json']);
   j = JSON.parse(r.out);
-  assert.deepEqual(j.action, { action: 'review', step: 5, reviewTier: 'opus' });
+  assert.deepEqual(j.action, { action: 'review', step: 5, steps: [5], reviewTier: 'opus' });
 }));
 
 test('AC1: apply refused leaves the file byte-identical', () => withSandbox((sb) => {
@@ -1586,3 +1586,29 @@ test('read --slice refuses an index out of range and --slice with --page', () =>
   assert.equal(cli(['read', sb.state, '--nonce', 'N', '--slice', '0', '--page', '0', '--json']).code, 2);
   assert.equal(cli(['read', sb.state, '--nonce', 'N', '--page', '0', '--json']).code, 0);
 }));
+
+// ---- E73 T2: revisões devidas juntas e suíte da onda ----
+test('E73 AC1: two review-owed steps come together, in order of n', () => {
+  const c = withSteps(approved(stateFor()), { 3: { status: 'review-owed' }, 2: { status: 'review-owed' } });
+  c.steps.reverse();
+  assert.deepEqual(nextAction(c), { action: 'review', step: 2, steps: [2, 3], reviewTier: 'opus' });
+});
+
+test('E73 initState records run.waveTest and the test files of each wave', () => {
+  const r = emitPlan(planText, { planPath });
+  assert.deepEqual(r.errors, []);
+  assert.equal(initState(r.out, { now: NOW }).run.waveTest, null);
+  const out = structuredClone(r.out);
+  out.plan.waveTest = 'node --test {files}';
+  const byN = (n) => out.plan.tasks.find((t) => t.n === n);
+  byN(2).files.test = ['b.test.mjs', 'shared.test.mjs'];
+  byN(3).files.test = ['shared.test.mjs', 'c.test.mjs'];
+  byN(5).files.test = [];
+  byN(4).files.test = [];
+  const s = initState(out, { now: NOW });
+  assert.equal(s.run.waveTest, 'node --test {files}');
+  assert.deepEqual(s.waves.map((w) => w.tasks), [[1], [2, 3, 5], [4], [6]]);
+  assert.deepEqual(s.waves[1].tests, ['b.test.mjs', 'shared.test.mjs', 'c.test.mjs']);
+  assert.deepEqual(s.waves[2].tests, []);
+  assert.deepEqual(s.waves[0].tests, [...new Set(byN(1).files.test)]);
+});

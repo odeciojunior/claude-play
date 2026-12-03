@@ -13,7 +13,7 @@ import { route } from '../lib/routing.mjs';
 import { canon, fnv1a, planDigest } from '../lib/plan-digest.mjs';
 
 export const SCHEMA = 'plan/1';
-const TOP = ['schema', 'id', 'title', 'spec', 'roadmap', 'constraints', 'externalPatterns', 'tasks', 'evidence', 'rulings', 'needsPerson', 'removedTests'];
+const TOP = ['schema', 'id', 'title', 'spec', 'roadmap', 'constraints', 'externalPatterns', 'tasks', 'evidence', 'rulings', 'needsPerson', 'removedTests', 'waveTest'];
 const TASK_FIELDS = ['n', 'title', 'deps', 'files', 'writes', 'score', 'produces', 'consumes', 'covers', 'testFirst', 'checks', 'locks', 'external', 'externalDedupe', 'noCommit'];
 const FILE_KINDS = ['create', 'modify', 'test'];
 const SCORE_KEYS = ['ambiguity', 'reasoning', 'blast', 'verifiability'];
@@ -264,6 +264,8 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
   else if (data.roadmap !== null && !isStr(data.roadmap)) err('field-type', 'roadmap', '"roadmap" deve ser string ou null');
   if (!('constraints' in data)) err('field-missing', 'constraints', 'campo obrigatório "constraints" ausente');
   else if (!isStrList(data.constraints)) err('field-type', 'constraints', '"constraints" deve ser uma lista de strings');
+  // E73: suíte de cada onda; {files} recebe os arquivos de teste das tarefas da onda.
+  if ('waveTest' in data && !(typeof data.waveTest === 'string' && data.waveTest.includes('{files}'))) err('field-type', 'waveTest', '"waveTest" deve ser um comando (string) com o marcador {files}');
   const extra = [];
   if ('externalPatterns' in data) {
     if (!isStrList(data.externalPatterns)) err('field-type', 'externalPatterns', '"externalPatterns" deve ser uma lista de strings');
@@ -667,13 +669,14 @@ export function leanEmit(full) {
     evidence: plan.evidence,
   };
   if (Array.isArray(plan.removedTests) && plan.removedTests.length) lean.removedTests = plan.removedTests;
+  if (plan.waveTest !== undefined) lean.waveTest = plan.waveTest;
   return { tool: full.tool, schema: full.schema, path: full.path, source, plan: lean, digest: planDigest({ plan: lean, source }) };
 }
 
 export function summarizePlan(data) {
   const tasks = data.tasks.map((t) => {
     const r = routeOf(data, t);
-    return { n: t.n, title: t.title, deps: t.deps, tier: r.tier, effort: r.effort, reviewTier: r.reviewTier, external: t.external };
+    return { n: t.n, title: t.title, deps: t.deps, tier: r.tier, effort: r.effort, reviewTier: r.gate ? r.reviewTier : null, external: t.external };
   });
   const evidence = data.evidence.map((e) => ({ ac: e.ac, kind: e.kind, command: e.command }));
   const rulings = Array.isArray(data.rulings) ? data.rulings : [];
@@ -701,7 +704,7 @@ export function formatPlanSummary(s, { lang = 'pt' } = {}) {
   return [
     `## ${L.tasks}`,
     '',
-    mdTable(L.taskCols, s.tasks.map((t) => [t.n, t.title, t.deps.join(', '), t.tier, t.effort, t.reviewTier, t.external])),
+    mdTable(L.taskCols, s.tasks.map((t) => [t.n, t.title, t.deps.join(', '), t.tier, t.effort, t.reviewTier ?? '-', t.external])),
     '',
     `## ${L.evidence}`,
     '',

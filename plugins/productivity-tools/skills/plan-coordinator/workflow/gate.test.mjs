@@ -10,6 +10,7 @@ import { loadPure } from '../../roadmap-release/workflow/load-pure.mjs';
 const COORDINATOR = fileURLToPath(new URL('./coordinator.js', import.meta.url));
 const P = loadPure(COORDINATOR);
 const CAPTURE = fileURLToPath(new URL('../../../scripts/capture.mjs', import.meta.url));
+const TOKEN = '0123456789abcdef';
 
 test('waveGatePasses: exit 0 passes', () => {
   assert.equal(P.waveGatePasses({ exit: 0, failedNames: [] }, null), true);
@@ -49,13 +50,13 @@ test('checkSigned verifies tool, command, nonce and digest', () => {
 });
 
 test('validateArgs accepts a complete launch', () => {
-  const r = P.validateArgs({ plan: '/p/plan.md', state: '/p/progress.json', runToken: 'abc', authorizeExternal: ['plan:T3@0123abcd'], answers: [{ type: 'answer', n: 1 }], test: 'npm test' });
+  const r = P.validateArgs({ plan: '/p/plan.md', state: '/p/progress.json', runToken: TOKEN, authorizeExternal: ['plan:T3@0123abcd'], answers: [{ type: 'answer', n: 1 }], test: 'npm test' });
   assert.equal(r.error, null);
   assert.deepEqual(r.authorizeExternal, ['plan:T3@0123abcd']);
 });
 
 test('validateArgs refuses missing plan, state or runToken', () => {
-  const ok = { plan: '/p/plan.md', state: '/p/progress.json', runToken: 'abc' };
+  const ok = { plan: '/p/plan.md', state: '/p/progress.json', runToken: TOKEN };
   for (const k of ['plan', 'state', 'runToken']) {
     assert.ok(P.validateArgs({ ...ok, [k]: '' }).error, k);
     assert.ok(P.validateArgs({ ...ok, [k]: undefined }).error, k);
@@ -64,13 +65,13 @@ test('validateArgs refuses missing plan, state or runToken', () => {
 });
 
 test('validateArgs refuses plan:T3 without digest with the exact form', () => {
-  const r = P.validateArgs({ plan: 'a', state: 'b', runToken: 'c', authorizeExternal: ['plan:T3'] });
+  const r = P.validateArgs({ plan: 'a', state: 'b', runToken: TOKEN, authorizeExternal: ['plan:T3'] });
   assert.ok(r.error.includes('plan:T3@<8 hex>'), r.error);
-  assert.ok(P.validateArgs({ plan: 'a', state: 'b', runToken: 'c', authorizeExternal: ['gate:G3'] }).error);
+  assert.ok(P.validateArgs({ plan: 'a', state: 'b', runToken: TOKEN, authorizeExternal: ['gate:G3'] }).error);
 });
 
 test('validateArgs restricts answers and test', () => {
-  const ok = { plan: 'a', state: 'b', runToken: 'c' };
+  const ok = { plan: 'a', state: 'b', runToken: TOKEN };
   for (const type of ['answer', 'unblock', 'release', 'hold', 'refuse']) {
     assert.equal(P.validateArgs({ ...ok, answers: [{ type }] }).error, null, type);
   }
@@ -177,4 +178,52 @@ test('waveGatePasses with a cut baseline', () => {
 test('cmdOverCap refuses a command above CMD_CAP', () => {
   assert.deepEqual(P.cmdOverCap('x'.repeat(6001)), { refuse: true, size: 6001 });
   assert.deepEqual(P.cmdOverCap('x'.repeat(6000)), { refuse: false });
+});
+
+// ---- E73: suíte por onda e tamanho do runToken
+const waveState = (over = {}) => ({
+  run: { waveTest: 'node --test {files}', ...over.run },
+  waves: over.waves ?? [
+    { n: 1, tasks: [1, 2], tests: ['tests/a.test.mjs', "tests/it's $& b.test.mjs"] },
+    { n: 2, tasks: [3], tests: ['tests/c.test.mjs'] },
+  ],
+  steps: over.steps ?? [{ n: 1, wave: 1 }, { n: 2, wave: 1 }, { n: 3, wave: 2 }],
+});
+const FULL = 'npm test';
+const WAVE1 = "node --test 'tests/a.test.mjs' 'tests/it'\\''s $& b.test.mjs'";
+
+test('E73 AC3: an intermediate wave runs its suite and the last wave runs the whole command', () => {
+  assert.equal(P.waveGateCmd(waveState(), 1, FULL), WAVE1);
+  assert.equal(P.waveGateCmd(waveState(), 2, FULL), FULL);
+  const twice = waveState({ run: { waveTest: 'a {files} && b {files}' }, waves: [{ n: 1, tests: ['x'] }, { n: 2, tests: [] }] });
+  assert.equal(P.waveGateCmd(twice, 1, FULL), "a 'x' && b 'x'");
+});
+
+test('E73 AC4/C3: without a wave suite, or in a 2.8.0 state, every wave runs the whole command', () => {
+  for (const s of [waveState({ run: { waveTest: null } }), { run: {}, waves: [{ n: 1, tasks: [1] }, { n: 2, tasks: [2] }], steps: [] }, waveState({ waves: [{ n: 1, tasks: [1] }, { n: 2, tasks: [2] }] })]) {
+    for (const w of [1, 2]) assert.equal(P.waveGateCmd(s, w, FULL), FULL);
+  }
+});
+
+test('E73 C2: an intermediate wave with no test file runs the whole command', () => {
+  assert.equal(P.waveGateCmd(waveState({ waves: [{ n: 1, tests: [] }, { n: 2, tests: ['c'] }] }), 1, FULL), FULL);
+});
+
+test('E73: a wave before a gated step runs the whole command, and none stays none', () => {
+  const redo = waveState({ steps: [{ n: 1, wave: 1, gated: true }, { n: 3, wave: 2, gated: true }] });
+  assert.equal(P.waveGateCmd(redo, 1, FULL), FULL);
+  assert.equal(P.waveGateCmd(waveState({ steps: [{ n: 1, wave: 1, gated: true }] }), 1, FULL), WAVE1);
+  assert.equal(P.waveGateCmd(waveState(), 1, 'none'), 'none');
+});
+
+test('E73: a wave suite too long to launch runs the whole command', () => {
+  const many = (n) => waveState({ waves: [{ n: 1, tests: Array.from({ length: n }, (_, i) => `tests/arquivo-de-teste-${i}.test.mjs`) }, { n: 2, tests: ['c'] }] });
+  assert.equal(P.waveGateCmd(many(300), 1, FULL), FULL);
+  assert.notEqual(P.waveGateCmd(many(20), 1, FULL), FULL);
+});
+
+test('E73 C1: validateArgs refuses a short runToken and names progress.mjs token', () => {
+  const ok = { plan: 'a', state: 'b' };
+  for (const runToken of ['abc', 'x'.repeat(15)]) assert.match(P.validateArgs({ ...ok, runToken }).error ?? '', /progress\.mjs token/);
+  assert.equal(P.validateArgs({ ...ok, runToken: 'x'.repeat(16) }).error, null);
 });
