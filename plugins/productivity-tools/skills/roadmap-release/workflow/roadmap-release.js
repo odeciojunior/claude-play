@@ -2240,6 +2240,7 @@ const recordStatus = (E, status, refs, extra) => mergeLock(async () => {
     if (v.data.stopped || v.data.steps.some(s => s.exit !== 0)) break
   }
   const read = await readBack(E, `${E}:status-${status}-read`, 'Plan', INTWT, absFolder, piece)
+  CHECKERS[E] = parseCli(read?.brief)?.result?.checker || CHECKERS[E]
   if (!results || !read) { holdUnconfirmed(E, x, []); return { ok: false, failures: [!results ? 'null record agent' : 'null re-read agent'], head: null, cuts: rc.cuts } }
   const v = recordVerdict({ expected: rc.commands, results, read, E, word: status, piece, blockedStatus: STATUSES.blocked })
   const failures = rc.commands.length ? v.failures : v.failures.filter(f => f !== 'the record agent ran no command')
@@ -3089,7 +3090,7 @@ ${NO_ASK}`,
       human.push(...missingFrom(human, impl.humanInputs, humanKey))
       if (impl.concerns) out.concerns.push(`T${t.n}: ${impl.concerns}`)
       if (authorizedExt && impl.status === 'BLOCKED') recordRun(t, 'BLOCKED')
-      if (impl.status === 'BLOCKED') return fail('conteudo', `task ${t.n} BLOCKED: ${impl.summary}${authorizedExt ? `; its launch mark stays open: before running again add \`${confirmedNotRun(t.n)}\` if the effect did not start` : ''}`)
+      if (impl.status === 'BLOCKED') return fail('conteudo', `${[...out.concerns.filter(c => /: name:/.test(c)), ''].join('; ')}task ${t.n} BLOCKED: ${impl.summary}${authorizedExt ? `; its launch mark stays open: before running again add \`${confirmedNotRun(t.n)}\` if the effect did not start` : ''}`)
       if (authorizedExt && impl.status === 'NEEDS_HUMAN') return stopForPerson(t, impl)
       if (impl.status === 'DONE' || impl.status === 'DONE_WITH_CONCERNS') {
         if (authorizedExt) recordRun(t, impl.status)  // the implementer reports the effect done: true even if a review rejects the task later
@@ -3110,6 +3111,7 @@ ${NO_ASK}`,
       if (o.command === 'pairs' && o.task === task) { if (o.pair === true) gap = ''; break }
     }
     if (gap) return fail('conteudo', `${gap}. A rerun takes the task as done and skips this check: ${authorizedExt || awaitingPerson.includes(t.n) ? `ask the owner, as its effect or wait marks count as done` : `first drop its commits, keeping the review log: git -C "${wt}" rebase --onto ${start} <last task commit> ${br}`}`)
+    if (!t.external && /^medição/.test(t.testFirst?.exempt) && asList(impl.checks).some(c => captureLine(c.output)?.lines === 0)) return fail('conteudo', `task ${t.n}: measurement with zero lines`)
     const cur = { summary: impl.summary, checks: impl.checks || [] }  // refreshed by each fix so the reviewer sees real output
     let lastR = null
     const tr = CFG.taskReview || {}, TR = { restricted: tr.restricted === true }

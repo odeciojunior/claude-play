@@ -11,7 +11,7 @@ import { commitTrailerOf } from '../scripts/preflight.mjs';
 import { canon, fnv1a, sliceEnvelopes, MAX_COPY_BYTES, utf8Length, commandDigest } from '../../../lib/plan-digest.mjs';
 import { truthDivergences, buildRead } from '../scripts/verify-run.mjs';
 import { gitBash } from '../../../scripts/git-bash.mjs';
-import { SRC, run, B1, B2, SB, GATES, gm, FULL, card, makeJournal, PURE_X, TOOL_PATH, specEmitOf, OLD_DEFAULT_PLAN, scoreFor, planLoadOf, np, specLoadOk, ruling, specWith, seenDecisions, SHQ_VALUE, SHQ_SKIP, shqValue, ratifiedDecisions, cliJson, verifyArg, promptCommands, plain, signedOut, groupStdout, checkStdout, reportOf, sliceStdout, readStdout, makeRecordMock, discStdout, nonceOf, discSlices, isDisc, CAP_LINE, unshq, captureLine, withCapture, LINE_CMD, exec, planEmitOf } from './fixtures/flow-exec.mjs';
+import { SRC, run, B1, B2, SB, GATES, gm, FULL, card, makeJournal, PURE_X, TOOL_PATH, specEmitOf, OLD_DEFAULT_PLAN, scoreFor, planLoadOf, np, specLoadOk, ruling, specWith, seenDecisions, SHQ_VALUE, SHQ_SKIP, shqValue, ratifiedDecisions, cliJson, verifyArg, promptCommands, plain, signedOut, groupStdout, checkStdout, reportOf, sliceStdout, readOf, readStdout, makeRecordMock, discStdout, nonceOf, discSlices, isDisc, CAP_LINE, unshq, captureLine, withCapture, LINE_CMD, exec, planEmitOf } from './fixtures/flow-exec.mjs';
 
 // E41 B2 T2: the measure prompts hand the agent one capture line per gate, with a safe nonce and the command quoted for the shell.
 test('E41 B2 T2: a gate with a space in the name and a single quote in the command gets a capture line with a safe nonce and a shq command', async () => {
@@ -7044,4 +7044,59 @@ test('E87 AC1: a correção da revisão que muda outra tarefa mantém a autoriza
   });
   assert.ok(x.labels.includes('E1:plan-fix1'));
   e87Kept(x);
+});
+
+// ---- E91: stops and checks report what happened
+const e91Stop = (first) => exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan([tk(1, false), tk(2, false)], (l) => (
+  l === 'E1:t1:impl' ? { checks: [{ command: 'x', output: 'y', exit: 0 }], summary: 's', ...first }
+    : l === 'E1:t2:impl' ? { status: 'BLOCKED', summary: 'cannot', checks: [], ...(first.concerns ? { concerns: 'name: x -> y' } : {}) } : undefined)) });
+
+test('E91 AC1: the name violations of every task come grouped before the BLOCKED', async () => {
+  const { r } = await e91Stop({ status: 'DONE_WITH_CONCERNS', concerns: 'name: a.mjs -> b.mjs' });
+  assert.equal(r.results[0].failKind, 'conteudo');
+  assert.match(r.results[0].error, /^T1: name: a\.mjs -> b\.mjs; T2: name: x -> y; task 2 BLOCKED: cannot/);
+});
+
+test('E91 C1: without a name concern the BLOCKED message is the usual one', async () => {
+  const { r } = await e91Stop({ status: 'DONE' });
+  assert.match(r.results[0].error, /^task 2 BLOCKED: cannot/);
+});
+
+test('E91 AC4: a stop before the docs stage still sends the roadmap checker result to the report', async () => {
+  const { r, calls, labels } = await e91Stop({ status: 'DONE' });
+  assert.equal(r.results[0].merged, false);
+  assert.ok(!labels.some((l) => /:docs/.test(l)), 'stopped before the docs stage');
+  const sent = JSON.parse(/errors, warnings, folder, stale\): (\{.*\}); do not run/.exec(calls.find((c) => c.label === 'report').prompt)[1]);
+  const checker = readOf({ deliverable: 'E1' }, makeRecordMock(() => [card('E1')]).read('E1')).brief.result.checker;
+  assert.deepEqual(sent, { E1: checker });
+});
+
+const e91Load = (testFirst) => {
+  const emit = planEmitOf({ id: 'E1', roadmap: 'docs/plans/roadmap-x/', tasks: [{ n: 1, title: 't', files: { create: [], modify: ['a.js'], test: [] }, score: scoreFor({ tier: 'sonnet' }), testFirst }],
+    evidence: [{ ac: 'AC1', kind: 'test', command: 'npm test -- a', testRef: null, blq: null, external: false, externalDedupe: null }] });
+  return { checkExit: 0, checkStdout: '{}', emitExit: 0, emitStdout: JSON.stringify(emit), blob: B1, head: 'a1', clean: true };
+};
+const e91Line = (seq, exit, lines) => ({ command: 'node --test x', exit, output: signedOut({ tool: 'capture', nonce: `${TF_PRE}${seq}`, task: 'E1-T1', cmdDigest: commandDigest({ argv: ['node', '--test', 'x'] }), exit, bytes: 0, sha256: '0', lines, path: 'p', stderrBytes: 0, stderrSha256: '0', stderrPath: 'q' }) });
+const e91Measure = (testFirst, checks) => exec({ cards: [card('E1')], deliverables: ['E1'],
+  over: (l) => (l === 'E1:plan-load1' ? e91Load(testFirst) : l === 'E1:t1:impl' ? { status: 'DONE', summary: 's', checks } : undefined) });
+const MEASURE = { exempt: 'medição: conta os registros' };
+
+test('E91 AC2: a measurement task whose capture line has zero lines fails before the reviews', async () => {
+  const { r, labels } = await e91Measure(MEASURE, [e91Line(1, 0, 3), e91Line(2, 0, 0)]);
+  assert.equal(r.results[0].merged, false);
+  assert.equal(r.results[0].failKind, 'conteudo');
+  assert.equal(r.results[0].error, 'task 1: measurement with zero lines');
+  assert.ok(!labels.includes('E1:t1:spec1'));
+});
+
+test('E91 AC2/C2: a measurement with lines, one without a capture line and a task that is not a measurement go on', async () => {
+  for (const [why, testFirst, checks] of [
+    ['measurement with lines', MEASURE, [e91Line(1, 0, 3)]],
+    ['measurement without a capture line', MEASURE, [{ command: 'x', output: '', exit: 0 }]],
+    ['other exemption', { exempt: 'verificação: só roda a suíte' }, [e91Line(1, 0, 0)]],
+    ['test-first task', true, [e91Line(1, 1, 5), e91Line(2, 0, 0)]],
+  ]) {
+    const { r } = await e91Measure(testFirst, checks);
+    assert.equal(r.results[0].merged, true, `${why}: ${r.results[0].error}`);
+  }
 });
