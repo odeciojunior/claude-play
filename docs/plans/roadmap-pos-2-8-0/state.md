@@ -1,7 +1,8 @@
-Estratégia v1.8 -- 2026-12-03
+Estratégia v1.9 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Roadmap encerrado na v1.8: abrir o próximo roadmap com a divisão do roadmap-release.js por workflow() como primeiro card (DEC-056) e a lista pending como fonte. Runs: dono. Approves: dono. Depends on: -.
+1. E101: outPath no run.json, ruling duplicada no add-decision e varredura que segue link, fora do roadmap-release.js (DEC-063). Runs: executor. Approves: -. Depends on: -.
+2. Publicar a 2.10.2 sob as condições da DEC-064. Runs: executor. Approves: delegado. Depends on: item 1.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -36,6 +37,7 @@ Estratégia v1.8 -- 2026-12-03
 | E98 | publicado | `e98-release`, `7284f08`, `8edbac1` | - |
 | E99 | publicado | `docs/plans/pos-2-8-0-E99/spec.md`, `44daa23`, `43c2272`, `b94f026` | - |
 | E100 | publicado | `e100-runner`, `02eda7f`, `8edbac1` | - |
+| E101 | nao-iniciado | - | Escrever spec e plano |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |

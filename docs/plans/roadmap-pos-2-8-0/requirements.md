@@ -116,4 +116,7 @@
 | REQ-111 | O gate por card roda o G1 inteiro num container Linux local, e o G1 no Windows roda no fim de cada fase e na publicação | constraint | SRC-12, DEC-037 | E100 | coberto |
 | REQ-112 | Os testes passam no Linux, com causa registrada para cada falha corrigida ou pulada por plataforma | functional | SRC-12, DEC-037 | E100 | coberto |
 | REQ-113 | A medida antecipada do roadmap-release consulta o run-record baseline antes de medir | functional | SRC-11, DEC-031, DEC-049, DEC-051 | E99 | fora-de-escopo: DEC-049: sai do E99 pela folga do .js; volta num card depois da divisão do .js (DEC-023) |
+| REQ-114 | O run.json commitado não leva o outPath local dos gates do baseline | constraint | DEC-063 | E101 | coberto |
+| REQ-115 | add-decision --act não duplica ruling já gravada sem marca, inclusive a cortada pela 2.9.0 | functional | DEC-063 | E101 | coberto |
+| REQ-116 | A varredura de pt-evidence não apaga fora da pasta ao encontrar um link | constraint | DEC-059, DEC-063 | E101 | coberto |
 <!-- /roadmap:requirements -->
