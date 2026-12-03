@@ -152,3 +152,10 @@ test('E34: SKILL.md, operator.md and config.md document the 524.288-byte (512 Ki
     assert.match(text, /not found/i, `${name} cites not found`);
   }
 });
+
+test('E74: SKILL.md says how to run from the development tree', () => {
+  const line = skillMd.split('\n').find((l) => l.includes('--plugin-dir'));
+  assert.ok(line, 'SKILL.md cites --plugin-dir');
+  assert.match(line, /claude --plugin-dir <repo>\/plugins\/productivity-tools/);
+  assert.match(line, /instead of the cached one/);
+});

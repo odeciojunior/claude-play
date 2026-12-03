@@ -1,0 +1,10 @@
+[
+  {"name":"G2","cmd":"node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/productivity-tools"},
+  {"name":"G3","cmd":"node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/marketplace-tools","paths":["^plugins/marketplace-tools/"]},
+  {"name":"G4","cmd":"claude plugin validate ."},
+  {"name":"G5","cmd":"node plugins/productivity-tools/scripts/embed.mjs --check plugins/productivity-tools/skills/roadmap-tracker/scripts/check-roadmap.mjs plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator.js plugins/productivity-tools/scripts/fixtures/plan-tool/workflow-copy.js","paths":["^plugins/productivity-tools/lib/"]},
+  {"name":"G6","cmd":"claude plugin validate plugins/productivity-tools"},
+  {"name":"G7","cmd":"node --test \"plugins/**/!(*agy*).test.mjs\" \".claude/hooks/*.test.mjs\""},
+  {"name":"G8","cmd":"node --test \"plugins/**/*.test.mjs\" \".claude/hooks/*.test.mjs\"","paths":["^plugins/productivity-tools/(lib|scripts|agents)/","^plugins/productivity-tools/skills/(roadmap-release|plan-coordinator)/(workflow|scripts)/","^plugins/productivity-tools/skills/roadmap-tracker/scripts/","agy[^/]*$"],"replaces":"G7"},
+  {"name":"G9","cmd":"node --test \"tools/measure/**/*.test.mjs\"","paths":["^tools/measure/"]}
+]
