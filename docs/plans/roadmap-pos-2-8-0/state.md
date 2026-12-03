@@ -37,7 +37,7 @@ Estratégia v1.9 -- 2026-12-03
 | E98 | publicado | `e98-release`, `7284f08`, `8edbac1` | - |
 | E99 | publicado | `docs/plans/pos-2-8-0-E99/spec.md`, `44daa23`, `43c2272`, `b94f026` | - |
 | E100 | publicado | `e100-runner`, `02eda7f`, `8edbac1` | - |
-| E101 | nao-iniciado | - | Escrever spec e plano |
+| E101 | spec | `docs/plans/pos-2-8-0-E101/spec.md` | Escrever spec e plano |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -70,6 +70,7 @@ Estratégia v1.9 -- 2026-12-03
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | volta/productivity-tools-2.10.1 | viva | No remoto; volta da 2.10.0: conteúdo de 8edbac1 (2.9.0) numerado 2.10.1, G1 verde em 39c3544 |
 | release/pos-2.8.0 | viva | Só local (DEC-053); 2.9.0 de 8edbac1 e 2.10.0 de b94f026; igual a main depois do fecho; apagar ao abrir o próximo roadmap |
+| e101-patch | viva | E101: patch das lacunas do fecho, sem mudar roadmap-release.js, coordinator.js, lib nem agentes (DEC-063) |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |

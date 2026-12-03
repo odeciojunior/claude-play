@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E101 | E101 spec started no branch e101-patch | `a4645a1` |
 | 2026-12-03 | - | strategy v1.9: reabre com a fase E (E101), absorve DEC-063 e DEC-064, decididas pelo delegado opus (111595 tokens) | `docs/plans/2026-11-30-roadmap-pos-2-8-0.md` |
 | 2026-12-03 | E97 | E97 criteria compared: none changed (AC1 G1 326 s, AC2 DEC-060, AC3 cache 2.10.0, AC4 issues DEC-061) | `b94f026` |
 | 2026-12-03 | - | strategy v1.8: fecha a fase D e o roadmap; absorve DEC-052 a DEC-061; aprovada pelo delegado (opus) | `docs/plans/2026-11-30-roadmap-pos-2-8-0.md` |
