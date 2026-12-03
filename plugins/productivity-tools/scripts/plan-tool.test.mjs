@@ -486,6 +486,43 @@ test('internal task with testFirst true -> no external-test-first', () => {
   assert.equal(r.errors.find((e) => e.code === 'external-test-first' && e.ref === 'T1'), undefined);
 });
 
+test('E87 AC4: testFirst true sem teste em files.test -> test-first-no-test na ref da tarefa', () => {
+  const r = check(mutate((d) => {
+    assert.equal(d.tasks[0].testFirst, true);
+    d.tasks[0].files.test = [];
+  }));
+  const e = find(r, 'test-first-no-test');
+  assert.ok(e, 'test-first-no-test ausente');
+  assert.equal(e.ref, 'T1');
+  assert.match(e.message, /"files\.test"/);
+  assert.match(e.message, /exempt/);
+});
+
+test('E87 AC4: testFirst true com teste listado -> sem test-first-no-test', () => {
+  const r = check(mutate((d) => {
+    assert.equal(d.tasks[0].testFirst, true);
+    assert.ok(d.tasks[0].files.test.length);
+  }));
+  assert.equal(find(r, 'test-first-no-test'), undefined);
+});
+
+test('E87 AC4: tarefa isenta sem teste -> sem test-first-no-test', () => {
+  const r = check(mutate((d) => {
+    d.tasks[0].files.test = [];
+    d.tasks[0].testFirst = { exempt: 'verificação: só roda a suíte' };
+  }));
+  assert.equal(find(r, 'test-first-no-test'), undefined);
+});
+
+test('E87 C4: testFirst true com noCommit true e nenhum arquivo -> test-first-no-test', () => {
+  const r = check(mutate((d) => {
+    d.tasks[0].files = { create: [], modify: [], test: [] };
+    d.tasks[0].noCommit = true;
+    d.tasks[0].testFirst = true;
+  }));
+  assert.equal(find(r, 'test-first-no-test').ref, 'T1');
+});
+
 test('evidence-kind-differs and evidence-command-differs', () => {
   assert.equal(find(check(mutate((d) => (d.evidence[0].kind = 'smoke'))), 'evidence-kind-differs').ref, 'AC1');
   assert.equal(find(check(mutate((d) => (d.evidence[0].command = 'node --test tests/other.test.mjs'))), 'evidence-command-differs').ref, 'AC1');
