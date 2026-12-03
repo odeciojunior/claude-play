@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E91 | E91 spec e plano commitados; execução iniciada | `98a4db6` |
 | 2026-12-03 | E91 | E91 spec started no branch e91-medida | `a312978` |
 | 2026-12-03 | E90 | branch e90-revisao deleted (merged at `a312978`) | `a312978` |
 | 2026-12-03 | E90 | Tokens de subagentes informados pela ferramenta: spec 108985, plano 170602, implementação 286604, revisão 159860, correções 237451; total 963502 | `docs/plans/pos-2-8-0-E90/plan.md` |
