@@ -256,6 +256,69 @@ test('runPreflight reads settings from CLAUDE_CONFIG_DIR when given', () => {
   assert.ok(runPreflight(dir, { home, ref: 'rel' }).missingRules.length > 0);
 });
 
+// E88: preflight over a repository whose user, project and local settings define attribution.commit (omitted when undefined).
+function trailerRun({ user, project, local, releaseCfgOnRef = true, treeCfg } = {}) {
+  const { root, dir } = repoWithRoadmap(releaseCfgOnRef);
+  const cfgDir = mkdtempSync(join(tmpdir(), 'cc-'));
+  mkdirSync(join(root, '.claude'), { recursive: true });
+  for (const [file, commit] of [[join(cfgDir, 'settings.json'), user], [join(root, '.claude', 'settings.json'), project], [join(root, '.claude', 'settings.local.json'), local]]) {
+    if (commit !== undefined) writeFileSync(file, JSON.stringify({ attribution: { commit } }));
+  }
+  if (treeCfg !== undefined) writeFileSync(join(dir, 'release.config.json'), treeCfg);
+  const r = runPreflight(dir, { home: mkdtempSync(join(tmpdir(), 'home-')), configDir: cfgDir, ref: releaseCfgOnRef ? 'rel' : null });
+  return { ...r, trailerWarnings: r.warnings.filter((w) => w.startsWith('attribution.commit')) };
+}
+const EMPTY_TRAILER = 'attribution.commit is empty in the settings: the workflow still adds its default commit trailer';
+
+test('E88 AC3: trailer is attribution.commit with local over project over user', () => {
+  assert.equal(trailerRun({ user: 'U: u' }).trailer, 'U: u');
+  assert.equal(trailerRun({ user: 'U: u', project: 'P: p' }).trailer, 'P: p');
+  assert.equal(trailerRun({ user: 'U: u', project: 'P: p', local: 'L: l' }).trailer, 'L: l');
+  assert.equal(trailerRun({ user: 'U: u', local: 7 }).trailer, 'U: u');
+});
+
+test('E88 C4: a two-line attribution.commit comes out whole', () => {
+  const two = 'Co-Authored-By: Harness <h@example.invalid>\nHarness-Ref: abc';
+  const r = trailerRun({ project: two });
+  assert.equal(r.trailer, two);
+  assert.deepEqual(r.trailerWarnings, []);
+});
+
+test('E88 AC3: without attribution.commit the trailer is null with no warning', () => {
+  const r = trailerRun();
+  assert.strictEqual(r.trailer, null);
+  assert.deepEqual(r.trailerWarnings, []);
+});
+
+test('E88 AC3: an empty attribution.commit in the winning settings gives null and a warning', () => {
+  const r = trailerRun({ user: 'U: u', local: '' });
+  assert.strictEqual(r.trailer, null);
+  assert.deepEqual(r.trailerWarnings, [EMPTY_TRAILER]);
+  assert.equal(trailerRun({ user: '', project: 'P: p' }).trailer, 'P: p');
+});
+
+test('E88 AC3: the trailer is given even when the preflight has errors', () => {
+  const r = trailerRun({ user: 'U: u', releaseCfgOnRef: false, treeCfg: '{ not json' });
+  assert.ok(r.errors.length > 0);
+  assert.equal(r.trailer, 'U: u');
+});
+
+test('E88: a generated config whose declared locks no gate cites warns that gates run unlocked', () => {
+  const unlocked = (cfg) => {
+    const { dir } = repoWithRoadmap(false);
+    writeFileSync(join(dir, 'release.config.json'), JSON.stringify(cfg));
+    const r = runPreflight(dir, { home: mkdtempSync(join(tmpdir(), 'home-')), configDir: mkdtempSync(join(tmpdir(), 'cfg-')) });
+    assert.deepEqual(r.errors, []);
+    return r.warnings.filter((w) => w.includes('cited by no gate'));
+  };
+  const noGate = { ...good(), generated: true, locks: ['db', 'port'], gates: [{ name: 'lint', cmd: 'npm run lint', kind: 'exit' }] };
+  assert.deepEqual(unlocked(noGate), ['locks of the generated release.config.json (db, port) are cited by no gate in needsLock, so gates run unlocked at the maxParallel in use: add needsLock to each gate that uses one']);
+  assert.deepEqual(unlocked({ ...noGate, gates: [{ ...noGate.gates[0], needsLock: [] }] }).length, 1);
+  assert.deepEqual(unlocked({ ...good(), generated: true }), [], 'a gate cites a lock');
+  assert.deepEqual(unlocked({ ...noGate, locks: [] }), [], 'no lock declared');
+  assert.deepEqual(unlocked({ ...noGate, generated: false }), [], 'reviewed config');
+});
+
 test('I4: Bash(node:*) is always required, and a narrower node rule does not cover it', () => {
   assert.ok(requiredRules(good()).includes('Bash(node:*)'));
   const cfg = { ...good(), gates: [{ name: 'u', cmd: 'node --test', kind: 'tests' }] };
@@ -956,10 +1019,60 @@ test('E10 AC1: data has no wtRoot, pendingDecisions is a list, and the always-pr
   assert.ok(!('wtRoot' in d));
   assert.ok(Array.isArray(d.pendingDecisions));
   assert.deepEqual(d.pendingDecisions.map((p) => p.id), ['DEC-002']);
-  for (const f of ['repo', 'today', 'roadmapDir', 'roadmapSlug', 'strategy', 'checker', 'checkerExists', 'integrationBranch', 'releaseBranch', 'target', 'targetExists', 'readFrom', 'deliverableStatuses', 'integratedStatuses', 'discardedStatus', 'blockedStatus', 'language', 'cards', 'blockers', 'donot', 'pendingDecisions']) assert.ok(f in d, f);
+  for (const f of ['repo', 'today', 'roadmapDir', 'roadmapSlug', 'strategy', 'checker', 'checkerExists', 'integrationBranch', 'releaseBranch', 'target', 'targetExists', 'readFrom', 'deliverableStatuses', 'integratedStatuses', 'discardedStatus', 'blockedStatus', 'language', 'cards', 'blockers', 'donot', 'pendingDecisions', 'mergePush']) assert.ok(f in d, f);
   for (const c of d.cards) for (const f of ['id', 'title', 'phase', 'track', 'priority', 'deps', 'reqs', 'critical', 'criticalMissing', 'status', 'mergeCommit', 'mergeFound', 'mergeSha', 'onTarget', 'onTargetEvidence', 'acceptance', 'acceptanceOmitted']) assert.ok(f in c, `${c.id}.${f}`);
   assert.equal(d.readFrom, 'alvo');
   assert.deepEqual(disc(root).pendingDecisions, []);
+});
+
+// E88: the fixture repo with mergePushDecision = key (omitted when undefined) and the given decision rows [id, text, status].
+const FIXED_SENTENCE = 'the report keeps the fixed merge and push sentence';
+function mergeRepo(key, rows) {
+  const row = ([id, text, status]) => `| ${id} | 2026-01-02 | E2 | ${text} | - | - | - | SRC-01 | ${status} |`;
+  const repo = discRepo((name, text) => {
+    if (name === 'roadmap.config.json' && key !== undefined) return JSON.stringify({ ...JSON.parse(text), mergePushDecision: key });
+    if (name === 'decisions.md' && rows) return text.replace(/^\| DEC-001 \|.*$/m, rows.map(row).join('\n'));
+    return text;
+  });
+  writeFileSync(join(repo.dir, 'release.config.json'), JSON.stringify({ ...good(), locks: [], gates: [{ name: 'lint', cmd: 'npm run lint', kind: 'exit' }] }));
+  return repo;
+}
+const mergeWarnings = (dir) => {
+  const r = runPreflight(dir, { home: mkdtempSync(join(tmpdir(), 'home-')), configDir: mkdtempSync(join(tmpdir(), 'cfg-')) });
+  assert.deepEqual(r.errors, []);
+  return r.warnings.filter((w) => w.startsWith('mergePushDecision'));
+};
+
+test('E88 AC2: discover gives the decision named by mergePushDecision as "<id>: <text>"', () => {
+  const { root, dir } = mergeRepo('DEC-001');
+  assert.equal(disc(root).mergePush, 'DEC-001: Sharing ships in piece 2, after editing');
+  assert.deepEqual(mergeWarnings(dir), []);
+});
+
+test('E88 C2: a superseded mergePushDecision follows to the decision in force', () => {
+  const { root, dir } = mergeRepo('DEC-001', [['DEC-001', 'Owner merges', 'superseded by DEC-002'], ['DEC-002', 'The delegate pushes', 'superseded by DEC-003'], ['DEC-003', 'The delegate merges and pushes', 'in-force']]);
+  assert.equal(disc(root).mergePush, 'DEC-003: The delegate merges and pushes');
+  assert.deepEqual(mergeWarnings(dir), []);
+});
+
+test('E88 C3: an absent, pending, malformed or cyclic mergePushDecision gives an empty mergePush and a warning', () => {
+  const cases = [
+    ['DEC-009', undefined],
+    ['DEC-001', [['DEC-001', 'Owner merges', 'pending']]],
+    ['the owner', undefined],
+    ['DEC-001', [['DEC-001', 'a', 'superseded by DEC-002'], ['DEC-002', 'b', 'superseded by DEC-001']]],
+  ];
+  for (const [key, rows] of cases) {
+    const { root, dir } = mergeRepo(key, rows);
+    assert.equal(disc(root).mergePush, '', key);
+    assert.deepEqual(mergeWarnings(dir), [`mergePushDecision ${key} has no decision in force on the roadmap: ${FIXED_SENTENCE}`]);
+  }
+});
+
+test('E88 AC2: without mergePushDecision mergePush is empty with no warning', () => {
+  const { root, dir } = mergeRepo(undefined);
+  assert.equal(disc(root).mergePush, '');
+  assert.deepEqual(mergeWarnings(dir), []);
 });
 
 test('E10 R12: acceptance is empty with acceptanceOmitted for an integrated or discarded card only', () => {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPure } from './load-pure.mjs';
 
-const { cleanSlug, selectDeliverables, isUnfinished, onTargetEffective } = loadPure();
+const { cleanSlug, selectDeliverables, isUnfinished, onTargetEffective, maxPar } = loadPure();
 const statuses = { onBranch: 'na-branch', integrated: ['integrada', 'publicada'], blocked: 'bloqueada', discarded: 'descartada' };
 const card = (id, o = {}) => ({ id, phase: 'p1', track: 't', priority: 'P1', deps: [], status: 'planejada', onTarget: false, mergeFound: false, mergeSha: '', ...o });
 const run = (cards, o = {}) => selectDeliverables({ cards, statuses, selector: 'next', ...o });
@@ -139,4 +139,34 @@ test('item 2: onTargetEffective trusts onTarget only for finished or on-branch s
   assert.equal(onTargetEffective({ onTarget: true, mergeFound: false, status: 'na-branch' }, statuses), true);
   assert.equal(onTargetEffective({ onTarget: true, mergeFound: true, status: 'executando' }, statuses), true);
   assert.equal(onTargetEffective({ onTarget: false, mergeFound: false, status: 'integrada' }, statuses), false);
+});
+
+test('E88 AC1: a generated config with declared locks is not forced to maxParallel 1', () => {
+  const c = { generated: true, locks: ['db'] };
+  assert.equal(maxPar(c, {}), 3);
+  assert.equal(maxPar({ ...c, maxParallel: 5 }, {}), 5);
+  assert.equal(maxPar({ ...c, maxParallel: 5 }, { maxParallel: 2 }), 2);
+});
+
+test('E88 C1: a generated config without locks stays at 1 unless parallelOk is in the args', () => {
+  for (const c of [{ generated: true, locks: [] }, { generated: true }]) {
+    assert.equal(maxPar(c, {}), 1);
+    assert.equal(maxPar(c, { maxParallel: 4 }), 1);
+    assert.equal(maxPar({ ...c, maxParallel: 4 }, {}), 1);
+    assert.equal(maxPar(c, { parallelOk: 'true', maxParallel: 4 }), 1);
+    assert.equal(maxPar({ ...c, maxParallel: 5 }, { parallelOk: true, maxParallel: 4 }), 4);
+    assert.equal(maxPar({ ...c, maxParallel: 5 }, { parallelOk: true }), 3);
+  }
+});
+
+test('E88 AC1: without generated the args win over the config, default 3, and a bad value falls to 3', () => {
+  assert.equal(maxPar({ maxParallel: 5 }, { maxParallel: 2 }), 2);
+  assert.equal(maxPar({ maxParallel: 5 }, {}), 5);
+  assert.equal(maxPar({ generated: false }, {}), 3);
+  for (const bad of [0, -1, 1.5, '2']) {
+    assert.equal(maxPar({}, { maxParallel: bad }), 3);
+    assert.equal(maxPar({ maxParallel: bad }, {}), 3);
+    assert.equal(maxPar({ generated: true, locks: ['db'] }, { maxParallel: bad }), 3);
+    assert.equal(maxPar({ generated: true }, { parallelOk: true, maxParallel: bad }), 3);
+  }
 });

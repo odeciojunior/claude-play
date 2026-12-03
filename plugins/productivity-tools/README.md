@@ -99,6 +99,7 @@ The skills of this plugin can also be used on Google Antigravity. `<version>` be
   - the E83 changes of the plan coordinator (git calls with `-C` in the review prompts, `--brief` on the `CAPTURE:` line, the capture JSON line passed whole to the reviewer, the step and working tree review packages in `.pt-review/`, the diff of the `noCommit` steps for the final reviewer) were not ported to `coordinator-agy.py` (C3a, DEC-004).
   - in agy, a delivery note that starts with `executor:` still turns off the reuse of spec and plan, the prep is neither written by `run-record.mjs prep` nor built from the baseline in force (the `.js` builds it from that baseline in `run-record approve` and writes it by `prep` only in the progress prompt when both reviews are skipped, so nothing records it after the last merge of a run), and the baseline shown to the agent has no capture log path (E86); this half of the pair was not ported (DEC-004).
   - in agy, the authorization of a committed task that did not change still falls when the plan fingerprint changes, because `roadmap-release-agy.py` does not call `rebindCommitted` (E87); this half of the pair was not ported (DEC-004). The `test-first-no-test` check of `plan-tool.mjs` already applies in agy.
+  - in agy, the final report keeps the fixed merge and push sentence (`roadmap-release-agy.py`) and does not read `mergePushDecision`, and `args.trailer` is used without the safety rule of the `.js` (E88); this half of the pair was not ported (DEC-004).
 
 ## License
 

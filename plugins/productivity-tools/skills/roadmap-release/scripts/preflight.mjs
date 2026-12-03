@@ -448,6 +448,31 @@ function readPendingDecisions(texts, warnings) {
   }
 }
 
+// The decision named by mergePushDecision of roadmap.config.json, following "superseded by" up to the one in force, as
+// "<id>: <text>"; else ''. A key with no decision in force is a warning. It only feeds a sentence of the final report.
+export function mergePushOf(texts, warnings) {
+  const key = texts?.config?.mergePushDecision;
+  if (key === undefined) return '';
+  try {
+    const vocab = texts.config.vocab || {};
+    const { rows } = parseRoadmapTexts({ strategy: texts.strategy, files: texts.files }).blocks.decisions.decisions;
+    let id = key;
+    // One hop per row at most: a cycle of "superseded by" ends here.
+    for (let hop = 0; hop <= rows.length; hop += 1) {
+      const row = rows.find((r) => r[0] === id);
+      if (!row) break;
+      const status = String(row[8] || '');
+      if (status === vocab.decisionInForce) return `${id}: ${row[3]}`;
+      if (!vocab.decisionSupersededBy || !status.startsWith(vocab.decisionSupersededBy)) break;
+      id = (status.match(/DEC-\d+/) || [])[0];
+    }
+  } catch (e) {
+    warnings.push(`mergePushDecision ${key} not read: ${e.message}`);
+  }
+  warnings.push(`mergePushDecision ${key} has no decision in force on the roadmap: the report keeps the fixed merge and push sentence`);
+  return '';
+}
+
 function readRef(root, ref, relFile) {
   try {
     return execFileSync('git', ['show', `${ref}:${relFile}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -587,6 +612,7 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix } = {}
     blockers: parsed.blocks.state.blockers.rows.map((r) => ({ id: r[0] || '', text: r[1] || '', affects: idsIn(r[2], /\bE\d+\b/g) })),
     donot: parsed.blocks.state.donot.items,
     pendingDecisions: readPendingDecisions(texts, warnings),
+    mergePush: mergePushOf(texts, warnings),
   };
   return data;
 }
@@ -608,6 +634,23 @@ function configDivergence(root, ref, refCfg, treeCfg, base) {
     if (behind) line += `; ${ref} is ${behind} commits behind ${base}; fast-forward it to take the working-tree config`;
   }
   return line;
+}
+
+// The trailer reaches a shell command and agent prompts, and settings can be versioned in the target repository. So only lines of the
+// git trailer shape "Token: value" pass, without control characters, double quotes (straight or typographic), dollar, backtick or
+// backslash. The same rule as the one roadmap-release.js applies to args.trailer: change both together.
+const TRAILER_MAX_CHARS = 500;
+const TRAILER_SHAPE = /^([\w-]+: [^"$\x60\\\x00-\x1f“-„]+(\r?\n|$))+$/;
+
+// Commit trailer of the settings: attribution.commit of the last one that defines it as text; null when none does.
+// An empty text (attribution off) or a text outside the rule above is also null, with a warning, because the workflow then adds its default trailer.
+export function commitTrailerOf(settings, warnings) {
+  const commit = settings.map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
+  if (commit === undefined) return null;
+  if (commit.trim() === '') warnings.push('attribution.commit is empty in the settings: the workflow still adds its default commit trailer');
+  else if (commit.length > TRAILER_MAX_CHARS || !TRAILER_SHAPE.test(commit)) warnings.push(`attribution.commit is not a safe commit trailer (every line "Token: value", at most ${TRAILER_MAX_CHARS} characters, no double quote, dollar, backtick, backslash or control character): the workflow adds its default commit trailer`);
+  else return commit;
+  return null;
 }
 
 export function runPreflight(folder,{ home = homedir(), ref = null, configDir = process.env.CLAUDE_CONFIG_DIR || null, trackerFrom = HERE, declarePermissions = null, wtRoot = null, platform = process.platform, workflowPath = null, base = null, loadedByName = LOADED_BY_NAME } = {}) {
@@ -660,9 +703,14 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   }
   let missing = [];
   let pending = [];
+  // User, project and local settings, lowest precedence first.
+  const settings = [join(userBase, 'settings.json'), join(root, '.claude', 'settings.json'), join(root, '.claude', 'settings.local.json')].map(readJson);
+  const trailer = commitTrailerOf(settings, warnings);
   if (config && errors.length === 0) {
-    const settings = ['settings.json'].map((f) => join(configDir || join(home, '.claude'), f))
-      .concat([join(root, '.claude', 'settings.json'), join(root, '.claude', 'settings.local.json')]).map(readJson);
+    // Declared locks release the maxParallel 1 of a generated config, but only a gate that cites one serializes on it.
+    if (generated && asList(config.locks).length && !config.gates.some((g) => asList(g.needsLock).length)) {
+      warnings.push(`locks of the generated release.config.json (${config.locks.join(', ')}) are cited by no gate in needsLock, so gates run unlocked at the maxParallel in use: add needsLock to each gate that uses one`);
+    }
     let texts = null;
     try { texts = readRoadmapTexts(root, dir, ref, warnings); } catch (e) {
       warnings.push(`roadmap cards not read, so the {verify} commands of open cards are not in the permission list: ${e.message}`);
@@ -675,6 +723,7 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
       }
     }
     pending = readPendingDecisions(texts, warnings);
+    mergePushOf(texts, warnings); // only for its warning: the value goes to the workflow through discover
     const extras = {
       cards,
       // roadmap.mjs lives in the tracker skill; review-package.mjs and run-record.mjs in <plugin root>/scripts; preflight.mjs and verify-run.mjs in <plugin root>/skills/roadmap-release/scripts; review-package.mjs is required only with taskReview.restricted.
@@ -703,7 +752,7 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   const missingDirsHint = wtExists && covered ? null : (wtExists ? `add the absolute path ${wt} to permissions.additionalDirectories in .claude/settings.local.json, or state in the request how it is granted (for example --add-dir)` : `create ${wt} before starting Claude Code: a folder granted by additionalDirectories or --add-dir counts only if it exists when the session starts${covered ? "" : `, and add the absolute path ${wt} to permissions.additionalDirectories in .claude/settings.local.json`}`);
   // New on every call, never inside config: the workflow puts it in its first agent call (the early measure when it runs, otherwise the discovery read), so a resume reads git again instead of a cached answer.
   const runToken = `${new Date().toISOString()}-${randomBytes(6).toString('hex')}`;
-  return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, permissionsDeclared: typeof declarePermissions === 'string' && declarePermissions.trim() !== '' ? declarePermissions : null };
+  return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, permissionsDeclared: typeof declarePermissions === 'string' && declarePermissions.trim() !== '' ? declarePermissions : null, trailer };
 }
 
 // An agent copies the stdout of discover, and a Bash output over ~30 KB reaches it only as a preview. So the output is kept small:
