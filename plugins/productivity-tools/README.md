@@ -101,6 +101,7 @@ The skills of this plugin can also be used on Google Antigravity. `<version>` be
   - in agy, the authorization of a committed task that did not change still falls when the plan fingerprint changes, because `roadmap-release-agy.py` does not call `rebindCommitted` (E87); this half of the pair was not ported (DEC-004). The `test-first-no-test` check of `plan-tool.mjs` already applies in agy.
   - in agy, the final report keeps the fixed merge and push sentence (`roadmap-release-agy.py`) and does not read `mergePushDecision`, and `args.trailer` is used without the safety rule of the `.js` (E88); this half of the pair was not ported (DEC-004).
   - in agy, the briefing of the `.py` itself (`roadmap-release-agy.py`) still calls the BASE of the target `CURRENT BASELINE OF THE TARGET` (the prompts agy builds with functions of the `.js` already carry the new label), and the task-fix, final-fix and gates-fix prompts carry no `--cwd` and do not ask for the JSON line of `exit` and `sha256` (E89); this half of the pair was not ported (DEC-004).
+  - in agy, the review loop still does not stop on a regression against earlier rounds, the `final-fix` still fixes a `decisao` finding, and the blocked and post-merge records still do not carry the rulings (neither do those of the `.js`); `add-decision --act` exists in the tracker, but neither workflow passes it yet, because the `.js` part did not fit its size budget (E90); this half of the pair was not ported (DEC-004).
 
 ## License
 
