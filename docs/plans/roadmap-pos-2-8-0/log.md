@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E97 | Volta 2.10.1 em 39c3544: G1 no Windows 3134 testes, 3132 pass, 0 fail, 2 skipped, 336 s; G2 a G6 verdes; varredura de 163 commits e 92 arquivos sem conteúdo pessoal; revisão final opus high libera b94f026 | `39c3544` |
+| 2026-12-03 | E97 | AC1 e AC3: candidato b94f026 com G1 no Windows 3352 testes, 3350 pass, 0 fail, 2 skipped, 326 s; G2 58 OK, G3 15 OK, G4 a G6 verdes; push atômico; cache 2.10.0 igual ao candidato | `b94f026` |
+| 2026-12-03 | E85, E86, E87, E88, E89, E90, E91, E92, E93, E94, E95, E96, E97, E99 | pacote productivity-tools 2.10.0 (tag `productivity-tools--v2.10.0`) publicado em marketplace claude-play (GitHub) | `b94f026` |
 | 2026-12-03 | E97 | Revisão final opus high de 8edbac1..78dc4ab: libera com correções, sem bloqueio; duplicata de ruling com --act e textos corrigidos; tokens 272819 e 132207 | `fc95faf` |
 | 2026-12-03 | E97 | E97 AC2: DEC-060 recorded, lote pago dispensado; candidato 2.10.0 em c3fd757 (container 3350 testes, 0 falhas) e volta 2.10.1 em 39c3544 | `c3fd757` |
 | 2026-12-03 | E97 | E97 execution started: versão 2.10.0, nota, decisão do lote e volta 2.10.1 | `1ad6be4` |

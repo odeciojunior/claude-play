@@ -20,21 +20,21 @@ Estratégia v1.7 -- 2026-12-03
 | E82 | publicado | `docs/plans/pos-2-8-0-E82/spec.md`, `7f4f22e`, `8edbac1` | - |
 | E83 | publicado | `docs/plans/pos-2-8-0-E83/spec.md`, `e5bd902`, `8edbac1` | - |
 | E84 | publicado | `release/pos-2.8.0`, `80cd65d`, `8edbac1` | - |
-| E85 | integrado | `docs/plans/roadmap-pos-2-8-0/decisions.md`, `86283a2` | - |
-| E86 | na-branch | `docs/plans/pos-2-8-0-E86/spec.md`, `935e5fc`, `197d745` | Em release/pos-2.8.0; vai para main com o release |
-| E87 | na-branch | `docs/plans/pos-2-8-0-E87/spec.md`, `b2f6aef`, `8f5c73e` | Em release/pos-2.8.0; vai para main com o release |
-| E88 | na-branch | `docs/plans/pos-2-8-0-E88/spec.md`, `69e1c00`, `27e0fee` | Em release/pos-2.8.0; vai para main com o release |
-| E89 | na-branch | `docs/plans/pos-2-8-0-E89/spec.md`, `ae8de5e`, `b10de6b` | Em release/pos-2.8.0; vai para main com o release |
-| E90 | na-branch | `docs/plans/pos-2-8-0-E90/spec.md`, `b6e55da`, `a312978` | Em release/pos-2.8.0; vai para main com o release |
-| E91 | na-branch | `docs/plans/pos-2-8-0-E91/spec.md`, `98a4db6`, `e23febc` | Em release/pos-2.8.0; vai para main com o release |
-| E92 | na-branch | `docs/plans/pos-2-8-0-E92/spec.md`, `962f5f7`, `8cbb5c7` | Em release/pos-2.8.0; vai para main com o release |
-| E93 | na-branch | `docs/plans/pos-2-8-0-E93/spec.md`, `c49129a`, `3df3abf` | Em release/pos-2.8.0; vai para main com o release |
-| E94 | na-branch | `docs/plans/pos-2-8-0-E94/spec.md`, `4a2aa9d`, `2d64b69` | Em release/pos-2.8.0; vai para main com o release |
-| E95 | na-branch | `docs/plans/pos-2-8-0-E95/spec.md`, `6e4f9f3`, `d6d4517` | Em release/pos-2.8.0; vai para main com o release |
-| E96 | na-branch | `docs/plans/pos-2-8-0-E96/spec.md`, `5e94c96`, `8c3688b` | Em release/pos-2.8.0; vai para main com o release |
-| E97 | executando | `1ad6be4` | Candidato 2.10.0, volta 2.10.1, revisão final e gates (DEC-052) |
+| E85 | publicado | `docs/plans/roadmap-pos-2-8-0/decisions.md`, `86283a2`, `b94f026` | - |
+| E86 | publicado | `docs/plans/pos-2-8-0-E86/spec.md`, `935e5fc`, `197d745`, `b94f026` | - |
+| E87 | publicado | `docs/plans/pos-2-8-0-E87/spec.md`, `b2f6aef`, `8f5c73e`, `b94f026` | - |
+| E88 | publicado | `docs/plans/pos-2-8-0-E88/spec.md`, `69e1c00`, `27e0fee`, `b94f026` | - |
+| E89 | publicado | `docs/plans/pos-2-8-0-E89/spec.md`, `ae8de5e`, `b10de6b`, `b94f026` | - |
+| E90 | publicado | `docs/plans/pos-2-8-0-E90/spec.md`, `b6e55da`, `a312978`, `b94f026` | - |
+| E91 | publicado | `docs/plans/pos-2-8-0-E91/spec.md`, `98a4db6`, `e23febc`, `b94f026` | - |
+| E92 | publicado | `docs/plans/pos-2-8-0-E92/spec.md`, `962f5f7`, `8cbb5c7`, `b94f026` | - |
+| E93 | publicado | `docs/plans/pos-2-8-0-E93/spec.md`, `c49129a`, `3df3abf`, `b94f026` | - |
+| E94 | publicado | `docs/plans/pos-2-8-0-E94/spec.md`, `4a2aa9d`, `2d64b69`, `b94f026` | - |
+| E95 | publicado | `docs/plans/pos-2-8-0-E95/spec.md`, `6e4f9f3`, `d6d4517`, `b94f026` | - |
+| E96 | publicado | `docs/plans/pos-2-8-0-E96/spec.md`, `5e94c96`, `8c3688b`, `b94f026` | - |
+| E97 | publicado | `1ad6be4`, `b94f026` | - |
 | E98 | publicado | `e98-release`, `7284f08`, `8edbac1` | - |
-| E99 | na-branch | `docs/plans/pos-2-8-0-E99/spec.md`, `44daa23`, `43c2272` | Em release/pos-2.8.0; vai para main com o release |
+| E99 | publicado | `docs/plans/pos-2-8-0-E99/spec.md`, `44daa23`, `43c2272`, `b94f026` | - |
 | E100 | publicado | `e100-runner`, `02eda7f`, `8edbac1` | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
@@ -73,6 +73,7 @@ Estratégia v1.7 -- 2026-12-03
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
 |---|---|---|---|---|---|
 | productivity-tools 2.9.0 (tag `productivity-tools--v2.9.0`) | E71 E72 E73 E74 E75 E76 E77 E78 E79 E80 E81 E82 E83 E84 E98 E100 | publicado; sem lote pago (DEC-039); cache 2.9.0 conferido; volta `93f184b` | `8edbac1` | 2026-12-03 | marketplace claude-play (GitHub) |
+| productivity-tools 2.10.0 (tag `productivity-tools--v2.10.0`) | E85 E86 E87 E88 E89 E90 E91 E92 E93 E94 E95 E96 E97 E99 | publicado; sem lote pago (DEC-060); cache 2.10.0 conferido; volta `39c3544` | `b94f026` | 2026-12-03 | marketplace claude-play (GitHub) |
 <!-- /roadmap:releases -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)
