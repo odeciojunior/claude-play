@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E73 | E73 spec started no branch e73-revisoes | `cc2727d` |
+| 2026-12-03 | E72 | branch e72-commit deleted (merged at cc2727d) | `cc2727d` |
+| 2026-12-03 | E72 | E72 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `cc2727d` |
+| 2026-12-03 | E72 | E72 não muda o caminho do roadmap-release medido pela decisão 022 do pós-2.7.0: só o plan-coordinator troca as chamadas de commit | `cc2727d` |
+| 2026-12-03 | E72 | Pré-merge verde na árvore 1c8490d: pares E72-T1 e T2, G2, G4, G6 exit 0, G10 3066 testes, 0 falhas, 8 pulados, 68 s; revisão opus: lacuna agy registrada no README e no REQ-101 | `ec803f4` |
 | 2026-12-03 | E72 | E72 spec started no branch e72-commit | `573cff7` |
 | 2026-12-03 | E71 | branch e71-captura deleted (merged at 573cff7) | `573cff7` |
 | 2026-12-03 | E71 | E71 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `573cff7` |
