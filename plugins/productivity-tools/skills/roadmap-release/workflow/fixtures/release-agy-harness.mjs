@@ -139,8 +139,9 @@ function runWorkflow(args, responses = {}, workflow = WORKFLOW, snippet = undefi
       input: JSON.stringify({ args, responses, snippet }),
       env: { ...process.env, AGY_WORKFLOW: workflow, AGY_OUT: out },
       encoding: 'utf8',
-      // The files of this suite run in parallel: the slowest green call measured under load took 111.6 s.
-      timeout: 240000,
+      // The files of this suite run in parallel and Windows caps process creation for the whole machine:
+      // under the full suite nine calls went just past 240 s (243 to 255 s). This is a hang guard only.
+      timeout: 600000,
     });
     if (r.status !== 0) throw new Error(`python exited ${r.status} (${r.error?.code ?? r.signal ?? 'no error code'}): ${r.stderr}`);
     const lines = r.stdout.split('\n').filter((l) => l.trim());
