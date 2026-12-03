@@ -1,7 +1,7 @@
 Estratégia v1.7 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. E97: fixar o candidato 2.10.0 e a volta 2.10.1, G1 no Windows e G2 a G6, revisão final da branch, varredura e decisão do lote (DEC-052, DEC-055). Runs: executor. Approves: delegado. Depends on: -.
+1. Revisão de fecho do roadmap (fase D publicada; absorver DEC-052 a DEC-061). Runs: executor. Approves: delegado. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |

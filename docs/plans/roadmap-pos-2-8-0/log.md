@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E97 | AC4: comentário da 2.10.0 na #15 (E94), fechada | `https://github.com/odeciojunior/claude-play/issues/15#issuecomment-7395267394` |
+| 2026-12-03 | E97 | AC4: comentário da 2.10.0 na #41 (E91 e E94), aberta | `https://github.com/odeciojunior/claude-play/issues/41#issuecomment-7395266857` |
+| 2026-12-03 | E97 | AC4: comentário da 2.10.0 na #38 (E95), fechada | `https://github.com/odeciojunior/claude-play/issues/38#issuecomment-7395266361` |
+| 2026-12-03 | E97 | AC4: comentário da 2.10.0 na #34 (E88), aberta | `https://github.com/odeciojunior/claude-play/issues/34#issuecomment-7395265945` |
 | 2026-12-03 | E97 | Volta 2.10.1 em 39c3544: G1 no Windows 3134 testes, 3132 pass, 0 fail, 2 skipped, 336 s; G2 a G6 verdes; varredura de 163 commits e 92 arquivos sem conteúdo pessoal; revisão final opus high libera b94f026 | `39c3544` |
 | 2026-12-03 | E97 | AC1 e AC3: candidato b94f026 com G1 no Windows 3352 testes, 3350 pass, 0 fail, 2 skipped, 326 s; G2 58 OK, G3 15 OK, G4 a G6 verdes; push atômico; cache 2.10.0 igual ao candidato | `b94f026` |
 | 2026-12-03 | E85, E86, E87, E88, E89, E90, E91, E92, E93, E94, E95, E96, E97, E99 | pacote productivity-tools 2.10.0 (tag `productivity-tools--v2.10.0`) publicado em marketplace claude-play (GitHub) | `b94f026` |
