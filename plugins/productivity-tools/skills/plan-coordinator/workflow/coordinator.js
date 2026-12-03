@@ -155,13 +155,18 @@ function initState(emitted, opts = {}) {
       branch: o.branch,
       base: o.base,
       test: o.test,
+      waveTest: plan.waveTest ?? null,
       baseline: o.baseline,
       commits: o.commits,
       waveGateOwed: null,
       question: null,
       updated: o.now,
     },
-    waves: waveNs.map((w) => ({ n: w, tasks: steps.filter((s) => s.wave === w).map((s) => s.n).sort((a, b) => a - b) })),
+    waves: waveNs.map((w) => ({
+      n: w,
+      tasks: steps.filter((s) => s.wave === w).map((s) => s.n).sort((a, b) => a - b),
+      tests: [...new Set(plan.tasks.filter((t) => t.wave === w).flatMap((t) => t.files.test))],
+    })),
     steps,
     finalGate: { status: 'pending', rounds: 0, lastVerdict: null },
     manual: [],
@@ -183,7 +188,7 @@ function nextAction(state) {
 
   const owed = steps.filter((s) => s.status === 'review-owed').sort(psByN);
   if (owed.length) // DEC-206: passo com portão tem revisor opus, qualquer que seja o reviewTier do roteamento.
-  return { action: 'review', step: owed[0].n, reviewTier: 'opus' };
+  return { action: 'review', step: owed[0].n, steps: owed.map((s) => s.n), reviewTier: 'opus' };
 
   if (run.waveGateOwed !== null && run.waveGateOwed !== undefined) {
     return { action: 'wave-gate', wave: run.waveGateOwed };

@@ -10,8 +10,8 @@ Exit codes: 0 done, 1 refused with no change (code on stderr, or in `errors` wit
 |-------|---------|
 | `plan` | `path`, `id`, `digest` (detects a changed plan), `maxWidth`, `roadmap` (folder or null), `spec` |
 | `piece` | optional label of the piece being run |
-| `run` | `status`, `wave`, `worktree`, `branch`, `base`, `test`, `baseline`, `commits` (`per-step`/`none`), `waveGateOwed`, `question`, `updated` |
-| `waves` | `{n, tasks[]}` per wave |
+| `run` | `status`, `wave`, `worktree`, `branch`, `base`, `test`, `waveTest` (the plan's wave suite or null), `baseline`, `commits` (`per-step`/`none`), `waveGateOwed`, `question`, `updated` |
+| `waves` | `{n, tasks[], tests[]}` per wave; `tests` is the union of the `files.test` of its tasks. A state made by 2.8.0 has neither `run.waveTest` nor `tests` |
 | `steps[]` | `n`, `title`, `wave`, `deps`, `tier`, `effort`, `reviewTier`, `gate`, `external`, `mode` (`delegated`/`inline`), `agent`, `status`, `attempts`, `rounds`, `agentId`, `preLaunchReview`, `authorized`, `handoff`, `sha`, `replacedBy`, `note`, `outputs`, `brief`, `files`, `noCommit`, `gated` |
 | `steps[].files` | paths the step may change (create, modify and test); what a per-step commit stages |
 | `steps[].noCommit` | the plan marks the step as one that is never committed on its own |
@@ -53,7 +53,7 @@ Step: `pending`, `launched`, `review-owed`, `pass`, `skip`, `skip-manual` (held,
 
 ## Signed commands
 
-- `token` prints a fresh random token (the workflow's `runToken`).
+- `token` prints a fresh random token (the workflow's `runToken`); the workflow refuses one shorter than 16 characters.
 - `read <progress.json> --nonce <n> [--page <k>] [--json]` prints the state (history emptied), the repository root and `planChanged`, signed with a `digest` and echoing the nonce, as compact JSON. A big state comes in pages under 30 KB: page 0 carries the state with its first steps (possibly none), `--page k` carries only steps; `pages` and `stateDigest` (of the whole state) are on every page.
 - `apply <progress.json> --events <payload> --nonce <n>` applies a list of events in one write. The payload is URL-encoded JSON `{ expect, events, digest }`: `expect` is the `stateDigest` from the last read, `digest` signs the rest. A bad digest changes nothing and exits 2; a stale `expect` is refused as `concurrent-change`; an event refused midway changes nothing and the reply carries its `index` and `code`.
 - The reply is signed output: `tool`, `command`, `nonce`, `now`, `ok`, `code`, `action` (the next action), `stateDigest` and `digest`. Trust it only when the nonce matches and the digest verifies.
@@ -61,6 +61,12 @@ Step: `pending`, `launched`, `review-owed`, `pass`, `skip`, `skip-manual` (held,
 ## Next action (`next`)
 
 `approve-map`, `await`, `review`, `wave-gate`, `hold`, `prelaunch-review`, `authorize`, `launch` (steps with `mode`), `advance`, `final-gate`, `ask` (a `question`, or open `manual` entries), `done`, and `plan-changed` (the plan no longer matches `plan.digest`). A plan whose id is outside `^[A-Za-z0-9._-]{1,64}$` (an old plan) is not `plan-changed`: `next` returns `ask` and the signed `read` carries `planAsk`, both telling to rename the id in plan.md and spec.md and run `init --restart`.
+
+`review` carries `steps` (every `review-owed` step, in order of `n`), `step` (the first of them) and `reviewTier`. The coordinator reviews all of `steps` at once.
+
+## Wave suite (`waveTest`)
+
+`waveTest` is an optional top key of plan/1: a command with the `{files}` marker. At the gate of a wave the coordinator replaces every `{files}` with the quoted `waves[].tests` of that wave and runs that command. It runs the whole test command instead when the plan has no `waveTest` (or the state has no such fields), the wave is the last one, the wave has no test file, or a step of a later wave is already `gated` (rework). With a whole command of `none`, no gate test runs.
 
 ## Refusal codes
 
