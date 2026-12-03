@@ -4362,6 +4362,15 @@ test('E58 AC2: the decision notes template is refused while unfilled', async () 
   assert.match(r.error, /template text/);
 });
 
+test('E91 AC5/C5: notes given as a list are refused before any agent, template items included', async () => {
+  for (const E1 of [['a', 'b'], ['<owner instruction>', '<DEC recorded by the roadmap-tracker, or keep the current one>']]) {
+    const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1 } } });
+    assert.equal(r.status, 'error', JSON.stringify(E1));
+    assert.equal(r.error, "notes still hold the template text or a list instead of one text, without the owner's answer: E1");
+    assert.equal(calls.length, 0);
+  }
+});
+
 test('E58 AC2: operator.md gives the same decision step', () => {
   const guide = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'references', 'operator.md'), 'utf8');
   const row = guide.split('\n').find((l) => l.startsWith('| `decision` |'));

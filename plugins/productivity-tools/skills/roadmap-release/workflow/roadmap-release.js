@@ -1652,8 +1652,8 @@ if (!CFG || typeof CFG !== 'object' || !Array.isArray(CFG.gates) || !CFG.gates.l
 if (!RUN_TOKEN) return { status: 'error', error: 'runToken is missing: launch the workflow through the roadmap-release skill, which runs scripts/preflight.mjs and passes its config, runToken and trackerCli' }
 if (typeof A.trackerCli !== 'string' || !A.trackerCli.trim()) return { status: 'error', error: 'args.trackerCli is missing: run scripts/preflight.mjs and pass its trackerCli' }
 if (!['run', 'plan-only', 'dry-run'].includes(MODE)) return { status: 'error', error: `invalid mode: ${MODE}` }
-const unfilledNotes = Object.keys(A.notes || {}).filter(k => /^\s*<.*>\s*$/.test(String(A.notes[k])))
-if (unfilledNotes.length) return { status: 'error', error: `notes still hold the template text, without the owner's answer: ${unfilledNotes.join(', ')}` }
+const unfilledNotes = Object.keys(A.notes || {}).filter(k => Array.isArray(A.notes[k]) || /^\s*<.*>\s*$/.test(String(A.notes[k])))
+if (unfilledNotes.length) return { status: 'error', error: `notes still hold the template text or a list instead of one text, without the owner's answer: ${unfilledNotes.join(', ')}` }
 if (!A.wtRoot) return { status: 'error', error: 'args.wtRoot is missing: the skill passes <dirname(repo)>/<basename(repo)>-wt (or the folder the user named)' }
 // An authorized task is never launched without a run token: fail before paying for discovery, preflight and the plan.
 if (MODE === 'run' && !RUN_TOKEN && AUTH.items.some(i => /^(?!gate:|checkout:)[^:]+:T[1-9]\d*/.test(i))) return { status: 'error', error: 'runToken is missing: run preflight again and pass its runToken (an authorized external task is never launched without it)' }
@@ -3111,7 +3111,7 @@ ${NO_ASK}`,
       if (o.command === 'pairs' && o.task === task) { if (o.pair === true) gap = ''; break }
     }
     if (gap) return fail('conteudo', `${gap}. A rerun takes the task as done and skips this check: ${authorizedExt || awaitingPerson.includes(t.n) ? `ask the owner, as its effect or wait marks count as done` : `first drop its commits, keeping the review log: git -C "${wt}" rebase --onto ${start} <last task commit> ${br}`}`)
-    if (!t.external && /^medição/.test(t.testFirst?.exempt) && asList(impl.checks).some(c => captureLine(c.output)?.lines === 0)) return fail('conteudo', `task ${t.n}: measurement with zero lines`)
+    if (!t.external && /^medição/.test(t.testFirst?.exempt) && impl.checks?.some(c => captureLine(c.output)?.lines === 0)) return fail('conteudo', `task ${t.n}: measurement with zero lines`)
     const cur = { summary: impl.summary, checks: impl.checks || [] }  // refreshed by each fix so the reviewer sees real output
     let lastR = null
     const tr = CFG.taskReview || {}, TR = { restricted: tr.restricted === true }
