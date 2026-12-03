@@ -82,6 +82,7 @@ The skills of this plugin can also be used on Google Antigravity. `<version>` be
 - **Register the skills** in `~/.gemini/config/skills.json`, with a path relative to the `~/.gemini/config/` folder (for example `"vendor/productivity-tools-<version>/skills"`) or an absolute path written with `/`. Never start the path with `~/`: on Windows no skill is discovered.
 - **Headless runs (`agy -p`)**: pass `--add-dir "<plugin folder>"` when the plugin is outside the workspace, because `spec-writer` and `plan-writer` read `agents/*.md` from disk.
 - **Validation**: `agy plugin validate` rejects the `agents/*.md` files, which use the Claude Code format, although `agy plugin install` exposes the skills.
+- **Gate reuse after a merge in `roadmap-release`**: the Claude Code workflow skips the post-merge gates and reuses the branch measure when the merge tree differs from the measured one only in `docs/plans/<slug>-<E>/reviews.md` and `docs/plans/<slug>-<E>/run.json`, so no gate may depend on either file: they are not measured again (DEC-047).
 - **Open gaps**:
   - there is no native agy package (#16);
   - `spec-writer` and `plan-writer` read the agent file from disk and get no tool note;
@@ -104,6 +105,7 @@ The skills of this plugin can also be used on Google Antigravity. `<version>` be
   - in agy, the review loop still does not stop on a regression against earlier rounds, the `final-fix` still fixes a `decisao` finding, and the blocked and post-merge records of `roadmap-release-agy.py` still do not carry the rulings; `add-decision --act` reaches agy through the `rulingDecisions` and `recordCommands` functions of the `.js` (E90); this half of the pair was not ported (DEC-004).
   - in agy, `notes` given as a list still pass, the task `BLOCKED` does not group the name violations, a measurement with zero lines does not fail, the roadmap checker result reaches the report only after the docs stage, a review log that was not written stays only a concern, and the `check` of `verify-run.mjs` does not verify the cited `reviews.md` because `roadmap-release-agy.py` passes no `slug` (E91); this half of the pair was not ported (DEC-004).
   - in agy, `roadmap-release-agy.py` and `coordinator-agy.py` have no `#<sha>` item, no "ran and failed" state and no "not applicable" effect: `authorizeExternal` there takes only strings (a `{ item, mark }` object makes `roadmap-release-agy.py` break when it builds the resume), a `#<sha>` item has no effect, and `roadmap-release-agy.py` reads a branch with either new mark as an open launch (E92); this half of the pair was not ported (DEC-004).
+  - in agy, `roadmap-release-agy.py` still measures the gates after every merge, because it does not call `pre-merge.mjs reuse --record-dir` (E99); this half of the pair was not ported (DEC-004).
 
 ## License
 
