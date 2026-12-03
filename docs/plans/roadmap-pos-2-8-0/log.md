@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E78 | E78 spec started no branch e78-decisao | `f025e57` |
+| 2026-12-03 | E77 | branch e77-congelamento deleted (merged at f025e57) | `f025e57` |
+| 2026-12-03 | E77 | E77 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `f025e57` |
+| 2026-12-03 | E77 | E77 AC4 atendido: delegado opus conferiu a lacuna agy do C1 na seção Open gaps do README do productivity-tools | `f025e57` |
+| 2026-12-03 | E77 | Pré-merge verde na árvore cd04e25: par E77-T1, G2, G4, G6 exit 0, G10 3097 testes, 0 falhas, 8 pulados, 69 s; roadmap-release.js 279309 caracteres LF (teto 279366); revisão opus: restauração passa a voltar ao último plano aceito | `f025e57` |
 | 2026-12-03 | E77 | E77 execution started; spec e plano em 67a2fbd, teto do .js 279366 caracteres LF (R1 da spec) | `67a2fbd` |
 | 2026-12-03 | - | Tokens de subagentes por card, em milhares: E98 329, E100 387, E74 463, E71 327, E72 329, E73 454, E75 295, E76 154; investigações de tempo cerca de 700; sessão principal não medida | `log.md` |
 | 2026-12-03 | - | Fase A fechada em f6bb76d: G1 Windows 3090/3088/0/2, 1481747 ms; G2 58 OK, G3 15 OK, G4 e G6 passam, G5 exit 0 | `f6bb76d` |

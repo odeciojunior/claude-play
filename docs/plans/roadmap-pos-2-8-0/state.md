@@ -1,9 +1,9 @@
 Estratégia v1.5 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Fechar a fase A: G1 no Windows no release. Runs: executor. Approves: delegado. Depends on: -.
-2. Start E77, primeiro da série do roadmap-release.js, medindo o tamanho. Runs: executor. Approves: delegado. Depends on: -.
-3. Rodar E78 a E83, um card por vez, com pré-merge. Runs: executor. Approves: delegado. Depends on: item 2.
+1. Start E78: decisão do dono gravada como do dono, série do roadmap-release.js. Runs: executor. Approves: delegado. Depends on: -.
+2. Start E79, depois E80 e E81, em série no roadmap-release.js. Runs: executor. Approves: delegado. Depends on: item 1.
+3. Rodar E82 e E83, um card por vez. Runs: executor. Approves: delegado. Depends on: item 2.
 4. Rodar o G1 no Windows no fim da fase B. Runs: executor. Approves: delegado. Depends on: item 3.
 5. Fixar o candidato do E84 e pedir a publicação. Runs: delegado. Approves: dono. Depends on: item 4.
 <!-- /roadmap:now -->
@@ -16,8 +16,8 @@ Estratégia v1.5 -- 2026-12-03
 | E74 | na-branch | `e74-pre-merge`, `d9bded9` | Em release/pos-2.8.0; o pré-merge roda antes de cada merge do modo Agent daqui em diante |
 | E75 | na-branch | `docs/plans/pos-2-8-0-E75/spec.md`, `2c1a92a` | Em release/pos-2.8.0; vai para main com o release |
 | E76 | na-branch | `docs/plans/pos-2-8-0-E76/spec.md`, `04d9ffe` | Em release/pos-2.8.0; vai para main com o release |
-| E77 | executando | `docs/plans/pos-2-8-0-E77/spec.md`, `e77-congelamento` | Implementar o plano; teto de 800 caracteres LF no roadmap-release.js |
-| E78 | nao-iniciado | - | - |
+| E77 | na-branch | `docs/plans/pos-2-8-0-E77/spec.md`, `e77-congelamento`, `f025e57` | Em release/pos-2.8.0; vai para main com o release |
+| E78 | spec | `docs/plans/pos-2-8-0-E78/spec.md` | Escrever spec e plano |
 | E79 | nao-iniciado | - | - |
 | E80 | nao-iniciado | - | - |
 | E81 | nao-iniciado | - | - |
@@ -55,12 +55,13 @@ Estratégia v1.5 -- 2026-12-03
 - (executor) E73: terceira perda de revisão junto de defeito no mesmo lote reimplementa o passo do zero (revisão do E73, achado 2)
 - (executor) E76: regra de não reler em spec-author.md:33 e plan-author.md:35 fica ambígua para o próprio output (revisão do E75, achado 2)
 - (executor) Série do .js: R_NOCOMMIT em roadmap-release.js segue sem a ordem de gravar scripts pela ferramenta de escrita (risco do card E76)
+- (executor) E77: restauração do plano usa commit -m com o trailer e acusa aviso quando o corretor não commitou (revisão do E77, achado 2, risco aceito)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
-| e77-congelamento | viva | E77, correção do plano não reescreve tarefa commitada |
+| e78-decisao | viva | E78, decisão do dono gravada como do dono |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)
