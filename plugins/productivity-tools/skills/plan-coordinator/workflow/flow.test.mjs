@@ -965,3 +965,69 @@ test('E72 R3: an output that does not pass the check records no sha', async () =
     });
   }
 });
+
+// ---- E73: revisões da onda em paralelo e suíte por onda
+const GATED_SCORE = '{ "ambiguity": 1, "reasoning": 2, "blast": 1, "verifiability": 2 }';
+// Fixture two-waves with T1 scored as T2 (the first low score in the text is the one of T1): wave 1 has two gated steps.
+const TWO_GATES = readFileSync(FIXTURE_PLAN, 'utf8').replace('{ "ambiguity": 0, "reasoning": 1, "blast": 0, "verifiability": 0 }', GATED_SCORE);
+const withTwoGates = (fn) => withSandbox(fn, { plan: TWO_GATES });
+const reviewStep = (c) => Number(/^T(\d+):/.exec(c.o.label)[1]);
+const DEFECT = { issues: [{ severity: 'important', category: 'defeito', description: 'wrong' }], headSha: 'abc', clean: false, commitsInRange: 0, spec: 'fail', quality: 'pass' };
+const verdicts = (st) => st.history.filter((h) => h.event === 'review-result').map((h) => `${h.step}:${h.value}`);
+
+test('E73 AC5: the two reviews of a wave are launched before either returns', () => withTwoGates(async (sb) => {
+  const sim = makeSim(sb);
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  const reviews = byAgent(sim, REVIEWER);
+  assert.deepEqual(reviews.map(reviewStep), [1, 2]);
+  assert.ok(reviews[0].par !== null && reviews[0].par === reviews[1].par, 'both reviews are in the same parallel() call');
+  for (const c of reviews) assert.deepEqual([c.snap[1], c.snap[2]], ['review-owed', 'review-owed'], 'no verdict is written before both return');
+  for (const c of reviews) assert.deepEqual([c.o.model, c.o.effort], ['opus', 'medium']);
+}));
+
+test('E73 C4: a lost review does not hold the pass of the other and comes back', () => withTwoGates(async (sb) => {
+  let first = true;
+  const sim = makeSim(sb, { review: (rec) => { if (reviewStep(rec) === 1 && first) { first = false; return 'nothing'; } return undefined; } });
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  const reviews = byAgent(sim, REVIEWER);
+  assert.deepEqual(reviews.map(reviewStep), [1, 2, 1], 'only the lost review is launched again');
+  assert.deepEqual(verdicts(readState(sb)), ['1:lost', '2:pass', '1:pass']);
+}));
+
+test('E73: the fixes of two reviews with defects run in one parallel call after both', () => withTwoGates(async (sb) => {
+  const seen = new Set();
+  const sim = makeSim(sb, { review: (rec) => { const n = reviewStep(rec); if (seen.has(n)) return undefined; seen.add(n); return DEFECT; } });
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  const fixes = byAgent(sim, IMPL).filter((c) => /:fix/.test(c.o.label));
+  assert.deepEqual(fixes.map((c) => c.step), [1, 2]);
+  assert.ok(fixes[0].par !== null && fixes[0].par === fixes[1].par, 'both fixes are in the same parallel() call');
+  const reviews = byAgent(sim, REVIEWER);
+  assert.ok(fixes[0].seq > reviews[1].seq, 'the fixes start after both reviews');
+  assert.deepEqual([fixes[0].snap[1], fixes[0].snap[2]], ['launched', 'launched']);
+}));
+
+test('E73: a third lost review records every verdict, blocks and launches no fix', () => withTwoGates(async (sb) => {
+  let two = 0;
+  const sim = makeSim(sb, { review: (rec) => (reviewStep(rec) === 1 || ++two < 3 ? 'nothing' : DEFECT) });
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'stopped', JSON.stringify(r));
+  assert.match(r.stop.question, /reviewer of step T1 returned nothing 3 times/);
+  assert.equal(byAgent(sim, IMPL).filter((c) => /:fix/.test(c.o.label)).length, 0);
+  const st = readState(sb);
+  assert.equal(st.run.status, 'blocked');
+  assert.deepEqual(verdicts(st).slice(-2), ['1:lost', '2:defects']);
+}));
+
+test('E73 AC3: with waveTest the first wave runs its suite and the last wave the whole command', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb);
+  const args = launchArgs(sb);
+  const r = await sim.go(args);
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  const bash = (label) => { const t = tokenize(byAgent(sim, RUNNER).find((c) => c.o.label === label).cmd); return t[t.indexOf('--bash') + 1]; };
+  assert.equal(bash('baseline'), args.test);
+  assert.equal(bash('wave-gate-1'), "node -e 0 -- 'tests/a.test.mjs' 'tests/b.test.mjs'");
+  assert.equal(bash('wave-gate-2'), args.test);
+}, { plan: readFileSync(FIXTURE_PLAN, 'utf8').replace('"id": "FX",', '"id": "FX",\n  "waveTest": "node -e 0 -- {files}",') }));

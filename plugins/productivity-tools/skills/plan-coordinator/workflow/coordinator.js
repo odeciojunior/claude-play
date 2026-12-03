@@ -1122,6 +1122,8 @@ function validateArgs(args) {
   for (const k of ['plan', 'state', 'runToken']) {
     if (typeof args[k] !== 'string' || args[k].trim() === '') return fail(`args.${k} must be a non-empty string`)
   }
+  // A shorter token makes slice nonces of varying length, and the slice size depends on it.
+  if (args.runToken.length < 16) return fail('args.runToken must have at least 16 characters: use the token of progress.mjs token')
   const auth = parseAuthorizeExternal(args.authorizeExternal)
   if (auth.error) return fail(auth.error)
   for (const item of auth.items) {
@@ -1225,6 +1227,15 @@ function samePlan(statePath, planArg) {
   const a = slash(statePath).replace(/^\.\//, '')
   const b = slash(planArg)
   return a !== '' && (b === a || b.endsWith('/' + a))
+}
+
+// The command of a wave gate: the suite of the wave (run.waveTest), or the whole command when there is no suite or no
+// test file, on the last wave, and on rework (a step of a later wave is already gated).
+function waveGateCmd(state, wave, full) {
+  const w = state.waves.find((x) => x.n === wave)
+  const suite = state.run.waveTest
+  if (full === 'none' || !suite || !w || !w.tests || w.tests.length === 0 || state.waves.every((x) => x.n <= wave) || state.steps.some((s) => s.wave > wave && s.gated)) return full
+  return suite.split('{files}').join(w.tests.map(shq).join(' '))
 }
 
 // The --events argument of progress.mjs apply: encodeURIComponent of { expect, events, digest }.
@@ -1558,7 +1569,7 @@ const runCapture = async ({ argv, bash, task, label, phase, tests, cwd }) => {
   }
   return null
 }
-const runTest = (label) => runCapture({ bash: testCmd(), task: `${taskId()}-gate`, label, phase: 'Gate', tests: true, cwd: ROOT })
+const runTest = (label, cmd) => runCapture({ bash: cmd, task: `${taskId()}-gate`, label, phase: 'Gate', tests: true, cwd: ROOT })
 
 const ensureBaseline = async () => {
   if (S.run.baseline !== null && S.run.baseline !== undefined) return null
@@ -1567,7 +1578,7 @@ const ensureBaseline = async () => {
     queue({ type: 'baseline', test: 'none', exit: 0, tail: null, failedNames: [] })
     return null
   }
-  const out = await runTest('baseline')
+  const out = await runTest('baseline', test)
   if (!out) return failWith('the baseline test run returned nothing')
   queue(baselineEvent(test, out))
   const why = baselineProblem(out)
@@ -1675,32 +1686,31 @@ try {
       case 'await': // steps launched by a run that died: no report came, the state decides what happens to each
         for (const n of act.steps) queue({ type: 'no-report', step: n, text: 'the run that launched this step ended without its report' })
         break
-      case 'review': {
+      case 'review': { // all the reviews owed run at once; no verdict is queued before all of them return
         phase('Review')
-        const s = stepOf(act.step)
-        const out = await agent(reviewPrompt(s, reports.get(s.n)),
-          { agentType: 'productivity-tools:task-reviewer', label: `T${s.n}:review${s.rounds + 1}`, phase: 'Review', schema: S_TASKREVIEW, model: 'opus', effort: 'medium' })
-        const v = reviewVerdict(out)
-        if (v.verdict === 'lost') {
-          lost.set(s.n, (lost.get(s.n) || 0) + 1)
-          queue({ type: 'review-result', step: s.n, value: 'lost' })
-          if (lost.get(s.n) >= 3) {
-            const question = `the reviewer of step T${s.n} returned nothing 3 times`
-            queue({ type: 'block', text: question })
-            return await finish(stopWith('ask', { question }))
+        const outs = await parallel(act.steps.map((n) => () => agent(reviewPrompt(stepOf(n), reports.get(n)),
+          { agentType: 'productivity-tools:task-reviewer', label: `T${n}:review${stepOf(n).rounds + 1}`, phase: 'Review', schema: S_TASKREVIEW, model: 'opus', effort: 'medium' })))
+        const fixes = []
+        let dead = null
+        act.steps.forEach((n, k) => {
+          const v = reviewVerdict(outs[k])
+          if (v.verdict === 'lost') {
+            lost.set(n, (lost.get(n) || 0) + 1)
+            if (lost.get(n) >= 3) dead = dead || n
           }
-          break
+          queue({ type: 'review-result', step: n, value: v.verdict, ...(v.verdict === 'defects' && { text: v.text.slice(0, 600) }) })
+          if (v.verdict === 'defects' && stepOf(n).status === 'launched') fixes.push({ n, text: v.text })
+        })
+        if (dead) {
+          const question = `the reviewer of step T${dead} returned nothing 3 times`
+          queue({ type: 'block', text: question })
+          return await finish(stopWith('ask', { question }))
         }
-        if (v.verdict === 'pass') {
-          queue({ type: 'review-result', step: s.n, value: 'pass' })
-          break
-        }
-        queue({ type: 'review-result', step: s.n, value: 'defects', text: v.text.slice(0, 600) })
-        if (stepOf(s.n).status === 'launched') { // a fix round of the same step
+        if (fixes.length) { // a fix round of each step with defects, all at once
           const w = await flush('review')
           if (w) return w
           phase('Wave')
-          recordReports([await implStep(stepOf(s.n), v.text)])
+          recordReports(await parallel(fixes.map((f) => () => implStep(stepOf(f.n), f.text))))
           const w2 = await flush('fix')
           if (w2) return w2
         }
@@ -1710,8 +1720,9 @@ try {
         phase('Gate')
         let gate = { exit: 0, failedNames: [] }
         let excerpt = ''
-        if (testCmd() !== 'none') {
-          const out = await runTest(`wave-gate-${act.wave}`)
+        const cmd = waveGateCmd(S, act.wave, testCmd())
+        if (cmd !== 'none') {
+          const out = await runTest(`wave-gate-${act.wave}`, cmd)
           gate = waveGateOf(out)
           excerpt = out ? out.tail : ''
         }
