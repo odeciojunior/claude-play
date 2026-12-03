@@ -21,6 +21,7 @@ Rode `node <pasta-do-roadmap>/check-roadmap.mjs` (Node 18 ou mais novo). Sai com
 |---|---|
 | Uma decisão é tomada | `decisions.md` primeiro, depois o que a usa |
 | Uma peça ou passo fecha | `log.md` e o painel em `state.md` |
+| Um pacote é publicado | `releases` e painel em `state.md` e `log.md` |
 | Uma branch é integrada ou removida | "em andamento" em `state.md` e `log.md` |
 | Um bloqueio abre ou fecha | `state.md` e `critical-path.md` |
 | A lista "não fazer agora" muda | o bloco `donot` em `state.md` (só se a pasta tiver um) |

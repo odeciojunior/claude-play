@@ -3,6 +3,13 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E73 | pendência do sliceNonce retirada: o coordinator recusa runToken com menos de 16 caracteres desde o E73 | `f0a704b` |
+| 2026-12-03 | - | removido de não fazer agora: começar card das fases C e D (E84 publicado) | `DEC-008` |
+| 2026-12-03 | E84 | E84 criteria compared: none changed (sem spec; aceite do card cumprido: G1 no candidato, DEC-039, cache e comentário) | `../2026-11-30-roadmap-pos-2-8-0.md` |
+| 2026-12-03 | E84 | comentário publicado na issue #32, que segue aberta pelo porte agy | `https://github.com/odeciojunior/claude-play/issues/32#issuecomment-7381752549` |
+| 2026-12-03 | - | pacote productivity-tools 2.9.0 publicado no marketplace claude-play: main 8edbac1, tag productivity-tools--v2.9.0 (ee5454d), volta 93f184b, push atômico; cache 2.9.0 igual à pasta do repositório; E71 a E84, E98 e E100 publicados | `8edbac1` |
+| 2026-12-03 | E84 | dono autorizou: "autorizo a publicação, autorizo o comentário" | `state.md` |
+| 2026-12-03 | E71, E72, E73, E74, E75, E76, E77, E78, E79, E80, E81, E82, E83, E98, E100 | E71, E72, E73, E74, E75, E76, E77, E78, E79, E80, E81, E82, E83, E98, E100 integrada(s) em main via release/pos-2.8.0 | `8edbac1` |
 | 2026-12-03 | E84 | DEC-040 recorded: publicar os commits como estão; sem a linha de sessão daqui em diante | `decisions.md` |
 | 2026-12-03 | E84 | Branch volta/productivity-tools-2.9.1 (conteúdo da 2.8.0): G1 no Windows com 3007 testes, 3005 passaram, 0 falhas, 2 pulados (1571448 ms); G2 a G6 verdes | `93f184b` |
 | 2026-12-03 | E84 | Revisão final adversarial do candidato (opus): libera com correções; duas afirmações sobre o agy e o reviewTier null corrigidos antes do G1 | `80cd65d` |

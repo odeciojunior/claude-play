@@ -1,28 +1,26 @@
 Estratégia v1.5 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Publicar o E84 com a autorização do dono para main, tag e push. Runs: executor. Approves: dono. Depends on: -.
-2. Comentar a issue #32 com a autorização do dono. Runs: executor. Approves: dono. Depends on: item 1.
-3. Conferir o cache do plugin e fechar o E84 no tracker. Runs: executor. Approves: delegado. Depends on: item 1.
-4. Abrir a fase C pelo E86, depois do E84 publicado. Runs: executor. Approves: delegado. Depends on: item 3.
+1. Revisar o fim das fases A e B (estratégia v1.6) e a folga do roadmap-release.js para a série das fases C e D. Runs: delegado (opus). Approves: delegado. Depends on: -.
+2. Abrir a fase C pelo E86. Runs: executor. Approves: delegado. Depends on: item 1.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E71 | na-branch | `docs/plans/pos-2-8-0-E71/spec.md`, `573cff7` | Em release/pos-2.8.0; vai para main com o release |
-| E72 | na-branch | `docs/plans/pos-2-8-0-E72/spec.md`, `cc2727d` | Em release/pos-2.8.0; vai para main com o release |
-| E73 | na-branch | `docs/plans/pos-2-8-0-E73/spec.md`, `f0a704b` | Em release/pos-2.8.0; vai para main com o release |
-| E74 | na-branch | `e74-pre-merge`, `d9bded9` | Em release/pos-2.8.0; o pré-merge roda antes de cada merge do modo Agent daqui em diante |
-| E75 | na-branch | `docs/plans/pos-2-8-0-E75/spec.md`, `2c1a92a` | Em release/pos-2.8.0; vai para main com o release |
-| E76 | na-branch | `docs/plans/pos-2-8-0-E76/spec.md`, `04d9ffe` | Em release/pos-2.8.0; vai para main com o release |
-| E77 | na-branch | `docs/plans/pos-2-8-0-E77/spec.md`, `e77-congelamento`, `f025e57` | Em release/pos-2.8.0; vai para main com o release |
-| E78 | na-branch | `docs/plans/pos-2-8-0-E78/spec.md`, `c0bfe3c` | Em release/pos-2.8.0; vai para main com o release |
-| E79 | na-branch | `docs/plans/pos-2-8-0-E79/spec.md`, `57e017a` | Em release/pos-2.8.0; vai para main com o release |
-| E80 | na-branch | `docs/plans/pos-2-8-0-E80/spec.md`, `3705c9d` | Em release/pos-2.8.0; vai para main com o release |
-| E81 | na-branch | `docs/plans/pos-2-8-0-E81/spec.md`, `d7c8121` | Em release/pos-2.8.0; vai para main com o release |
-| E82 | na-branch | `docs/plans/pos-2-8-0-E82/spec.md`, `7f4f22e` | Em release/pos-2.8.0; vai para main com o release |
-| E83 | na-branch | `docs/plans/pos-2-8-0-E83/spec.md`, `e5bd902` | Em release/pos-2.8.0; vai para main com o release |
-| E84 | executando | `release/pos-2.8.0`, `80cd65d` | Pedir ao dono a autorização para main, tag, push e o comentário na #32 |
+| E71 | publicado | `docs/plans/pos-2-8-0-E71/spec.md`, `573cff7`, `8edbac1` | - |
+| E72 | publicado | `docs/plans/pos-2-8-0-E72/spec.md`, `cc2727d`, `8edbac1` | - |
+| E73 | publicado | `docs/plans/pos-2-8-0-E73/spec.md`, `f0a704b`, `8edbac1` | - |
+| E74 | publicado | `e74-pre-merge`, `d9bded9`, `8edbac1` | - |
+| E75 | publicado | `docs/plans/pos-2-8-0-E75/spec.md`, `2c1a92a`, `8edbac1` | - |
+| E76 | publicado | `docs/plans/pos-2-8-0-E76/spec.md`, `04d9ffe`, `8edbac1` | - |
+| E77 | publicado | `docs/plans/pos-2-8-0-E77/spec.md`, `e77-congelamento`, `f025e57`, `8edbac1` | - |
+| E78 | publicado | `docs/plans/pos-2-8-0-E78/spec.md`, `c0bfe3c`, `8edbac1` | - |
+| E79 | publicado | `docs/plans/pos-2-8-0-E79/spec.md`, `57e017a`, `8edbac1` | - |
+| E80 | publicado | `docs/plans/pos-2-8-0-E80/spec.md`, `3705c9d`, `8edbac1` | - |
+| E81 | publicado | `docs/plans/pos-2-8-0-E81/spec.md`, `d7c8121`, `8edbac1` | - |
+| E82 | publicado | `docs/plans/pos-2-8-0-E82/spec.md`, `7f4f22e`, `8edbac1` | - |
+| E83 | publicado | `docs/plans/pos-2-8-0-E83/spec.md`, `e5bd902`, `8edbac1` | - |
+| E84 | publicado | `release/pos-2.8.0`, `80cd65d`, `8edbac1` | - |
 | E85 | integrado | `docs/plans/roadmap-pos-2-8-0/decisions.md`, `86283a2` | - |
 | E86 | nao-iniciado | - | - |
 | E87 | nao-iniciado | - | - |
@@ -36,9 +34,9 @@ Estratégia v1.5 -- 2026-12-03
 | E95 | nao-iniciado | - | - |
 | E96 | nao-iniciado | - | - |
 | E97 | nao-iniciado | - | - |
-| E98 | na-branch | `e98-release`, `7284f08` | Em release/pos-2.8.0; vai para main com o release |
+| E98 | publicado | `e98-release`, `7284f08`, `8edbac1` | - |
 | E99 | nao-iniciado | - | - |
-| E100 | na-branch | `e100-runner`, `02eda7f` | Em release/pos-2.8.0; vai para main com o release |
+| E100 | publicado | `e100-runner`, `02eda7f`, `8edbac1` | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -47,7 +45,6 @@ Estratégia v1.5 -- 2026-12-03
 <!-- roadmap:pending -->
 - (dono) As fontes SRC-07 e SRC-08 ficam fora do git: worktrees não as enxergam; limpar e commitar se um card precisar delas
 - (dono) Acoplamento agy: pedir explicitamente se quiser portar C1, C2, C3a, C3b e C4 (DEC-004)
-- (executor) E73: sliceNonce (coordinator.js:1335) completa até o tamanho do runToken e validateArgs não exige tamanho mínimo; token curto quebra a leitura em fatias (revisão do E100)
 - (executor) tools/gate: matar o processo no container no Ctrl+C; Docker caindo deve sair 2; caminho com vírgula no --mount (revisão do E100, achados 1 a 3)
 - (executor) commit-step.mjs: nome de arquivo vira pathspec mágico do git (usar --literal-pathspecs); teste do AC1 conta por rótulo e não por fase (revisão do E72)
 - (executor) E83: coordinator.js em 88794 caracteres LF, flow.test.mjs limita a 90000; subir o limite pede decisão registrada
@@ -67,11 +64,15 @@ Estratégia v1.5 -- 2026-12-03
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
-| release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
-| volta/productivity-tools-2.9.1 | viva | Volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1, de 33f4f58; sem push |
+| volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
+| release/pos-2.8.0 | viva | Branch de release; 2.9.0 publicada de 8edbac1; recebe as fases C e D |
 <!-- /roadmap:inflight -->
+<!-- roadmap:releases -->
+| Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
+|---|---|---|---|---|---|
+| productivity-tools 2.9.0 (tag `productivity-tools--v2.9.0`) | E71 E72 E73 E74 E75 E76 E77 E78 E79 E80 E81 E82 E83 E84 E98 E100 | publicado; sem lote pago (DEC-039); cache 2.9.0 conferido; volta `93f184b` | `8edbac1` | 2026-12-03 | marketplace claude-play (GitHub) |
+<!-- /roadmap:releases -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)
 - Não portar ao agy nem rodar o CLI agy sem pedido do dono (DEC-004)
-- Não começar card das fases C e D antes do E84 publicado (DEC-008)
 <!-- /roadmap:donot -->
