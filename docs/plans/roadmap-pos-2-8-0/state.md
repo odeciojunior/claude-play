@@ -1,9 +1,8 @@
 Estratégia v1.7 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. E94: referências, operator.md e checklist de paridade. Runs: executor. Approves: -. Depends on: -.
-2. E96: progresso ao vivo, aviso de tests/ no preflight.mjs e permissões gravadas no diretório git comum. Runs: executor. Approves: -. Depends on: item 1.
-3. E97: candidato com G1 no Windows e G2 a G6, revisão final, volta 2.10.1 e publicação 2.10.0 sob a DEC-052, com a decisão do lote da DEC-055. Runs: executor. Approves: delegado. Depends on: item 2.
+1. E96: progresso ao vivo, aviso de tests/ no preflight.mjs e permissões gravadas no diretório git comum. Runs: executor. Approves: -. Depends on: -.
+2. E97: candidato com G1 no Windows e G2 a G6, revisão final, volta 2.10.1 e publicação 2.10.0 sob a DEC-052, com a decisão do lote da DEC-055. Runs: executor. Approves: delegado. Depends on: item 1.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -31,9 +30,9 @@ Estratégia v1.7 -- 2026-12-03
 | E91 | na-branch | `docs/plans/pos-2-8-0-E91/spec.md`, `98a4db6`, `e23febc` | Em release/pos-2.8.0; vai para main com o release |
 | E92 | na-branch | `docs/plans/pos-2-8-0-E92/spec.md`, `962f5f7`, `8cbb5c7` | Em release/pos-2.8.0; vai para main com o release |
 | E93 | na-branch | `docs/plans/pos-2-8-0-E93/spec.md`, `c49129a`, `3df3abf` | Em release/pos-2.8.0; vai para main com o release |
-| E94 | executando | `docs/plans/pos-2-8-0-E94/spec.md`, `4a2aa9d` | Implementar as tarefas do plano |
+| E94 | na-branch | `docs/plans/pos-2-8-0-E94/spec.md`, `4a2aa9d`, `2d64b69` | Em release/pos-2.8.0; vai para main com o release |
 | E95 | na-branch | `docs/plans/pos-2-8-0-E95/spec.md`, `6e4f9f3`, `d6d4517` | Em release/pos-2.8.0; vai para main com o release |
-| E96 | nao-iniciado | - | - |
+| E96 | spec | `docs/plans/pos-2-8-0-E96/spec.md` | Escrever spec e plano |
 | E97 | nao-iniciado | - | - |
 | E98 | publicado | `e98-release`, `7284f08`, `8edbac1` | - |
 | E99 | na-branch | `docs/plans/pos-2-8-0-E99/spec.md`, `44daa23`, `43c2272` | Em release/pos-2.8.0; vai para main com o release |
@@ -69,7 +68,7 @@ Estratégia v1.7 -- 2026-12-03
 |---|---|---|
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | release/pos-2.8.0 | viva | Branch de release; 2.9.0 publicada de 8edbac1; recebe as fases C e D |
-| e94-referencias | viva | E94: referências alinhadas ao código, operator.md e checklist de paridade; sem mudar o roadmap-release.js (DEC-050) |
+| e96-operador | viva | E96: progresso ao vivo, aviso de tests/ no preflight.mjs e permissões no diretório git comum; sem mudar o roadmap-release.js (DEC-050) |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |

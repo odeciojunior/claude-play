@@ -3,6 +3,12 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E96 | E96 spec started no branch e96-operador | `2d64b69` |
+| 2026-12-03 | E94 | branch e94-referencias deleted (merged at `2d64b69`) | `2d64b69` |
+| 2026-12-03 | E94 | Tokens informados por agente, último valor: spec 97606, plano 82829, implementação 153624, revisão 102472; valores de agente retomado parecem acumulados | `docs/plans/pos-2-8-0-E94/plan.md` |
+| 2026-12-03 | E94 | Pré-merge verde na árvore 9223764: G2, G4, G6 e G10 (3319 testes, 0 falhas, 8 pulados); G5 verde; merge reusa a medida; roadmap-release.js sem mudança | `2d64b69` |
+| 2026-12-03 | E94 | Revisão opus: corrigidos antes do merge a lacuna de paridade do coordinator devolvida ao README, o texto dos conectores, o ID de gate na regra e a frase final das marcas | `519c5fd` |
+| 2026-12-03 | E94 | E94: delegado (opus) conferiu AC2 (config.md cache/local = preflight.mjs), AC3 (formats.md, marcador +K SHAs), AC4 (formats.md cita +), AC5 (09-revision.md) e AC7 (operator.md = leitura das marcas no roadmap-release.js): atendidos | `f39e27b` |
 | 2026-12-03 | E94 | E94 spec e plano commitados; execução iniciada | `4a2aa9d` |
 | 2026-12-03 | E94 | E94 spec started no branch e94-referencias | `d6d4517` |
 | 2026-12-03 | E95 | branch e95-cli deleted (merged at `d6d4517`) | `d6d4517` |
