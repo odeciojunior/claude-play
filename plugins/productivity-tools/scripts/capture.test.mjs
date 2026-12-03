@@ -1350,3 +1350,140 @@ test('E83: prune without a work tree (cwd inside .git) changes nothing in .pt-re
     assert.equal(fs.existsSync(path.join(repo, '.pt-review', 'E41-final.txt')), true);
   });
 });
+
+// ---- E96: prune --older-than also sweeps <root>/.pt-review/ by age, behind a guard
+const putOld = (root, rel, text = 'x', days = 3) => { const p = put(root, rel, text); ago(p, days); return p; };
+function olderThanOne(cwd) {
+  const r = runCli(['prune', '--older-than', '1', '--cwd', fwd(cwd)]);
+  assert.equal(r.code, 0, r.stderr + r.stdout);
+  return { line: r.stdout.trim(), o: JSON.parse(r.stdout) };
+}
+// A link, or false when the system refuses to create one (win32 without the privilege).
+function tryLink(target, at, type) {
+  try { fs.symlinkSync(target, at, type); return true; } catch (e) { if (e.code === 'EPERM') return false; throw e; }
+}
+
+for (const from of ['', 'sub']) {
+  test(`E96: prune --older-than removes only the old direct files of .pt-review (cwd ${from || 'at the root'})`, () => {
+    withRepo((repo) => {
+      const tree = path.join(repo, '.pt-review');
+      putOld(tree, '.gitignore', '*\n');
+      putOld(tree, 'E41-final.txt');
+      putOld(tree, 'another.diff');
+      put(tree, 'fresh.txt');
+      putOld(tree, 'folder/old.txt');
+      ago(path.join(tree, 'folder'), 3);
+      fs.mkdirSync(path.join(repo, 'sub'));
+      const { o } = olderThanOne(path.join(repo, from));
+      assert.deepEqual(o.removedReview, ['E41-final.txt', 'another.diff']);
+      assert.deepEqual(o.removed, []);
+      assert.equal('removedReviewCut' in o, false);
+      assert.ok(digestOk(o));
+      assert.deepEqual(fs.readdirSync(tree).sort(), ['.gitignore', 'folder', 'fresh.txt']);
+      assert.deepEqual(fs.readdirSync(path.join(tree, 'folder')), ['old.txt']);
+    });
+  });
+}
+
+test('E96 C6: without the mark of the plugin .pt-review loses nothing, and the line is the one of before', () => {
+  for (const mark of [null, '', '*\n!keep\n', '*.txt\n', 'node_modules\n']) {
+    withRepo((repo) => {
+      const tree = path.join(repo, '.pt-review');
+      const old = putOld(tree, 'E41-final.txt');
+      if (mark !== null) putOld(tree, '.gitignore', mark);
+      const { o } = olderThanOne(repo);
+      assert.equal(fs.existsSync(old), true, JSON.stringify(mark));
+      assert.deepEqual(Object.keys(o).sort(), ['command', 'digest', 'olderThan', 'removed', 'tool'], JSON.stringify(mark));
+    });
+  }
+  withRepo((repo) => {
+    const tree = path.join(repo, '.pt-review');
+    const old = putOld(tree, 'E41-final.txt');
+    fs.mkdirSync(path.join(tree, '.gitignore'));
+    assert.equal('removedReview' in olderThanOne(repo).o, false);
+    assert.equal(fs.existsSync(old), true);
+  });
+});
+
+test('E96 C6: .pt-review that is a link loses nothing', () => {
+  withRepo((repo) => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'capture-outside-'));
+    try {
+      putOld(outside, '.gitignore', '*\n');
+      const old = putOld(outside, 'E41-final.txt');
+      fs.symlinkSync(outside, path.join(repo, '.pt-review'), 'junction');
+      assert.equal('removedReview' in olderThanOne(repo).o, false);
+      assert.equal(fs.existsSync(old), true);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+test('E96 C6: links inside .pt-review, or as its .gitignore, are never followed nor removed', (t) => {
+  withRepo((repo) => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'capture-outside-'));
+    try {
+      const target = putOld(outside, 'keep.txt');
+      const mark = putOld(outside, 'mark', '*\n');
+      const tree = path.join(repo, '.pt-review');
+      const old = putOld(tree, 'E41-final.txt');
+      fs.symlinkSync(outside, path.join(tree, 'dirlink'), 'junction');
+      if (!tryLink(mark, path.join(tree, '.gitignore'), 'file')) return t.skip('the system refuses to create a file link');
+      assert.equal('removedReview' in olderThanOne(repo).o, false, 'a linked .gitignore is not the mark');
+      assert.equal(fs.existsSync(old), true);
+      fs.rmSync(path.join(tree, '.gitignore'));
+      putOld(tree, '.gitignore', '*\n');
+      const link = path.join(tree, 'filelink');
+      assert.equal(tryLink(target, link, 'file'), true);
+      const past = new Date(Date.now() - 3 * DAY);
+      for (const p of [link, path.join(tree, 'dirlink')]) fs.lutimesSync(p, past, past);
+      assert.deepEqual(olderThanOne(repo).o.removedReview, ['E41-final.txt']);
+      assert.deepEqual(fs.readdirSync(tree).sort(), ['.gitignore', 'dirlink', 'filelink']);
+      assert.deepEqual(fs.readdirSync(outside).sort(), ['keep.txt', 'mark']);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+test('E96: prune --older-than without a work tree (cwd inside .git) changes nothing in .pt-review', () => {
+  withRepo((repo) => {
+    const tree = path.join(repo, '.pt-review');
+    putOld(tree, '.gitignore', '*\n');
+    const old = putOld(tree, 'E41-final.txt');
+    assert.equal('removedReview' in olderThanOne(path.join(repo, '.git')).o, false);
+    assert.equal(fs.existsSync(old), true);
+  });
+});
+
+test('E96: too many names are cut to fit the copy limit, removed first and removedReview only when still over', () => {
+  const reviewMany = (repo, n) => {
+    const tree = path.join(repo, '.pt-review');
+    putOld(tree, '.gitignore', '*\n');
+    for (let i = 0; i < n; i++) putOld(tree, `revisao-com-nome-bem-comprido-${String(i).padStart(4, '0')}-final.txt`);
+  };
+  withRepo((repo) => {
+    reviewMany(repo, 3);
+    manyOld(path.join(repo, '.git', 'pt-evidence'), 400, 20);
+    const { line, o } = olderThanOne(repo);
+    assert.ok(utf8Length(line) <= MAX_COPY_BYTES);
+    assert.ok(o.removedCut > 0);
+    assert.equal(o.removed.length + o.removedCut, 400);
+    assert.equal(o.removedReview.length, 3);
+    assert.equal('removedReviewCut' in o, false);
+    assert.ok(digestOk(o));
+  });
+  withRepo((repo) => {
+    reviewMany(repo, 400);
+    manyOld(path.join(repo, '.git', 'pt-evidence'), 5, 20);
+    const { line, o } = olderThanOne(repo);
+    assert.ok(utf8Length(line) <= MAX_COPY_BYTES);
+    assert.deepEqual([o.removed, o.removedCut], [[], 5]);
+    assert.ok(o.removedReviewCut > 0);
+    assert.equal(o.removedReview.length + o.removedReviewCut, 400);
+    assert.equal(o.removedReview[0], 'revisao-com-nome-bem-comprido-0000-final.txt');
+    assert.ok(digestOk(o));
+    assert.deepEqual(fs.readdirSync(path.join(repo, '.pt-review')), ['.gitignore']);
+  });
+});

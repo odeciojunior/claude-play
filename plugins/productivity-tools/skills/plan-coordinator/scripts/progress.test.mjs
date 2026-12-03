@@ -1051,6 +1051,81 @@ test('show prints one row per step', () => withSandbox((sb) => {
   assert.match(r.out, /map-ready/);
 }));
 
+// ---- E96 AC1: the progress of a running execution, read without writing
+const SHOW_HEADER = ['n', 'título', 'onda', 'nível/effort', 'portão', 'externo', 'status', 'tentativas', 'sha'].join(' | ');
+const rowNumbers = (out) => out.split('\n').filter((l) => /^\d+ \| /.test(l)).map((l) => Number(l.split(' ')[0]));
+// init, approve-map and launch of every step of wave 1, as the recorded state names them.
+function launchWaveOne(sb) {
+  assert.equal(cli(['init', sb.plan]).code, 0);
+  assert.equal(cli(['apply', sb.state, 'approve-map']).code, 0);
+  const wave = readJson(sb.state).steps.filter((s) => s.wave === 1).map((s) => s.n);
+  const r = cli(['apply', sb.state, 'launch', '--steps', wave.join(',')]);
+  assert.equal(r.code, 0, r.err);
+  return wave;
+}
+const snapshot = (file) => ({ bytes: fs.readFileSync(file), mtime: fs.statSync(file, { bigint: true }).mtimeNs });
+
+test('E96 AC1: show --current --json prints the current wave and its steps in one line and writes nothing', () => withSandbox((sb) => {
+  const wave = launchWaveOne(sb);
+  assert.ok(wave.length > 0);
+  const before = snapshot(sb.state);
+  const r = cli(['show', sb.state, '--current', '--json']);
+  assert.equal(r.code, 0, r.err);
+  assert.ok(r.out.endsWith('\n') && !r.out.trimEnd().includes('\n'), r.out);
+  const j = JSON.parse(r.out);
+  assert.deepEqual(Object.keys(j), ['tool', 'command', 'path', 'ok', 'run', 'current', 'errors', 'warnings']);
+  const state = readJson(sb.state);
+  assert.deepEqual(j, {
+    tool: 'progress', command: 'show', path: sb.state, ok: true,
+    run: { status: state.run.status, wave: 1 },
+    current: state.steps.filter((s) => wave.includes(s.n)).map((s) => ({ n: s.n, title: s.title, wave: 1, status: 'launched', attempts: s.attempts, sha: null })),
+    errors: [], warnings: [],
+  });
+  assert.deepEqual(Object.keys(j.current[0]), ['n', 'title', 'wave', 'status', 'attempts', 'sha']);
+  const after = snapshot(sb.state);
+  assert.ok(after.bytes.equals(before.bytes));
+  assert.equal(after.mtime, before.mtime);
+  assert.deepEqual(fs.readdirSync(path.dirname(sb.state)).filter((f) => /^\.progress-.*\.tmp$/.test(f)), []);
+}));
+
+test('E96 AC1: show --current without --json prints the run line and only the current steps, with those held elsewhere', () => withSandbox((sb) => {
+  const wave = launchWaveOne(sb);
+  let r = cli(['show', sb.state, '--current']);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.out.split('\n')[0], 'Execução: ' + readJson(sb.state).run.status + ' (onda 1)');
+  assert.equal(r.out.split('\n')[1], SHOW_HEADER);
+  assert.deepEqual(rowNumbers(r.out), wave);
+  const state = readJson(sb.state);
+  const later = state.steps.filter((s) => s.wave !== 1);
+  assert.ok(later.length >= 3);
+  later[0].status = 'waiting-manual';
+  later[1].status = 'review-owed';
+  later[1].sha = 'abc1234';
+  later[2].status = 'launched';
+  writeJson(sb.state, state);
+  const held = [...wave, later[0].n, later[1].n, later[2].n].sort((a, b) => a - b);
+  r = cli(['show', sb.state, '--current']);
+  assert.deepEqual(rowNumbers(r.out), held);
+  const j = JSON.parse(cli(['show', sb.state, '--current', '--json']).out);
+  assert.deepEqual(j.current.map((s) => s.n), held);
+  assert.equal(j.current.find((s) => s.n === later[1].n).sha, 'abc1234');
+}));
+
+test('E96 AC1: show --current with no current step prints the run line and the header; --json alone exits 2', () => withSandbox((sb) => {
+  launchWaveOne(sb);
+  const state = readJson(sb.state);
+  state.run.wave = 99;
+  for (const s of state.steps) s.status = 'pass';
+  writeJson(sb.state, state);
+  const r = cli(['show', sb.state, '--current']);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.out, 'Execução: ' + state.run.status + ' (onda 99)\n' + SHOW_HEADER + '\n');
+  assert.deepEqual(JSON.parse(cli(['show', sb.state, '--current', '--json']).out).current, []);
+  const bare = cli(['show', sb.state, '--json']);
+  assert.equal(bare.code, 2);
+  assert.equal(bare.out, '');
+}));
+
 test('main is exported and returns the exit code', () => {
   const io = { stdout: { write() {} }, stderr: { write() {} } };
   assert.equal(progressMain([], io), 2);
