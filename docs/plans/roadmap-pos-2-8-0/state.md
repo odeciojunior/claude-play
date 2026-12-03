@@ -1,8 +1,7 @@
 Estratégia v1.7 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. E96: progresso ao vivo, aviso de tests/ no preflight.mjs e permissões gravadas no diretório git comum. Runs: executor. Approves: -. Depends on: -.
-2. E97: candidato com G1 no Windows e G2 a G6, revisão final, volta 2.10.1 e publicação 2.10.0 sob a DEC-052, com a decisão do lote da DEC-055. Runs: executor. Approves: delegado. Depends on: item 1.
+1. E97: fixar o candidato 2.10.0 e a volta 2.10.1, G1 no Windows e G2 a G6, revisão final da branch, varredura e decisão do lote (DEC-052, DEC-055). Runs: executor. Approves: delegado. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -32,7 +31,7 @@ Estratégia v1.7 -- 2026-12-03
 | E93 | na-branch | `docs/plans/pos-2-8-0-E93/spec.md`, `c49129a`, `3df3abf` | Em release/pos-2.8.0; vai para main com o release |
 | E94 | na-branch | `docs/plans/pos-2-8-0-E94/spec.md`, `4a2aa9d`, `2d64b69` | Em release/pos-2.8.0; vai para main com o release |
 | E95 | na-branch | `docs/plans/pos-2-8-0-E95/spec.md`, `6e4f9f3`, `d6d4517` | Em release/pos-2.8.0; vai para main com o release |
-| E96 | executando | `docs/plans/pos-2-8-0-E96/spec.md`, `5e94c96` | Implementar as tarefas do plano |
+| E96 | na-branch | `docs/plans/pos-2-8-0-E96/spec.md`, `5e94c96`, `8c3688b` | Em release/pos-2.8.0; vai para main com o release |
 | E97 | nao-iniciado | - | - |
 | E98 | publicado | `e98-release`, `7284f08`, `8edbac1` | - |
 | E99 | na-branch | `docs/plans/pos-2-8-0-E99/spec.md`, `44daa23`, `43c2272` | Em release/pos-2.8.0; vai para main com o release |
@@ -62,13 +61,13 @@ Estratégia v1.7 -- 2026-12-03
 - (dono) agy: com authorizeExternal em forma de objeto item e mark, o .py quebra ao montar a retomada; a correção no .py é porte e pede o seu pedido (DEC-004, revisão do E92, achado 5)
 - (executor) Fora dos cards pela folga do .js (DEC-050): dropStaleBound mantém item # antigo, sem autorizar; o teste do consumo não prova o limite à tarefa (E92); recordCommands falha com texto igual a nome de opção (E93, achado 4)
 - (executor) E95: drop-pending, supersede, reject e ratify deixam órfã uma continuação sem recuo na lista pending, e now sem --json não imprime a lista anterior (revisão do E95)
+- (executor) E96: a varredura de pt-evidence segue link com statSync e apaga fora dela se alguém plantar um link no .git (DEC-059); trocar por lstat e testar com junction
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | release/pos-2.8.0 | viva | Branch de release; 2.9.0 publicada de 8edbac1; recebe as fases C e D |
-| e96-operador | viva | E96: progresso ao vivo, aviso de tests/ no preflight.mjs e permissões no diretório git comum; sem mudar o roadmap-release.js (DEC-050) |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
