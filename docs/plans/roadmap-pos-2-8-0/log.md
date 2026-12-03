@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E101 | E101 execution started: plano de 5 tarefas; spec 81312 tokens, plano 119957 tokens | `01f8fe4` |
 | 2026-12-03 | E99 | DEC-065 recorded: o fable manteve o AC3 fora (sem ganho expressivo) e achou o reuso do E86 inalcançável com a medida antecipada; tokens 117116 | `decisions.md` |
 | 2026-12-03 | E101 | E101 spec started no branch e101-patch | `a4645a1` |
 | 2026-12-03 | - | strategy v1.9: reabre com a fase E (E101), absorve DEC-063 e DEC-064, decididas pelo delegado opus (111595 tokens) | `docs/plans/2026-11-30-roadmap-pos-2-8-0.md` |

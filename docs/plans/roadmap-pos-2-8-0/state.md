@@ -37,7 +37,7 @@ Estratégia v1.9 -- 2026-12-03
 | E98 | publicado | `e98-release`, `7284f08`, `8edbac1` | - |
 | E99 | publicado | `docs/plans/pos-2-8-0-E99/spec.md`, `44daa23`, `43c2272`, `b94f026` | - |
 | E100 | publicado | `e100-runner`, `02eda7f`, `8edbac1` | - |
-| E101 | spec | `docs/plans/pos-2-8-0-E101/spec.md` | Escrever spec e plano |
+| E101 | executando | `docs/plans/pos-2-8-0-E101/spec.md`, `docs/plans/pos-2-8-0-E101/plan.md` | Implementar as tarefas 1 a 4 |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
