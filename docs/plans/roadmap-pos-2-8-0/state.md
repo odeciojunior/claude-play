@@ -1,9 +1,9 @@
 Estratégia v1.5 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Fechar a fase B: G1 no Windows no release. Runs: executor. Approves: delegado. Depends on: -.
-2. Fixar o candidato do E84 com G1 a G6 e a decisão do lote (DEC-008). Runs: delegado. Approves: delegado. Depends on: item 1.
-3. Publicar o E84 com a autorização do dono para push e tag. Runs: executor. Approves: dono. Depends on: item 2.
+1. Rodar G1 a G6 no candidato 2.9.0 e a revisão final adversarial. Runs: executor. Approves: delegado. Depends on: -.
+2. Criar e verificar o branch volta/productivity-tools-2.9.1. Runs: executor. Approves: delegado. Depends on: item 1.
+3. Publicar o E84 com a autorização do dono para main, tag e push. Runs: executor. Approves: dono. Depends on: item 2.
 4. Abrir a fase C pelo E86, depois do E84 publicado. Runs: executor. Approves: delegado. Depends on: item 3.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
@@ -22,7 +22,7 @@ Estratégia v1.5 -- 2026-12-03
 | E81 | na-branch | `docs/plans/pos-2-8-0-E81/spec.md`, `d7c8121` | Em release/pos-2.8.0; vai para main com o release |
 | E82 | na-branch | `docs/plans/pos-2-8-0-E82/spec.md`, `7f4f22e` | Em release/pos-2.8.0; vai para main com o release |
 | E83 | na-branch | `docs/plans/pos-2-8-0-E83/spec.md`, `e5bd902` | Em release/pos-2.8.0; vai para main com o release |
-| E84 | nao-iniciado | - | - |
+| E84 | executando | `release/pos-2.8.0` | Gates no candidato, revisão final, branch de volta e pedido de autorização |
 | E85 | integrado | `docs/plans/roadmap-pos-2-8-0/decisions.md`, `86283a2` | - |
 | E86 | nao-iniciado | - | - |
 | E87 | nao-iniciado | - | - |

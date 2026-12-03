@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | - | Tokens de subagentes na fase B, em milhares: E77 380, E78 183, E79 437, E80 418, E81 633, E82 47, E83 427; sessão principal não medida | `log.md` |
+| 2026-12-03 | E84 | E84 execution started: versão 2.9.0 e nota de atualização no release | `9330019` |
+| 2026-12-03 | E84 | DEC-039 recorded: lote pago dispensado para a 2.9.0 pelo delegado opus | `decisions.md` |
+| 2026-12-03 | - | Fase B fechada em 9330019: G1 Windows 3134/3132/0/2, 1331444 ms; G2 58 OK, G3 15 OK, G4 e G6 passam, G5 exit 0 | `9330019` |
 | 2026-12-03 | E83 | branch e83-coordinator deleted (merged at e5bd902) | `e5bd902` |
 | 2026-12-03 | E83 | E83 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card; arquivos de revisão passam a .pt-review/ ignorada pelo git | `e5bd902` |
 | 2026-12-03 | E83 | E83 AC7 atendido: delegado opus conferiu a lacuna agy do C3a na seção Open gaps do README; E82 revisado junto, sem contradição nos agentes | `e5bd902` |
