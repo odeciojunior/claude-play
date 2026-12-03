@@ -22,7 +22,7 @@ Estratégia v1.6 -- 2026-12-03
 | E83 | publicado | `docs/plans/pos-2-8-0-E83/spec.md`, `e5bd902`, `8edbac1` | - |
 | E84 | publicado | `release/pos-2.8.0`, `80cd65d`, `8edbac1` | - |
 | E85 | integrado | `docs/plans/roadmap-pos-2-8-0/decisions.md`, `86283a2` | - |
-| E86 | nao-iniciado | - | - |
+| E86 | spec | `docs/plans/pos-2-8-0-E86/spec.md` | Escrever spec e plano |
 | E87 | nao-iniciado | - | - |
 | E88 | nao-iniciado | - | - |
 | E89 | nao-iniciado | - | - |
@@ -55,6 +55,7 @@ Estratégia v1.6 -- 2026-12-03
 |---|---|---|
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | release/pos-2.8.0 | viva | Branch de release; 2.9.0 publicada de 8edbac1; recebe as fases C e D |
+| e86-paradas | viva | E86: paradas evitáveis no baseline, na nota e no prep; teto de 450 LF no roadmap-release.js (DEC-041) |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
