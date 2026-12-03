@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPure } from './load-pure.mjs';
+import { exec, card } from './fixtures/flow-exec.mjs';
 
 const P = loadPure();
 const ctx = {
@@ -14,6 +15,19 @@ const here = dirname(fileURLToPath(import.meta.url));
 const reviewerAgent = () => readFileSync(join(here, '..', '..', '..', 'agents', 'task-reviewer.md'), 'utf8').replace(/\r\n/g, '\n');
 const task = { n: 3, title: 'Add parser', files: ['src/p.js', 'src/p.test.js'], tier: 'haiku' };
 const impl = { status: 'DONE', summary: 'done', checks: [{ command: 'npm test', output: '12 passing', exit: 0 }, { command: 'npm run lint', output: 'boom', exit: 1 }] };
+
+test('E79 AC1: the final review reads the review package from the merged target tip, one file per lens', async () => {
+  const tip = '7ab1e07ab1e0';
+  const sync = (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: tip, deltaFiles: [] } : undefined);
+  for (const [critical, lenses] of [[false, ['all']], [true, ['correctness', 'security']]]) {
+    const { calls } = await exec({ cards: [card('E1', { critical })], deliverables: ['E1'], over: sync });
+    lenses.forEach((lens, i) => {
+      const p = calls.find((c) => c.label === `E1:final-${i + 1}-r1`).prompt;
+      assert.ok(p.includes(`Diff: node "/p/productivity-tools/scripts/review-package.mjs" "/wt/E1" ${tip} HEAD "/wt/_tmp/E1-final-${lens}.diff"\n`), p);
+      assert.doesNotMatch(p, /diff \S+\.\.\.HEAD/);
+    });
+  }
+});
 
 test('implementation prompt stops after the task and carries the measured environment', () => {
   const p = P.buildImplPrompt(ctx, task);
@@ -227,15 +241,21 @@ test('AC5: task review prompts cite no superpowers and forbid asking', () => {
   // E21 T9: the generic labels live in the agent; the prompt keeps only the data.
   const how = (agentText.match(/## Reading the prompt\n([\s\S]*?)(?=\n## |$)/) || [])[1] || '';
   assert.match(how, /`Mode:`/);
-  assert.match(how, /`Range:`[^\n]*(command|package)/i);
+  assert.match(how, /`Range:`[^\n]*package[^\n]*start of the task[^\n]*`restricted`[^\n]*previous round/i);
+  assert.doesNotMatch(how, /`Range:`[^\n]*log -p/);
   assert.match(how, /`Measure:`[^\n]*`headSha`[^\n]*`clean`[^\n]*`commitsInRange`/);
   assert.match(how, /implementer's checks/i);
   assert.match(how, /previous round/i);
   const withPrev = { ...ctx, prev: '1. [critical/defeito] a.js [F1] bug' };
   const rw = { ...restricted, prev: withPrev.prev };
+  const packaged = { ...withPrev, pluginRoot: '/plug', diffPath: '/wt/_tmp/x.diff' };
+  const whole = /node "\/plug\/scripts\/review-package\.mjs" "\/wt\/E7" abc123 HEAD "\/wt\/_tmp\/x\.diff"/;
+  // A context without diffPath (the measure harness) keeps the raw range.
+  assert.match(P.buildTaskReviewPrompt(withPrev, task, 'spec', impl), /git -C "\/wt\/E7" log -p abc123\.\.HEAD/);
+  for (const kind of ['spec', 'quality']) assert.doesNotMatch(P.buildTaskReviewPrompt(packaged, task, kind, impl), /log -p/);
   const shown = [
-    [P.buildTaskReviewPrompt(withPrev, task, 'spec', impl), /log -p abc123\.\.HEAD/],
-    [P.buildTaskReviewPrompt(withPrev, task, 'quality', impl), /log -p abc123\.\.HEAD/],
+    [P.buildTaskReviewPrompt(packaged, task, 'spec', impl), whole],
+    [P.buildTaskReviewPrompt(packaged, task, 'quality', impl), whole],
     [P.buildTaskReviewPrompt(rw, task, 'spec', impl), /node "\/plug\/scripts\/review-package\.mjs" "\/wt\/E7" h1 HEAD "\/wt\/_tmp\/x\.diff"/],
   ];
   for (const [p, range] of shown) {

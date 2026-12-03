@@ -561,12 +561,14 @@ const rCtx = (over = {}) => ({
   prev: P2.fmt([F('F1', 'null deref')]), was: { iss: [F('F1', 'null deref')], head: 'h1' }, pluginRoot: '/plug', diffPath: '/wt/_tmp/E9-t2-spec2.diff', ...over,
 });
 
+const WHOLE_RANGE = 'node "/plug/scripts/review-package.mjs" "/wt/E9" abc123 HEAD "/wt/_tmp/E9-t2-spec2.diff"';
+
 test('AC2: by default a re-review rereads the whole task range', () => {
   for (const taskReview of [undefined, { restricted: false }]) {
     const p = P2.buildTaskReviewPrompt(rCtx({ taskReview }), rTask, 'spec', rImpl);
-    assert.match(p, /log -p abc123\.\.HEAD/);
+    assert.ok(p.includes(WHOLE_RANGE), p);
     assert.match(p, /\[F1\] null deref/);
-    assert.doesNotMatch(p, /review-package\.mjs/);
+    assert.doesNotMatch(p, /log -p/);
     assert.doesNotMatch(p, /Mode: restricted/);
   }
 });
@@ -576,12 +578,13 @@ test('AC2: the restricted re-review gets only the open findings and the fix diff
   assert.match(p, /Mode: restricted/);
   assert.match(p, /\[F1\] null deref/);
   assert.ok(p.includes('node "/plug/scripts/review-package.mjs" "/wt/E9" h1 HEAD "/wt/_tmp/E9-t2-spec2.diff"'));
-  assert.doesNotMatch(p, /log -p abc123\.\.HEAD/);
+  assert.ok(!p.includes(WHOLE_RANGE));
+  assert.doesNotMatch(p, /log -p/);
   const noId = P2.buildTaskReviewPrompt(rCtx({ taskReview: { restricted: true }, was: { iss: [F('F1'), { severity: 'critical', category: 'defeito', description: 'no id' }], head: 'h1' } }), rTask, 'spec', rImpl);
-  assert.match(noId, /log -p abc123\.\.HEAD/);
-  assert.doesNotMatch(noId, /review-package\.mjs/);
+  assert.ok(noId.includes(WHOLE_RANGE), noId);
+  assert.doesNotMatch(noId, /Mode: restricted/);
   const first = P2.buildTaskReviewPrompt(rCtx({ taskReview: { restricted: true }, prev: null, was: undefined }), rTask, 'spec', rImpl);
-  assert.match(first, /log -p abc123\.\.HEAD/);
+  assert.ok(first.includes(WHOLE_RANGE), first);
   assert.ok(!P2.restrictedRound(rCtx({ taskReview: { restricted: true }, was: { iss: [], head: 'h1' } })));
 });
 
