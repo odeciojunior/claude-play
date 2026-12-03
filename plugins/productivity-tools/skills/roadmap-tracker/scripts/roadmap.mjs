@@ -33,7 +33,7 @@ export const COMMAND_NAMES = [
   'status', 'brief', 'next-id', 'pending-decisions', 'verify-commit',
   'log', 'set-status', 'integrate', 'block-open', 'block-close', 'prune', 'refresh-checker',
   'add-decision', 'add-pending', 'inflight-add', 'inflight-remove', 'ratify', 'reject', 'close-from-state',
-  'drop-pending',
+  'drop-pending', 'supersede',
 ];
 
 // Options that take a value; `true` marks the ones that may repeat.
@@ -41,7 +41,7 @@ const VALUE_OPTIONS = {
   date: false, what: false, evidence: true, next: true, deliverable: false, sha: false, only: false,
   affects: false, unblocks: false, piece: false, since: false, how: false, note: false, owner: false,
   text: false, decision: false, scope: false, discarded: false, revisit: false, contradicts: false, amend: false, state: false, act: false,
-  match: true,
+  match: true, by: false,
 };
 const FLAGS = ['json', 'help', 'dry-run'];
 
@@ -72,6 +72,7 @@ Write commands:
   reject <DEC-NNN> --decision <text> [--discarded <t>] [--revisit <t>] [--date] [--what]
   close-from-state <folder> --state <progress.json> [--dry-run]   close the deliverable of a completed coordinator state (on-branch), else lift it to plan
   drop-pending --match <text>... [--deliverable <E<n>|->] [--evidence <ref>]... [--what] [--date]   each --match is part of exactly one pending item
+  supersede <DEC-NNN> --by <DEC-NNN> [--what] [--date]   mark an in-force decision superseded by a newer in-force one
 
 Flags: --json (machine output, same exit code), --help; options take the next argument or --name=value.
 Exit codes: 0 done or no-op; 1 refused by rule, nothing changed; 2 usage, read or write failure.
@@ -1462,6 +1463,44 @@ const COMMANDS = {
     const stateEdits = picked.map((i) => ({ op: 'remove', line: pend.items[i].start, end: pend.items[i].end }));
     commitEdits(ctx, new Map([['state', stateEdits], ['log', [logEdit]]]));
     ctx.result = { dropped };
+  },
+
+  supersede(ctx) {
+    const { opts } = ctx;
+    const [dec] = ctx.args;
+    const { by } = opts;
+    if (ctx.args.length !== 1 || !/^DEC-\d+$/.test(dec)) throw usage('supersede needs exactly one DEC-<NNN>');
+    if (by === undefined || !/^DEC-\d+$/.test(by)) throw usage('supersede needs --by <DEC-NNN>');
+    if (dec === by) throw usage(`${dec} cannot supersede itself`);
+    const { rows } = decisionRows(ctx);
+    const [old, next] = [dec, by].map((id) => {
+      const row = rows.find((r) => r.cells[0] === id);
+      if (!row) throw new Refusal('not-found', `${id} is not in the decisions block`);
+      return row;
+    });
+    const v = ctx.roadmap.config.vocab;
+    const status = old.cells[8] || '';
+    const superseded = `${v.decisionSupersededBy} ${by}`;
+    ctx.result = { id: by, supersedes: dec };
+    if (status === superseded) {
+      commitWrites(ctx, new Map());
+      return;
+    }
+    if (Number(by.slice(4)) <= Number(dec.slice(4))) throw new Refusal('order', `${by} is not newer than ${dec}`);
+    if (next.cells[8] !== v.decisionInForce) throw new Refusal('superseding-not-in-force', `${by} has status "${next.cells[8]}", expected "${v.decisionInForce}"`);
+    if (status.startsWith(v.decisionSupersededBy)) throw new Refusal('already-superseded', `${dec} already has status "${status}"`);
+    if (status !== v.decisionInForce) {
+      const hint = old.cells[7] === 'executor' && status === v.decisionPending ? `; reject a pending executor decision with: reject <folder> ${dec} --decision <text>` : '';
+      throw new Refusal('not-in-force', `${dec} has status "${status}", expected "${v.decisionInForce}"${hint}`);
+    }
+    const cells = [...old.cells];
+    cells[8] = superseded;
+    const what = opts.what !== undefined ? opts.what : (ctx.lang === 'pt' ? `${dec} substituída por ${by}` : `${dec} superseded by ${by}`);
+    const stateEdits = dropPendingFor(ctx, [dec]);
+    const logEdit = logRow(ctx, { deliverable: logDeliverable(old.cells[2]), what, evidence: [ctx.roadmap.paths.decisions], date: ctx.today });
+    const edits = new Map([['decisions', [{ op: 'replace', line: old.line, text: serializeRow(cells) }]], ['log', [logEdit]]]);
+    if (stateEdits.length) edits.set('state', stateEdits);
+    commitEdits(ctx, edits);
   },
 };
 

@@ -1524,6 +1524,7 @@ function changedLines(beforeBuf, afterBuf) {
 }
 
 const MD_FILES = ['state.md', 'log.md', 'decisions.md', 'strategy.md'];
+const decRow = (id, origin, status) => `| ${id} | 2026-01-06 | E1 | Choice ${id}. Scope: contract. | - | - | - | ${origin} | ${status} |`;
 const addInflight = (x) => x.replace('|---|---|---|\n<!-- /roadmap:inflight -->', '|---|---|---|\n| side | live | E1 work |\n<!-- /roadmap:inflight -->');
 const addDeleted = (x) => x.replace('|---|---|---|\n<!-- /roadmap:inflight -->', '|---|---|---|\n| feat/x | deleted | - |\n<!-- /roadmap:inflight -->');
 const prepDec2 = (f, o) => {
@@ -1579,6 +1580,12 @@ const AC1_CASES = [
     name: 'drop-pending',
     args: () => ['drop-pending', '--match', 'storage choice', '--date', '2026-01-05'],
     expect: { 'state.md': [1, 0, /storage choice/], 'log.md': [0, 1, /pending item dropped/] },
+  },
+  {
+    name: 'supersede',
+    prep: (f, o) => editFile(f, o, 'decisions.md', (x) => x.replace('<!-- /roadmap:decisions -->', `${decRow('DEC-002', 'user', 'in-force')}\n<!-- /roadmap:decisions -->`)),
+    args: () => ['supersede', 'DEC-001', '--by', 'DEC-002', '--date', '2026-01-07'],
+    expect: { 'decisions.md': [1, 1, /^\| DEC-001 \|/], 'log.md': [0, 1, /DEC-001 superseded by DEC-002/] },
   },
 ];
 
@@ -2321,3 +2328,83 @@ test('E95 AC1: o What padrão longo cabe em cellChars, termina em reticências e
 });
 
 test('E95: drop-pending está em COMMAND_NAMES e no --help', () => listsCommand('drop-pending'));
+
+// ---------- E95 T2: supersede ----------
+
+const addDecisions = (...rows) => (x) => x.replace('<!-- /roadmap:decisions -->', `${rows.join('\n')}\n<!-- /roadmap:decisions -->`);
+
+test('E95 AC2: supersede troca só o Status da antiga, escreve o log e tira a pendência que cita só ela', (t) => {
+  const f = makeFolder(t, {
+    mutate: {
+      'decisions.md': addDecisions(decRow('DEC-002', 'user', 'in-force')),
+      ...addPendingItems('(owner) Apply DEC-001 to the docs', '(owner) Compare DEC-001 with DEC-002'),
+    },
+  });
+  const [old, fresh] = decLines(f.read('decisions.md'));
+  const state = f.read('state.md');
+  const log = f.read('log.md');
+  const r = cli(f.dir, 'supersede', 'DEC-001', '--by', 'DEC-002', '--date', '2026-01-07');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.changed, ['decisions.md', 'state.md', 'log.md']);
+  assert.deepEqual(r.output.result, { id: 'DEC-002', supersedes: 'DEC-001' });
+  const [oldAfter, freshAfter] = decLines(f.read('decisions.md'));
+  assert.equal(freshAfter, fresh);
+  assert.equal(oldAfter, old.replace('| in-force |', '| superseded by DEC-002 |'));
+  assert.deepEqual(cellsOf(oldAfter).slice(0, 8), cellsOf(old).slice(0, 8));
+  assert.deepEqual(lineDiff(state, f.read('state.md')), { removed: ['- (owner) Apply DEC-001 to the docs'], added: [] });
+  assert.ok(r.output.warnings.some((w) => w.code === 'pending-multi-cite'), JSON.stringify(r.output.warnings));
+  assert.deepEqual(logAdded(log, f.read('log.md')), ['| 2026-01-07 | E2 | DEC-001 superseded by DEC-002 | `decisions.md` |']);
+  assert.equal(checkerErrors(f), 0);
+  // repetir é no-op
+  const bytes = snapshot(f.dir);
+  const again = cli(f.dir, 'supersede', 'DEC-001', '--by', 'DEC-002');
+  assert.equal(again.exitCode, 0, JSON.stringify(again.output.errors));
+  assert.deepEqual(again.output.changed, []);
+  assert.deepEqual(snapshot(f.dir), bytes);
+});
+
+test('E95 AC2: supersede em pasta pt escreve o What em português e aceita --what', (t) => {
+  for (const [extra, what] of [[[], 'DEC-001 substituída por DEC-002'], [['--what', 'Ordem trocada'], 'Ordem trocada']]) {
+    const f = makeFolder(t, { mutate: { 'decisions.md': addDecisions(decRow('DEC-002', 'user', 'in-force')) } });
+    const cfg = path.join(f.dir, 'roadmap.config.json');
+    fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace('"language": "en"', '"language": "pt-BR"'));
+    const log = f.read('log.md');
+    okRun(cli(f.dir, 'supersede', 'DEC-001', '--by', 'DEC-002', '--date', '2026-01-07', ...extra));
+    assert.equal(splitRow(logAdded(log, f.read('log.md'))[0])[2], what);
+  }
+});
+
+test('E95 AC2/C2: supersede recusa sem escrever', (t) => {
+  const f = makeFolder(t, {
+    mutate: {
+      'decisions.md': (x) => addDecisions(
+        decRow('DEC-002', 'user', 'in-force'),
+        decRow('DEC-003', 'executor', 'pending'),
+        decRow('DEC-004', 'user', 'in-force'),
+        decRow('DEC-005', 'user', 'pending'),
+        decRow('DEC-006', 'user', 'in-force'),
+      )(x.replace(/^(\| DEC-001 .*)\| in-force \|$/m, '$1| superseded by DEC-002 |')),
+    },
+  });
+  const before = snapshot(f.dir);
+  const sup = (...args) => cli(f.dir, 'supersede', ...args);
+  refused(sup('DEC-009', '--by', 'DEC-004'), 'not-found');
+  refused(sup('DEC-002', '--by', 'DEC-009'), 'not-found');
+  refused(sup('DEC-002', '--by', 'DEC-002'), 'usage', 2);
+  refused(sup('DEC-002'), 'usage', 2);
+  refused(sup('--by', 'DEC-002'), 'usage', 2);
+  refused(sup('DEC-002', 'DEC-004', '--by', 'DEC-005'), 'usage', 2);
+  refused(sup('DEC-002', '--by', 'E1'), 'usage', 2);
+  refused(sup('DEC-004', '--by', 'DEC-002'), 'order');
+  refused(sup('DEC-002', '--by', 'DEC-003'), 'superseding-not-in-force');
+  refused(sup('DEC-001', '--by', 'DEC-004'), 'already-superseded');
+  const executor = sup('DEC-003', '--by', 'DEC-004');
+  refused(executor, 'not-in-force');
+  assert.match(executor.output.errors[0].message, /reject/);
+  const owner = sup('DEC-005', '--by', 'DEC-006');
+  refused(owner, 'not-in-force');
+  assert.doesNotMatch(owner.output.errors[0].message, /reject/);
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
+test('E95: supersede está em COMMAND_NAMES e no --help', () => listsCommand('supersede'));
