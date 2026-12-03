@@ -1,6 +1,6 @@
 # Plano E99 -- O executor não repete gate sobre árvore já medida
 
-Spec: `spec.md` desta pasta (R1 a R9, H1). Decisões em vigor: DEC-047 (condições do reuso) e DEC-048 (teto de 850 caracteres LF, peça 1 até 520, peça 2 até 330, trava de 286.500 sem subida). A H1 da spec foi respondida pela DEC-048. Reuso de medida é decisão de segurança: na dúvida mede.
+Spec: `spec.md` desta pasta (R1 a R9, H1). Decisões em vigor: DEC-047 (condições do reuso) e DEC-049 (emenda deste plano: teto de 1.140 caracteres LF no `.js`, a peça 1 fica inteira, a peça 2 sai do card, trava de 286.500 sem nova subida), que sucede a DEC-048. A H1 da spec e a H2 deste plano estão respondidas. Reuso de medida é decisão de segurança: na dúvida mede.
 
 Os comandos rodam da raiz do worktree da branch `e99-reuso`. Os testes rodam no container Linux por `node tools/gate/linux-run.mjs "<glob ou arquivo>"` (DEC-037, DEC-038). As linhas de evidência repetem o comando da marca da spec (`node --test <arquivo>`), como a ferramenta exige; a execução é pelo container, com o mesmo arquivo.
 
@@ -8,11 +8,15 @@ Abaixo, `.js` é `plugins/productivity-tools/skills/roadmap-release/workflow/roa
 
 ## Orçamento do `.js`
 
-Medido na escrita deste plano: 285.044 caracteres LF, igual à spec. Alvo da DEC-048: no máximo 285.894 no fim do card. Limite duro: 286.500 (`discovery-slices.test.mjs:122-125`). Comando de medida, antes e depois de cada tarefa que toca o `.js`:
+Base: 285.044 caracteres LF. A peça 1 mediu 1.133 (arquivo em 286.177). Pela DEC-049 o teto do card é 1.140 (arquivo em no máximo 286.184); a trava de 286.500 (`discovery-slices.test.mjs:122-125`) não sobe. Comando de medida, antes e depois de cada mudança no `.js`:
 
 `node -e "console.log(require('fs').readFileSync('plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js','utf8').split('\r\n').join('\n').length)"`
 
-Um esboço compacto da peça 1, feito só para medir, deu cerca de 1.035 caracteres, acima dos 520 e dos 850 (R11, H2). Registrar no retorno de cada tarefa o tamanho antes e depois. Não tirar nada que existe, não encurtar comentários nem textos existentes (DEC-023, DEC-041). Não tocar `coordinator.js` nem lib embutida (DEC-042).
+Não tirar nada que existe, não encurtar comentários nem textos existentes (DEC-023, DEC-041). Não tocar `coordinator.js` nem lib embutida (DEC-042).
+
+## AC3 fica aberto (DEC-049)
+
+A peça 2 (a medida antecipada consultar o `run-record baseline`) sai deste card porque não cabe na trava (projeção de 286.507). O AC3 não é entregue aqui e a evidência dele não é entregue neste card. O `plan-tool check` exige uma tarefa que cubra o critério e a linha de evidência com o tipo e o comando da marca da spec; por isso o `covers` da tarefa 2 cita AC3 só formalmente (ela entrega apenas a parte do `run-record.mjs`, sem consumidor no `.js`) e a linha `test` do AC3 fica como a ferramenta exige. Um `flow.test.mjs` verde não prova o AC3: quem registrar o card deve deixá-lo aberto, citando a DEC-049 (R15). Ele só volta num card depois da divisão do `.js` (DEC-023). A antiga tarefa 4 (peça 2) foi retirada; as tarefas 1, 2 e 3 mantêm os números das capturas E99-T1 a E99-T3, e a tarefa do README, antes 5, passa a ser a 4. A tarefa 2 fica, sem consumidor no `.js`. O `references/operator.md` não muda por este card quanto à medida antecipada.
 
 ## Tarefas
 
@@ -74,39 +78,25 @@ Implementação no `.js`:
 - `postMerge` ganha o quinto parâmetro; só na volta `k === 0` ele substitui a chamada de `gates` (`roadmap-release.js:2399`);
 - só o merge novo (`roadmap-release.js:3402`) passa o parâmetro, e só com `mg.conflicts === 0`; `roadmap-release.js:2565` e `3372` não mudam.
 
-Orçamento: peça 1 até 520. Passando, compactar só as linhas novas, sem mudar comportamento nem afrouxar a R3. Se o arquivo passar de 286.500, retornar BLOCKED com a medida. Se o crescimento ficar acima de 520 com o arquivo dentro da trava, entregar a peça 1 e registrar a medida como preocupação para o delegado decidir a H2 antes do merge.
+Correções antes do merge (DEC-049), nesta mesma tarefa, com teste primeiro em `merge.test.mjs`:
+
+- o reuso só roda sem `install` configurado: com `install`, `E1:merge-reuse` não é lançado e `E1:merge-gates1*` aparece (teste novo); os cenários de reuso acima usam config sem `install`;
+- `reusedMeasure`, a função nova do `.js`, usa `pluginRoot` para montar o caminho do `pre-merge.mjs`.
+
+Orçamento: o crescimento do card no `.js`, já com essas correções, fica em até 1.140 (arquivo em até 286.184), compactando só as linhas novas, sem mudar comportamento nem afrouxar a R3. Se não couber, retornar BLOCKED com a medida. O prep do E86 e a linha do reuso sem nonce ficam como estão (DEC-049).
 
 Commit: `feat(roadmap-release): postMerge reusa a medida do branch em árvore igual (E99)`.
 
-### Tarefa 4: Medida antecipada usa o run-record baseline
+### Tarefa 4: README do plugin e gates do card
 
-Peça 2 da spec.
-
-Pré-condição, antes de editar: o teto em vigor é 285.894 (DEC-048), ou o que o delegado fixar na H2. Aplicar a ordem de corte da spec: compactar as linhas novas; depois levar o texto do passo de baseline de `roadmap-release.js:2101` e do prompt novo para uma constante usada pelos dois. Se ainda não couber no teto em vigor, não editar o `.js` nem o `operator.md`, e retornar BLOCKED com as medidas: o AC3 fica aberto e volta ao delegado (R8), sem tirar mais da reserva.
-
-Teste primeiro, em `plugins/productivity-tools/skills/roadmap-release/workflow/flow.test.mjs`, junto de `flow.test.mjs:6664-6725` (`earlyOf`, `earlyRun`, `callOf`, `gatesKeyOf` de `flow.test.mjs:5607`):
-
-- `recorded` com o prep do mesmo `headSha` e do mesmo `GATES_KEY`, sem `gates` na resposta: nenhum `preflight:reread-g*`, o preflight traz o texto de pulo e a base do run é a gravada (conferir pelo `prep` do `E1:progress`);
-- `recorded` de outro `gatesKey`, de outro `targetHead` ou com `clean` falso na resposta antecipada: sem parada `preflight:baseline-invalid`, e o preflight faz o passo de baseline (R6, R13);
-- o prompt antecipado traz o comando `run-record.mjs" baseline` com o `GATES_KEY`, mantém setup, `clean`, `headSha` e install antes da medida, e continua sem as palavras vetadas pela asserção de `flow.test.mjs:6693`; o schema tem `recorded`.
-
-Implementação no `.js`:
-
-- subir o `const RR` (`roadmap-release.js:1965`) para antes do bloco antecipado (`roadmap-release.js:1903`), sem mudar o texto (R7);
-- `S_EARLY` (`roadmap-release.js:1752`) ganha `recorded: STR`; `required` não muda;
-- passo 3 do prompt antecipado (`roadmap-release.js:1906-1914`): depois do setup e de `clean` e `headSha`, rodar `node "<RR>" baseline "<A.repo>" <PRE_TARGET com shq> <GATES_KEY>`; se imprimir JSON, devolver a saída literal em `recorded` e pular só a medida dos gates; a instalação continua (R9); a linha `Return` cita `recorded`. O texto novo não usa a palavra "commit";
-- no bloco de `roadmap-release.js:1917`: tirar `recorded` do objeto da medida; com ele, `EARLY` é `recordedBaseline(recorded, fullRef(headSha), GATES_KEY, GATES)` (`roadmap-release.js:1180-1183`) e só com `clean` verdadeiro (R13), sem releitura de captura e sem `opInvalidBaseline`; recusado, `EARLY` fica nulo; sem `recorded`, o caminho atual não muda.
-
-Documento: em `plugins/productivity-tools/skills/roadmap-release/references/operator.md`, as frases de `operator.md:71` e `operator.md:124` que dizem que a medida antecipada não reusa a base e mede de novo passam a dizer que ela usa o registro do `run-record baseline` do mesmo commit e dos mesmos gates (o prep do diretório git comum) e mede nos outros casos (R14). As outras frases desses parágrafos ficam.
-
-Commit: `feat(roadmap-release): medida antecipada usa o run-record baseline (E99)`.
-
-### Tarefa 5: README do plugin e gates do card
+Era a tarefa 5; foi renumerada porque a ferramenta exige 1..N. É isenta de teste primeiro, então o pre-merge não pede par vermelho e verde de E99-T4.
 
 Em `plugins/productivity-tools/README.md`, em inglês como o resto do arquivo, duas linhas (AC4):
 
 - um item imediatamente antes de `- **Open gaps**:` (`README.md:85`): o reuso pós-merge do `roadmap-release` exige que nenhum gate dependa de `docs/plans/<slug>-<E>/reviews.md` nem de `run.json`, porque esses dois arquivos não são medidos de novo (DEC-047) (R12);
 - um item no fim da lista Open gaps, no formato dos outros: no agy, `roadmap-release-agy.py` ainda mede os gates depois de todo merge, porque não chama `pre-merge.mjs reuse --record-dir`, e sua medida da base não consulta o `run-record baseline` antes de medir (E99); essa metade do par não foi portada (DEC-004).
+
+Antes da publicação (DEC-049), a condição do reuso sai da seção agy do README e passa a dizer que nenhum gate pode depender de `reviews.md` e `run.json` do card, do histórico git, de arquivos ignorados ou de estado fora da árvore; isso substitui o lugar e o alcance do primeiro item acima. A lacuna agy continua na lista Open gaps e não pode afirmar que o `.js` consulta o `run-record baseline` na medida antecipada, porque a peça 2 saiu (R12).
 
 Não mudar versão (DEC-042) nem `roadmap-release-agy.py` (DEC-004). Depois, rodar os gates do card: G10, G2 e G5. O delegado (opus) confere o README e cita no `log.md` do roadmap depois do merge; o executor não registra essa conferência.
 
@@ -124,7 +114,8 @@ Commit: `docs(productivity-tools): condição do reuso pós-merge e lacuna agy d
   "constraints": [
     "Trabalhar somente no worktree da branch e99-reuso; testes das tarefas no container Linux por node tools/gate/linux-run.mjs seguido do glob ou arquivo entre aspas (DEC-037, DEC-038).",
     "Gates do card: G10 (node tools/gate/linux-run.mjs, suíte inteira), G2 e G5.",
-    "roadmap-release.js: base de 285.044 caracteres LF; alvo de no máximo 285.894 (DEC-048, peça 1 até 520, peça 2 até 330); trava de 286.500 sem subida.",
+    "roadmap-release.js: base de 285.044 caracteres LF; teto do card de 1.140, arquivo em no máximo 286.184 (DEC-049); trava de 286.500 sem nova subida.",
+    "AC3 fica aberto pela DEC-049: a peça 2 está fora do card; a cobertura e a linha de evidência do AC3 são formais e um teste verde não o fecha.",
     "Não tirar nada do roadmap-release.js nem encurtar comentários ou textos existentes (DEC-023, DEC-041).",
     "coordinator.js e a lib embutida não mudam (DEC-042); sem porte ao agy (DEC-004); sem mudança de versão.",
     "Reuso de medida é decisão de segurança: em qualquer dúvida o executor mede (DEC-047).",
@@ -169,7 +160,7 @@ Commit: `docs(productivity-tools): condição do reuso pós-merge e lacuna agy d
       "writes": [],
       "produces": ["run-record.mjs baseline <repo> <target> <gatesKey> [<branch:dir>...] -> prep em JSON, ou exit 1"],
       "consumes": [],
-      "covers": ["C5"],
+      "covers": ["C5", "AC3"],
       "testFirst": true,
       "locks": [],
       "external": false,
@@ -212,37 +203,8 @@ Commit: `docs(productivity-tools): condição do reuso pós-merge e lacuna agy d
     },
     {
       "n": 4,
-      "title": "Medida antecipada usa o run-record baseline",
-      "deps": [2, 3],
-      "files": {
-        "create": [],
-        "modify": [
-          "plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js",
-          "plugins/productivity-tools/skills/roadmap-release/references/operator.md"
-        ],
-        "test": ["plugins/productivity-tools/skills/roadmap-release/workflow/flow.test.mjs"]
-      },
-      "writes": [],
-      "produces": ["S_EARLY.recorded: stdout literal de run-record.mjs baseline na medida antecipada"],
-      "consumes": [
-        { "task": 2, "sig": "run-record.mjs baseline <repo> <target> <gatesKey> [<branch:dir>...] -> prep em JSON, ou exit 1" }
-      ],
-      "covers": ["AC3", "C5"],
-      "testFirst": true,
-      "locks": [],
-      "external": false,
-      "externalDedupe": null,
-      "noCommit": false,
-      "score": { "ambiguity": 1, "reasoning": 1, "blast": 2, "verifiability": 0 },
-      "checks": [
-        { "cmd": "node tools/gate/linux-run.mjs \"plugins/productivity-tools/skills/roadmap-release/workflow/flow.test.mjs\"", "expect": "exit 0" },
-        { "cmd": "node tools/gate/linux-run.mjs \"plugins/productivity-tools/skills/roadmap-release/workflow/*.test.mjs\"", "expect": "exit 0" }
-      ]
-    },
-    {
-      "n": 5,
       "title": "README do plugin e gates do card",
-      "deps": [3, 4],
+      "deps": [3],
       "files": {
         "create": [],
         "modify": ["plugins/productivity-tools/README.md"],
@@ -313,10 +275,10 @@ Commit: `docs(productivity-tools): condição do reuso pós-merge e lacuna agy d
     },
     {
       "id": "R11",
-      "question": "O que fazer se a peça 1 não couber nos 520 caracteres da DEC-048?",
-      "decision": "Manter a R3 inteira, compactar só as linhas novas, entregar a peça 1 dentro da trava de 286.500 e levar a medida ao delegado (H2) antes do merge. A peça 2 só entra se couber no teto em vigor; senão a tarefa 4 volta BLOCKED com o AC3 aberto.",
-      "basis": "Um esboço compacto medido na escrita do plano deu cerca de 1.035 caracteres para a peça 1. A DEC-048 manda cortar a peça 2 acima de 850 sem tirar mais da reserva; a trava é o limite duro medido por teste.",
-      "alternative": "Afrouxar a conferência da linha para caber, ou subir a trava.",
+      "question": "A peça 1 passou do teto da DEC-048: o que fica no card?",
+      "decision": "Pela DEC-049: a peça 1 fica inteira com teto de 1.140, a peça 2 e a tarefa dela saem, e antes do merge o reuso só roda sem install configurado (com teste) e reusedMeasure usa pluginRoot.",
+      "basis": "DEC-049: a peça 1 mediu 1.133 LF (286.177) e a projeção com a peça 2 é 286.507, acima da trava.",
+      "alternative": "Compactar a peça 1 tirando conferências, descartar o card ou subir a trava, alternativas recusadas na DEC-049.",
       "costIfWrong": "medium",
       "reversible": true,
       "scope": "local",
@@ -325,46 +287,26 @@ Commit: `docs(productivity-tools): condição do reuso pós-merge e lacuna agy d
     {
       "id": "R12",
       "question": "Onde fica no README a condição do reuso, se não há seção própria do roadmap-release?",
-      "decision": "Um item imediatamente antes de Open gaps, na seção Antigravity; a lacuna agy vai no fim da lista Open gaps.",
-      "basis": "A spec pede a linha perto das Open gaps (README.md:85-106).",
-      "alternative": "Criar uma seção nova para o roadmap-release.",
+      "decision": "Antes da publicação a condição do reuso sai da seção agy do README, com o alcance da DEC-049; a lacuna agy fica na lista Open gaps e não afirma que o .js consulta o run-record baseline na medida antecipada.",
+      "basis": "DEC-049 para a condição; para a lacuna, derivado da saída da peça 2.",
+      "alternative": "Manter o item antes de Open gaps, na seção Antigravity.",
       "costIfWrong": "low",
       "reversible": true,
       "scope": "local",
       "contradicts": null
     },
     {
-      "id": "R13",
-      "question": "Um registro aceito por recordedBaseline vale se a medida antecipada informa árvore suja depois do setup?",
-      "decision": "Não: a medida antecipada só usa recorded com clean verdadeiro; senão EARLY fica nulo e o run segue pelo preflight, como na R6.",
-      "basis": "A medida que o registro substitui seria inválida com árvore suja; na dúvida mede (nota do dono).",
-      "alternative": "Aceitar o registro sem olhar clean.",
-      "costIfWrong": "low",
-      "reversible": true,
-      "scope": "local",
-      "contradicts": null
-    },
-    {
-      "id": "R14",
-      "question": "O operator.md muda, se a spec só cita o README na peça 3?",
-      "decision": "Sim, só nas duas frases que a peça 2 torna falsas (operator.md:71 e 124), dentro da tarefa 4; se a peça 2 sair, não muda.",
-      "basis": "O documento do operador diz hoje que a medida antecipada nunca reusa a base; deixá-lo assim seria documentar o contrário do código.",
-      "alternative": "Deixar o operator.md para outro card.",
+      "id": "R15",
+      "question": "Como o plano registra o AC3, que não é entregue neste card?",
+      "decision": "Cobertura formal na tarefa 2 e linha de evidência com o tipo e o comando da marca da spec, porque o plan-tool recusa AC3 sem tarefa (acceptance-uncovered) e linha blocked (evidence-kind-differs); o AC3 fica aberto pela DEC-049 e a evidência dele não é entregue neste card.",
+      "basis": "DEC-049: a peça 2 sai com o AC3 aberto. O flow.test.mjs verde não prova o critério, e por isso a prosa e as constraints o dizem.",
+      "alternative": "Linha blocked sem tarefa, recusada pela ferramenta, ou mudar a marca na spec, fora desta emenda.",
       "costIfWrong": "low",
       "reversible": true,
       "scope": "local",
       "contradicts": null
     }
   ],
-  "needsPerson": [
-    {
-      "id": "H2",
-      "kind": "decision",
-      "what": "Decidir o teto do E99 no roadmap-release.js diante da estimativa do plano: cerca de 1.035 caracteres LF só na peça 1 (contra 520) e cerca de 1.350 com a peça 2, contra os 850 da DEC-048 e a folga de 1.456 até a trava de 286.500. Recomendação: conferir a medida real da tarefa 3 e, se as duas peças couberem na trava, decidir entre usar o resto da reserva ou deixar a peça 2 fora.",
-      "why": "A DEC-048 fixa 850 e não prevê a peça 1 sozinha acima dele; a DEC-005 manda ao delegado um card que passe do teto em mais de 20%.",
-      "blocking": false,
-      "workaround": "Entregar a peça 1 na branch dentro da trava de 286.500 e registrar a medida para o delegado decidir antes do merge; a peça 2 só entra se couber em 285.894, senão a tarefa 4 volta BLOCKED com o AC3 aberto."
-    }
-  ]
+  "needsPerson": []
 }
 ```
