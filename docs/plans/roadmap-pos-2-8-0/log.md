@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E98 | E98: G1 na árvore ca521a2 com 9 falhas por ETIMEDOUT (3007 testes, 2996 pass), 1464855 ms; nomes iguais aos da base; causa em análise pelo delegado opus | `99f73b4` |
 | 2026-12-03 | E98 | E98 execution started | `e98-release` |
 | 2026-12-03 | - | Linha de base com duração por teste em d27412e: G1 3007/3005/0/2, 1713073 ms; 139 testes de release agy e 36 de coordinator agy | `d27412e` |
 | 2026-12-03 | - | DEC-034 recorded: o que pediria o dono passa ao delegado opus, pelo objetivo definido pelo dono | `decisions.md` |
