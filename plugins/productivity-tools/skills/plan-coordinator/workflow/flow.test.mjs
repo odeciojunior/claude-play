@@ -841,3 +841,76 @@ test('coordinator.js stays within the E41 budget of 90000 LF characters (R14, DE
   const size = readFileSync(join(HERE, 'coordinator.js'), 'utf8').replace(/\r\n/g, '\n').length;
   assert.ok(size <= 90000, `coordinator.js has ${size} LF characters`);
 });
+
+// ---- E72: one script commits a step and prints one JSON line
+const COMMIT_STEP = join(PLUGIN, 'skills', 'plan-coordinator', 'scripts', 'commit-step.mjs');
+const commitStep = (sb, files, subject = 'FX T1: passo', grep = '^FX T1:') => {
+  const r = spawnSync(process.execPath, [COMMIT_STEP, '--root', sb.dir, '--subject', subject, '--grep', grep, '--', ...files], { encoding: 'utf8' });
+  return { exit: r.status, out: r.stdout.trim() === '' ? null : JSON.parse(r.stdout), stderr: r.stderr };
+};
+const put = (sb, f, text) => { mkdirSync(dirname(join(sb.dir, f)), { recursive: true }); writeFileSync(join(sb.dir, f), text); };
+const commitAll = (sb, files, subject) => { sh(sb.dir, 'git', ['add', '--', ...files]); sh(sb.dir, 'git', [...GIT, 'commit', '-q', '-m', subject, '--', ...files]); };
+const countCommits = (sb) => Number(sh(sb.dir, 'git', ['rev-list', '--count', 'HEAD']));
+const headSha = (sb) => sh(sb.dir, 'git', ['rev-parse', 'HEAD']);
+
+test('E72: dirty files make one commit with the asked subject and only the listed files', () => withSandbox((sb) => {
+  put(sb, 'src/a.mjs', 'a\n');
+  put(sb, 'src/other.mjs', 'other\n');
+  const before = countCommits(sb);
+  const r = commitStep(sb, ['src/a.mjs']);
+  assert.equal(r.exit, 0, r.stderr);
+  assert.deepEqual(r.out, { ok: true, sha: headSha(sb), subject: 'FX T1: passo', committed: true });
+  assert.equal(countCommits(sb), before + 1);
+  assert.equal(sh(sb.dir, 'git', ['show', '--name-only', '--pretty=format:', r.out.sha]), 'src/a.mjs');
+}));
+
+test('E72 AC2: files already committed under another subject give the current HEAD and no empty commit', () => withSandbox((sb) => {
+  put(sb, 'src/a.mjs', 'a\n');
+  commitAll(sb, ['src/a.mjs'], 'by hand');
+  const before = countCommits(sb);
+  const r = commitStep(sb, ['src/a.mjs']);
+  assert.equal(r.exit, 0, r.stderr);
+  assert.deepEqual(r.out, { ok: true, sha: headSha(sb), subject: null, committed: false });
+  assert.equal(countCommits(sb), before);
+}));
+
+test('E72 C2: an existing commit of the step wins over a later HEAD', () => withSandbox((sb) => {
+  put(sb, 'src/a.mjs', 'a\n');
+  commitAll(sb, ['src/a.mjs'], 'FX T1: passo');
+  const own = headSha(sb);
+  put(sb, 'src/later.mjs', 'later\n');
+  commitAll(sb, ['src/later.mjs'], 'later');
+  const before = countCommits(sb);
+  const r = commitStep(sb, ['src/a.mjs']);
+  assert.equal(r.exit, 0, r.stderr);
+  assert.deepEqual(r.out, { ok: true, sha: own, subject: 'FX T1: passo', committed: false });
+  assert.equal(countCommits(sb), before);
+}));
+
+test('E72: a commit that only quotes the step subject in its body is not the commit of the step', () => withSandbox((sb) => {
+  put(sb, 'src/a.mjs', 'a\n');
+  commitAll(sb, ['src/a.mjs'], 'by hand\n\nFX T1: quoted in the body');
+  const r = commitStep(sb, ['src/a.mjs']);
+  assert.equal(r.exit, 0, r.stderr);
+  assert.deepEqual(r.out, { ok: true, sha: headSha(sb), subject: null, committed: false });
+}));
+
+test('E72: a git error gives ok false with the stage and no commit', () => withSandbox((sb) => {
+  put(sb, 'src/a.mjs', 'a\n');
+  writeFileSync(join(sb.dir, '.git', 'index.lock'), '');
+  const before = countCommits(sb);
+  const r = commitStep(sb, ['src/a.mjs']);
+  assert.equal(r.exit, 1, r.stderr);
+  assert.equal(r.out.ok, false);
+  assert.equal(r.out.stage, 'add');
+  assert.match(r.out.error, /index\.lock/);
+  assert.ok(r.out.error.length <= 400);
+  assert.equal(countCommits(sb), before);
+}));
+
+test('E72: wrong usage exits 2 without a JSON line', () => withSandbox((sb) => {
+  const r = commitStep(sb, []);
+  assert.equal(r.exit, 2);
+  assert.equal(r.out, null);
+  assert.match(r.stderr, /usage/i);
+}));
