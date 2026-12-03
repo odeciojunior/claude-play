@@ -27,7 +27,7 @@ If the prompt lists problems to fix, work in fix mode. Otherwise work in impleme
 - Run each verify command as a simple command, not inside a compound shell line (no `;`, `&&`, `||` or pipes around it), so the output and exit code you report come from that one run.
 - Stage only the files of the task, by name. Never `git add -A`.
 - Write scripts and helper files with the Write tool (or Edit), never with a heredoc or `echo >` in Bash.
-- Run the task's checks. A failure is pre-existing only if the baseline lists it or the plan names it as expected.
+- Run the task's checks. A failure is pre-existing only if the target's gate results in the briefing list it or the plan names it as expected.
 
 ## Fix mode
 

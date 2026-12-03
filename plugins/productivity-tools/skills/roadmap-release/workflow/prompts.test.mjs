@@ -29,6 +29,18 @@ test('E79 AC1: the final review reads the review package from the merged target 
   }
 });
 
+test('E89 AC2: the worktree briefing names the gate results of the target BASE, never BASELINE', () => {
+  const impPrompt = P.buildImplPrompt(ctx, task);
+  for (const p of [P.briefing(ctx), impPrompt, P.buildTaskReviewPrompt(ctx, task, 'spec', impl)]) {
+    assert.ok(!p.includes('BASELINE'), p);
+    assert.ok(p.includes('BASE OF THE TARGET'), p);
+  }
+  assert.ok(impPrompt.includes('in the BASE of the target'), impPrompt);
+  assert.ok(impPrompt.includes('(a failure is pre-existing only if it is listed here): unit: exit 0'), impPrompt);
+  const agent = readFileSync(join(here, '..', '..', '..', 'agents', 'implementer.md'), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(agent.includes("A failure is pre-existing only if the target's gate results in the briefing list it or the plan names it as expected."));
+});
+
 test('implementation prompt stops after the task and carries the measured environment', () => {
   const p = P.buildImplPrompt(ctx, task);
   assert.match(p, /STOP after this task/);
@@ -468,7 +480,7 @@ test('DEC-715: script-runner agent and runPrompt: answer only after the Bash res
 test('2.0.1 AC3: the task implementation prompt names the absolute worktree first and forbids relative paths, cd and &&', () => {
   const p = P.buildImplPrompt(ctx, task);
   const w = p.indexOf('WORKING DIRECTORY: the deliverable worktree /wt/E7.');
-  assert.ok(w > p.indexOf('CURRENT BASELINE OF THE TARGET'));
+  assert.ok(w > p.indexOf('GATES AT THE BASE OF THE TARGET'));
   assert.ok(w < p.indexOf('Implement ONLY Task 3'));
   assert.ok(p.includes('absolute paths under /wt/E7 or git -C "/wt/E7"'));
   assert.ok(p.includes('never cd, never chain with &&'));

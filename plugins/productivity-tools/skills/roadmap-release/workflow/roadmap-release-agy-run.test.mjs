@@ -59,7 +59,7 @@ pyTest('T6 run: tasks on the routed Gemini model, task-reviewer always pro, a re
     assert.ok(!/flash|"pro"/.test(planFile), 'plan.md carries no Gemini tier');
     assert.match(r.calls[5].prompt, /Implement ONLY Task 1/);
     assert.match(r.calls[5].prompt, /test-first task/);
-    assert.match(r.calls[5].prompt, /CURRENT BASELINE OF THE TARGET .*broken: exit 0 \| tests: exit 0, total 3/);
+    assert.match(r.calls[5].prompt, /GATES AT THE BASE OF THE TARGET .*broken: exit 0 \| tests: exit 0, total 3/);
     assert.match(r.calls[6].prompt, /Mode: spec\. Task 1 \("Store"\)/);
     assert.match(r.calls[7].prompt, /Mode: quality\. Task 1/);
     // the output of the tests gate goes to the reader; the exit and the commands are the script's
