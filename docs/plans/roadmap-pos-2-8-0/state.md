@@ -33,7 +33,7 @@ Estratégia v1.7 -- 2026-12-03
 | E92 | na-branch | `docs/plans/pos-2-8-0-E92/spec.md`, `962f5f7`, `8cbb5c7` | Em release/pos-2.8.0; vai para main com o release |
 | E93 | na-branch | `docs/plans/pos-2-8-0-E93/spec.md`, `c49129a`, `3df3abf` | Em release/pos-2.8.0; vai para main com o release |
 | E94 | nao-iniciado | - | - |
-| E95 | nao-iniciado | - | - |
+| E95 | spec | `docs/plans/pos-2-8-0-E95/spec.md` | Escrever spec e plano |
 | E96 | nao-iniciado | - | - |
 | E97 | nao-iniciado | - | - |
 | E98 | publicado | `e98-release`, `7284f08`, `8edbac1` | - |
@@ -69,6 +69,7 @@ Estratégia v1.7 -- 2026-12-03
 |---|---|---|
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | release/pos-2.8.0 | viva | Branch de release; 2.9.0 publicada de 8edbac1; recebe as fases C e D |
+| e95-cli | viva | E95: CLI do tracker para medições, releases, pending e now; sem mudar o roadmap-release.js (DEC-050) |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
