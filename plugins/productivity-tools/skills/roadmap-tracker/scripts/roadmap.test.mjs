@@ -1663,6 +1663,7 @@ test('AC5: close-from-state closes a completed plan from the JSON', (t) => {
   assert.equal(out.output.result.decision, 'closed');
   assert.equal(out.output.result.word, 'on-branch');
   assert.equal(out.output.result.deliverable, 'E1');
+  assert.equal(out.output.result.summarized, false, 'E93 AC3');
   const cells = splitRow(e1Row(r.read('state.md')));
   assert.equal(cells[1], 'on-branch');
   assert.ok(cells[2].includes('docs/plans/roadmap-exemplo/progress.json'), cells[2]);
@@ -1702,6 +1703,7 @@ test('close-from-state not closed moves only to plan', (t) => {
   const out = closeCli(r);
   assert.equal(out.exitCode, 0, JSON.stringify(out.output.errors));
   assert.equal(out.output.result.decision, 'not-closed');
+  assert.equal(out.output.result.summarized, false, 'E93 AC3');
   assert.equal(out.output.result.reasons.length, 1);
   assert.equal(splitRow(e1Row(r.read('state.md')))[1], 'plan');
   assert.equal(r.read('log.md'), fs.readFileSync(path.join(validDir, 'log.md'), 'utf8'));
@@ -1722,6 +1724,7 @@ test('close-from-state --dry-run decides and writes nothing', (t) => {
   const out = closeCli(r, '--dry-run');
   assert.equal(out.exitCode, 0, JSON.stringify(out.output.errors));
   assert.equal(out.output.result.decision, 'closed');
+  assert.equal(out.output.result.summarized, false, 'E93 AC3');
   assert.deepEqual(out.output.changed, []);
   assert.deepEqual(snapshot(r.dir), before);
 });
@@ -1772,14 +1775,15 @@ function closedEvidence(r) {
   assert.equal(cells[1], 'on-branch');
   const added = lineSplit(r.read('log.md')).filter((l) => !before.has(l));
   assert.equal(added.length, 1);
-  return { cell: cells[2], log: splitRow(added[0])[3] };
+  return { cell: cells[2], log: splitRow(added[0])[3], result: out.output.result };
 }
 
 test('E61 AC1: close-from-state summarizes 20 commits within the cell limit, panel and log', (t) => {
   const r = makeRepo6(t);
   const shas = commitMany(r, 20);
   r.writeState(stateWith(shas));
-  const { cell, log } = closedEvidence(r);
+  const { cell, log, result } = closedEvidence(r);
+  assert.equal(result.summarized, true, 'E93 AC3');
   const tip = tick12(shas[19]);
   assert.equal(cell, `\`docs/spec-e1.md\`, ${marker(19)}, ${tip}`);
   assert.ok(cell.length <= 300, cell);
@@ -1789,6 +1793,17 @@ test('E61 AC1: close-from-state summarizes 20 commits within the cell limit, pan
   assert.equal(log.split(STATE_REF).length, 2, log);
   const chk = spawnSync(process.execPath, [CHECKER, r.dir, '--json'], { encoding: 'utf8' });
   assert.equal(JSON.parse(chk.stdout).summary.errors, 0, chk.stdout);
+});
+
+test('E93 AC3/C4: marcador de outro estado na célula não conta quando a evidência nova cabe sem resumir', (t) => {
+  const r = makeRepo6(t);
+  const other = marker(3, 'in', 'docs/plans/outro/progress.json');
+  const file = path.join(r.dir, 'state.md');
+  fs.writeFileSync(file, r.read('state.md').replace('| E1 | spec | `docs/spec-e1.md` |', `| E1 | spec | \`docs/spec-e1.md\`, ${other} |`));
+  r.writeState(completedState(r.sha));
+  const { cell, result } = closedEvidence(r);
+  assert.ok(cell.includes(other) && cell.includes(tick12(r.sha)), cell);
+  assert.equal(result.summarized, false);
 });
 
 test('E61: a second close-from-state leaves state.md as it is, the count does not double', (t) => {

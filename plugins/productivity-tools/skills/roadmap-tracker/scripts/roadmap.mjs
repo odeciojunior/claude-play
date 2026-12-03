@@ -669,6 +669,8 @@ const once = (fn) => {
 };
 
 const loneSha = (item) => (item.match(/^`([0-9a-f]{7,40})`$/) || [])[1];
+// A "+K SHAs in|em `file`" evidence item; `own` is the file as cited, between backticks.
+const isMarkerOf = (item, own) => /^\+\d+ SHAs (?:in|em) /.test(item) && item.endsWith(` ${own}`);
 const samePrefix = (a, b) => a.startsWith(b) || b.startsWith(a);
 
 // Evidence text of `existing` plus the new items, within cellChars. When the plain union is too long, long
@@ -706,7 +708,7 @@ function fitEvidence(ctx, existing, refs, shas, covered, keep, label) {
     const next = items.filter((item, i) => !hits[i]);
     const own = wrapTick(file);
     let count = removed.size;
-    let at = next.findIndex((item) => /^\+\d+ SHAs (?:in|em) /.test(item) && item.endsWith(` ${own}`));
+    let at = next.findIndex((item) => isMarkerOf(item, own));
     if (at >= 0) {
       const visible = shasIn(next.join(', '));
       const hidden = commits.filter((c) => !visible.some((s) => samePrefix(s, c))).length;
@@ -784,7 +786,7 @@ function closeFromState(ctx) {
   const ds = ctx.roadmap.config.vocab.deliverableStatuses;
   const word = closed ? ds[4] : ds[2];
   const dry = Boolean(ctx.flags && ctx.flags['dry-run']);
-  ctx.result = { decision: closed ? 'closed' : 'not-closed', deliverable: id, piece: piece === undefined ? null : piece, word, reasons: closed ? [] : [reasons[0]] };
+  ctx.result = { decision: closed ? 'closed' : 'not-closed', deliverable: id, piece: piece === undefined ? null : piece, word, reasons: closed ? [] : [reasons[0]], summarized: false };
   if (dry) {
     commitWrites(ctx, new Map());
     return;
@@ -809,6 +811,9 @@ function closeFromState(ctx) {
     const evidence = [fitEvidence(ctx, '', [stateRef], short, covered, keep, `${id} log evidence`)];
     const logEdit = logRow(ctx, { deliverable: id, what, evidence, date: ctx.today });
     commitEdits(ctx, new Map([['state', [{ op: 'replace', line: row.line, text: serializeRow(cells) }]], ['log', [logEdit]]]));
+    // the recorded evidence points at this state file instead of listing SHAs: the caller must commit it too
+    const own = wrapTick(stateRef);
+    ctx.result.summarized = [cells[2], evidence[0]].some((text) => text.split(', ').some((item) => isMarkerOf(item, own)));
     return;
   }
   // Não fechado: só sobe para plan, nunca rebaixa nem grava a posição 6.
