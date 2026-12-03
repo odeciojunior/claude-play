@@ -896,6 +896,36 @@ test('block-open em pasta pt escreve a frase em português', (t) => {
   assert.equal(cli(f.dir, 'block-close', 'BLQ-1', '--how', 'respondeu', '--date', '2026-01-06').exitCode, 0);
 });
 
+const INFLIGHT = (rows) => (x) => x.replace('|---|---|---|\n<!-- /roadmap:inflight -->', `|---|---|---|\n${rows.join('\n')}\n<!-- /roadmap:inflight -->`);
+
+test('E81 AC4/C2: block-open muda a nota só das linhas inflight vivas que citam o id como palavra inteira', (t) => {
+  const others = ['| feat/E10 | live | E10 em execução pelo release |', '| feat/old | deleted | E1 old work |', '| feat/E1-side | live | - |'];
+  const f = makeFolder(t, {
+    mutate: { 'state.md': INFLIGHT(['| feat/E1 | live | E1 em execução pelo release |', '| feat/both | live | E1 and E2 together |', ...others]) },
+  });
+  const r = cli(f.dir, 'block-open', '--what', 'Shared', '--affects', 'E1,E2', '--unblocks', 'free', '--date', '2026-01-05');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.changed, ['state.md', 'log.md']);
+  const state = f.read('state.md');
+  assert.ok(state.includes('| feat/E1 | live | blocked by BLQ-1; E1 em execução pelo release |'), state);
+  assert.ok(state.includes('| feat/both | live | blocked by BLQ-1; E1 and E2 together |'), 'o prefixo entra uma vez');
+  for (const row of others) assert.ok(state.includes(row), row);
+});
+
+test('E81 AC4/C3: block-open em pasta pt prefixa em português e corta a nota anterior no cellChars', (t) => {
+  const old = `E1 ${'x'.repeat(297)}`;
+  const f = makeFolder(t, { mutate: { 'state.md': INFLIGHT([`| feat/E1 | live | ${old} |`]) } });
+  const cfgFile = path.join(f.dir, 'roadmap.config.json');
+  const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  cfg.language = 'pt-BR';
+  fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
+  const r = cli(f.dir, 'block-open', '--what', 'Fornecedor fora', '--affects', 'E1', '--unblocks', 'fornecedor responde', '--date', '2026-01-05');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  const line = lineSplit(f.read('state.md')).find((l) => l.startsWith('| feat/E1 |'));
+  assert.equal(splitRow(line)[2], `bloqueado por BLQ-1; ${old}`.slice(0, cfg.limits.cellChars));
+  assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
+});
+
 test('prune remove ramo removido e item donot de bloqueio inexistente, sem log; repetir é no-op', (t) => {
   const f = makeFolder(t, {
     mutate: {

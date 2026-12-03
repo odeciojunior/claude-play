@@ -3208,7 +3208,7 @@ test('recordCommands: sem rótulo não há --piece; com piece, set-status e bloc
 
 test('recordCommands: skipStatus omite set-status e log; a ordem é a do registro', () => {
   const x = PU.recordCommands({ ...RC, skipStatus: true, decisions: [{ text: 'Usar X.', scope: 'local' }], pending: ['p1'], inflight: { add: 'feat/E1' } });
-  assert.deepEqual(verbs(x.commands), ['add-decision', 'add-pending', 'inflight-add']);
+  assert.deepEqual(verbs(x.commands), ['inflight-add', 'add-decision', 'add-pending']);
   const y = PU.recordCommands({
     ...RC, blockedBy: { id: 'BLQ-3', affects: ['E1'] }, word: 'executando',
     decisions: [{ text: 'Usar X.', scope: 'local' }, { text: 'Usar Y.', scope: 'contrato' }], pending: ['p1', 'p2'], inflight: { remove: 'feat/E1' },
@@ -3567,7 +3567,7 @@ test('E10 AC3: a group whose step 2 exits 1 is not repeated and command 2 fails 
   assert.ok(labels.includes('E1:status-d-read'), 'the re-read of today still runs');
   assert.deepEqual(sent.stopped, { n: 2, exit: 1 });
   assert.equal(sent.steps.length, 2, 'the third command did not run');
-  assert.ok(r.results[0].concerns.some((x) => /command 2 \(log\) exit 1/.test(x)), r.results[0].concerns.join('\n'));
+  assert.ok(r.results[0].concerns.some((x) => /command 2 \(set-status\) exit 1/.test(x)), r.results[0].concerns.join('\n'));
 });
 
 test('E10 AC3: a group output with one changed character is a null record agent', async () => {
@@ -3599,7 +3599,7 @@ test('E10 AC3: a group payload over 28000 characters runs in chunks and renumber
     all.push(...g.steps);
   }
   assert.equal(all.filter((c) => /add-decision/.test(c)).length, 70, 'no command was split or lost');
-  assert.match(all[all.length - 1], /inflight-add/);
+  assert.match(all[0], /inflight-add/);
   assert.ok(labels.indexOf('E1:status-d-part2') < labels.indexOf('E1:status-d-read'), 'every chunk runs before the re-read');
   assert.equal(r.results[0].merged, true);
   assert.deepEqual(r.results[0].concerns, [], 'the renumbered runs pass the verdict');
@@ -3672,8 +3672,8 @@ test('8k: 16 long accented decisions make only group commands of at most 6000 ch
   assert.equal(new Set(all).size, all.length, 'no step duplicated');
   const ids = all.filter((c) => /add-decision/.test(c)).map((c) => /Decisão (\d+)/.exec(c)[1]);
   assert.deepEqual(ids, Array.from({ length: 16 }, (_, i) => String(i + 1)), 'order kept');
-  assert.match(all[0], /set-status|block-/);
-  assert.match(all[all.length - 1], /inflight-add/);
+  assert.match(all[0], /inflight-add/);
+  assert.match(all[1], /set-status|block-/);
   assert.equal(r.results[0].merged, true);
   console.log(`# 8k chunk sizes: ${sizes.join('/')}`);
 });
@@ -5460,7 +5460,9 @@ test('E37 T8 (S3-30): recordCmd drops prep above CMD_CAP, calls the callback onc
 });
 
 test('E37 T8 (S3-30, C4): a big red baseline gives approve commands without prep (spec,plan and final), under 6000 characters, one concern', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(bigPre, withSync(null, 'def5678')) });
+  // E81: the final approval is written after the branch gates, so they have to pass against the red baseline
+  const redGates = (l) => (/^E1:gates1-\d$/.test(l) ? { ...bigRed(), headSha: FULL('a2') } : undefined);
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(bigPre, both(redGates, withSync(null, 'def5678'))) });
   const cmds = approveCalls(x.calls);
   assert.ok(cmds.length >= 2, cmds.map((c) => c.label).join(' '));
   assert.ok(cmds.some((c) => c.prompt.includes('approve "/wt/E1" docs/plans/x-E1/ E1 spec,plan ')), cmds.map((c) => c.label).join(' '));
@@ -6599,4 +6601,45 @@ test('E49 retomada: the early stop resumes without the run token and measures ag
   const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { ...stop.resumeWith, runToken: 'pf-2' }, over, journal: s2 });
   assert.deepEqual(s2.cached, []);
   assert.equal(x.labels[0], 'preflight-early');
+});
+
+// ---- E81: estado gravado antes de parar
+const logData = (x, label) => JSON.parse(/Data: (\{.*\})\r?\nCommit only that file/.exec(x.calls.find((c) => c.label === label).prompt)[1]);
+
+test('E81 AC3: um set-status que sai 1 não leva junto o inflight-add, e a concern diz a falha e manda conferir o bloco inflight', async () => {
+  const over = (l, prompt) => (l === 'E1:status-d' ? { exit: 0, stdout: groupStdout(prompt, promptCommands(prompt).map((c) => (/roadmap\.mjs" set-status /.test(c)
+    ? { exit: 1, stdout: cliJson({ summary: { exitCode: 1 }, errors: [{ code: 'status-backward' }] }) }
+    : { exit: 0, stdout: cliJson() }))) } : undefined);
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+  const steps = promptCommands(calls.find((c) => c.label === 'E1:status-d').prompt);
+  assert.match(steps[0], /roadmap\.mjs" inflight-add \S+ feat\/E1 /, 'passo 1 do grupo, que saiu 0');
+  assert.match(steps[1], /roadmap\.mjs" set-status /);
+  const concern = r.results[0].concerns.find((c) => /"executing" roadmap record failed/.test(c));
+  assert.match(concern, /command 2 \(set-status\) exit 1/);
+  assert.match(concern, /check the in-flight block for feat\/E1 and run inflight-add if it is missing/);
+  assert.doesNotMatch(concern, /in-flight entry are not recorded/);
+  assert.ok(calls.find((c) => c.label === 'report').prompt.includes('command 2 (set-status) exit 1'), 'a falha aparece no relato');
+});
+
+test('E81 AC2: a tarefa externa que espera autorização vai para o log antes de sair, também sem revisão nenhuma nesta execução', async () => {
+  // spec e plano reaproveitados: nenhuma revisão nesta execução; o plano externo vem da leitura do arquivo
+  const loaded = both((l) => (l === 'E1:plan-load1' ? planLoadOf(planWith(ext1), 'E1') : undefined), recordedSetup(RUN_REC));
+  for (const over of [withPlan(ext1), loaded]) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+    assert.equal(x.r.results[0].failKind, 'externo');
+    assert.ok(x.labels.includes('E1:review-log-failed'), x.labels.join(','));
+    assert.deepEqual(logData(x, 'E1:review-log-failed').tasks, [{ n: 1, title: 't1', status: 'AWAITING AUTHORIZATION' }]);
+    assert.equal(x.r.results[0].tasks, 0, 'a tarefa em espera não conta como feita');
+  }
+  const reused = await exec({ cards: [card('E1')], deliverables: ['E1'], over: loaded });
+  assert.deepEqual(logData(reused, 'E1:review-log-failed').reviews, [], 'o segundo cenário não tem revisão para gravar');
+});
+
+test('E81 AC2: a tarefa externa autorizada que volta BLOCKED grava externalRun BLOCKED no log; o relato não a dá como rodada', async () => {
+  const blocked = (l) => (l === 'E1:t1:impl' ? { status: 'BLOCKED', summary: 'no access', checks: [] } : undefined);
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1, blocked) });
+  assert.deepEqual(logData(x, 'E1:review-log-failed').externalRun, [{ item: 'E1:T1', title: 't1', status: 'BLOCKED', reviewed: false }]);
+  assert.match(x.calls.find((c) => c.label === 'report').prompt, /External effects authorized and run: \[\]\n/);
+  const local = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan([tk(1, false)], blocked) });
+  assert.ok(!('externalRun' in logData(local, 'E1:review-log-failed')), 'tarefa local não vira efeito externo');
 });

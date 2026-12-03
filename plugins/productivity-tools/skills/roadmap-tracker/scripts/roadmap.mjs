@@ -1020,6 +1020,16 @@ const COMMANDS = {
       stateEdits.push({ op: 'replace', line: row.line, text: serializeRow(cells) });
       phrases.push(restorePhrase(ctx, id, seg.label, seg.word));
     }
+    // as linhas inflight vivas que citam um afetado passam a dizer o bloqueio
+    const { cellChars } = ctx.roadmap.config.limits;
+    const citesAffected = new RegExp(`\\b(?:${ids.join('|')})\\b`);
+    const mark = ctx.lang === 'pt' ? `bloqueado por ${blq}; ` : `blocked by ${blq}; `;
+    for (const row of inflightRows(ctx).rows) {
+      if (row.cells[1] !== ctx.roadmap.config.vocab.branchLive || !citesAffected.test(row.cells[2])) continue;
+      const cells = [...row.cells];
+      cells[2] = `${mark}${cells[2]}`.slice(0, cellChars);
+      stateEdits.push({ op: 'replace', line: row.line, text: serializeRow(cells) });
+    }
     const unblocks = `${opts.unblocks.replace(/[\s;.]+$/, '')}; ${phrases.join('; ')}`;
     stateEdits.push(appendRowEdit(ctx, 'blockers', serializeRow([blq, opts.what, ids.join(', '), since, unblocks])));
     const what = ctx.lang === 'pt' ? `${blq} aberto: ${opts.what}` : `${blq} opened: ${opts.what}`;
