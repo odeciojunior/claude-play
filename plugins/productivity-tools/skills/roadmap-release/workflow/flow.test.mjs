@@ -2225,7 +2225,7 @@ test('real run: programs that need a directory are run with cd, since a Bash cal
 test('decision 2: only the completion subject clears the mark in the progress read', async () => {
   const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1) });
   const p = calls.find((c) => c.label === 'E1:progress').prompt;
-  assert.match(p, /awaitingPerson = [^\n]*"E1 T<n> awaiting person:"[^\n]*"E1 T<n>: external effect completed"/);
+  assert.match(p, /awaitingPerson = [^\n]*"E1 T<n> awaiting person:"[^\n]*"E1 T<n>: external effect"/);
   assert.match(p, /any other "E1 T<n>:" commit does not count/i);
 });
 
@@ -2795,7 +2795,7 @@ test('FF/M8: a local task that waited for a person closes with a neutral mark, w
   const m = x.calls.find((c) => c.label === 'E1:t1:clear-awaiting').prompt;
   assert.match(m, /--allow-empty -m "E1 T1: resumed after awaiting person"/);
   assert.doesNotMatch(m, /external effect completed/);
-  assert.match(x.calls.find((c) => c.label === 'E1:progress').prompt, /"E1 T<n>: external effect completed" or "E1 T<n>: resumed after awaiting person"/);
+  assert.match(x.calls.find((c) => c.label === 'E1:progress').prompt, /"E1 T<n>: external effect" or "E1 T<n>: resumed after awaiting person"/);
 });
 
 // Fable review 2 (F2).
@@ -6940,6 +6940,77 @@ test('E81 AC2: a tarefa externa autorizada que volta BLOCKED grava externalRun B
   assert.match(x.calls.find((c) => c.label === 'report').prompt, /External effects authorized and run: \[\]\n/);
   const local = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan([tk(1, false)], blocked) });
   assert.ok(!('externalRun' in logData(local, 'E1:review-log-failed')), 'tarefa local não vira efeito externo');
+});
+
+// ---- E92: o ciclo da tarefa externa
+const ranOf = (x) => JSON.parse(/External effects authorized and run: (\[.*\])/.exec(x.calls.find((c) => c.label === 'report').prompt)[1]);
+const resumesOf = (r) => [r.resumeArgs, ...r.operatorActions.map((a) => a.resumeWith)].filter((a) => a && a.authorizeExternal);
+
+test('E92 AC1: authorizeExternal given as objects reaches every resume as strings, also beside a restricted gate', async () => {
+  const e2e = { name: 'e2e', cmd: 'npm run e2e', kind: 'exit', restricted: true };
+  const tasks = [tk(1, false), tk(2, true)];
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], config: { gates: [...GATES, e2e] }, args: { authorizeExternal: [{ item: 'E1:T2' }] },
+    over: withPlan(tasks, (l) => (l === 'E1:t2:impl' ? { status: 'BLOCKED', summary: 'stop', checks: [] } : undefined)) });
+  assert.ok(x.labels.includes('E1:t2:impl'), 'the object authorizes the task as the bare item does');
+  const resumes = resumesOf(x.r);
+  assert.ok(resumes.length >= 3, 'the run, the gate and the defect resume');
+  for (const a of resumes) assert.ok(a.authorizeExternal.every((i) => typeof i === 'string'), JSON.stringify(a.authorizeExternal));
+  assert.deepEqual(x.r.operatorActions.find((a) => a.kind === 'defect').resumeWith.authorizeExternal, ['E1:T2@' + fpOf(tasks)]);
+});
+
+test('E92 P4: a BLOCKED line of the log does not come back for a task whose effect a person later confirmed', async () => {
+  const log = (l) => (l === 'E1:resume-review-log' ? { found: true, acceptedRisks: [], humanInputs: [], ac: [], externalRun: [{ item: 'E1:T1', title: 't1', status: 'BLOCKED', reviewed: false }] } : undefined);
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1, both(completedMark, log)) });
+  const only = [{ item: 'E1:T1', title: 't1', status: 'confirmed by mark', reviewed: true }];
+  assert.deepEqual(ranOf(x), only);
+  assert.deepEqual(logData(x, 'E1:review-log').externalRun, only);
+  const open = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1, log) });
+  assert.ok(open.labels.includes('E1:t1:impl'), 'without the confirmation nothing changes for the task');
+});
+
+const notApplicable = (l) => (l === 'E1:t1:impl' ? { status: 'DONE', summary: 'the target already holds it', checks: [], effect: 'not-applicable' } : undefined);
+
+test('E92 AC3: DONE with an effect that does not apply records no effect and closes the launch as not applicable', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1, notApplicable) });
+  const impl = x.calls.find((c) => c.label === 'E1:t1:impl');
+  assert.equal(impl.opts.schema.properties.effect.type, 'string');
+  assert.match(impl.prompt, /report DONE or DONE_WITH_CONCERNS only when the effect finished or does not apply/);
+  assert.deepEqual(ranOf(x), []);
+  assert.ok(!('externalRun' in logData(x, 'E1:review-log')));
+  const mark = x.calls.find((c) => c.label === 'E1:t1:effect-completed').prompt;
+  assert.match(mark, /--allow-empty -m "E1 T1: external effect not applicable"/);
+  assert.doesNotMatch(mark, /external effect completed/);
+  assert.match(x.calls.find((c) => c.label === 'E1:t1:spec1').prompt, /"E1 T1: external effect not applicable"/, 'the mark is bookkeeping for the reviews');
+  const p = x.calls.find((c) => c.label === 'E1:progress').prompt;
+  assert.match(p, /take the newest commit [^\n]*"E1 T<n> awaiting person \(effect unknown\):" or "E1 T<n>: external effect"\. launchOpen/);
+  assert.match(p, /awaitingPerson = [^\n]*"E1 T<n>: external effect" or "E1 T<n>: resumed after awaiting person"/);
+  assert.match(p, /effectCompleted = the n whose newest such commit starts "E1 T<n>: external effect completed"/);
+  assert.equal(x.r.results[0].merged, true);
+});
+
+test('E92 AC3: after the not-applicable mark the resume neither stops in doubt nor launches again', async () => {
+  const closed = (l) => (l === 'E1:progress' ? { head: 'h9', clean: true, done: [{ n: 1, firstParent: 'p', last: 'c' }], awaitingPerson: [], launchOpen: [], effectMayHaveRun: [], effectCompleted: [] } : undefined);
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1, closed) });
+  assert.ok(!x.labels.includes('E1:t1:impl') && !x.labels.includes('E1:t1:launching'));
+  assert.ok(!x.r.operatorActions.some((a) => a.kind === 'human-input'));
+  assert.deepEqual(ranOf(x), []);
+  assert.equal(x.r.results[0].merged, true);
+});
+
+test('E92 AC3: the not-applicable close clears a wait, and a close that fails names the not-applicable subject', async () => {
+  const waited = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1, both(notRun, notApplicable)) });
+  assert.match(waited.calls.find((c) => c.label === 'E1:t1:clear-awaiting').prompt, /-m "E1 T1: external effect not applicable, clears the awaiting-person mark"/);
+  for (const [over, label] of [[notApplicable, 'E1:t1:effect-completed'], [both(notRun, notApplicable), 'E1:t1:clear-awaiting']]) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1, both((l) => (l === label ? { ok: false } : undefined), over)) });
+    const c = x.r.results[0].concerns.find((s) => /was not (closed|cleared)/.test(s));
+    assert.match(c, /"E1 T1: external effect not applicable"/);
+    assert.doesNotMatch(c, /external effect completed/);
+  }
+});
+
+test('E92 AC3: the implementer agent is told how to report an effect that does not apply', () => {
+  const agent = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'agents', 'implementer.md'), 'utf8');
+  assert.match(agent, /does not apply[^\n]*do not run it[^\n]*`DONE` with `effect: "not-applicable"`[^\n]*`summary`/);
 });
 
 // ---- E87: autorização de tarefa commitada sobrevive à troca do fingerprint

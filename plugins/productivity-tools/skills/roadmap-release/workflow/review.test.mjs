@@ -461,7 +461,7 @@ test('tasksFromPlan copies testFirst (true and exempt)', () => {
 
 test('AC1: the test-first check runs before the first task reviewer and fails without a reviewer', () => {
   const body = SRC.slice(SRC.indexOf('async function runDeliverable('));
-  const close = body.indexOf('closeEffect(t, awaitingPerson.includes(t.n))');
+  const close = body.indexOf('closeEffect(t, awaitingPerson.includes(t.n), na)');
   const call = body.indexOf('testFirstGap(t, impl, resumed, ');
   const loop = body.indexOf('reviewLoop(`T${t.n}:${kind}`');
   assert.ok(close > 0 && call > close && loop > call, 'order: closeEffect, testFirstGap, reviewLoop');
