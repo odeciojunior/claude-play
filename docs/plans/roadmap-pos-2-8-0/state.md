@@ -1,8 +1,8 @@
 Estratégia v1.6 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Especificar e entregar o E99, teto de 450 caracteres LF no roadmap-release.js (DEC-041). Runs: executor. Approves: delegado. Depends on: -.
-2. Entregar o E93, fechar a fase C com G1 no Windows e revisar a estratégia (DEC-044 a DEC-046). Runs: executor. Approves: delegado. Depends on: item 1.
+1. Especificar e entregar o E93, de preferência sem tocar o roadmap-release.js (folga de 327, DEC-049). Runs: executor. Approves: delegado. Depends on: -.
+2. Fechar a fase C com G1 no Windows e revisar a estratégia (DEC-043 a DEC-049). Runs: executor. Approves: delegado. Depends on: item 1.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -29,13 +29,13 @@ Estratégia v1.6 -- 2026-12-03
 | E90 | na-branch | `docs/plans/pos-2-8-0-E90/spec.md`, `b6e55da`, `a312978` | Em release/pos-2.8.0; vai para main com o release |
 | E91 | na-branch | `docs/plans/pos-2-8-0-E91/spec.md`, `98a4db6`, `e23febc` | Em release/pos-2.8.0; vai para main com o release |
 | E92 | na-branch | `docs/plans/pos-2-8-0-E92/spec.md`, `962f5f7`, `8cbb5c7` | Em release/pos-2.8.0; vai para main com o release |
-| E93 | nao-iniciado | - | - |
+| E93 | spec | `docs/plans/pos-2-8-0-E93/spec.md` | Escrever spec e plano |
 | E94 | nao-iniciado | - | - |
 | E95 | nao-iniciado | - | - |
 | E96 | nao-iniciado | - | - |
 | E97 | nao-iniciado | - | - |
 | E98 | publicado | `e98-release`, `7284f08`, `8edbac1` | - |
-| E99 | executando | `docs/plans/pos-2-8-0-E99/spec.md`, `44daa23` | Implementar as tarefas do plano |
+| E99 | na-branch | `docs/plans/pos-2-8-0-E99/spec.md`, `44daa23`, `43c2272` | Em release/pos-2.8.0; vai para main com o release |
 | E100 | publicado | `e100-runner`, `02eda7f`, `8edbac1` | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
@@ -56,20 +56,20 @@ Estratégia v1.6 -- 2026-12-03
 - (executor) E92: o consumo do item # vive só em memória e uma leitura errada pode relançar; textos depois de not applicable, stopForPerson (autorização que continua válida) e BLOCKED sem a saída ran and failed (preocupações do E92; cobre o achado 4 da revisão do E87)
 - (executor) E87: plano em andamento com tarefa commitada recusada por test-first-no-test só sai editando o plan.md à mão, e nenhum doNow diz isso (revisão do E87, achado 3)
 - (executor) E88: a regra do trailer barra texto livre, mas aceita uma instrução no formato de trailer; uma lista de tokens permitidos fecharia (revisão do E88)
-- (executor) E89: a correção pós-sincronização (delta-fix) roda na worktree do entregável sem a linha CAPTURE (revisão do E89, achado 1)
-- (executor) E89: o braço final-fix-atual de tools/measure não tem a linha CAPTURE que o produto passou a enviar; recopiar antes de uma medição dessa etapa (revisão do E89, achado 3)
+- (executor) E89: o delta-fix roda sem a linha CAPTURE e o braço final-fix-atual de tools/measure também não a tem; recopiar antes de medir essa etapa (revisão do E89, achados 1 e 3)
 - (executor) E90: qualquer id de DEC na nota desliga a parada antes do final-fix, e uma resposta sem id continua parando (resíduo do bloqueio da revisão)
 - (executor) E90: a regressão escapa quando o achado volta com outra redação e, com byId, um id reaproveitado acusa regressão falsa (revisão do E90, achado 5)
 - (executor) E90: reescrever uma DEC pendente por --act não atualiza o item de ratificação já gravado no state.md
 - (executor) E91: o concern name: pode cortar o resumo do BLOCKED em 400 caracteres e falhas de gravação do log repetem a ação docs (revisão do E91, achados 3 e 4)
 - (dono) agy: com authorizeExternal em forma de objeto item e mark, o .py quebra ao montar a retomada; a correção no .py é porte e pede o seu pedido (DEC-004, revisão do E92, achado 5)
+- (executor) E99: AC3 aberto, a medida antecipada não consulta o run-record baseline; volta num card depois da divisão do .js (DEC-049, DEC-023)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | release/pos-2.8.0 | viva | Branch de release; 2.9.0 publicada de 8edbac1; recebe as fases C e D |
-| e99-reuso | viva | E99: reuso da medida no executor; teto de 450 LF no roadmap-release.js (DEC-041), com a reserva servindo primeiro este card |
+| e93-tracker | viva | E93: tracker aceita o que o workflow manda; evitar o roadmap-release.js (folga de 327 até a trava, DEC-049) |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |

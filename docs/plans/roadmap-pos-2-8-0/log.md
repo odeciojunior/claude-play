@@ -3,6 +3,13 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E93 | E93 spec started no branch e93-tracker | `43c2272` |
+| 2026-12-03 | E99 | branch e99-reuso deleted (merged at `43c2272`) | `43c2272` |
+| 2026-12-03 | E99 | Tokens informados por agente, último valor: spec 147606, decisões 125038, plano 205752, implementação 280401, revisão 155477; valores de agente retomado parecem acumulados | `docs/plans/pos-2-8-0-E99/plan.md` |
+| 2026-12-03 | E99 | roadmap-release.js em 286173 caracteres LF (+1129 do teto de 1.140 da DEC-049); folga de 327 até a trava; coordinator.js sem mudança | `43c2272` |
+| 2026-12-03 | E99 | Pré-merge verde na árvore 7d55516: G2, G4, G6 e G10 (3268 testes, 0 falhas, 8 pulados, 69 s); G5 verde; merge reusa a medida | `43c2272` |
+| 2026-12-03 | E99 | AC4 do E99 conferido pelo delegado (opus) em fbb98a7: Open gaps do README cita a lacuna agy do E99 (o .py ainda mede os gates depois de todo merge; DEC-004), e a linha do roadmap-release traz a condição do reuso | `plugins/productivity-tools/README.md` |
+| 2026-12-03 | E99 | AC1 e AC2 entregues; AC3 aberto pela DEC-049: a cobertura formal na tarefa 2 do plano não o prova; volta num card depois da divisão do .js (DEC-023) | `fbb98a7` |
 | 2026-12-03 | E99 | DEC-049 recorded: peça 1 fica (teto 1.140), peça 2 sai com AC3 aberto; reuso só sem install; prep do E86 aceito; tokens da implementação 249112 e do delegado 139053 | `decisions.md` |
 | 2026-12-03 | E99 | E99 spec revista e plano commitados; execução iniciada | `44daa23` |
 | 2026-12-03 | E99 | DEC-048 recorded: teto do E99 850 no roadmap-release.js, as duas peças ficam, reserva em pelo menos 606; tokens do delegado 113237 e 125038 | `decisions.md` |
