@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E92 | DEC-046 recorded: P2 inteira, teto do E92 a 1.850 com a reserva; revisão de segurança achou um caminho de segunda execução, a corrigir antes do merge | `decisions.md` |
 | 2026-12-03 | E92 | E92 spec revista e plano commitados; execução iniciada | `962f5f7` |
 | 2026-12-03 | E92 | DEC-045 recorded: teto do E92 850 pela subida única da trava a 286.500; nova rodada presa ao sha da marca; a spec volta ao autor | `decisions.md` |
 | 2026-12-03 | E92 | E92 spec started no branch e92-externo | `e23febc` |
