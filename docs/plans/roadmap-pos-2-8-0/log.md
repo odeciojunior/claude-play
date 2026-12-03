@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E93 | E93 spec e plano commitados; execução iniciada | `c49129a` |
 | 2026-12-03 | E93 | E93 spec started no branch e93-tracker | `43c2272` |
 | 2026-12-03 | E99 | branch e99-reuso deleted (merged at `43c2272`) | `43c2272` |
 | 2026-12-03 | E99 | Tokens informados por agente, último valor: spec 147606, decisões 125038, plano 205752, implementação 280401, revisão 155477; valores de agente retomado parecem acumulados | `docs/plans/pos-2-8-0-E99/plan.md` |
