@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E87 | E87 spec e plano commitados; execução iniciada | `b2f6aef` |
 | 2026-12-03 | E87 | E87 spec started no branch e87-autorizacao | `197d745` |
 | 2026-12-03 | E86 | branch e86-paradas deleted (merged at `197d745`) | `197d745` |
 | 2026-12-03 | E86 | Tokens de subagentes informados pela ferramenta: 757026 (spec, plano, implementação, revisão e correções) | `docs/plans/pos-2-8-0-E86/plan.md` |
