@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E74 | branch e74-pre-merge deleted (merged at d9bded9) | `d9bded9` |
+| 2026-12-03 | E100 | Critérios 3 e 4 do E100 conferidos como atendidos pelo delegado opus | `02eda7f` |
+| 2026-12-03 | E74 | E74 criteria compared: spec igual ao card; desvio: dois arquivos de gates, o principal com G10 e a reserva com G7 a G9 | `../pos-2-8-0-E74/spec.md` |
+| 2026-12-03 | E74 | E74 merged into release/pos-2.8.0 (árvore igual à validada, DEC-031); revisão opus: duas correções aplicadas; critério 3 atendido (delegado opus, operator.md) | `d9bded9` |
+| 2026-12-03 | E74 | Gates na árvore 50bb121: G10 3048 testes, 3042 pass, 0 fail, 6 skip, 68,1 s; G2 58 OK, G3 15 OK, G4 e G6 passam, G5 exit 0 | `c8d5d2d` |
 | 2026-12-03 | E74 | E74 execution started; spec e plano em 80f5318 | `80f5318` |
 | 2026-12-03 | E100 | branches e100-runner e e100-linux deleted (merged at 02eda7f) | `02eda7f` |
 | 2026-12-03 | E98 | Critérios 2 a 5 do E98 conferidos como atendidos pelo delegado opus; a décima falha do G1 Linux em 7284f08 era o AC5 do capture, corrigido no E100 | `02eda7f` |

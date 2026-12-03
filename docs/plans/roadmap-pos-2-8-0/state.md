@@ -1,9 +1,9 @@
 Estratégia v1.5 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Start E74: pré-merge do modo Agent, com o G10 nos gates. Runs: executor. Approves: delegado. Depends on: -.
-2. Start E71, depois E72 e E73 em série, um card por vez. Runs: executor. Approves: delegado. Depends on: item 1.
-3. Rodar E75, E76 e E77 a E83. Runs: executor. Approves: delegado. Depends on: item 2.
+1. Start E71: captura no Windows acha o programa do PATH; reproduzir o 9009 antes. Runs: executor. Approves: delegado. Depends on: -.
+2. Start E72, depois E73, em série no coordinator.js. Runs: executor. Approves: delegado. Depends on: item 1.
+3. Rodar E75, E76 e E77 a E83, um card por vez, com pré-merge e G10. Runs: executor. Approves: delegado. Depends on: item 2.
 4. Rodar o G1 no Windows no fim das fases A e B. Runs: executor. Approves: delegado. Depends on: item 3.
 5. Fixar o candidato do E84 e pedir a publicação. Runs: delegado. Approves: dono. Depends on: item 4.
 <!-- /roadmap:now -->
@@ -13,7 +13,7 @@ Estratégia v1.5 -- 2026-12-03
 | E71 | nao-iniciado | - | - |
 | E72 | nao-iniciado | - | - |
 | E73 | nao-iniciado | - | - |
-| E74 | executando | `e74-pre-merge` | Implementar o plano do E74 com os gates da v1.5 |
+| E74 | na-branch | `e74-pre-merge`, `d9bded9` | Em release/pos-2.8.0; o pré-merge roda antes de cada merge do modo Agent daqui em diante |
 | E75 | nao-iniciado | - | - |
 | E76 | nao-iniciado | - | - |
 | E77 | nao-iniciado | - | - |
@@ -39,7 +39,7 @@ Estratégia v1.5 -- 2026-12-03
 | E97 | nao-iniciado | - | - |
 | E98 | na-branch | `e98-release`, `7284f08` | Em release/pos-2.8.0; vai para main com o release |
 | E99 | nao-iniciado | - | - |
-| E100 | na-branch | `e100-runner`, `02eda7f` | Em release/pos-2.8.0; o delegado confere os critérios 3 e 4 na revisão do próximo card |
+| E100 | na-branch | `e100-runner`, `02eda7f` | Em release/pos-2.8.0; vai para main com o release |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -55,7 +55,6 @@ Estratégia v1.5 -- 2026-12-03
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
-| e74-pre-merge | viva | E74, pré-merge do modo Agent |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)
