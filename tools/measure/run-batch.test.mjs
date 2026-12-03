@@ -3063,7 +3063,7 @@ test('B3: startup refusals on the final slice', async () => {
     const cases = [
       [FRA, noFra],
       ...[
-        "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: true })",
+        "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/DEC-\\d/.test(noteE) })",
         'FR.adversarial === true && bl.length',
         "card.critical ? ['correctness', 'security'] : ['all']",
         'reviewTruth(r, 1,',

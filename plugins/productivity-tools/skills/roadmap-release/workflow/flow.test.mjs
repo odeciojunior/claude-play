@@ -4690,6 +4690,28 @@ test('E90 AC3: the post-merge record carries the rulings only when the executing
   seenDecisions.clear();
 });
 
+test('E90 AC2: a final decision finding stops before the fix until the owner note cites a DEC id; then the final-fix aligns the code', async () => {
+  const run = async (note) => {
+    seenDecisions.clear();
+    let fixed = false;
+    return exec({ cards: [card('E1')], deliverables: ['E1'], args: note ? { notes: { E1: note } } : {}, over: (l) => {
+      if (l === 'E1:final-fix1') { fixed = true; return { status: 'DONE', summary: 'f', checks: [] }; }
+      if (/^E1:final-\d+-r\d+$/.test(l)) return { issues: fixed ? [] : [{ severity: 'critical', category: 'decisao', description: 'ruling R1: spec and code diverge' }], headSha: 'a1', clean: true, commitsInRange: 2 };
+      return undefined;
+    } });
+  };
+  for (const note of [undefined, '', 'keep it as registered']) {
+    const stopped = await run(note);
+    assert.ok(stopped.labels.includes('E1:final-1-r1'), stopped.labels.join(' '));
+    assert.ok(!stopped.labels.includes('E1:final-fix1'), `${note}: ${stopped.labels.join(' ')}`);
+    assert.equal(stopped.r.results[0].failKind, 'decisao', String(note));
+  }
+  const resumed = await run('keep DEC-21 as registered');
+  assert.ok(resumed.labels.includes('E1:final-fix1'), `${resumed.r.results[0].error} ${resumed.labels.join(' ')}`);
+  assert.equal(resumed.r.results[0].merged, true, resumed.r.results[0].error);
+  seenDecisions.clear();
+});
+
 test('E90 C3: recordCommands counts the act marker in the room of a long ruling and keeps the whole text in cuts', () => {
   const rc = (decision) => PU.recordCommands({ ...RC, lang: 'en', skipStatus: true, decisions: [decision] });
   const long = 'x'.repeat(283);  // fits without the marker, not with it

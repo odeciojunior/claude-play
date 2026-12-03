@@ -716,10 +716,10 @@ test('E90 C2: without decide a decision finding goes to the fix, in a task, spec
   }
 });
 
-test('E90 AC2: only the final reviewLoop passes decide: true', () => {
-  assert.equal((SRC.match(/\bdecide: true\b/g) || []).length, 1);
+test('E90 AC2: only the final reviewLoop passes decide, off once the owner note cites a DEC id', () => {
+  assert.equal((SRC.match(/\bdecide: /g) || []).length, 1);
   const body = SRC.slice(SRC.indexOf('const finalLoop = skipFin'));
-  assert.match(body.slice(0, body.indexOf('if (!finalLoop.ok)')), /decide: true/);
+  assert.ok(body.slice(0, body.indexOf('if (!finalLoop.ok)')).includes('decide: !/DEC-\\d/.test(noteE) }'));
 });
 
 test('E90 AC2: final-reviewer.md classifies a divergence on a ruling or a pending DEC as a critical decision', () => {
