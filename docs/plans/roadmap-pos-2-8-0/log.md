@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | - | strategy v1.4: absorve DEC-034 a DEC-037; card E100; DEC-030 e DEC-033 substituídas | `../2026-11-30-roadmap-pos-2-8-0.md` |
+| 2026-12-03 | E98 | Teto de criação de processos no Windows medido: cerca de 50/s com 1 a 16 trabalhadores; concorrência fica no padrão | `../../reports/2026-12-03-investigacao-teto-processos.md` |
+| 2026-12-03 | E98 | G1 num container Linux em 4332c04: 3007 testes, 2992 pass, 9 fail só de plataforma (iguais às de 99f73b4), 6 skip, teste de 59 s | `4332c04` |
 | 2026-12-03 | - | DEC-035 recorded: segundo escalonamento ao fable quando o opus não resolver ou não trouxer ganho expressivo | `decisions.md` |
 | 2026-12-03 | E98 | E98: G1 na árvore ca521a2 com 9 falhas por ETIMEDOUT (3007 testes, 2996 pass), 1464855 ms; nomes iguais aos da base; causa em análise pelo delegado opus | `99f73b4` |
 | 2026-12-03 | E98 | E98 execution started | `e98-release` |

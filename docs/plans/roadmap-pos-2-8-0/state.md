@@ -1,11 +1,11 @@
-Estratégia v1.3 -- 2026-12-03
+Estratégia v1.4 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Medir o G1 na base com duração por teste. Runs: executor. Approves: -. Depends on: -.
-2. Start E98: dividir os testes agy. Runs: executor. Approves: delegado. Depends on: item 1.
-3. Start E74: pré-merge com gate pelo diff e reuso por árvore. Runs: executor. Approves: delegado. Depends on: item 2.
+1. Fechar o E98: G1 no Windows sem estouro, G2 a G6 e merge no release. Runs: executor. Approves: delegado. Depends on: -.
+2. Start E100: gate em container Linux e testes verdes no Linux. Runs: executor. Approves: delegado. Depends on: item 1.
+3. Start E74: pré-merge do modo Agent, com o G10 nos gates. Runs: executor. Approves: delegado. Depends on: item 2.
 4. Start E71, depois E72 e E73 em série, um card por vez. Runs: executor. Approves: delegado. Depends on: item 3.
-5. Fixar o candidato do E84 e pedir a publicação. Runs: delegado. Approves: dono. Depends on: E71 a E83 e E98 integrados.
+5. Fixar o candidato do E84 e pedir a publicação. Runs: delegado. Approves: dono. Depends on: E71 a E83, E98 e E100 integrados.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -39,6 +39,7 @@ Estratégia v1.3 -- 2026-12-03
 | E97 | nao-iniciado | - | - |
 | E98 | executando | `e98-release` | Dividir os dois arquivos de teste agy e comparar o G1 |
 | E99 | nao-iniciado | - | - |
+| E100 | nao-iniciado | - | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
