@@ -1,8 +1,8 @@
-Estratégia v1.4 -- 2026-12-03
+Estratégia v1.5 -- 2026-12-03
 
 <!-- roadmap:now -->
 1. Fechar o E98: G1 no Windows sem estouro, G2 a G6 e merge no release. Runs: executor. Approves: delegado. Depends on: -.
-2. Start E100: gate em container Linux e testes verdes no Linux. Runs: executor. Approves: delegado. Depends on: item 1.
+2. Start E100: testes e G10 em container Linux, verdes no Linux. Runs: executor. Approves: delegado. Depends on: item 1.
 3. Start E74: pré-merge do modo Agent, com o G10 nos gates. Runs: executor. Approves: delegado. Depends on: item 2.
 4. Start E71, depois E72 e E73 em série, um card por vez. Runs: executor. Approves: delegado. Depends on: item 3.
 5. Fixar o candidato do E84 e pedir a publicação. Runs: delegado. Approves: dono. Depends on: E71 a E83, E98 e E100 integrados.
