@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  parseRoadmapTexts, parseStatusSegments, decisionScope, releasedDeliverable, norm, idsIn, shasIn, blockLines, splitRow, stripNote,
+  parseRoadmapTexts, parseStatusSegments, decisionScope, releasedDeliverable, norm, idsIn, shasIn, blockLines, splitRow, stripNote, scanComments,
 } from '../../../lib/roadmap-format.mjs';
 import { applyEdits, serializeRow } from '../../../lib/roadmap-edit.mjs';
 import {
@@ -352,9 +352,21 @@ function commitEdits(ctx, editsByRole) {
 
 const wrapTick = (v) => (v.includes('`') ? v : `\`${v}\``);
 
+// The opening of a comment the parser reads as a block anchor. Inside a value it would open or close a block
+// in the middle of a cell or list item; other comments and arrows are ordinary text.
+const BLOCK_MARKER_RE = /<!--\s*\/?roadmap:/;
+
+function refuseMarker(label, text) {
+  if (text !== undefined && BLOCK_MARKER_RE.test(text)) {
+    throw new Refusal('block-marker', `${label} contains a roadmap block marker ("<!-- roadmap:" or "<!-- /roadmap:"), which would break the block it is written into`);
+  }
+}
+
 function logRow(ctx, { deliverable, what, evidence, date }) {
   const cfg = ctx.roadmap.config;
   if (!/^(?:E\d+(?:,\s*E\d+)*|-)$/.test(deliverable)) throw usage(`--deliverable must be E<n> or "-", got "${deliverable}"`);
+  refuseMarker('--what', what);
+  for (const e of evidence || []) refuseMarker('--evidence', e);
   if (what.length > cfg.limits.cellChars) throw new Refusal('cell-too-long', `--what has ${what.length} characters, limit ${cfg.limits.cellChars}`);
   const lower = what.toLowerCase();
   for (const phrase of cfg.vocab.bannedPhrases || []) {
@@ -501,6 +513,36 @@ function listItems(ctx, name) {
   return { bl, items: bl.items.map((it) => ({ ...it, text: lines.slice(it.start, it.end + 1).join('\n') })) };
 }
 
+const ITEM_START_RE = /^(?:\d+[.)]|[-*+])\s+/;
+
+// The lines of a list block that hold its list: all that are neither blank nor comment, indented or not. A
+// comment that shares a line with such text goes whole, so no half comment stays behind.
+function listLines(ctx, bl) {
+  const lines = normLines(rawText(ctx, 'state'));
+  const inner = lines.slice(bl.open + 1, bl.close).join('\n');
+  const comments = scanComments(inner).filter((c) => !c.malformed);
+  let visible = '';
+  let at = 0;
+  for (const c of comments) {
+    visible += inner.slice(at, c.start) + inner.slice(c.start, c.after).replace(/[^\n]/g, '');
+    at = c.after;
+  }
+  const taken = (visible + inner.slice(at)).split('\n').map((l) => l.trim() !== '');
+  const lineAt = (pos) => inner.slice(0, pos).split('\n').length - 1;
+  const spans = comments.map((c) => [lineAt(c.start), lineAt(c.after - 1) + 1]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [from, to] of spans) {
+      const part = taken.slice(from, to);
+      if (part.includes(true) && part.includes(false)) {
+        taken.fill(true, from, to);
+        grew = true;
+      }
+    }
+  }
+  return taken.flatMap((yes, i) => (yes ? [{ line: bl.open + 1 + i, text: lines[bl.open + 1 + i] }] : []));
+}
+
 function blockerRows(ctx) {
   const bl = blockLines(rawText(ctx, 'state'), 'blockers');
   const rows = ctx.parsed.blocks.state.blockers.rows;
@@ -574,6 +616,7 @@ function fitWhat(ctx, text) {
 }
 
 function checkCell(ctx, label, text) {
+  refuseMarker(label, text);
   const max = ctx.roadmap.config.limits.cellChars;
   if (text.length > max) throw new Refusal('cell-too-long', `${label} has ${text.length} characters, limit ${max}`);
 }
@@ -626,6 +669,13 @@ function dropPendingFor(ctx, decs) {
     else ctx.warnings.push({ code: 'pending-multi-cite', message: `pending item cites ${cited.join(', ')}; left in place: ${collapse(it.text).slice(0, 80)}` });
   }
   return edits;
+}
+
+// The text of each pending item that the edits of dropPendingFor take out.
+function removedItems(ctx, edits) {
+  const lines = new Set(edits.map((e) => e.line));
+  const pend = listItems(ctx, 'pending');
+  return pend ? pend.items.filter((it) => lines.has(it.start)).map(itemText) : [];
 }
 
 function executorPending(ctx, dec) {
@@ -967,6 +1017,9 @@ const COMMANDS = {
     if (!row) throw new Refusal('not-found', `${id} is not in the panel`);
     if (opts.piece !== undefined && /[;:()]/.test(opts.piece)) throw usage('--piece must not contain ";", ":", "(" or ")"');
     if (opts.note !== undefined && /[;)]/.test(opts.note)) throw usage('--note must not contain ";" or ")"');
+    refuseMarker('--note', opts.note);
+    refuseMarker('--next', opts.next);
+    for (const e of opts.evidence || []) refuseMarker('--evidence', e);
     const cells = setSegment(ctx, row.cells, {
       piece: opts.piece, word, evidence: opts.evidence, next: opts.next, note: opts.note,
     });
@@ -1047,6 +1100,8 @@ const COMMANDS = {
     const { opts } = ctx;
     if (ctx.args.length) throw usage('block-open takes options only');
     for (const k of ['what', 'affects', 'unblocks']) if (opts[k] === undefined) throw usage(`block-open needs --${k}`);
+    refuseMarker('--what', opts.what);
+    refuseMarker('--unblocks', opts.unblocks);
     const since = opts.since === undefined ? ctx.today : opts.since;
     if (!validDate(since)) throw usage(`--since must be a valid YYYY-MM-DD date, got "${opts.since}"`);
     const ids = [...new Set(opts.affects.split(',').map((s) => s.trim()).filter(Boolean))];
@@ -1109,6 +1164,7 @@ const COMMANDS = {
     for (const n of opts.next || []) {
       const m = /^(E\d+)=([\s\S]+)$/.exec(n);
       if (!m) throw usage(`--next must be E<n>=<text>, got "${n}"`);
+      refuseMarker('--next', m[2]);
       if (!panel.some((r) => r.id === m[1])) throw new Refusal('not-found', `${m[1]} is not in the panel`);
       nexts.set(m[1], m[2]);
     }
@@ -1345,6 +1401,7 @@ const COMMANDS = {
         commitWrites(ctx, new Map());
         return;
       }
+      refuseMarker('--note', opts.note);
       const cells = [...row.cells];
       cells[1] = v.branchLive;
       if (opts.note !== undefined) cells[2] = collapse(opts.note);
@@ -1441,6 +1498,7 @@ const COMMANDS = {
     old[8] = `${v.decisionSupersededBy} ${id}`;
     const what = opts.what !== undefined ? opts.what : (pt ? `${dec} rejeitada pelo dono; ${id} a substitui` : `${dec} rejected by the owner; ${id} supersedes it`);
     const stateEdits = dropPendingFor(ctx, [dec]);
+    const dropped = removedItems(ctx, stateEdits);
     const logEdit = logRow(ctx, { deliverable: logDeliverable(row.cells[2]), what, evidence: [ctx.roadmap.paths.decisions], date: ctx.today });
     const edits = new Map([
       ['decisions', [{ op: 'replace', line: row.line, text: serializeRow(old) }, appendDecisionEdit(bl, serializeRow(fresh))]],
@@ -1448,7 +1506,7 @@ const COMMANDS = {
     ]);
     if (stateEdits.length) edits.set('state', stateEdits);
     commitEdits(ctx, edits);
-    ctx.result = { id, supersedes: dec };
+    ctx.result = { id, supersedes: dec, dropped };
   },
 
   'drop-pending'(ctx) {
@@ -1501,7 +1559,7 @@ const COMMANDS = {
     const v = ctx.roadmap.config.vocab;
     const status = old.cells[8] || '';
     const superseded = `${v.decisionSupersededBy} ${by}`;
-    ctx.result = { id: by, supersedes: dec };
+    ctx.result = { id: by, supersedes: dec, dropped: [] };
     if (status === superseded) {
       commitWrites(ctx, new Map());
       return;
@@ -1515,8 +1573,13 @@ const COMMANDS = {
     }
     const cells = [...old.cells];
     cells[8] = superseded;
-    const what = opts.what !== undefined ? opts.what : (ctx.lang === 'pt' ? `${dec} substituída por ${by}` : `${dec} superseded by ${by}`);
     const stateEdits = dropPendingFor(ctx, [dec]);
+    const dropped = removedItems(ctx, stateEdits);
+    ctx.result.dropped = dropped;
+    const pt = ctx.lang === 'pt';
+    const n = dropped.length;
+    const count = n === 0 ? '' : `; ${n} ${pt ? (n === 1 ? 'pendência retirada' : 'pendências retiradas') : `pending item${n === 1 ? '' : 's'} dropped`}`;
+    const what = opts.what !== undefined ? opts.what : `${pt ? `${dec} substituída por ${by}` : `${dec} superseded by ${by}`}${count}`;
     const logEdit = logRow(ctx, { deliverable: logDeliverable(old.cells[2]), what, evidence: [ctx.roadmap.paths.decisions], date: ctx.today });
     const edits = new Map([['decisions', [{ op: 'replace', line: old.line, text: serializeRow(cells) }]], ['log', [logEdit]]]);
     if (stateEdits.length) edits.set('state', stateEdits);
@@ -1557,8 +1620,9 @@ const COMMANDS = {
     const ids = opts.deliverable.split(',').map((s) => s.trim()).filter(Boolean);
     if (ids.length === 0 || ids.some((s) => !/^E\d+$/.test(s))) throw usage(`--deliverable must be E<n>[,E<n>], got "${opts.deliverable}"`);
     if (new Set(ids).size !== ids.length) throw usage(`--deliverable repeats an id: "${opts.deliverable}"`);
-    if (!/^[0-9a-fA-F]{4,64}$/.test(opts.sha)) throw usage(`"${opts.sha}" is not a commit sha`);
     const sha = opts.sha.toLowerCase(); // the checker only reads lowercase SHAs
+    // shasIn is the checker's reading of the cell (7 to 40 hex): a SHA it skips would never be verified
+    if (shasIn(`\`${sha}\``)[0] !== sha) throw usage(`"${opts.sha}" is not a commit sha of 7 to 40 hexadecimal characters`);
     if (!blockLines(rawText(ctx, 'state'), 'releases')) {
       throw new Refusal('releases-missing', 'state.md has no releases block; add it, with one row per deliverable already released, before running release');
     }
@@ -1598,13 +1662,19 @@ const COMMANDS = {
     const max = ctx.roadmap.config.limits.nowItems;
     if (items.length > max) throw new Refusal('now-limit', `Now would have ${items.length} items, limit ${max}`);
     items.forEach((t, i) => checkCell(ctx, `now item ${i + 1}`, t));
-    const list = listItems(ctx, 'now');
-    if (!list) throw usage('state.md has no readable now block');
+    const bl = blockLines(rawText(ctx, 'state'), 'now');
+    if (!bl) throw usage('state.md has no readable now block');
+    const old = listLines(ctx, bl);
+    const previous = [];
+    for (const { text } of old) {
+      if (previous.length === 0 || ITEM_START_RE.test(text)) previous.push([text]);
+      else previous[previous.length - 1].push(text);
+    }
     const edits = [
-      ...list.items.map((it) => ({ op: 'remove', line: it.start, end: it.end })),
-      ...items.map((t, i) => ({ op: 'insertAfter', line: list.bl.open, text: `${i + 1}. ${t}` })),
+      ...old.map(({ line }) => ({ op: 'remove', line })),
+      ...items.map((t, i) => ({ op: 'insertAfter', line: bl.open, text: `${i + 1}. ${t}` })),
     ];
-    ctx.result = { now: items, previous: list.items.map(itemText) };
+    ctx.result = { now: items, previous: previous.map((group) => itemText({ text: group.join('\n') })) };
     commitEdits(ctx, new Map([['state', edits]]));
   },
 };

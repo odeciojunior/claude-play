@@ -2379,14 +2379,14 @@ test('E95 AC2: supersede troca só o Status da antiga, escreve o log e tira a pe
   const r = cli(f.dir, 'supersede', 'DEC-001', '--by', 'DEC-002', '--date', '2026-01-07');
   assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
   assert.deepEqual(r.output.changed, ['decisions.md', 'state.md', 'log.md']);
-  assert.deepEqual(r.output.result, { id: 'DEC-002', supersedes: 'DEC-001' });
+  assert.deepEqual(r.output.result, { id: 'DEC-002', supersedes: 'DEC-001', dropped: ['(owner) Apply DEC-001 to the docs'] });
   const [oldAfter, freshAfter] = decLines(f.read('decisions.md'));
   assert.equal(freshAfter, fresh);
   assert.equal(oldAfter, old.replace('| in-force |', '| superseded by DEC-002 |'));
   assert.deepEqual(cellsOf(oldAfter).slice(0, 8), cellsOf(old).slice(0, 8));
   assert.deepEqual(lineDiff(state, f.read('state.md')), { removed: ['- (owner) Apply DEC-001 to the docs'], added: [] });
   assert.ok(r.output.warnings.some((w) => w.code === 'pending-multi-cite'), JSON.stringify(r.output.warnings));
-  assert.deepEqual(logAdded(log, f.read('log.md')), ['| 2026-01-07 | E2 | DEC-001 superseded by DEC-002 | `decisions.md` |']);
+  assert.deepEqual(logAdded(log, f.read('log.md')), ['| 2026-01-07 | E2 | DEC-001 superseded by DEC-002; 1 pending item dropped | `decisions.md` |']);
   assert.equal(checkerErrors(f), 0);
   // repetir é no-op
   const bytes = snapshot(f.dir);
@@ -2660,4 +2660,148 @@ test('E95: os cinco comandos novos fecham o COMMAND_NAMES e têm linha no --help
   const added = ['drop-pending', 'supersede', 'measurement', 'release', 'now'];
   assert.deepEqual(COMMAND_NAMES.slice(-5), added);
   for (const name of added) listsCommand(name);
+});
+
+// ---------- E95: correções da revisão ----------
+
+const replaceNow = (body) => ({ 'state.md': (x) => x.replace(nowBlock(x), body) });
+
+test('E95 fix: now troca toda linha que não é comentário nem vazia, inclusive continuação sem recuo', (t) => {
+  const body = [
+    '1. Write the spec', 'for E1 lazily.', '<!-- keep me -->', '2. Confirm the storage choice with the owner.', '',
+    'stray tail', '<!--', 'multi line note', '-->', '3. Prepare the integration branch.', '',
+  ].join('\n');
+  const f = makeFolder(t, { mutate: replaceNow(body) });
+  const r = okRun(cli(f.dir, 'now', '--item', 'Only'));
+  assert.deepEqual(r.output.result.previous, [
+    'Write the spec for E1 lazily.', 'Confirm the storage choice with the owner. stray tail', 'Prepare the integration branch.',
+  ]);
+  assert.equal(nowBlock(f.read('state.md')), '1. Only\n<!-- keep me -->\n\n<!--\nmulti line note\n-->\n');
+  assert.equal(checkerErrors(f), 0);
+  const bytes = snapshot(f.dir);
+  assert.deepEqual(okRun(cli(f.dir, 'now', '--item', 'Only')).output.changed, []);
+  assert.deepEqual(snapshot(f.dir), bytes);
+  // texto antes do primeiro item sai e volta em previous; um comentário aberto numa linha de item sai inteiro
+  const g = makeFolder(t, { mutate: replaceNow('Lead prose\n1. a <!-- start\nend -->\n') });
+  const s = okRun(cli(g.dir, 'now', '--item', 'Only'));
+  assert.deepEqual(s.output.result.previous, ['Lead prose', 'a <!-- start end -->']);
+  assert.equal(nowBlock(g.read('state.md')), '1. Only\n');
+  assert.equal(checkerErrors(g), 0);
+});
+
+const fullFolder = (t) => {
+  const f = makeFolder(t, { git: true, mutate: { 'state.md': (x) => addReleases(addInflight(x)) } });
+  enableMeasurements(f);
+  return f;
+};
+
+test('E95 fix: marcador de bloco dentro de um valor é recusado com block-marker sem gravar', (t) => {
+  const f = fullFolder(t);
+  const before = snapshot(f.dir);
+  const bad = 'x <!-- /roadmap:now --> y';
+  const measure = (...extra) => ['measurement', '--deliverable', 'E1', '--kind', 'run', '--detail', 'd', '--evidence', 'a.md', ...extra];
+  const rel = (...extra) => [...releaseArgs(f.shas.main), ...extra];
+  const calls = [
+    ['now', '--item', 'fine', '--item', bad],
+    ['now', '--item', '<!--roadmap:now'],
+    ['add-pending', '--owner', 'owner', '--text', bad],
+    ['add-pending', '--owner', '<!-- roadmap:pending -->', '--text', 'ok'],
+    releaseArgs(f.shas.main, { pkg: bad }),
+    rel('--environment', 'x <!-- /roadmap:releases -->'),
+    rel('--package-state', bad),
+    rel('--what', bad),
+    measure('--status', 'x <!-- /roadmap:measurements -->'),
+    measure('--recorded', bad),
+    measure('--what', bad),
+    measure('--evidence', bad),
+    ['measurement', '--deliverable', 'E1', '--kind', bad, '--detail', 'd', '--evidence', 'a.md'],
+    ['log', '--deliverable', '-', '--what', bad, '--evidence', 'a.md'],
+    ['log', '--deliverable', '-', '--what', 'ok', '--evidence', bad],
+    ['set-status', 'E1', 'plan', '--next', bad],
+    ['set-status', 'E1', 'plan', '--evidence', bad],
+    ['block-open', '--what', bad, '--affects', 'E1', '--unblocks', 'later'],
+    ['block-open', '--what', 'ok', '--affects', 'E1', '--unblocks', bad],
+    ['add-decision', '--deliverable', 'E1', '--decision', bad, '--scope', 'local'],
+    ['add-decision', '--deliverable', 'E1', '--decision', 'ok', '--scope', 'local', '--discarded', bad],
+    ['inflight-add', 'other', '--note', bad],
+  ];
+  for (const argv of calls) refused(cli(f.dir, ...argv), 'block-marker');
+  assert.deepEqual(snapshot(f.dir), before);
+  // reativar uma linha inflight e fechar um bloqueio também escrevem células
+  f.write('state.md', f.read('state.md').replace('| side | live |', '| side | deleted |'));
+  okRun(cli(f.dir, 'block-open', '--what', 'Vendor down', '--affects', 'E1', '--unblocks', 'vendor answers'));
+  const blocked = snapshot(f.dir);
+  refused(cli(f.dir, 'inflight-add', 'side', '--note', bad), 'block-marker');
+  refused(cli(f.dir, 'block-close', 'BLQ-1', '--how', 'ok', '--next', `E1=${bad}`), 'block-marker');
+  refused(cli(f.dir, 'block-close', 'BLQ-1', '--how', bad), 'block-marker');
+  assert.deepEqual(snapshot(f.dir), blocked);
+});
+
+test('E95 fix: seta e comentário HTML comum continuam aceitos nos escritores', (t) => {
+  const f = fullFolder(t);
+  const text = 'a --> b <!-- note -->';
+  okRun(cli(f.dir, 'now', '--item', 'a --> b', '--item', text));
+  okRun(cli(f.dir, 'add-pending', '--owner', 'owner', '--text', text));
+  okRun(cli(f.dir, ...releaseArgs(f.shas.main), '--environment', text, '--what', 'a --> b'));
+  okRun(cli(f.dir, 'measurement', '--deliverable', 'E1', '--kind', 'run', '--detail', 'a --> b', '--status', text, '--evidence', 'a.md'));
+  assert.ok(f.read('state.md').includes('1. a --> b\n'));
+  assert.ok(f.read('measurements.md').includes(`| a --> b | - | - | ${text} |`));
+  assert.equal(releaseLines(f).length, 1);
+  assert.equal(checkerErrors(f), 0);
+});
+
+test('E95 fix: supersede devolve as pendências retiradas e conta no What padrão; reject só ganha o campo', (t) => {
+  const mutate = {
+    'decisions.md': addDecisions(decRow('DEC-002', 'user', 'in-force')),
+    ...addPendingItems('(owner) Apply DEC-001 to the docs', '(owner) Retest DEC-001'),
+  };
+  const dropped = ['(owner) Apply DEC-001 to the docs', '(owner) Retest DEC-001'];
+  for (const [portuguese, what] of [[false, 'DEC-001 superseded by DEC-002; 2 pending items dropped'], [true, 'DEC-001 substituída por DEC-002; 2 pendências retiradas']]) {
+    const f = makeFolder(t, { mutate });
+    if (portuguese) toPortuguese(f);
+    const log = f.read('log.md');
+    const r = okRun(cli(f.dir, 'supersede', 'DEC-001', '--by', 'DEC-002', '--date', '2026-01-07'));
+    assert.deepEqual(r.output.result.dropped, dropped);
+    assert.equal(splitRow(logAdded(log, f.read('log.md'))[0])[2], what);
+    assert.deepEqual(okRun(cli(f.dir, 'supersede', 'DEC-001', '--by', 'DEC-002')).output.result.dropped, []);
+  }
+  const one = makeFolder(t, { mutate: { ...mutate, ...addPendingItems('(owner) Retest DEC-001') } });
+  toPortuguese(one);
+  const oneLog = one.read('log.md');
+  okRun(cli(one.dir, 'supersede', 'DEC-001', '--by', 'DEC-002', '--date', '2026-01-07'));
+  assert.equal(splitRow(logAdded(oneLog, one.read('log.md'))[0])[2], 'DEC-001 substituída por DEC-002; 1 pendência retirada');
+  // --what dado fica como está
+  const own = makeFolder(t, { mutate });
+  const ownLog = own.read('log.md');
+  okRun(cli(own.dir, 'supersede', 'DEC-001', '--by', 'DEC-002', '--what', 'Swapped', '--date', '2026-01-07'));
+  assert.equal(splitRow(logAdded(ownLog, own.read('log.md'))[0])[2], 'Swapped');
+  const rej = makeFolder(t, { mutate: withDec2() });
+  const rejLog = rej.read('log.md');
+  const r = okRun(cli(rej.dir, 'reject', 'DEC-002', '--decision', 'Use Postgres', '--date', '2026-01-08'));
+  assert.deepEqual(r.output.result, { id: 'DEC-003', supersedes: 'DEC-002', dropped: ['(owner) Ratify DEC-002'] });
+  assert.equal(splitRow(logAdded(rejLog, rej.read('log.md'))[0])[2], 'DEC-002 rejected by the owner; DEC-003 supersedes it');
+});
+
+test('E95 fix: release aceita de 7 a 40 hexadecimais, o intervalo que o checker confere', (t) => {
+  const f = makeFolder(t, { mutate: { 'state.md': addReleases } });
+  const before = snapshot(f.dir);
+  for (const bad of ['abcdef', 'abcd', 'a'.repeat(41), 'a'.repeat(64)]) refused(cli(f.dir, ...releaseArgs(bad)), 'usage', 2);
+  assert.deepEqual(snapshot(f.dir), before);
+  okRun(cli(f.dir, ...releaseArgs('abcdef1', { pkg: 'short' })));
+  okRun(cli(f.dir, ...releaseArgs('A'.repeat(40), { pkg: 'long' })));
+  assert.equal(releaseLines(f).length, 2);
+});
+
+test('E95 fix: as receitas citam now e drop-pending em vez de edição à mão', () => {
+  const recipe = (name) => fs.readFileSync(path.join(here, '..', 'references', 'events', name), 'utf8');
+  for (const [name, commands] of [
+    ['02-piece-closed.md', ['roadmap.mjs" now "<folder>"']],
+    ['05-blocker.md', ['roadmap.mjs" now "<folder>"', 'drop-pending']],
+    ['09-revision.md', ['drop-pending "<folder>"']],
+    ['18-executor-decision.md', ['drop-pending', '`now`']],
+  ]) {
+    const text = recipe(name);
+    for (const c of commands) assert.ok(text.includes(c), `${name}: ${c}`);
+    assert.doesNotMatch(text, /no command (covers|removes)|pending item by hand/, name);
+  }
 });
