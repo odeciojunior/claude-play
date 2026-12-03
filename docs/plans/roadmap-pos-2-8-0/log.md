@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E95 | E95 spec e plano commitados; execução iniciada | `6e4f9f3` |
 | 2026-12-03 | E97 | DEC-052 a DEC-058: o dono delegou ao opus publicação, envio, issues, gasto, divisão do .js e agy; publicação 2.10.0 sob condições; nada enviado nem gasto agora; delegado 106484 tokens | `decisions.md` |
 | 2026-12-03 | E95 | E95 spec started no branch e95-cli | `844c3f9` |
 | 2026-12-03 | - | strategy v1.7: fecha a fase C e absorve DEC-043 a DEC-051; aprovada pelo delegado (opus, 125976 tokens) | `docs/plans/2026-11-30-roadmap-pos-2-8-0.md` |
