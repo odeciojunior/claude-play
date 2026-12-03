@@ -2393,7 +2393,7 @@ Commit only that file ("${E}: external effects of the acceptance evidence"). Ret
 
   // E99/DEC-047: any doubt measures.
   const reusedMeasure = async exp => {
-    const v = out.brM, o = v && exp && await agent(runPrompt(`node "${pluginRootOf(A.trackerCli)}/scripts/pre-merge.mjs" reuse --repo "${INTWT}" --merge ${exp} --validated ${v.headSha} --record-dir ${AP.dir}`),
+    const v = out.brM, o = v && exp && await agent(runPrompt(`node "${pluginRoot}/scripts/pre-merge.mjs" reuse --repo "${INTWT}" --merge ${exp} --validated ${v.headSha} --record-dir ${AP.dir}`),
       { agentType: 'productivity-tools:script-runner', label: `${E}:merge-reuse`, phase: 'Merge', schema: S_RUN, model: 'haiku', effort: 'low' })
     const r = o?.exit === 0 && runKey(o.stdout)
     if (r?.reuse !== true || `${r.tool} ${r.command} ${r.merge} ${r.validated}` !== `pre-merge reuse ${exp} ${v.headSha}` || ![r.mergeTree, r.validatedTree].every(t => /^[0-9a-f]{40}$/.test(t)) || !r.ignored?.every?.(f => f === AP.reviews || f === AP.run)) return
@@ -3409,7 +3409,7 @@ Return mergeCommit (git rev-parse HEAD after the commit), firstParent (git rev-p
       firstExp = await persistMergeRisks(riskFrom, firstExp)
     }
     firstExp = await persistMergeEffects(firstExp)
-    return postMerge(mg.mergeCommit, mg.conflicts, rollback, firstExp, mg.conflicts === 0 && await reusedMeasure(firstExp))
+    return postMerge(mg.mergeCommit, mg.conflicts, rollback, firstExp, mg.conflicts === 0 && !INSTALL && await reusedMeasure(firstExp))
   })
   return closeOut(result)
 }
