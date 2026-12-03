@@ -33,7 +33,7 @@ export const COMMAND_NAMES = [
   'status', 'brief', 'next-id', 'pending-decisions', 'verify-commit',
   'log', 'set-status', 'integrate', 'block-open', 'block-close', 'prune', 'refresh-checker',
   'add-decision', 'add-pending', 'inflight-add', 'inflight-remove', 'ratify', 'reject', 'close-from-state',
-  'drop-pending', 'supersede', 'measurement',
+  'drop-pending', 'supersede', 'measurement', 'release', 'now',
 ];
 
 // Options that take a value; `true` marks the ones that may repeat.
@@ -42,6 +42,7 @@ const VALUE_OPTIONS = {
   affects: false, unblocks: false, piece: false, since: false, how: false, note: false, owner: false,
   text: false, decision: false, scope: false, discarded: false, revisit: false, contradicts: false, amend: false, state: false, act: false,
   match: true, by: false, kind: false, detail: false, recorded: false, billed: false, status: false,
+  package: false, 'package-state': false, environment: false, item: true,
 };
 const FLAGS = ['json', 'help', 'dry-run'];
 
@@ -74,6 +75,8 @@ Write commands:
   drop-pending --match <text>... [--deliverable <E<n>|->] [--evidence <ref>]... [--what] [--date]   each --match is part of exactly one pending item
   supersede <DEC-NNN> --by <DEC-NNN> [--what] [--date]   mark an in-force decision superseded by a newer in-force one
   measurement --deliverable <E<n>|-> --kind <text> --detail <text> --evidence <ref>... [--recorded] [--billed] [--status] [--what] [--date]
+  release --package <id> --deliverable E<a>[,E<b>] --sha <sha> [--package-state] [--environment] [--evidence <ref>]... [--what] [--date]
+  now --item <text>...        replace the whole now list, in order; writes no log row, --json returns the previous items
 
 Flags: --json (machine output, same exit code), --help; options take the next argument or --name=value.
 Exit codes: 0 done or no-op; 1 refused by rule, nothing changed; 2 usage, read or write failure.
@@ -1543,6 +1546,66 @@ const COMMANDS = {
     const logEdit = logRow(ctx, { deliverable, what, evidence: opts.evidence, date: ctx.today });
     commitEdits(ctx, new Map([['measurements', [edit]], ['log', [logEdit]]]));
     ctx.result = { row };
+  },
+
+  release(ctx) {
+    const { opts, git } = ctx;
+    if (ctx.args.length) throw usage('release takes options only');
+    for (const k of ['package', 'deliverable', 'sha']) if (opts[k] === undefined) throw usage(`release needs --${k}`);
+    const pkg = collapse(opts.package);
+    if (pkg === '') throw usage('--package is empty');
+    const ids = opts.deliverable.split(',').map((s) => s.trim()).filter(Boolean);
+    if (ids.length === 0 || ids.some((s) => !/^E\d+$/.test(s))) throw usage(`--deliverable must be E<n>[,E<n>], got "${opts.deliverable}"`);
+    if (new Set(ids).size !== ids.length) throw usage(`--deliverable repeats an id: "${opts.deliverable}"`);
+    if (!/^[0-9a-fA-F]{4,64}$/.test(opts.sha)) throw usage(`"${opts.sha}" is not a commit sha`);
+    const sha = opts.sha.toLowerCase(); // the checker only reads lowercase SHAs
+    if (!blockLines(rawText(ctx, 'state'), 'releases')) {
+      throw new Refusal('releases-missing', 'state.md has no releases block; add it, with one row per deliverable already released, before running release');
+    }
+    if (gitUsable(git) && !git.commitExists(sha)) throw new Refusal('sha-unknown', `commit ${sha} does not exist in this repository`);
+    const panel = new Set(readPanel(ctx.roadmap, ctx.parsed).map((p) => p.id));
+    for (const id of ids) if (!panel.has(id)) throw new Refusal('deliverable-unknown', `${id} is not in the panel`);
+    const environment = opts.environment === undefined ? '' : collapse(opts.environment);
+    const state = opts['package-state'] === undefined ? '' : collapse(opts['package-state']);
+    const row = [pkg, ids.join(' '), state || '-', `\`${sha}\``, ctx.today, environment || '-'];
+    row.forEach((c, i) => checkCell(ctx, `releases cell ${i + 1}`, c));
+    const text = serializeRow(row);
+    const bare = (cell) => (cell || '').replace(/`/g, '').trim();
+    const existing = ctx.parsed.blocks.state.releases.rows.filter((r) => bare(r[0]) === bare(pkg));
+    ctx.result = { row };
+    if (existing.length) {
+      if (!existing.some((r) => serializeRow(r) === text)) {
+        throw new Refusal('package-exists', `package ${pkg} is already in the releases block with a different row: ${serializeRow(existing[0])}`);
+      }
+      commitWrites(ctx, new Map());
+      return;
+    }
+    const edit = appendTableRow(ctx, 'state', 'releases', text);
+    const pt = ctx.lang === 'pt';
+    const published = pt ? `pacote ${pkg} publicado` : `package ${pkg} published`;
+    const what = opts.what !== undefined ? opts.what
+      : `${published}${environment ? ` ${pt ? 'em' : 'to'} ${environment}` : ''}`;
+    const evidence = opts.evidence && opts.evidence.length ? opts.evidence : [sha];
+    const logEdit = logRow(ctx, { deliverable: ids.join(', '), what, evidence, date: ctx.today });
+    commitEdits(ctx, new Map([['state', [edit]], ['log', [logEdit]]]));
+  },
+
+  now(ctx) {
+    if (ctx.args.length) throw usage('now takes options only');
+    const items = (ctx.opts.item || []).map(collapse);
+    if (items.length === 0) throw usage('now needs --item <text>');
+    if (items.includes('')) throw usage('--item is empty');
+    const max = ctx.roadmap.config.limits.nowItems;
+    if (items.length > max) throw new Refusal('now-limit', `Now would have ${items.length} items, limit ${max}`);
+    items.forEach((t, i) => checkCell(ctx, `now item ${i + 1}`, t));
+    const list = listItems(ctx, 'now');
+    if (!list) throw usage('state.md has no readable now block');
+    const edits = [
+      ...list.items.map((it) => ({ op: 'remove', line: it.start, end: it.end })),
+      ...items.map((t, i) => ({ op: 'insertAfter', line: list.bl.open, text: `${i + 1}. ${t}` })),
+    ];
+    ctx.result = { now: items, previous: list.items.map(itemText) };
+    commitEdits(ctx, new Map([['state', edits]]));
   },
 };
 

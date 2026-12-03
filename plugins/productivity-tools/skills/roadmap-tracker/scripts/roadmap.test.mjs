@@ -1530,6 +1530,12 @@ const MEASUREMENTS_MD = [
   '<!-- /roadmap:measurements -->', '',
 ].join('\n');
 
+const RELEASES_BLOCK = [
+  '<!-- roadmap:releases -->', '| Package | Deliverables | State | Stamped SHA | Date | Environment |', '|---|---|---|---|---|---|',
+  '<!-- /roadmap:releases -->', '',
+].join('\n');
+const addReleases = (x) => `${x}\n${RELEASES_BLOCK}`;
+
 // Liga files.measurements e cria o arquivo com o bloco vazio no final de linha da variante.
 function enableMeasurements(f, opts = {}, text = MEASUREMENTS_MD) {
   const cfg = f.read('roadmap.config.json');
@@ -1607,6 +1613,13 @@ const AC1_CASES = [
     args: () => ['measurement', '--deliverable', 'E1', '--kind', 'run', '--detail', 'nightly run', '--evidence', 'a.md', '--date', '2026-01-05'],
     expect: { 'measurements.md': [0, 1, /nightly run/], 'log.md': [0, 1, /run recorded for E1/] },
   },
+  {
+    name: 'release',
+    prep: (f, o) => editFile(f, o, 'state.md', addReleases),
+    args: (f) => ['release', '--package', 'p1', '--deliverable', 'E1', '--sha', f.shas.main, '--date', '2026-01-05'],
+    expect: { 'state.md': [0, 1, /^\| p1 \|/], 'log.md': [0, 1, /package p1 published/] },
+  },
+  { name: 'now', args: () => ['now', '--item', 'First thing', '--item', 'Second thing'], expect: { 'state.md': [3, 2, /^\d\. /] } },
 ];
 
 for (const [variant, opts] of [['LF', { eol: '\n' }], ['CRLF com BOM e NFD', { eol: '\r\n', bom: true, nfdLine: true }]]) {
@@ -2514,3 +2527,137 @@ test('E95 AC3/C3: measurement recusa sem escrever nem criar arquivo', (t) => {
 });
 
 test('E95: measurement está em COMMAND_NAMES e no --help', () => listsCommand('measurement'));
+
+// ---------- E95 T4: release e now ----------
+
+const releaseLines = (f) => lineSplit(f.read('state.md').split('<!-- roadmap:releases -->')[1].split('<!-- /roadmap:releases -->')[0])
+  .filter((l) => l.startsWith('| ')).slice(1);
+const releaseFolder = (t) => makeFolder(t, { git: true, mutate: { 'state.md': addReleases } });
+const releaseArgs = (sha, { pkg = 'p1', deliverable = 'E1' } = {}) => ['release', '--package', pkg, '--deliverable', deliverable, '--sha', sha];
+const toPortuguese = (f) => {
+  const cfg = path.join(f.dir, 'roadmap.config.json');
+  fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace('"language": "en"', '"language": "pt-BR"'));
+};
+
+test('E95 AC4: release grava a linha do pacote, o log a cita e o checker segue com 0 erros', (t) => {
+  const f = releaseFolder(t);
+  const state = f.read('state.md');
+  const log = f.read('log.md');
+  const r = cli(f.dir, ...releaseArgs(f.shas.main), '--date', '2026-01-05');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.changed, ['state.md', 'log.md']);
+  const row = `| p1 | E1 | - | \`${f.shas.main}\` | 2026-01-05 | - |`;
+  assert.deepEqual(lineDiff(state, f.read('state.md')), { removed: [], added: [row] });
+  assert.deepEqual(releaseLines(f), [row]);
+  assert.deepEqual(logAdded(log, f.read('log.md')), [`| 2026-01-05 | E1 | package p1 published | \`${f.shas.main}\` |`]);
+  assert.equal(checkerErrors(f), 0);
+  // repetir com a mesma data é no-op; linha diferente para o mesmo pacote é recusa
+  const bytes = snapshot(f.dir);
+  const again = cli(f.dir, ...releaseArgs(f.shas.main), '--date', '2026-01-05');
+  assert.equal(again.exitCode, 0, JSON.stringify(again.output.errors));
+  assert.deepEqual(again.output.changed, []);
+  refused(cli(f.dir, ...releaseArgs(f.shas.main), '--date', '2026-01-06'), 'package-exists');
+  refused(cli(f.dir, ...releaseArgs(f.shas.main), '--date', '2026-01-05', '--environment', 'prod'), 'package-exists');
+  refused(cli(f.dir, ...releaseArgs(f.shas.main, { pkg: '`p1`', deliverable: 'E2' }), '--date', '2026-01-05'), 'package-exists');
+  assert.deepEqual(snapshot(f.dir), bytes);
+  // dois ids, opções de coluna e --environment no What
+  const log2 = f.read('log.md');
+  const r2 = cli(f.dir, ...releaseArgs(f.shas.main.toUpperCase(), { pkg: 'p2', deliverable: 'E1, E2' }),
+    '--package-state', 'shipped', '--environment', 'prod', '--date', '2026-01-06');
+  assert.equal(r2.exitCode, 0, JSON.stringify(r2.output.errors));
+  assert.equal(releaseLines(f)[1], `| p2 | E1 E2 | shipped | \`${f.shas.main}\` | 2026-01-06 | prod |`);
+  assert.deepEqual(logAdded(log2, f.read('log.md')), [`| 2026-01-06 | E1, E2 | package p2 published to prod | \`${f.shas.main}\` |`]);
+  assert.equal(checkerErrors(f), 0);
+});
+
+test('E95 AC4: release em pasta pt, com --evidence e --what', (t) => {
+  const f = releaseFolder(t);
+  toPortuguese(f);
+  const cases = [
+    [['--package', 'a'], 'pacote a publicado', `\`${f.shas.main}\``],
+    [['--package', 'b', '--environment', 'produção'], 'pacote b publicado em produção', `\`${f.shas.main}\``],
+    [['--package', 'c', '--what', 'Enviado', '--evidence', 'docs/rel.md'], 'Enviado', '`docs/rel.md`'],
+  ];
+  for (const [extra, what, evidence] of cases) {
+    const log = f.read('log.md');
+    okRun(cli(f.dir, 'release', ...extra, '--deliverable', 'E1', '--sha', f.shas.main, '--date', '2026-01-05'));
+    assert.deepEqual(splitRow(logAdded(log, f.read('log.md'))[0]).slice(2), [what, evidence]);
+  }
+});
+
+test('E95 AC4/C4: release recusa sem escrever', (t) => {
+  const missing = makeFolder(t);
+  const missingBytes = snapshot(missing.dir);
+  refused(cli(missing.dir, ...releaseArgs('abcdef1')), 'releases-missing');
+  assert.deepEqual(snapshot(missing.dir), missingBytes);
+
+  const f = releaseFolder(t);
+  const before = snapshot(f.dir);
+  for (const bad of ['xyz1234', 'abc', 'a'.repeat(65), 'main']) refused(cli(f.dir, ...releaseArgs(bad)), 'usage', 2);
+  refused(cli(f.dir, ...releaseArgs('0000000')), 'sha-unknown');
+  refused(cli(f.dir, ...releaseArgs(f.shas.main, { deliverable: 'E1,E9' })), 'deliverable-unknown');
+  for (const deliverable of ['E1,E1', 'X1', '-', ' ']) refused(cli(f.dir, ...releaseArgs(f.shas.main, { deliverable })), 'usage', 2);
+  refused(cli(f.dir, ...releaseArgs(f.shas.main, { pkg: '  ' })), 'usage', 2);
+  for (const name of ['--package', '--deliverable', '--sha']) {
+    const argv = releaseArgs(f.shas.main);
+    argv.splice(argv.indexOf(name), 2);
+    refused(cli(f.dir, ...argv), 'usage', 2);
+  }
+  refused(cli(f.dir, ...releaseArgs(f.shas.main), 'E1'), 'usage', 2);
+  refused(cli(f.dir, ...releaseArgs(f.shas.main), '--environment', 'x'.repeat(301)), 'cell-too-long');
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
+const nowBlock = (text) => text.replace(/\r\n/g, '\n').split('<!-- roadmap:now -->\n')[1].split('<!-- /roadmap:now -->')[0];
+const OLD_NOW = ['Write the spec for E1.', 'Confirm the storage choice with the owner.', 'Prepare the integration branch.'];
+
+test('E95 AC5: now troca a lista inteira, sem log, e o checker segue com 0 erros', (t) => {
+  const f = makeFolder(t);
+  const state = f.read('state.md');
+  const log = f.read('log.md');
+  const r = cli(f.dir, 'now', '--item', 'A', '--item', ' B ');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.changed, ['state.md']);
+  assert.deepEqual(r.output.result, { now: ['A', 'B'], previous: OLD_NOW });
+  assert.equal(f.read('state.md'), state.replace(nowBlock(state), '1. A\n2. B\n'));
+  assert.equal(f.read('log.md'), log);
+  assert.equal(checkerErrors(f), 0);
+  const bytes = snapshot(f.dir);
+  const again = cli(f.dir, 'now', '--item', 'A', '--item', 'B');
+  assert.equal(again.exitCode, 0, JSON.stringify(again.output.errors));
+  assert.deepEqual(again.output.changed, []);
+  assert.deepEqual(snapshot(f.dir), bytes);
+});
+
+test('E95 AC5: now preenche um bloco vazio na ordem dada e leva as continuações dos itens antigos', (t) => {
+  const empty = makeFolder(t, { mutate: { 'state.md': (x) => x.replace(nowBlock(x), '') } });
+  const r = okRun(cli(empty.dir, 'now', '--item', 'Z last', '--item', 'M middle', '--item', 'A first'));
+  assert.deepEqual(r.output.result.previous, []);
+  assert.equal(nowBlock(empty.read('state.md')), '1. Z last\n2. M middle\n3. A first\n');
+  const cont = makeFolder(t, { mutate: { 'state.md': (x) => x.replace('1. Write the spec for E1.\n', '1. Write the spec\n   for E1.\n') } });
+  const c = okRun(cli(cont.dir, 'now', '--item', 'Only'));
+  assert.deepEqual(c.output.result.previous, OLD_NOW);
+  assert.equal(nowBlock(cont.read('state.md')), '1. Only\n');
+});
+
+test('E95 AC5/C5: now recusa sem escrever', (t) => {
+  const f = makeFolder(t);
+  const before = snapshot(f.dir);
+  const six = Array.from({ length: 6 }, (_, i) => ['--item', `item ${i}`]).flat();
+  refused(cli(f.dir, 'now', ...six), 'now-limit');
+  refused(cli(f.dir, 'now'), 'usage', 2);
+  refused(cli(f.dir, 'now', '--item', 'A', '--item', '   '), 'usage', 2);
+  refused(cli(f.dir, 'now', 'A', '--item', 'B'), 'usage', 2);
+  refused(cli(f.dir, 'now', '--item', 'x'.repeat(301)), 'cell-too-long');
+  assert.deepEqual(snapshot(f.dir), before);
+  const none = makeFolder(t, { mutate: { 'state.md': (x) => x.replace(/<!-- roadmap:now -->[\s\S]*<!-- \/roadmap:now -->\n/, '') } });
+  const noneBytes = snapshot(none.dir);
+  refused(cli(none.dir, 'now', '--item', 'A'), 'usage', 2);
+  assert.deepEqual(snapshot(none.dir), noneBytes);
+});
+
+test('E95: os cinco comandos novos fecham o COMMAND_NAMES e têm linha no --help', () => {
+  const added = ['drop-pending', 'supersede', 'measurement', 'release', 'now'];
+  assert.deepEqual(COMMAND_NAMES.slice(-5), added);
+  for (const name of added) listsCommand(name);
+});
