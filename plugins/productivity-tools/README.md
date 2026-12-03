@@ -88,7 +88,7 @@ The skills of this plugin can also be used on Google Antigravity. `<version>` be
   - the base is not measured in advance, before discovery;
   - in agy, `approve-ruling` and `human-input` still ask for the decision only in notes, and the decision stop (`roadmap-release-agy.py`) neither tells to record it through the roadmap-tracker nor asks for the DEC id (C2, #32): this half of the pair was not ported (DEC-004);
   - in agy, commands run by subprocess, so `BASH_RUN` and the `CMD_CAP` limit of `run-record approve` do not apply; verdicts go through the same `recordVerdict` as the `.js`;
-  - no delivery checklist item checks the parity between the `.js` and `.py` workflows;
+  - no delivery checklist item checks the parity between `coordinator.js` and `coordinator-agy.py`;
   - CAPTURE, the review package and the removed tests floor are proven only in simulated runtime;
   - the agy `plan-coordinator` still commits a step with several git calls and its own log parsing, not through `commit-step.mjs`;
   - the agy `plan-coordinator` (`coordinator-agy.py`) still reviews one step at a time, runs the whole test command at every wave gate and does not require the minimum `runToken` length;

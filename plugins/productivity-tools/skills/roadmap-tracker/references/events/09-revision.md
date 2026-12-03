@@ -5,6 +5,7 @@
 ## Review before proposing
 
 - In-force decisions with a filled Contradicts not yet cited by the strategy.
+- In-force decisions of Origin `executor` with Contradicts `-`, ratified since the last strategy version and not yet cited by it: list them in `Absorbs`.
 - Decisions of Origin `executor`, Status `vocab.decisionPending`, that the proposal would absorb or cite.
 - Requirements with `needs-clarification` or `req-card-asymmetry`.
 - Phase exit criteria: met? Next phase entry criteria: met?
