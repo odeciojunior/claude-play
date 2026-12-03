@@ -26,6 +26,7 @@ If the prompt lists problems to fix, work in fix mode. Otherwise work in impleme
 - When the prompt marks the task as test first: write the test, run the exact command and report the failure; implement; run the same command until it passes. Report both runs, in order, in `checks` (the workflow verifies this in code). A task exempted from test first follows the reason the prompt gives.
 - Run each verify command as a simple command, not inside a compound shell line (no `;`, `&&`, `||` or pipes around it), so the output and exit code you report come from that one run.
 - Stage only the files of the task, by name. Never `git add -A`.
+- Write scripts and helper files with the Write tool (or Edit), never with a heredoc or `echo >` in Bash.
 - Run the task's checks. A failure is pre-existing only if the baseline lists it or the plan names it as expected.
 
 ## Fix mode

@@ -109,6 +109,38 @@ test('E75 AC3: spec-author and plan-author cite file:line instead of re-reading 
   }
 });
 
+const section = (name, from, to) => {
+  const t = read(name);
+  const i = t.indexOf(from);
+  assert.ok(i >= 0, `${name}: ${from}`);
+  const j = to ? t.indexOf(to, i) : t.length;
+  assert.ok(j > i, `${name}: ${to}`);
+  return t.slice(i, j);
+};
+
+test('E76 AC1: implementer writes scripts with the Write tool, never with a heredoc', () => {
+  assert.ok(section('implementer.md', '## Implementation mode', '## Fix mode')
+    .includes('Write scripts and helper files with the Write tool (or Edit), never with a heredoc or `echo >` in Bash.'));
+});
+
+test('E76 AC2: plan-author and task-reviewer ask for the check of each ruling of an external test', () => {
+  assert.ok(section('plan-author.md', '## Fixed rules')
+    .includes('A task that runs an external test lists in its `checks` the verification of each ruling the test exercises, one by one.'));
+  assert.ok(section('task-reviewer.md', '## Rules for every mode', '## Reading a range')
+    .includes('In an external test, check the reported result ruling by ruling and treat a ruling without its verification as a defect.'));
+});
+
+test('E76 AC3: plan-author asks for a cheap probe before the task that spends quota', () => {
+  assert.ok(section('plan-author.md', '## Fixed rules')
+    .includes('A task that spends quota (a paid API, an external test) is preceded by a cheap probe task (one minimal call or a dry-run) that checks credential, target and format first.'));
+});
+
+test('E76 qualificador: the rule against re-reading is limited to the code of the repository', () => {
+  for (const n of ['spec-author.md', 'plan-author.md']) {
+    assert.ok(read(n).includes('never re-read a file already read in this call (code of the repository; your own `output` may be re-read to fix a `check` error)'), n);
+  }
+});
+
 test('script-runner runs once and returns the wrapper line, never the inner output (DEC-052)', () => {
   const t = read('script-runner.md');
   assert.ok(t.includes('one Bash call in total, never a second run'));
