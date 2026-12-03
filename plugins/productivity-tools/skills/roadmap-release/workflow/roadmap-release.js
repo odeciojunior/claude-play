@@ -1643,6 +1643,7 @@ const MODE = A.mode || 'run'
 const AUTH = parseAuthorizeExternal(A.authorizeExternal)
 if (AUTH.error) return { status: 'error', error: AUTH.error }
 A.authorizeExternal &&= AUTH.items  // resumes copy A: strings only
+const SPENT = [], unspent = xs => xs.filter(i => !SPENT.some(re => re.test(i)))  // rerun items end at the launch of their task
 const authorized = item => isAuthorized(AUTH.items, item)
 const RESULTS = []
 const mkResult = (status, extra) => ({
@@ -1771,7 +1772,7 @@ const S_LOGHEAD = { type: 'object', properties: { head: STR, files: STRS }, requ
 const S_CHECKS = { type: 'array', items: { type: 'object', properties: { command: STR, output: STR, exit: INT }, required: ['command', 'output', 'exit'] } }
 const S_IMPL = { type: 'object', properties: { status: { type: 'string', enum: ['DONE', 'DONE_WITH_CONCERNS', 'BLOCKED', 'NEEDS_HUMAN'] }, summary: STR, concerns: STR, humanInputs: HUMAN, needsLock: STR, checks: S_CHECKS, effect: STR }, required: ['status', 'summary', 'checks'] }
 const S_PROGRESS ={ type: 'object', properties: { head: STR, clean: BOOL, done: { type: 'array', items: { type: 'object', properties: { n: INT, firstParent: STR, last: STR }, required: ['n', 'firstParent', 'last'] } }, awaitingPerson: { type: 'array', items: INT } }, required: ['head', 'clean', 'done', 'awaitingPerson'] }
-const S_PROGRESS_EXT = { ...S_PROGRESS, properties: { ...S_PROGRESS.properties, launchOpen: { type: 'array', items: INT }, effectMayHaveRun: { type: 'array', items: INT }, effectCompleted: { type: 'array', items: INT } }, required: [...S_PROGRESS.required, 'launchOpen', 'effectMayHaveRun', 'effectCompleted'] }
+const S_PROGRESS_EXT = { ...S_PROGRESS, properties: { ...S_PROGRESS.properties, launchOpen: { type: 'array', items: INT }, effectMayHaveRun: { type: 'array', items: INT }, effectCompleted: { type: 'array', items: INT }, ranFailed: { type: 'array', items: { type: 'object', properties: { n: INT, sha: STR }, required: ['n', 'sha'] } } }, required: [...S_PROGRESS.required, 'launchOpen', 'effectMayHaveRun', 'effectCompleted', 'ranFailed'] }
 const S_MARK = { type: 'object', properties: { ok: BOOL }, required: ['ok'] }
 const S_LAUNCH = { type: 'object', properties: { ok: BOOL, head: STR }, required: ['ok', 'head'] }
 const S_SYNC = { type: 'object', properties: { ok: BOOL, head: STR, conflictsResolved: INT, details: STR, targetTip: STR, deltaFiles: STRS, record: STR }, required: ['ok', 'head', 'conflictsResolved', 'targetTip', 'deltaFiles'] }
@@ -2957,18 +2958,20 @@ ${NO_ASK}`,
   const startedSubject = n => `${E} T${n} started`  // written by the implementer right before the effect
   const confirmedNotRun = n => `${E} T${n} awaiting person: confirmed not run`
   const mayHaveRunMark = n => `${E} T${n} awaiting person (effect may have run)`
+  const ranFailedMark = n => `${E} T${n} awaiting person (effect unknown): ran and failed`
   const externalNs = plan.tasks.filter(t => t.external !== false).map(t => t.n)
   const TN = `${E} T<n>`
-  const marksTxt = externalNs.length ? ` Marks of the external tasks: for each n of [${externalNs.join(', ')}], take the newest commit in ${TARGET}..HEAD whose subject starts with "${TN} launching", "${TN} started", "${TN} awaiting person:", "${TN} awaiting person (effect may have run):", "${TN} awaiting person (effect unknown):" or "${TN}: external effect". launchOpen = the n whose newest such commit starts "${TN} launching", "${TN} started", "${TN} awaiting person (effect unknown):" or "${TN} awaiting person: external effect did not complete"; effectCompleted = the n whose newest such commit starts "${TN}: external effect completed"; effectMayHaveRun = the n whose newest such commit starts "${TN} awaiting person (effect may have run):" or "${TN} awaiting person: a fix round needs a person" (empty lists when none).` : ''
-  const prog = await agent(`Run first: ${specSkip && planSkip ? prepRun() : recAt('spec,plan')} (ignore a failure). Then, read-only: In the worktree ${wt}: head = git rev-parse HEAD; clean = git status --porcelain empty; done = for each n in [${plan.tasks.map(t => t.n).join(', ')}], if git log --reverse --format=%H --grep "^${TN}:" ${TARGET}..HEAD finds commits: { n, firstParent: parent of the first of those commits, last: the last one }; awaitingPerson = every n of [${plan.tasks.map(t => t.n).join(', ')}] with a commit in ${TARGET}..HEAD whose subject starts "${TN} awaiting person:" and whose newest such commit is newer than every commit there with a subject starting "${TN}: external effect" or "${TN}: resumed after awaiting person"; any other "${TN}:" commit does not count (empty list when none).${marksTxt} ${ONE_CMD}`,
+  const marksTxt = externalNs.length ? ` Marks of the external tasks: for each n of [${externalNs.join(', ')}], take the newest commit in ${TARGET}..HEAD whose subject starts with "${TN} launching", "${TN} started", "${TN} awaiting person:", "${TN} awaiting person (effect may have run):", "${TN} awaiting person (effect unknown):", "${TN}: external effect completed" or "${TN}: external effect not applicable". launchOpen = the n whose newest such commit starts "${TN} launching", "${TN} started", "${TN} awaiting person (effect unknown):" or "${TN} awaiting person: external effect did not complete"; ranFailed = { n, sha: that commit's %H } for each n whose newest such commit starts "${ranFailedMark('<n>')}"; effectCompleted = the n whose newest such commit starts "${TN}: external effect completed"; effectMayHaveRun = the n whose newest such commit starts "${TN} awaiting person (effect may have run):" or "${TN} awaiting person: a fix round needs a person" (empty lists when none).` : ''
+  const prog = await agent(`Run first: ${specSkip && planSkip ? prepRun() : recAt('spec,plan')} (ignore a failure). Then, read-only: In the worktree ${wt}: head = git rev-parse HEAD; clean = git status --porcelain empty; done = for each n in [${plan.tasks.map(t => t.n).join(', ')}], if git log --reverse --format=%H --grep "^${TN}:" ${TARGET}..HEAD finds commits: { n, firstParent: parent of the first of those commits, last: the last one }; awaitingPerson = every n of [${plan.tasks.map(t => t.n).join(', ')}] with a commit in ${TARGET}..HEAD whose subject starts "${TN} awaiting person:" and whose newest such commit is newer than every commit there with a subject starting "${TN}: external effect not applicable", "${TN}: external effect completed" or "${TN}: resumed after awaiting person"; any other "${TN}:" commit does not count (empty list when none).${marksTxt} ${ONE_CMD}`,
     { label: `${E}:progress`, phase: 'Implementation', schema: externalNs.length ? S_PROGRESS_EXT : S_PROGRESS, model: externalNs.length ? 'sonnet' : 'haiku', effort: externalNs.length ? 'medium' : 'low' })
   if (!prog) return fail('infra', 'progress read: null agent')
   if (!prog.clean && !(await sanitize('tasks'))) return fail('infra', `worktree ${wt} is still dirty after the automatic cleanup`)
   // A task stopped for a person has commits but not its effect: it is a gap, so it runs again under the normal authorization rules.
   // The newest mark decides. An open launch or a may-have-run mark is never a gap to run again.
-  const launchOpen = prog.launchOpen || []
+  const rf = Object.fromEntries((prog.ranFailed || []).filter(r => /^[0-9a-f]{7,40}$/.test(r.sha)).map(r => [r.n, r.sha.slice(0, 12)]))
+  const launchOpen = (prog.launchOpen || []).filter(n => !rf[n])
   const mayHaveRun = prog.effectMayHaveRun || []
-  const awaitingPerson = (prog.awaitingPerson || []).filter(n => !launchOpen.includes(n) && !mayHaveRun.includes(n))
+  const awaitingPerson = (prog.awaitingPerson || []).concat(Object.keys(rf).map(Number)).filter(n => !launchOpen.includes(n) && !mayHaveRun.includes(n))
   const effectCompleted = prog.effectCompleted || []
   const doneMap = Object.fromEntries((prog.done || []).filter(d => !awaitingPerson.includes(d.n)).map(d => [d.n, d]))
   const lastDone = lastContiguousDone(plan.tasks, doneMap)  // a gap is where the run resumes; the last committed task is reviewed again
@@ -2983,7 +2986,7 @@ ${NO_ASK}`,
   const doubtful = plan.tasks.filter(t => launchOpen.includes(t.n) || (mayHaveRun.includes(t.n) && !doneMap[t.n]))
   if (doubtful.length) {
     for (const t of doubtful) op('human-input', E, `external task ${t.n} ("${t.title}") of ${E} was launched and no conclusion was recorded: its external effect may or may not have happened, and nothing was run again`,
-      `Check whether the effect happened (externalDedupe: ${t.externalDedupe || 'none declared'}). If it did, add an empty commit on ${br} with the subject "${effectDone(t.n)}"; the task then counts as done and goes to review. If you confirmed it did not, add an empty commit with the subject "${confirmedNotRun(t.n)}"; the task then runs again. Then run with this resumeWith. Without one of those commits the run stops here again.`,
+      `Check whether the effect happened (externalDedupe: ${t.externalDedupe || 'none declared'}). If it did, add an empty commit on ${br} with the subject "${effectDone(t.n)}"; the task then counts as done and goes to review. If you confirmed it did not, add an empty commit with the subject "${confirmedNotRun(t.n)}"; the task then runs again. If it ran and failed, add an empty commit with the subject "${ranFailedMark(t.n)}"; the workflow then asks for an authorization bound to it. Then run with this resumeWith. Without one of those commits the run stops here again.`,
       { ...A, authorizeExternal: boundItems(E), deliverables: [E] })
     // Nothing is written on the branch while the effect is in doubt (not even the review log): the open mark stays the newest commit for the person to judge.
     out.error = `external task ${doubtful[0].n} was launched with no recorded conclusion: its external effect may have happened`
@@ -2998,7 +3001,7 @@ ${NO_ASK}`,
       `Authorize it by running again with authorizeExternal including "${h.item}" (externalDedupe: ${h.x.externalDedupe || 'none declared'}); ${tl(`tasks already committed on ${br}`, committed) || `no task of ${E} is ${awaitingPerson.length ? 'complete' : 'committed'} yet on ${br}${tl('; marked by a stopped run, to rerun', awaitingPerson)}`}${tl('; to run before it on resume', nums(x => x.n >= from && x.n < h.x.n && ![...committed, ...hs].includes(x.n)))}${tl('; each also awaits its own authorization', nums(x => alsoHeld.includes(x.n) || x.n < h.x.n && hs.includes(x.n)))}`,
       { ...A, authorizeExternal: [...boundItems(E), h.item], deliverables: [E] }, { item: h.item })
   }
-  const holdOf = xs => xs.map(x => ({ x, item: externalHold(x, E, AUTH.items, fp) })).filter(h => h.item)
+  const holdOf = xs => xs.map(x => ({ x, item: externalHold(x, E, AUTH.items, fp, rf[x.n]) })).filter(h => h.item)
   // A replan can declare external a task already committed: it will not run, but its commits must not go on without the person seeing them.
   const lateExternal = holdOf(plan.tasks.filter(x => doneMap[x.n]))
   if (lateExternal.length) {
@@ -3020,12 +3023,12 @@ ${NO_ASK}`,
     const mark = await safe(() => agent(`Only in the worktree ${wt} (branch ${br}): git -C "${wt}" reset -q; git -C "${wt}" commit --allow-empty -m "${subject}". Change nothing else. Return ok = true only if that commit is now HEAD.`,
       { label: `${E}:t${t.n}:awaiting-person`, phase: 'Implementation', schema: S_MARK, model: 'haiku', effort: 'low' }))
     const markWarn = mark && mark.ok ? '' : ` WARNING: the mark commit could not be written, ${fromFix ? 'so a resume would count this task as done' : 'so a resume will stop and ask, because the launch stays open'}: before running again, add an empty commit on ${br} with the subject "${subject}"`
-    const state = fromFix ? 'a fix round needs a person first; the implementer reported the external effect done' : 'its implementer stopped for a person and it is not known whether the external effect started'
+    const state = fromFix ? 'a fix round needs a person first; the implementer reported the external effect done or not applicable' :'its implementer stopped for a person and it is not known whether the external effect started'
     const check = `Check whether the effect already happened before repeating it (externalDedupe: ${t.externalDedupe || 'none declared'}). `
     op('human-input', E, `external task ${t.n} ("${t.title}") of ${E} is authorized, but ${state}: ${needed}`,
-      `${check}Provide the data and run again passing it in notes; for a decision, ${OWNER_DEC} On resume, ${fromFix ? `the implementer is not launched again: the task's commits stay on ${br}, its reviews run again and any fix runs without authorization for the effect (if the fix needs the effect run again, run it yourself after its duplicate check, or add "${confirmedNotRun(t.n)}" only if you undid the first effect)` : `any commits it made stay on ${br}, and the resume stops and asks until you add an empty commit: "${confirmedNotRun(t.n)}" if the effect did not start (the task then runs again), or "${effectDone(t.n)}" if it did`}; the authorization of this task stays valid only if the spec and plan files come out unchanged; an answer that changes them is a replan and the authorization is asked again (pass the bare \`${E}:T${t.n}\` in your own message to re-authorize together with the answer). Never put a secret in notes: set an environment variable and name it.${markWarn}`,
+      `${check}Provide the data and run again passing it in notes; for a decision, ${OWNER_DEC} On resume, ${fromFix ? `the implementer is not launched again: the task's commits stay on ${br}, its reviews run again and any fix runs without authorization for the effect (if the fix needs the effect run again, run it yourself after its duplicate check, or add "${confirmedNotRun(t.n)}" only if you undid the first effect)` : `any commits it made stay on ${br}, and the resume stops and asks until you add an empty commit: "${confirmedNotRun(t.n)}" if the effect did not start (the task then runs again), "${effectDone(t.n)}" if it concluded, or "${ranFailedMark(t.n)}" if it ran and failed`}; the authorization of this task stays valid only if the spec and plan files come out unchanged; an answer that changes them is a replan and the authorization is asked again (pass the bare \`${E}:T${t.n}\` in your own message to re-authorize together with the answer). Never put a secret in notes: set an environment variable and name it.${markWarn}`,
       { ...A, authorizeExternal: boundItems(E), deliverables: [E], notes: { ...(A.notes || {}), [E]: '<owner answer>' } })
-    return fail('humano', fromFix ? `authorized external task ${t.n}: a fix round needs a person; the implementer reported the external effect done: ${needed}` : `authorized external task ${t.n} needs a person; whether its external effect started is unknown: ${needed}`)
+    return fail('humano', fromFix ? `authorized external task ${t.n}: a fix round needs a person; the implementer reported the external effect done or not applicable: ${needed}` : `authorized external task ${t.n} needs a person; whether its external effect started is unknown: ${needed}`)
   }
   // Written as soon as the implementer reports completion: a later review failure must not make a resume launch the effect again.
   // A local task has no effect to close: its wait ends with a neutral mark, never a completion.
@@ -3042,7 +3045,7 @@ ${NO_ASK}`,
   const recordRun = (t, status) => {
     const item = `${E}:T${t.n}`
     out.externalRun = out.externalRun.filter(e => e.item !== item)
-    out.externalRun.push({ item, title: t.title, status, reviewed: false })
+    out.externalRun.push({ item, title: t.title, status: rf[t.n] ? `ran, failed, rerun authorized (${rf[t.n]}): ${status}` : status, reviewed: false })
   }
   let head = prog.head
   const taskLog = []
@@ -3060,9 +3063,9 @@ ${NO_ASK}`,
     let startedInRange = 0  // so does the started mark the implementer writes first
     let locks = asList(t.needsLock).filter(n => TASK_LOCKS.includes(n))
     // A task committed by an earlier run is never launched again, so its fixes do not get the effect either.
-    const authorizedExt = t.external !== false && externalHold(t, E, AUTH.items, fp) === null
+    const authorizedExt = t.external !== false && externalHold(t, E, AUTH.items, fp, rf[t.n]) === null
     if (!resumed) {
-      const held = plan.tasks.filter(x => !doneMap[x.n] && x.n >= t.n).map(x => ({ x, item: externalHold(x, E, AUTH.items, fp) })).filter(h => h.item)
+      const held = plan.tasks.filter(x => !doneMap[x.n] && x.n >= t.n).map(x => ({ x, item: externalHold(x, E, AUTH.items, fp, rf[x.n]) })).filter(h => h.item)
       if (held.length && held[0].x.n === t.n) {
         opTasks(held, nums(x => doneMap[x.n] || x.n < t.n && !(noFiles(x) && x.external === false)), [], t.n)
         opEvidence(heldEvidence())  // one question lists every external item of the plan
@@ -3081,6 +3084,7 @@ ${NO_ASK}`,
         const m = await safe(() => agent(`Only in the worktree ${wt} (branch ${br}): git -C "${wt}" reset -q; git -C "${wt}" commit --allow-empty -m "${launchSubject(t.n)}". Change nothing else. Return ok = true only if that commit is now HEAD, and head = git -C "${wt}" rev-parse HEAD.`,
           { label: `${E}:t${t.n}:launching`, phase: 'Implementation', schema: S_LAUNCH, model: 'haiku', effort: 'low' }))
         if (!m || !m.ok || !m.head) return fail('infra', `task ${t.n}: the launch mark could not be written, so the external task was not started`)
+        SPENT.push(RegExp(`^${E}:T${t.n}(@\\w+)?#`))
         if (!earlier) { start = m.head; startedInRange = 1 }  // the marks are not this task's commits
         rangeNote = bookkeepingNote
       }
@@ -3457,7 +3461,7 @@ const slim = RESULTS.map(r => ({ id: r.id, merged: !!r.merged, broken: !!r.broke
   branch: r.branch, spec: r.spec, plan: r.plan, merge: r.merge ? { commit: r.merge.mergeCommit, conflicts: r.merge.conflicts, gates: r.merge.gates, docsOk: r.merge.docsOk } : undefined,
   tasks: (r.tasks || []).filter(t => t.status !== 'AWAITING AUTHORIZATION').length, concerns: r.concerns || [], acceptedRisks: r.acceptedRisks || [], decisions: (r.decisions || []).length,
   human: (r.human || []).map(h => `${h.blq ? h.blq + ': ' : ''}${h.what}`).slice(0, 12) }))
-const ranList = RESULTS.flatMap(r => r.externalRun || []).filter(e => e.status !== 'BLOCKED')
+const ranList = RESULTS.flatMap(r => r.externalRun || []).filter(e => !/BLOCKED$/.test(e.status))
 const ownerReview = {
   acceptedRisks: RESULTS.flatMap(r => (r.acceptedRisks || []).map(x => ({ id: r.id, ...x }))),
   decisionsPending: RESULTS.flatMap(r => (r.decisions || []).map(decision => ({ id: r.id, decision }))),
@@ -3486,7 +3490,7 @@ if (foreignHold) {
 // Authorizations come back bound to the plan they were given for, and end with the delivery they covered.
 const settleAuth = items => {
   const done = RESULTS.filter(r => r.merged && !r.broken).map(r => r.id)
-  const bound = dropStaleBound(Object.keys(BOUND).reduce((acc, id) => bindAuthorizations(acc, id, BOUND[id]), items), BOUND)
+  const bound = dropStaleBound(Object.keys(BOUND).reduce((acc, id) => bindAuthorizations(acc, id, BOUND[id]), unspent(items)), BOUND)
   return bound.filter(i => !done.some(id => i.startsWith(id + ':T') || i.startsWith(id + ':AC')))
 }
 const finalResume = () => {

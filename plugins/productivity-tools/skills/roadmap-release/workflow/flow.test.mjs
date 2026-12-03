@@ -2225,7 +2225,7 @@ test('real run: programs that need a directory are run with cd, since a Bash cal
 test('decision 2: only the completion subject clears the mark in the progress read', async () => {
   const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1) });
   const p = calls.find((c) => c.label === 'E1:progress').prompt;
-  assert.match(p, /awaitingPerson = [^\n]*"E1 T<n> awaiting person:"[^\n]*"E1 T<n>: external effect"/);
+  assert.match(p, /awaitingPerson = [^\n]*"E1 T<n> awaiting person:"[^\n]*"E1 T<n>: external effect completed"/);
   assert.match(p, /any other "E1 T<n>:" commit does not count/i);
 });
 
@@ -2795,7 +2795,7 @@ test('FF/M8: a local task that waited for a person closes with a neutral mark, w
   const m = x.calls.find((c) => c.label === 'E1:t1:clear-awaiting').prompt;
   assert.match(m, /--allow-empty -m "E1 T1: resumed after awaiting person"/);
   assert.doesNotMatch(m, /external effect completed/);
-  assert.match(x.calls.find((c) => c.label === 'E1:progress').prompt, /"E1 T<n>: external effect" or "E1 T<n>: resumed after awaiting person"/);
+  assert.match(x.calls.find((c) => c.label === 'E1:progress').prompt, /"E1 T<n>: external effect completed" or "E1 T<n>: resumed after awaiting person"/);
 });
 
 // Fable review 2 (F2).
@@ -6982,10 +6982,18 @@ test('E92 AC3: DONE with an effect that does not apply records no effect and clo
   assert.doesNotMatch(mark, /external effect completed/);
   assert.match(x.calls.find((c) => c.label === 'E1:t1:spec1').prompt, /"E1 T1: external effect not applicable"/, 'the mark is bookkeeping for the reviews');
   const p = x.calls.find((c) => c.label === 'E1:progress').prompt;
-  assert.match(p, /take the newest commit [^\n]*"E1 T<n> awaiting person \(effect unknown\):" or "E1 T<n>: external effect"\. launchOpen/);
-  assert.match(p, /awaitingPerson = [^\n]*"E1 T<n>: external effect" or "E1 T<n>: resumed after awaiting person"/);
+  assert.match(p, /take the newest commit [^\n]*"E1 T<n> awaiting person \(effect unknown\):", "E1 T<n>: external effect completed" or "E1 T<n>: external effect not applicable"\. launchOpen/);
+  assert.match(p, /awaitingPerson = [^\n]*"E1 T<n>: external effect not applicable", "E1 T<n>: external effect completed" or "E1 T<n>: resumed after awaiting person"/);
   assert.match(p, /effectCompleted = the n whose newest such commit starts "E1 T<n>: external effect completed"/);
+  assert.doesNotMatch(p, /"E1 T<n>: external effect"/, 'a task commit that starts like a mark is not one: only the two exact subjects close');
   assert.equal(x.r.results[0].merged, true);
+});
+
+test('E92 AC3: a fix round that needs a person never says the effect ran when it may not have applied', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1, both(notApplicable, reviewIssue, (l) => (l === 'E1:t1:spec-fix1' ? needsHuman : undefined))) });
+  assert.match(x.r.operatorActions.find((o) => o.kind === 'human-input').what, /the implementer reported the external effect done or not applicable/);
+  assert.match(x.r.results[0].error, /the implementer reported the external effect done or not applicable/);
+  assert.deepEqual(ranOf(x), []);
 });
 
 test('E92 AC3: after the not-applicable mark the resume neither stops in doubt nor launches again', async () => {
@@ -7011,6 +7019,139 @@ test('E92 AC3: the not-applicable close clears a wait, and a close that fails na
 test('E92 AC3: the implementer agent is told how to report an effect that does not apply', () => {
   const agent = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'agents', 'implementer.md'), 'utf8');
   assert.match(agent, /does not apply[^\n]*do not run it[^\n]*`DONE` with `effect: "not-applicable"`[^\n]*`summary`/);
+});
+
+// ---- E92 AC2: rodou, falhou, nova rodada presa ao sha da marca
+const SHA = 'ab12cd3ef456';
+const failedRun = (ranFailed, more = {}) => (l) => (l === 'E1:progress'
+  ? { head: 'h9', clean: true, done: [{ n: 1, firstParent: 'p', last: 'c' }], awaitingPerson: [], launchOpen: [1], effectMayHaveRun: [], effectCompleted: [], ...(ranFailed ? { ranFailed } : {}), ...more }
+  : undefined);
+const oneFailed = failedRun([{ n: 1, sha: SHA }]);
+const failedMark = 'E1 T1 awaiting person (effect unknown): ran and failed';
+const round = { authorizeExternal: [{ item: 'E1:T1', mark: SHA }] };
+const askedRound = `E1:T1@${fpOf(ext1)}#${SHA}`;
+const noRoundItem = (r) => { for (const a of resumesOf(r)) assert.ok(a.authorizeExternal.every((i) => !i.includes('#')), JSON.stringify(a.authorizeExternal)); };
+const implCalls = (x) => x.labels.filter((l) => /^E1:t1:impl/.test(l)).length;
+
+test('E92 AC2: with the item of the mark the failed task runs once, the status says so and no resume carries the item', async () => {
+  const e2e = { name: 'e2e', cmd: 'npm run e2e', kind: 'exit', restricted: true };  // its action is built before the launch
+  for (const items of [round.authorizeExternal, [askedRound, `E1:T1#${SHA}`]]) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], config: { gates: [...GATES, e2e] }, args: { authorizeExternal: items }, over: withPlan(ext1, oneFailed) });
+    assert.equal(implCalls(x), 1);
+    assert.ok(x.labels.indexOf('E1:t1:launching') >= 0 && x.labels.indexOf('E1:t1:launching') < x.labels.indexOf('E1:t1:impl'));
+    const [entry] = ranOf(x);
+    assert.equal(entry.item, 'E1:T1');
+    assert.equal(entry.status, `ran, failed, rerun authorized (${SHA}): DONE`);
+    assert.ok(resumesOf(x.r).length >= 2, 'the run and the gate resume');
+    noRoundItem(x.r);
+    const given = JSON.parse(/Authorizations given for this run: (\[.*\])/.exec(x.calls.find((c) => c.label === 'report').prompt)[1]);
+    assert.ok(given.includes(`E1:T1#${SHA}`), 'the record of what this run was given keeps the item: only the resumes drop it');
+  }
+});
+
+test('E92 AC2: every stop after the launch of the round resumes without the item of the round', async () => {
+  const tasks = [tk(1, true), tk(2, false)];
+  const stops = [
+    ['defect', (l) => (l === 'E1:t2:impl' ? { status: 'BLOCKED', summary: 'stop', checks: [] } : undefined)],
+    ['human-input', (l) => (l === 'E1:t1:impl' ? needsHuman : undefined)],
+    ['infra', (l) => (l === 'E1:t1:impl' ? null : undefined)],
+  ];
+  for (const [kind, stop] of stops) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: round, over: withPlan(tasks, both(stop, oneFailed)) });
+    assert.equal(implCalls(x), 1, kind);
+    assert.equal(x.r.results[0].merged, false, kind);
+    assert.ok(x.r.operatorActions.some((a) => a.kind === kind && a.resumeWith), kind);
+    assert.ok(resumesOf(x.r).length >= 2, kind);
+    noRoundItem(x.r);
+  }
+});
+
+test('E92 AC2: ranFailed alone makes the committed task a gap, which runs only under the item of the mark', async () => {
+  const alone = failedRun([{ n: 1, sha: SHA }], { launchOpen: [] });
+  const held = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1, alone) });
+  assert.equal(implCalls(held), 0);
+  assert.equal(held.r.results[0].held, askedRound);
+  assert.deepEqual(logData(held, 'E1:review-log-failed').tasks, [{ n: 1, title: 't1', status: 'AWAITING AUTHORIZATION' }]);
+  const ran = await exec({ cards: [card('E1')], deliverables: ['E1'], args: round, over: withPlan(ext1, alone) });
+  assert.equal(implCalls(ran), 1);
+});
+
+test('E92 AC2: the stop of a launched task offers the completed subject if it concluded and the ran-and-failed mark if it failed', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1, (l) => (l === 'E1:t1:impl' ? needsHuman : undefined)) });
+  const { doNow } = x.r.operatorActions.find((o) => o.kind === 'human-input');
+  assert.ok(doNow.includes('"E1 T1 awaiting person: confirmed not run" if the effect did not start'), doNow);
+  assert.ok(doNow.includes('"E1 T1: external effect completed" if it concluded'), doNow);
+  assert.ok(doNow.includes(`"${failedMark}" if it ran and failed`), doNow);
+});
+
+test('E92 AC2: a 40 hex sha of the read is cut to 12', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: round, over: withPlan(ext1, failedRun([{ n: 1, sha: SHA + '0'.repeat(28) }])) });
+  assert.equal(implCalls(x), 1);
+  assert.equal(ranOf(x)[0].status, `ran, failed, rerun authorized (${SHA}): DONE`);
+});
+
+test('E92 AC2 C1/C2/C4: the bare item, the bound item, another sha or an old fingerprint run nothing and ask for the item of the mark', async () => {
+  for (const items of [['E1:T1'], ['E1:T1@' + fpOf(ext1)], ['E1:T1#ffffffffffff'], [`E1:T1@00000000#${SHA}`]]) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { authorizeExternal: items }, over: withPlan(ext1, oneFailed) });
+    assert.equal(implCalls(x), 0, items[0]);
+    assert.ok(!x.labels.includes('E1:t1:launching'), items[0]);
+    assert.deepEqual(logData(x, 'E1:review-log-failed').tasks, [{ n: 1, title: 't1', status: 'AWAITING AUTHORIZATION' }]);
+    const act = x.r.operatorActions.find((a) => a.kind === 'authorize-external');
+    assert.equal(act.item, askedRound);
+    assert.ok(act.resumeWith.authorizeExternal.includes(askedRound), JSON.stringify(act.resumeWith.authorizeExternal));
+  }
+});
+
+test('E92 AC2 C2: without a valid sha the failed task stays in doubt, and the action names the mark', async () => {
+  for (const ranFailed of [undefined, [], [{ n: 1, sha: 'zz' }], [{ n: 1, sha: 'AB12CD3EF456' }], [{ n: 1 }]]) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: round, over: withPlan(ext1, failedRun(ranFailed)) });
+    assert.equal(implCalls(x), 0, JSON.stringify(ranFailed));
+    assert.equal(x.r.results[0].failKind, 'humano');
+    assert.ok(x.r.operatorActions.find((a) => a.kind === 'human-input').doNow.includes(`"${failedMark}"`));
+  }
+});
+
+test('E92 AC2: a round that returns BLOCKED is logged with the prefix, is not reported as run, and goes once the effect is confirmed', async () => {
+  const blocked = (l) => (l === 'E1:t1:impl' ? { status: 'BLOCKED', summary: 'no access', checks: [] } : undefined);
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: round, over: withPlan(ext1, both(oneFailed, blocked)) });
+  const logged = logData(x, 'E1:review-log-failed').externalRun;
+  assert.deepEqual(logged, [{ item: 'E1:T1', title: 't1', status: `ran, failed, rerun authorized (${SHA}): BLOCKED`, reviewed: false }]);
+  assert.deepEqual(ranOf(x), []);
+  noRoundItem(x.r);
+  const log = (l) => (l === 'E1:resume-review-log' ? { found: true, acceptedRisks: [], humanInputs: [], ac: [], externalRun: logged } : undefined);
+  const y = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1, both(completedMark, log)) });
+  assert.deepEqual(ranOf(y), [{ item: 'E1:T1', title: 't1', status: 'confirmed by mark', reviewed: true }]);
+});
+
+test('E92 AC2 C3: after confirmed not run the item without a mark authorizes the launch, and a round item does not', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1, notRun) });
+  assert.equal(implCalls(x), 1);
+  assert.equal(ranOf(x)[0].status, 'DONE');
+  for (const over of [notRun, undefined]) {
+    const y = await exec({ cards: [card('E1')], deliverables: ['E1'], args: round, over: withPlan(ext1, over) });
+    assert.equal(implCalls(y), 0, 'a round item is not a first execution');
+    assert.equal(y.r.results[0].held, 'E1:T1@' + fpOf(ext1));
+  }
+});
+
+test('E92 AC2: a launch ends every round item of that task, and only of that task', async () => {
+  const tasks = [tk(1, true), tk(2, true)];
+  const old = [`E1:T1#${SHA}`, 'E1:T2#ffffffffffff', 'E1:T2'];
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { authorizeExternal: ['E1:T1', ...old] },
+    over: withPlan(tasks, (l) => (l === 'E1:t2:impl' ? { status: 'BLOCKED', summary: 'stop', checks: [] } : undefined)) });
+  assert.equal(implCalls(x), 1);
+  const a = x.r.operatorActions.find((o) => o.kind === 'defect').resumeWith.authorizeExternal;
+  assert.deepEqual(a.filter((i) => i.includes('#')), [], 'T2 was launched too');
+});
+
+test('E92 AC2: the progress read asks for ranFailed and counts the mark as an open launch', async () => {
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: withPlan(ext1) });
+  const c = calls.find((k) => k.label === 'E1:progress');
+  assert.ok(c.opts.schema.required.includes('ranFailed'));
+  assert.deepEqual(Object.keys(c.opts.schema.properties.ranFailed.items.properties), ['n', 'sha']);
+  // The mark starts like the effect-unknown one, so a reader that knows nothing of rounds stops in doubt instead of launching again.
+  assert.match(c.prompt, /launchOpen = [^;]*"E1 T<n> awaiting person \(effect unknown\):" or "E1 T<n> awaiting person: external effect did not complete"; ranFailed = [^;]*%H[^;]*"E1 T<n> awaiting person \(effect unknown\): ran and failed"; effectCompleted/);
+  assert.doesNotMatch(c.prompt, /awaiting person: ran and failed/);
 });
 
 // ---- E87: autorização de tarefa commitada sobrevive à troca do fingerprint
