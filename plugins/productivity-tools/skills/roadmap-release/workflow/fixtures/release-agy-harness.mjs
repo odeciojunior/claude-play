@@ -139,16 +139,17 @@ function runWorkflow(args, responses = {}, workflow = WORKFLOW, snippet = undefi
       input: JSON.stringify({ args, responses, snippet }),
       env: { ...process.env, AGY_WORKFLOW: workflow, AGY_OUT: out },
       encoding: 'utf8',
-      timeout: 120000,
+      // The files of this suite run in parallel: the slowest green call measured under load took 111.6 s.
+      timeout: 240000,
     });
-    if (r.status !== 0) throw new Error(`python exited ${r.status}: ${r.stderr}`);
+    if (r.status !== 0) throw new Error(`python exited ${r.status} (${r.error?.code ?? r.signal ?? 'no error code'}): ${r.stderr}`);
     const lines = r.stdout.split('\n').filter((l) => l.trim());
     const rec = JSON.parse(fs.readFileSync(out, 'utf8'));
     // Every agent() of the agy path runs without subagents: each recorded prompt carries the rule.
     for (const c of rec.calls) assert.ok(String(c.prompt).includes('Do not spawn subagents'), `prompt of ${c.role} lacks "Do not spawn subagents": ${String(c.prompt).slice(0, 200)}`);
     return { result: snippet ? null : JSON.parse(lines[lines.length - 1]), stdoutLines: lines.length, ...rec };
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
 
@@ -172,8 +173,8 @@ function makeRepo(edit = (name, text) => text) {
 }
 
 const rmAll = (repo) => {
-  fs.rmSync(repo, { recursive: true, force: true });
-  fs.rmSync(`${repo}-wt`, { recursive: true, force: true });
+  fs.rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  fs.rmSync(`${repo}-wt`, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 };
 
 const DONOT_TEXT = 'Do not ship E3 before the DEC-001 ruling holds.';

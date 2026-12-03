@@ -250,7 +250,7 @@ export function sandbox({ plan = routingPlan(), commits = 'per-step', seed = [] 
     planFile,
     stateFile: path.join(planDir, 'progress.json'),
     check: path.join(dir, 'check.mjs').replace(/\\/g, '/'),
-    done: () => fs.rmSync(dir, { recursive: true, force: true }),
+    done: () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
   };
 }
 export const withSandbox = async (fn, opts) => {
@@ -289,7 +289,7 @@ export function runScript(args, scenario = {}) {
     assert.fail(`the script printed no JSON result (exit ${r.status}): stdout=${r.stdout} stderr=${r.stderr}`);
   }
   const events = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : [];
-  fs.rmSync(path.dirname(out), { recursive: true, force: true });
+  fs.rmSync(path.dirname(out), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   // Every agent() of the agy path runs without subagents: each recorded prompt carries the rule.
   for (const e of events) if (e.kind === 'agent') assert.ok(String(e.prompt).includes('Do not spawn subagents'), `prompt of ${e.role} lacks "Do not spawn subagents": ${String(e.prompt).slice(0, 200)}`);
   return { result, events, status: r.status, stderr: r.stderr };
