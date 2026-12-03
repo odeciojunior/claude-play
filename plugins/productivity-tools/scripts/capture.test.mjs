@@ -98,7 +98,8 @@ test('AC5: par exit 1 / exit 0 do mesmo comando com saida de 7 KB ou mais', () =
     fs.writeFileSync(script, [
       "const fs = require('fs');",
       "for (let i = 0; i < 200; i++) console.log('row ' + String(i).padStart(3, '0') + ' ' + 'y'.repeat(30));",
-      `process.exit(fs.existsSync(${JSON.stringify(control)}) ? 0 : 1);`,
+      // exitCode, not process.exit(): on Linux a write to a pipe is asynchronous and process.exit() cuts the output.
+      `process.exitCode = fs.existsSync(${JSON.stringify(control)}) ? 0 : 1;`,
       '',
     ].join('\n'));
     const argv = ['node', script];
@@ -609,7 +610,9 @@ test('prune: no win32 o prefixo ignora a caixa; em linux nao', () => {
     const root = path.join(repo, '.git', 'pt-evidence');
     put(root, 'E41-T1/0001-stdout.txt');
     put(root, 'review/E41-final.txt');
-    const args = ['prune', '--task-prefix', 'e41-', '--cwd', fwd(repo)];
+    // Simulating win32 on a POSIX host: an absolute path there looks msys (/tmp/...) and is refused, so pass it relative.
+    const cwd = process.platform === 'win32' ? repo : path.relative(process.cwd(), repo);
+    const args = ['prune', '--task-prefix', 'e41-', '--cwd', fwd(cwd)];
     const lin = runCapture(args, { platform: 'linux', env: cleanEnv() });
     assert.equal(lin.code, 0);
     assert.deepEqual([JSON.parse(lin.line).removed, JSON.parse(lin.line).removedReview], [[], []]);
