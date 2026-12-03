@@ -1238,13 +1238,6 @@ function commitSubject(planId, step) { return `${planId} T${step.n}: ${step.titl
 // git log --grep reads a basic regular expression: the characters that mean something in it are escaped.
 function commitGrep(planId, n) { return '^' + `${planId} T${n}:`.replace(/[.*[\\^$]/g, '\\$&') }
 
-// The SHA in the first line "<sha> <subject>" of git log, only when the subject is the one of the step.
-function parseLogLine(stdout, planId, n) {
-  const line = String(stdout == null ? '' : stdout).split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0] || ''
-  const m = /^([0-9a-f]{40,64}) (.*)$/.exec(line)
-  return m && m[2].startsWith(`${planId} T${n}:`) ? m[1] : null
-}
-
 function stepsToCommit(state, again) {
   return state.steps.filter((s) => s.status === 'pass' && s.noCommit !== true && (!s.sha || again.has(s.n))).sort((a, b) => a.n - b.n)
 }
@@ -1301,6 +1294,7 @@ const A = args
 const PROGRESS = slash(A.progress)
 const STATE_FILE = slash(A.state)
 const CAPTURE = PROGRESS.replace(/\/skills\/plan-coordinator\/scripts\/progress\.mjs$/, '/scripts/capture.mjs')
+const COMMIT_STEP = PROGRESS.replace(/\/progress\.mjs$/, '/commit-step.mjs')
 const RUN_TAG = fnv1a(A.runToken)
 const REVIEW_PKG = PROGRESS.replace(/\/skills\/plan-coordinator\/scripts\/progress\.mjs$/, '/scripts/review-package.mjs')
 
@@ -1602,25 +1596,14 @@ const commitSteps = async () => {
   const bare = todo.find((s) => filesOf(s).length === 0)
   if (bare) return { result: failWith(`step T${bare.n} passed but the state has no files to commit for it (a state made before E12?): run progress.mjs init --restart to rebuild the state; nothing was committed`, { step: bare.n }) }
   for (const s of todo) {
-    const paths = filesOf(s).map(shq).join(' ')
-    const g = `git -C ${shq(ROOT)}`
-    const dirty = await runCmd(`${g} status --porcelain -- ${paths}`, `T${s.n}:git-status`, { phase: 'Commit' })
-    if (!dirty || dirty.exit !== 0 || stdoutOf(dirty) === null) return { result: failWith(`git status failed for step T${s.n}: ${tailOf(dirty && dirty.stdout, 400)}`, { step: s.n }) }
-    const clean = stdoutOf(dirty).trim() === ''
-    if (!clean) {
-      const add = await runCmd(`${g} add -- ${paths}`, `T${s.n}:git-add`, { phase: 'Commit', writes: true })
-      if (!add || add.exit !== 0) return { result: failWith(`git add failed for step T${s.n}: ${tailOf(add && add.stdout, 400)}`, { step: s.n }) }
-      const com = await runCmd(`${g} commit -m ${shq(commitSubject(S.plan.id, s))} -- ${paths}`, `T${s.n}:git-commit`, { phase: 'Commit', writes: true })
-      if (!com || com.exit !== 0) return { result: failWith(`git commit failed for step T${s.n}: ${tailOf(com && com.stdout, 400)}`, { step: s.n }) }
-    }
-    const log = await runCmd(`${g} log -1 --format=${shq('%H %s')} --grep ${shq(commitGrep(S.plan.id, s.n))}`, `T${s.n}:git-log`, { phase: 'Commit' })
-    let sha = parseLogLine(log && log.stdout, S.plan.id, s.n)
-    if (!sha && clean) { // the files matched an earlier commit: the step records the current head
-      const head = await runCmd(`${g} rev-parse HEAD`, `T${s.n}:git-head`, { phase: 'Commit' })
-      const h = String(head && head.stdout || '').trim()
-      if (head && head.exit === 0 && /^[0-9a-f]{40,64}$/.test(h)) sha = h
-    }
-    if (!sha) return { result: failWith(`the commit of step T${s.n} was not found by its subject "${S.plan.id} T${s.n}:"`, { step: s.n }) }
+    const own = `${S.plan.id} T${s.n}:`
+    const out = await runCmd(`node ${shq(COMMIT_STEP)} --root ${shq(ROOT)} --subject ${shq(commitSubject(S.plan.id, s))} --grep ${shq(commitGrep(S.plan.id, s.n))} -- ${filesOf(s).map(shq).join(' ')}`, `T${s.n}:commit`, { phase: 'Commit', writes: true, json: true })
+    const so = stdoutOf(out)
+    const r = so !== null && copyFits(so) ? parseJson(so) : null
+    // The script is the only point of the commit: its line is checked before the sha reaches the state.
+    const good = r && out.exit === 0 && r.ok === true && /^[0-9a-f]{40,64}$/.test(r.sha) && (r.subject === null ? r.committed !== true : String(r.subject).startsWith(own))
+    if (!good) return { result: failWith(`the commit of step T${s.n} failed at stage ${(r && r.ok === false && r.stage) || 'output'}: ${tailOf((r && r.error) || so, 400)}`, { step: s.n }) }
+    const sha = r.sha
     queue({ type: 'commit', step: s.n, sha })
     again.delete(s.n)
     const w = await flush(`commit-T${s.n}`)
