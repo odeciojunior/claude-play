@@ -912,9 +912,9 @@ function dropStaleBound(items, bound) {
     return !m || bound[m[1]] === undefined || bound[m[1]] === m[2]
   })
 }
-// Committed tasks keep their authorization.
-function rebindCommitted(items, E, fp, committed) {
-  const re = RegExp(`^(${E}:T(${committed.join('|')}))@.+`)
+// Committed tasks keep their authorization of the starting plan.
+function rebindCommitted(items, E, fp, committed, oldFp) {
+  const re = RegExp(`^(${E}:T(${committed.join('|')}))@${oldFp}$`)
   return [...new Set(items.map(i => i.replace(re, `$1@${fp}`)))]
 }
 // Items not yet in the list, by key, also dropping repeats among the new items.
@@ -2802,7 +2802,7 @@ ${Cn()}`,
     { agentType: 'productivity-tools:plan-author', label: `${E}:plan`, phase: 'Plan' })
   let planLoad = null
   let planCommitted = false
-  let planBlobNow = ''
+  let planBlobNow = '', blob0
   if (reusedPlanAsIs) {
     planLoad = await loadPlan()
     if (!planLoad.ok) return planLoadFail(planLoad)
@@ -2813,6 +2813,7 @@ ${Cn()}`,
       const first = await loadPlan(false)
       if (!first.ok) return planLoadFail(first)
       prevPlan = first.plan
+      blob0 = first.blob
     }
     let diffs = []
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -2907,7 +2908,7 @@ ${NO_ASK}`,
   log(`${E}: plan with ${plan.tasks.length} tasks`)
   const fp = planFingerprint(plan.tasks, plan.planBlob)
   BOUND[E] = fp
-  if (hasPlanFile) AUTH.items = rebindCommitted(AUTH.items, E, fp, committedTasks)
+  if (hasPlanFile) AUTH.items = rebindCommitted(AUTH.items, E, fp, committedTasks, planFingerprint(0, blob0 || planBlobNow))
   const heldEvidence = () => evidenceHolds(normalizePlanAc(cardAc, plan.ac), E, AUTH.items, fp)
   const opEvidence = held => {
     for (const h of held) op('authorize-external', E, `the acceptance evidence of criterion ${h.ac} of ${E} runs a command with an external effect and is not authorized, so it was not run: ${h.commands.join(' ; ')}`,

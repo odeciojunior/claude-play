@@ -6733,28 +6733,40 @@ test('E87 AC1: o item de tarefa commitada passa a casar no externalHold do finge
   const task = { n: 1, external: true };
   const old = [`E87:T1@${FP_A}`];
   assert.equal(PU.externalHold(task, 'E87', old, FP_B), `E87:T1@${FP_B}`);
-  const items = PU.rebindCommitted(old, 'E87', FP_B, [1, 2]);
+  const items = PU.rebindCommitted(old, 'E87', FP_B, [1, 2], FP_A);
   assert.deepEqual(items, [`E87:T1@${FP_B}`]);
   assert.equal(PU.externalHold(task, 'E87', items, FP_B), null);
 });
 
+test('E87: o item de tarefa commitada preso a outro fingerprint que não o do plano de partida não é religado', () => {
+  const task = { n: 1, external: true };
+  const other = [`E87:T1@cccccccc`];
+  const items = PU.rebindCommitted(other, 'E87', FP_B, [1], FP_A);
+  assert.deepEqual(items, other);
+  assert.equal(PU.externalHold(task, 'E87', items, FP_B), `E87:T1@${FP_B}`);
+});
+
+test('E87: com blob válido o fingerprint do plano de partida não depende das tarefas', () => {
+  assert.equal(PU.planFingerprint(0, B1), fpOf([tk(1, true), tk(2, false)]));
+});
+
 test('E87 C1: o item de tarefa não commitada continua sem casar e sai no dropStaleBound', () => {
   const old = [`E87:T3@${FP_A}`, `E87:T10@${FP_A}`];
-  const items = PU.rebindCommitted(old, 'E87', FP_B, [1]);
+  const items = PU.rebindCommitted(old, 'E87', FP_B, [1], FP_A);
   assert.deepEqual(items, old);
   assert.equal(PU.externalHold({ n: 3, external: true }, 'E87', items, FP_B), `E87:T3@${FP_B}`);
   assert.deepEqual(PU.dropStaleBound(items, { E87: FP_B }), []);
-  assert.deepEqual(PU.rebindCommitted(old, 'E87', FP_B, []), old, 'sem tarefa commitada nada muda');
+  assert.deepEqual(PU.rebindCommitted(old, 'E87', FP_B, [], FP_A), old, 'sem tarefa commitada nada muda');
 });
 
 test('E87 C3: outro entregável não muda e o item no fingerprint antigo e no novo aparece uma vez só', () => {
   const items = [`E87:T2@${FP_A}`, `E88:T2@${FP_A}`, `E87:T2@${FP_B}`, 'E87:T2', 'gate:G3', `XE87:T2@${FP_A}`];
-  assert.deepEqual(PU.rebindCommitted(items, 'E87', FP_B, [2]), [`E87:T2@${FP_B}`, `E88:T2@${FP_A}`, 'E87:T2', 'gate:G3', `XE87:T2@${FP_A}`]);
+  assert.deepEqual(PU.rebindCommitted(items, 'E87', FP_B, [2], FP_A), [`E87:T2@${FP_B}`, `E88:T2@${FP_A}`, 'E87:T2', 'gate:G3', `XE87:T2@${FP_A}`]);
 });
 
 test('E87: o item de critério no fingerprint antigo não muda', () => {
   const items = [`E87:AC1@${FP_A}`];
-  assert.deepEqual(PU.rebindCommitted(items, 'E87', FP_B, [1]), items);
+  assert.deepEqual(PU.rebindCommitted(items, 'E87', FP_B, [1], FP_A), items);
 });
 
 const internalTask = (testFirst) => ({ n: 1, title: 't1', external: false, noCommit: false, files: ['tests/a.test.mjs'], testFirst });
@@ -6777,6 +6789,51 @@ test('E87 AC3: tarefa interna testFirst com só um check verde segue reprovada, 
   assert.equal(PU.testFirstGap(internalTask(true), pair, false, cap), '');
 });
 
-test('E87 C2: a religação vem depois de BOUND[E] = fp e só com arquivo de plano na branch', () => {
-  assert.match(SRC, /BOUND\[E\] = fp\r?\n\s*if \(hasPlanFile\) AUTH\.items = rebindCommitted\(AUTH\.items, E, fp, committedTasks\)\r?\n/);
+test('E87 C2: a religação vem depois de BOUND[E] = fp, só com arquivo de plano na branch e a partir do blob do começo da execução', () => {
+  assert.match(SRC, /BOUND\[E\] = fp\r?\n\s*if \(hasPlanFile\) AUTH\.items = rebindCommitted\(AUTH\.items, E, fp, committedTasks, planFingerprint\(0, blob0 \|\| planBlobNow\)\)\r?\n/);
+  assert.match(SRC, /prevPlan = first\.plan\r?\n\s*blob0 = first\.blob\r?\n/);
+});
+
+// A tarefa 1 (externa) já está commitada e foi autorizada no plano de blob B1.
+const e87Tasks = [tk(1, true), tk(2, false)];
+const e87Changed = [tk(1, true), tk(2, false, { title: 'changed' })];
+const e87Load = (tasks, blob) => planLoadOf(planWith(tasks), 'E1', { blob });
+const e87Review = (blob, issues = []) => ({ issues, headSha: 'a1', clean: true, commitsInRange: 2, measuredPlanBlob: blob });
+const e87Run = (more, args = {}) => exec({ cards: [card('E1')], deliverables: ['E1'], args: { authorizeExternal: ['E1:T1@' + fpOf(e87Tasks)], ...args },
+  over: both(more, planSetup({ taskCommits: 1, committedTasks: [1], nativeSpec: true, nativePlan: true }), (l) => (l === 'E1:progress' ? { head: 'c1', clean: true, done: [{ n: 1, firstParent: 'h0', last: 'c1' }] } : undefined)) });
+const e87Kept = ({ r, labels }) => {
+  assert.ok(!r.operatorActions.some((o) => o.kind === 'authorize-external'), JSON.stringify(r.operatorActions));
+  assert.ok(labels.includes('E1:t2:impl'));
+  assert.equal(r.results[0].merged, true);
+};
+
+test('E87: o plano commitado e editado entre as execuções pede a autorização de novo', async () => {
+  const edited = [tk(1, true, { externalDedupe: 'edited by hand' }), tk(2, false)];
+  const { r, labels } = await e87Run((l) => (/^E1:plan-load\d$/.test(l) ? e87Load(edited, B2) : /^E1:plan-review\d$/.test(l) ? e87Review(B2) : undefined));
+  const item = 'E1:T1@' + PU.planFingerprint(edited, B2);
+  assert.deepEqual(r.operatorActions.filter((o) => o.kind === 'authorize-external').map((o) => o.item), [item]);
+  assert.equal(r.results[0].failKind, 'externo');
+  assert.equal(r.results[0].merged, false);
+  assert.ok(!labels.includes('E1:t2:impl'));
+});
+
+test('E87 AC1: a nota que muda outra tarefa nesta execução mantém a autorização da tarefa commitada', async () => {
+  let n = 0;
+  const x = await e87Run((l) => (l === 'E1:plan-load1' ? e87Load(n++ === 0 ? e87Tasks : e87Changed, B1)
+    : l === 'E1:plan-commit' ? { ok: true, head: 'c9', commit: 'c9', blob: B2, pending: '' }
+    : /^E1:plan-review\d$/.test(l) ? e87Review(B2) : undefined), { notes: { E1: 'rewrite task 2' } });
+  assert.ok(x.labels.includes('E1:plan-commit'));
+  e87Kept(x);
+});
+
+test('E87 AC1: a correção da revisão que muda outra tarefa mantém a autorização da tarefa commitada', async () => {
+  let fixed = false;
+  const x = await e87Run((l) => {
+    if (l === 'E1:plan-load1') return fixed ? e87Load(e87Changed, B2) : e87Load(e87Tasks, B1);
+    if (l === 'E1:plan-review1') return e87Review(B1, [{ severity: 'critical', category: 'defeito', description: 'plan rejected' }]);
+    if (l === 'E1:plan-fix1') { fixed = true; return 'plan fixed'; }
+    return /^E1:plan-review\d$/.test(l) ? e87Review(B2) : undefined;
+  });
+  assert.ok(x.labels.includes('E1:plan-fix1'));
+  e87Kept(x);
 });
