@@ -1213,7 +1213,7 @@ test('E90 AC3: linha ratificada ou rejeitada do ato recebe DEC nova para texto n
   }
 });
 
-test('E90 AC3: o ato vale por entrega, não casa com linha sem marcador e --act inválido ou célula longa são recusados', (t) => {
+test('E90 AC3/E101: o ato vale por entrega, devolve a linha sem marca de mesmo texto, e --act inválido ou célula longa são recusados', (t) => {
   const f = makeFolder(t);
   assert.equal(addAct(f.dir, 'Use SQLite').output.result.id, 'DEC-002');
   assert.deepEqual(addAct(f.dir, 'Use SQLite', [], 'E2').output.result, { id: 'DEC-003', existing: false });
@@ -1221,7 +1221,7 @@ test('E90 AC3: o ato vale por entrega, não casa com linha sem marcador e --act 
   assert.deepEqual(plain(), { id: 'DEC-004', existing: false });
   assert.deepEqual(plain(), { id: 'DEC-004', existing: true });
   const other = cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', 'Use SQLite', '--scope', 'local', '--act', 'R2.a_b-c');
-  assert.deepEqual(other.output.result, { id: 'DEC-005', existing: false });
+  assert.deepEqual(other.output.result, { id: 'DEC-004', existing: true });
   const bytes = snapshot(f.dir);
   for (const bad of ['R 1', 'R1]', 'a|b', '', 'R1\n']) {
     const r = cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', 'Z', '--scope', 'local', '--act', bad);
@@ -1235,8 +1235,8 @@ test('E90 AC3: o ato vale por entrega, não casa com linha sem marcador e --act 
 });
 
 // A linha sem --act tem o formato que a 2.9.0 gravava para uma ruling.
-const addLegacy = (dir, text, deliverable = 'E1') =>
-  cli(dir, 'add-decision', '--deliverable', deliverable, '--decision', text, '--scope', 'local');
+const addLegacy = (dir, text, deliverable = 'E1', extra = []) =>
+  cli(dir, 'add-decision', '--deliverable', deliverable, '--decision', text, '--scope', 'local', ...extra);
 
 test('E97: add-decision --act reconhece a linha pendente sem marca gravada antes, sem alterar nada', (t) => {
   const f = makeFolder(t);
@@ -1276,6 +1276,63 @@ test('E97: add-decision --act reconhece a linha ratificada sem marca, e texto di
   assert.notEqual(other.output.result.id, 'DEC-002');
   assert.ok(decLines(f.read('decisions.md')).includes(old));
   assert.deepEqual(addAct(f.dir, 'Use SQLite').output.result, { id: 'DEC-002', existing: true });
+});
+
+test('E101: add-decision --act devolve a linha sem marca escrita depois de uma marcada da mesma entrega', (t) => {
+  const f = makeFolder(t);
+  assert.equal(addAct(f.dir, 'Use SQLite').output.result.id, 'DEC-002');
+  assert.equal(addLegacy(f.dir, 'Use tabs').output.result.id, 'DEC-003');
+  const bytes = snapshot(f.dir);
+  const r = cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', 'Use tabs', '--scope', 'local', '--act', 'R2');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.result, { id: 'DEC-003', existing: true });
+  assert.deepEqual(r.output.changed, []);
+  assert.deepEqual(snapshot(f.dir), bytes);
+});
+
+// Ruling cortada no formato de fitCell: <corpo> [...] texto completo em <fonte>.
+const CUT_SOURCE = 'docs/plans/exemplo-E1/spec.md';
+const cutRuling = (body, source = CUT_SOURCE, phrase = 'texto completo em') => `${body} [...] ${phrase} ${source}`;
+const BODY40 = 'Manter o formato da tabela de eventos pq';
+const OLD_BODY = `${BODY40} o leitor antigo depende da ordem das colunas`;
+const NEW_BODY = `${BODY40} o leitor antigo depende`;
+
+test('E101: add-decision --act reconhece a ruling cortada que a 2.9.0 gravou sem marca', (t) => {
+  assert.equal(BODY40.length, 40);
+  for (const [name, body, ratified] of [['pendente', NEW_BODY, false], ['ratificada', NEW_BODY, true], ['piso de 40', BODY40, false]]) {
+    const f = makeFolder(t);
+    assert.equal(addLegacy(f.dir, cutRuling(OLD_BODY)).output.result.id, 'DEC-002', name);
+    if (ratified) assert.equal(cli(f.dir, 'ratify', 'DEC-002').exitCode, 0, name);
+    const bytes = snapshot(f.dir);
+    const r = addAct(f.dir, cutRuling(body));
+    assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+    assert.deepEqual(r.output.result, { id: 'DEC-002', existing: true }, name);
+    assert.deepEqual(r.output.changed, [], name);
+    assert.deepEqual(snapshot(f.dir), bytes, name);
+  }
+});
+
+test('E101: o casamento por corte respeita piso, sufixo, marca, fronteira de palavra, comprimento e entrega', (t) => {
+  const body39 = 'Manter o formato da tabela de eventos p';
+  assert.equal(body39.length, 39);
+  const legacy = (text) => (dir) => addLegacy(dir, text);
+  const cases = [
+    ['corpo de 39 caracteres', legacy(cutRuling(`${body39} o leitor antigo depende`)), cutRuling(body39)],
+    ['outra fonte', legacy(cutRuling(OLD_BODY)), cutRuling(NEW_BODY, 'docs/plans/exemplo-E2/spec.md')],
+    ['outro idioma', legacy(cutRuling(OLD_BODY)), cutRuling(NEW_BODY, CUT_SOURCE, 'full text in')],
+    ['meio de palavra', legacy(cutRuling(OLD_BODY)), cutRuling(`${BODY40} o leitor ant`)],
+    ['linha marcada por outro ato', (dir) => addLegacy(dir, cutRuling(OLD_BODY), 'E1', ['--act', 'R2']), cutRuling(NEW_BODY)],
+    ['corpo novo mais longo', legacy(cutRuling(NEW_BODY)), cutRuling(OLD_BODY)],
+    ['ruling nova sem corte', legacy(cutRuling(OLD_BODY)), NEW_BODY],
+    ['outra entrega', legacy(cutRuling(OLD_BODY)), cutRuling(NEW_BODY), 'E2'],
+  ];
+  for (const [name, write, text, deliverable] of cases) {
+    const f = makeFolder(t);
+    assert.equal(write(f.dir).output.result.id, 'DEC-002', name);
+    const r = addAct(f.dir, text, [], deliverable);
+    assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+    assert.deepEqual(r.output.result, { id: 'DEC-003', existing: false }, name);
+  }
 });
 
 test('AC4: add-pending e inflight-add são idempotentes; inflight-remove tira a linha; nenhum grava log', (t) => {
