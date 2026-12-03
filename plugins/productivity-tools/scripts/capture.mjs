@@ -25,7 +25,11 @@
 //        dos arquivos apagados pela varredura de 14 dias],digest}. Se a linha passar de MAX_COPY_BYTES corta swept (depois removedReview e
 //        removed, se ainda assim passar), mantem as primeiras entradas em ordem e acrescenta sweptCut:<n omitidos> (removedReviewCut, removedCut).
 //        --older-than: so a varredura, com corte em agora - <dias> (inteiro >= 0; 0 apaga tudo com mtime anterior a agora).
-//        Saida: {tool,command:'prune',[nonce],olderThan,removed:[caminhos relativos a pt-evidence],digest}; se passar de MAX_COPY_BYTES corta removed e acrescenta removedCut:<n omitidos>. Os dois juntos ou nenhum: exit 2.
+//        Com o mesmo corte apaga os arquivos antigos diretos de <raiz da árvore de trabalho>/.pt-review/, so quando ela e uma
+//        pasta de verdade (nao link) com .gitignore comum de conteudo `*`; nunca o .gitignore, link ou subpasta.
+//        Saida: {tool,command:'prune',[nonce],olderThan,removed:[caminhos relativos a pt-evidence],[removedReview:[nomes], so quando
+//        algo saiu de .pt-review/],digest}; se passar de MAX_COPY_BYTES corta removed (depois removedReview, se ainda assim passar) e
+//        acrescenta removedCut:<n omitidos> (removedReviewCut). Os dois juntos ou nenhum: exit 2.
 //        --nonce (opcional, ^[A-Za-z0-9:._@-]{1,160}$): entra no objeto assinado, para que uma linha antiga copiada nao passe pelo digest.
 //      node capture.mjs list [--nonce <n>] [--cwd <dir>]
 //        Saida: {tool,command:'list',[nonce],tasks:[{name,files,bytes,newest}],digest}, uma entrada por pasta de pt-evidence (review/ inclusa),
@@ -212,11 +216,27 @@ function runPrune(argv, platform, now) {
   const cutoff = now() - KEEP_MS;
   if (o.older !== undefined) {
     const days = Number(o.older);
+    const before = now() - days * 24 * 3600 * 1000;
     const removed = [];
-    sweep(root, now() - days * 24 * 3600 * 1000, true, removed, '');
+    sweep(root, before, true, removed, '');
     removed.sort();
-    const make = (k) => sign({ tool: 'capture', command: 'prune', ...withNonce(o), olderThan: days, removed: removed.slice(0, k), ...(k < removed.length ? { removedCut: removed.length - k } : {}) });
-    return { code: 0, line: JSON.stringify(make(fitCount(make, removed.length))) };
+    const top = gitOut(['-C', cwd, 'rev-parse', '--show-toplevel']); // null sem árvore de trabalho
+    const review = top ? sweepReview(path.join(top, '.pt-review'), before, platform) : [];
+    const total = { removed: removed.length, removedReview: review.length };
+    const keep = { ...total };
+    // removedReview so aparece quando algo saiu de .pt-review/: sem isso a linha e a de sempre.
+    const make = () => sign({
+      tool: 'capture', command: 'prune', ...withNonce(o), olderThan: days,
+      removed: removed.slice(0, keep.removed), ...(keep.removed < total.removed ? { removedCut: total.removed - keep.removed } : {}),
+      ...(total.removedReview ? { removedReview: review.slice(0, keep.removedReview) } : {}),
+      ...(keep.removedReview < total.removedReview ? { removedReviewCut: total.removedReview - keep.removedReview } : {}),
+    });
+    // Corta primeiro removed; removedReview so se a linha ainda passar.
+    for (const key of ['removed', 'removedReview']) {
+      keep[key] = fitCount((k) => { keep[key] = k; return make(); }, total[key]);
+      if (utf8Length(JSON.stringify(make())) <= MAX_COPY_BYTES) break;
+    }
+    return { code: 0, line: JSON.stringify(make()) };
   }
   const norm = platform === 'win32' ? (x) => x.toLowerCase() : (x) => x;
   const mine = (name) => norm(name).startsWith(norm(o.prefix)) && SUFFIX_RE.test(name.slice(o.prefix.length));
@@ -398,6 +418,32 @@ function sweep(dir, cutoff, isRoot, removed, rel = '') {
   if (!isRoot && (!wasEmpty || dirMtime < cutoff)) {
     try { if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir); } catch { /* segue */ }
   }
+}
+
+// Varredura por idade de <raiz>/.pt-review/, separada de sweep (que segue link e desce em pasta). So mexe numa pasta de verdade
+// com a marca que review-package.mjs grava (.gitignore comum de conteudo `*`) e so apaga arquivos comuns diretos dela, nunca o
+// .gitignore: tudo conferido por lstat, para nenhum link levar a limpeza para fora. Devolve os nomes apagados, em ordem.
+function sweepReview(dir, cutoff, platform) {
+  const lstat = (p) => { try { return fs.lstatSync(p); } catch { return null; } };
+  if (!lstat(dir)?.isDirectory()) return [];
+  const mark = path.join(dir, '.gitignore');
+  if (!lstat(mark)?.isFile()) return [];
+  let names;
+  try {
+    if (fs.readFileSync(mark, 'utf8').trim() !== '*') return [];
+    names = fs.readdirSync(dir);
+  } catch { return []; }
+  // Onde o sistema de arquivos ignora a caixa, .GitIgnore e a propria marca.
+  const norm = platform === 'win32' || platform === 'darwin' ? (x) => x.toLowerCase() : (x) => x;
+  const removed = [];
+  for (const name of names) {
+    if (norm(name) === '.gitignore') continue;
+    const p = path.join(dir, name);
+    const st = lstat(p);
+    if (!st?.isFile() || !(st.mtimeMs < cutoff)) continue;
+    try { fs.unlinkSync(p); removed.push(name); } catch { /* segue */ }
+  }
+  return removed.sort();
 }
 
 // Reserva <seq>-stdout.txt (abertura wx) e grava os dois arquivos; devolve os caminhos com barras normais.
