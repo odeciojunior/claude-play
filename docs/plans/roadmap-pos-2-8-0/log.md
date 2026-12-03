@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E94 | E94 spec started no branch e94-referencias | `d6d4517` |
+| 2026-12-03 | E95 | branch e95-cli deleted (merged at `d6d4517`) | `d6d4517` |
+| 2026-12-03 | E95 | Tokens informados por agente, último valor: spec 119007, plano 156072, implementação 285003, revisão 123640; valores de agente retomado parecem acumulados | `docs/plans/pos-2-8-0-E95/plan.md` |
+| 2026-12-03 | E95 | Pré-merge verde na árvore aa82ecb: G2, G4, G6 e G10 (3312 testes, 0 falhas, 8 pulados, 69 s); G5 verde; merge reusa a medida; roadmap-release.js sem mudança | `d6d4517` |
+| 2026-12-03 | E95 | Revisão opus: nenhum bloqueio; corrigidos antes do merge a sobra de texto do now, quatro receitas, a recusa de marcador do roadmap dentro de valor, dropped no supersede e o sha do release de 7 a 40, o intervalo que o checker lê | `b3d0b8d` |
 | 2026-12-03 | E95 | E95 spec e plano commitados; execução iniciada | `6e4f9f3` |
 | 2026-12-03 | E97 | DEC-052 a DEC-058: o dono delegou ao opus publicação, envio, issues, gasto, divisão do .js e agy; publicação 2.10.0 sob condições; nada enviado nem gasto agora; delegado 106484 tokens | `decisions.md` |
 | 2026-12-03 | E95 | E95 spec started no branch e95-cli | `844c3f9` |
