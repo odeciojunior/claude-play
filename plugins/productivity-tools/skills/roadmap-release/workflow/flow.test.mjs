@@ -6428,7 +6428,8 @@ function specPeak() {
 const THREE = ['E1', 'E2', 'E3'];
 const peakRun = async ({ config = {}, args = {}, also } = {}) => {
   const p = specPeak();
-  const out = await exec({ cards: THREE.map((id) => card(id)), deliverables: THREE, config, args: { mode: 'plan-only', ...args }, over: also ? both(also, p.over) : p.over });
+  // E88: a generated config is held only without declared locks; the default of exec() declares one.
+  const out = await exec({ cards: THREE.map((id) => card(id)), deliverables: THREE, config: { locks: [], ...config }, args: { mode: 'plan-only', ...args }, over: also ? both(also, p.over) : p.over });
   for (const id of THREE) assert.ok(out.labels.includes(`${id}:spec`), `${id}:spec was not called`);
   return { ...out, peak: p.peak() };
 };
@@ -6469,6 +6470,13 @@ test('E48 AC2: without generated the behaviour is unchanged and the report has n
   const { calls, peak } = await peakRun({ config: { generated: false }, args: { parallelOk: true, maxParallel: 2 } });
   assert.equal(peak, 2);
   assert.ok(!reportPrompt(calls).includes('GENERATED release.config.json'));
+});
+
+test('E88 AC1: a generated config with declared locks runs in parallel and the report has no generated item', async () => {
+  const { calls, peak } = await peakRun({ config: { locks: ['db'] } });
+  assert.equal(peak, 3);
+  assert.ok(!reportPrompt(calls).includes('GENERATED release.config.json'));
+  assert.equal((await peakRun({ config: { locks: ['db'] }, args: { maxParallel: 2 } })).peak, 2);
 });
 
 // E49: with an explicit target and args.repo, a run measures the gates (preflight-early) before the discovery.

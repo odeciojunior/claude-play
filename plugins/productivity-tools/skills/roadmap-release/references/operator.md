@@ -89,14 +89,14 @@ Before the merge, test integrity is measured on the branch and shown to the fina
 
 ## Releasing parallelism on a generated config
 
-A config derived by the preflight carries `generated: true`, and the run uses `maxParallel: 1` because an undetected shared resource would corrupt parallel runs. To release it:
+A config derived by the preflight carries `generated: true`, and while `generated` is true and `locks` is empty the run uses `maxParallel: 1` because an undetected shared resource would corrupt parallel runs. With `locks` declared on a generated config, `maxParallel` of the args or of the config applies (default 3), and nothing below is needed. To release a config without locks:
 
 1. Run the preflight with `--ref <target>`: a reviewed file on the target is used as is, and `generated` comes from its content, so parallelism is released once the flag is gone.
 2. Review `locks` and each gate's `needsLock` in `release.config.json`. Every shared resource (a database, a port, a cache) needs a lock, and each gate or task that uses it must name it.
 3. Remove `"generated": true` and commit the file on the target branch.
 4. Run again. `maxParallel` now applies (default 3, or the value in the config or args).
 
-Without a commit, pass `parallelOk: true` and `maxParallel` in the args of the run. In that release the `maxParallel` of the config is ignored: only the one in the args counts, and without it the default is 3. Step 4, which reads the value in the config or args, applies only to a reviewed config. The review of `locks` and `needsLock` in step 2 is still the responsibility of whoever releases it. `parallelOk` never comes back in `resumeArgs` or `resumeWith`: type it again on each resume, or the generated config goes back to 1.
+Without a commit, pass `parallelOk: true` and `maxParallel` in the args of the run. In that release the `maxParallel` of the config is ignored: only the one in the args counts, and without it the default is 3. Step 4, which reads the value in the config or args, applies only to a reviewed config. The review of `locks` and `needsLock` in step 2 is still the responsibility of whoever releases it. `parallelOk` never comes back in `resumeArgs` or `resumeWith`: type it again on each resume, or a generated config without locks goes back to 1.
 
 ## Evidence folder, cleanup and resume
 

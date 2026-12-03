@@ -153,6 +153,16 @@ test('E34: SKILL.md, operator.md and config.md document the 524.288-byte (512 Ki
   }
 });
 
+test('E88: config.md, operator.md and SKILL.md say the forced 1 holds only while generated is true and locks is empty', () => {
+  const configMd = read(path.join(SKILL, 'references', 'config.md'));
+  for (const [name, text] of [['config.md', configMd], ['operator.md', operatorMd], ['SKILL.md', skillMd]]) {
+    assert.match(text, /`generated` is true and `locks` is empty/, name);
+  }
+  for (const [name, text] of [['config.md', configMd], ['operator.md', operatorMd]]) {
+    assert.match(text, /with `locks` declared[^.\n]*`maxParallel`[^.\n]*args or (?:of )?the config[^.\n]*default 3/i, `${name} says what applies with locks`);
+  }
+});
+
 test('E74: SKILL.md says how to run from the development tree', () => {
   const line = skillMd.split('\n').find((l) => l.includes('--plugin-dir'));
   assert.ok(line, 'SKILL.md cites --plugin-dir');
