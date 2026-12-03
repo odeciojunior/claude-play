@@ -1,8 +1,8 @@
 Estratégia v1.6 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Especificar e entregar o E92, teto de 500 caracteres LF no roadmap-release.js (DEC-041) e coordinator.js até 91.000 (DEC-042). Runs: executor. Approves: delegado. Depends on: -.
-2. Seguir E99 e E93, fechar a fase C com G1 no Windows e revisar a estratégia (DEC-044). Runs: executor. Approves: delegado. Depends on: item 1.
+1. Especificar e entregar o E99, teto de 450 caracteres LF no roadmap-release.js (DEC-041). Runs: executor. Approves: delegado. Depends on: -.
+2. Entregar o E93, fechar a fase C com G1 no Windows e revisar a estratégia (DEC-044 a DEC-046). Runs: executor. Approves: delegado. Depends on: item 1.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -28,14 +28,14 @@ Estratégia v1.6 -- 2026-12-03
 | E89 | na-branch | `docs/plans/pos-2-8-0-E89/spec.md`, `ae8de5e`, `b10de6b` | Em release/pos-2.8.0; vai para main com o release |
 | E90 | na-branch | `docs/plans/pos-2-8-0-E90/spec.md`, `b6e55da`, `a312978` | Em release/pos-2.8.0; vai para main com o release |
 | E91 | na-branch | `docs/plans/pos-2-8-0-E91/spec.md`, `98a4db6`, `e23febc` | Em release/pos-2.8.0; vai para main com o release |
-| E92 | executando | `docs/plans/pos-2-8-0-E92/spec.md`, `962f5f7` | Implementar as tarefas do plano |
+| E92 | na-branch | `docs/plans/pos-2-8-0-E92/spec.md`, `962f5f7`, `8cbb5c7` | Em release/pos-2.8.0; vai para main com o release |
 | E93 | nao-iniciado | - | - |
 | E94 | nao-iniciado | - | - |
 | E95 | nao-iniciado | - | - |
 | E96 | nao-iniciado | - | - |
 | E97 | nao-iniciado | - | - |
 | E98 | publicado | `e98-release`, `7284f08`, `8edbac1` | - |
-| E99 | nao-iniciado | - | - |
+| E99 | spec | `docs/plans/pos-2-8-0-E99/spec.md` | Escrever spec e plano |
 | E100 | publicado | `e100-runner`, `02eda7f`, `8edbac1` | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
@@ -53,7 +53,7 @@ Estratégia v1.6 -- 2026-12-03
 - (executor) E86: o run.json commitado ainda leva o caminho local absoluto em outPath dos gates de teste, comportamento anterior a este roadmap (repositório público)
 - (executor) E86: o prep no diretório git comum é um arquivo por gatesKey para todos os alvos e a gravação não é atômica (revisão do E86, achado 6)
 - (executor) Fora dos cards pela folga do .js (DEC-041): covers de tarefa commitada pode ganhar id sem ser acusada (peça cortada do E87)
-- (executor) E87: o texto de stopForPerson ainda promete pedir de novo a autorização quando a resposta muda o plano, o que já não vale para tarefa commitada e intacta (revisão do E87, achado 4)
+- (executor) E92: o consumo do item # vive só em memória e uma leitura errada pode relançar; textos depois de not applicable, stopForPerson (autorização que continua válida) e BLOCKED sem a saída ran and failed (preocupações do E92; cobre o achado 4 da revisão do E87)
 - (executor) E87: plano em andamento com tarefa commitada recusada por test-first-no-test só sai editando o plan.md à mão, e nenhum doNow diz isso (revisão do E87, achado 3)
 - (executor) E88: a regra do trailer barra texto livre, mas aceita uma instrução no formato de trailer; uma lista de tokens permitidos fecharia (revisão do E88)
 - (executor) E89: a correção pós-sincronização (delta-fix) roda na worktree do entregável sem a linha CAPTURE (revisão do E89, achado 1)
@@ -61,8 +61,7 @@ Estratégia v1.6 -- 2026-12-03
 - (executor) E90: qualquer id de DEC na nota desliga a parada antes do final-fix, e uma resposta sem id continua parando (resíduo do bloqueio da revisão)
 - (executor) E90: a regressão escapa quando o achado volta com outra redação e, com byId, um id reaproveitado acusa regressão falsa (revisão do E90, achado 5)
 - (executor) E90: reescrever uma DEC pendente por --act não atualiza o item de ratificação já gravado no state.md
-- (executor) E91: o motivo do bloqueio leva o concern inteiro que começa por name: e pode cortar o resumo do BLOCKED em 400 caracteres (revisão do E91, achado 3)
-- (executor) E91: várias falhas de gravação do log repetem a ação docs e uma falha transitória deixa a ação velha (revisão do E91, achado 4)
+- (executor) E91: o concern name: pode cortar o resumo do BLOCKED em 400 caracteres e falhas de gravação do log repetem a ação docs (revisão do E91, achados 3 e 4)
 - (dono) agy: com authorizeExternal em forma de objeto item e mark, o .py quebra ao montar a retomada; a correção no .py é porte e pede o seu pedido (DEC-004, revisão do E92, achado 5)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
@@ -70,7 +69,7 @@ Estratégia v1.6 -- 2026-12-03
 |---|---|---|
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | release/pos-2.8.0 | viva | Branch de release; 2.9.0 publicada de 8edbac1; recebe as fases C e D |
-| e92-externo | viva | E92: ciclo da tarefa externa; teto de 500 LF no roadmap-release.js (DEC-041) e coordinator.js até 91.000 (DEC-042) |
+| e99-reuso | viva | E99: reuso da medida no executor; teto de 450 LF no roadmap-release.js (DEC-041), com a reserva servindo primeiro este card |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |

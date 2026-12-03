@@ -3,6 +3,13 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E99 | E99 spec started no branch e99-reuso | `8cbb5c7` |
+| 2026-12-03 | E92 | branch e92-externo deleted (merged at `8cbb5c7`) | `8cbb5c7` |
+| 2026-12-03 | E92 | pendências do E87 (stopForPerson) e do E91 (achados 3 e 4) juntadas em duas linhas por causa do limite | `state.md` |
+| 2026-12-03 | E92 | Tokens de subagentes informados pela ferramenta: spec 125257 e 147012, delegado 85810, plano 167628, implementação 244282 e 351437, revisão 239622 | `docs/plans/pos-2-8-0-E92/plan.md` |
+| 2026-12-03 | E92 | roadmap-release.js em 285044 caracteres LF (+1834 do teto de 1.850 da DEC-046); reserva em 1.006; coordinator.js em 90087 do limite de 91.000 | `8cbb5c7` |
+| 2026-12-03 | E92 | Pré-merge verde na árvore 8b188df: G2, G4, G5, G6 e G10 (3252 testes, 0 falhas, 8 pulados, 69 s); merge reusa a medida | `8cbb5c7` |
+| 2026-12-03 | E92 | Revisão de segurança (opus, esforço alto): a marca ran and failed como na spec faria a versão publicada e o agy relançarem o efeito; corrigida junto com mais quatro achados antes do merge | `fd08c92` |
 | 2026-12-03 | E92 | DEC-046 recorded: P2 inteira, teto do E92 a 1.850 com a reserva; revisão de segurança achou um caminho de segunda execução, a corrigir antes do merge | `decisions.md` |
 | 2026-12-03 | E92 | E92 spec revista e plano commitados; execução iniciada | `962f5f7` |
 | 2026-12-03 | E92 | DEC-045 recorded: teto do E92 850 pela subida única da trava a 286.500; nova rodada presa ao sha da marca; a spec volta ao autor | `decisions.md` |
