@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E79 | E79 spec started no branch e79-pacote | `c0bfe3c` |
+| 2026-12-03 | E78 | branch e78-decisao deleted (merged at c0bfe3c) | `c0bfe3c` |
+| 2026-12-03 | E78 | E78 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `c0bfe3c` |
+| 2026-12-03 | E78 | E78 AC3 atendido: delegado opus conferiu a lacuna agy do C2 na seção Open gaps do README do productivity-tools | `c0bfe3c` |
+| 2026-12-03 | E78 | Pré-merge verde na árvore b1260c6: par E78-T1, G2, G4, G6 exit 0, G10 3102 testes, 0 falhas, 8 pulados, 69 s; roadmap-release.js 279407 caracteres LF (teto 279559); revisão opus: a parada de tarefa também passa a mandar registrar a decisão, fora da spec | `c0bfe3c` |
 | 2026-12-03 | E78 | E78 spec started no branch e78-decisao | `f025e57` |
 | 2026-12-03 | E77 | branch e77-congelamento deleted (merged at f025e57) | `f025e57` |
 | 2026-12-03 | E77 | E77 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `f025e57` |
