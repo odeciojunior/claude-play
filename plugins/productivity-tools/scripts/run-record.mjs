@@ -102,6 +102,9 @@ function approve(wt, dir, E, stages, tip, rawPayload) {
   if (list.includes('plan')) run.plan = { spec: k.spec, plan: k.plan };
   if (list.includes('final')) run.final = { spec: k.spec, plan: k.plan, tree: k.tree, target: tip === '-' ? null : tip };
   if (payload.prep) run.prep = payload.prep;
+  // O log dos gates e um caminho local: fica no prep do diretorio git comum, nunca no run.json commitado.
+  const gates = run.prep?.baseline?.gates;
+  if (Array.isArray(gates)) for (const g of gates) delete g?.log;
   const file = `${dir}run.json`;
   mkdirSync(join(wt, dir), { recursive: true });
   writeFileSync(join(wt, file), `${JSON.stringify(run, null, 2)}\n`);
