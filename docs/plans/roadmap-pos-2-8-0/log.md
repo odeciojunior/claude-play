@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E98 | branches e98-release e e98-coord deleted (merged at 7284f08); E98 criteria compared: o card foi o próprio critério, sem spec separada | `7284f08` |
+| 2026-12-03 | E98 | E98 merged into release/pos-2.8.0; fora de docs a árvore é a validada; G1 Linux no merge: 3007 testes, 2991 pass, 10 fail já conhecidas, 6 skip, 49230 ms | `7284f08` |
+| 2026-12-03 | E98 | G1 Windows na árvore 3c1871d: 3007/3005/0/2, 1323571 ms, sem estouro de tempo, nomes iguais aos da base; G2 58 OK, G3 15 OK, G4 e G6 passam, G5 exit 0 | `4332c04` |
 | 2026-12-03 | E100 | strategy v1.5: absorve DEC-038, execução híbrida; sondagem: git status em montagem do disco Windows 12,9 s contra 30 ms no clone do container | `../2026-11-30-roadmap-pos-2-8-0.md` |
 | 2026-12-03 | - | strategy v1.4: absorve DEC-034 a DEC-037; card E100; DEC-030 e DEC-033 substituídas | `../2026-11-30-roadmap-pos-2-8-0.md` |
 | 2026-12-03 | E98 | Teto de criação de processos no Windows medido: cerca de 50/s com 1 a 16 trabalhadores; concorrência fica no padrão | `../../reports/2026-12-03-investigacao-teto-processos.md` |

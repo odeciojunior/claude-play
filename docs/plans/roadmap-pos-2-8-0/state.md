@@ -1,10 +1,10 @@
 Estratégia v1.5 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Fechar o E98: G1 no Windows sem estouro, G2 a G6 e merge no release. Runs: executor. Approves: delegado. Depends on: -.
-2. Start E100: testes e G10 em container Linux, verdes no Linux. Runs: executor. Approves: delegado. Depends on: item 1.
-3. Start E74: pré-merge do modo Agent, com o G10 nos gates. Runs: executor. Approves: delegado. Depends on: item 2.
-4. Start E71, depois E72 e E73 em série, um card por vez. Runs: executor. Approves: delegado. Depends on: item 3.
+1. Start E100: testes e G10 em container Linux, verdes no Linux. Runs: executor. Approves: delegado. Depends on: -.
+2. Start E74: pré-merge do modo Agent, com o G10 nos gates. Runs: executor. Approves: delegado. Depends on: item 1.
+3. Start E71, depois E72 e E73 em série, um card por vez. Runs: executor. Approves: delegado. Depends on: item 2.
+4. Rodar E75, E76 e E77 a E83. Runs: executor. Approves: delegado. Depends on: item 3.
 5. Fixar o candidato do E84 e pedir a publicação. Runs: delegado. Approves: dono. Depends on: E71 a E83, E98 e E100 integrados.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
@@ -37,7 +37,7 @@ Estratégia v1.5 -- 2026-12-03
 | E95 | nao-iniciado | - | - |
 | E96 | nao-iniciado | - | - |
 | E97 | nao-iniciado | - | - |
-| E98 | executando | `e98-release` | Dividir os dois arquivos de teste agy e comparar o G1 |
+| E98 | na-branch | `e98-release`, `7284f08` | Em release/pos-2.8.0; critérios humanos conferidos pelo delegado junto da revisão do E100, que roda o G1 no Windows no release |
 | E99 | nao-iniciado | - | - |
 | E100 | nao-iniciado | - | - |
 <!-- /roadmap:panel -->
@@ -53,8 +53,6 @@ Estratégia v1.5 -- 2026-12-03
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
-| e98-release | viva | E98, divisão de roadmap-release-agy.test.mjs |
-| e98-coord | viva | E98, divisão de coordinator-agy.test.mjs |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)
