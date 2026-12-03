@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E83 | branch e83-coordinator deleted (merged at e5bd902) | `e5bd902` |
+| 2026-12-03 | E83 | E83 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card; arquivos de revisão passam a .pt-review/ ignorada pelo git | `e5bd902` |
+| 2026-12-03 | E83 | E83 AC7 atendido: delegado opus conferiu a lacuna agy do C3a na seção Open gaps do README; E82 revisado junto, sem contradição nos agentes | `e5bd902` |
+| 2026-12-03 | E83 | Pré-merge verde na árvore 1e483f0: pares E83-T1 a T3, G2, G4, G6 exit 0, G10 3134 testes, 0 falhas, 8 pulados, 71 s; coordinator.js 89761 caracteres LF (limite 90000); revisão opus: duas correções de texto aplicadas | `e5bd902` |
 | 2026-12-03 | E83 | E83 spec started no branch e83-coordinator | `7f4f22e` |
 | 2026-12-03 | E82 | branch e82-autores deleted (merged at 7f4f22e) | `7f4f22e` |
 | 2026-12-03 | E82 | E82 merged into release/pos-2.8.0; árvore do merge igual à validada, medida reusada; critérios comparados: spec igual ao card | `7f4f22e` |

@@ -1,10 +1,10 @@
 Estratégia v1.5 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Start E83: plan-coordinator alinhado ao caminho corrigido. Runs: executor. Approves: delegado. Depends on: -.
-2. Rodar o G1 no Windows no fim da fase B. Runs: executor. Approves: delegado. Depends on: item 1.
-3. Fixar o candidato do E84 com a decisão do lote (DEC-008). Runs: delegado. Approves: delegado. Depends on: item 2.
-4. Publicar o E84 com a autorização do dono para push e tag. Runs: executor. Approves: dono. Depends on: item 3.
+1. Fechar a fase B: G1 no Windows no release. Runs: executor. Approves: delegado. Depends on: -.
+2. Fixar o candidato do E84 com G1 a G6 e a decisão do lote (DEC-008). Runs: delegado. Approves: delegado. Depends on: item 1.
+3. Publicar o E84 com a autorização do dono para push e tag. Runs: executor. Approves: dono. Depends on: item 2.
+4. Abrir a fase C pelo E86, depois do E84 publicado. Runs: executor. Approves: delegado. Depends on: item 3.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -21,7 +21,7 @@ Estratégia v1.5 -- 2026-12-03
 | E80 | na-branch | `docs/plans/pos-2-8-0-E80/spec.md`, `3705c9d` | Em release/pos-2.8.0; vai para main com o release |
 | E81 | na-branch | `docs/plans/pos-2-8-0-E81/spec.md`, `d7c8121` | Em release/pos-2.8.0; vai para main com o release |
 | E82 | na-branch | `docs/plans/pos-2-8-0-E82/spec.md`, `7f4f22e` | Em release/pos-2.8.0; vai para main com o release |
-| E83 | spec | `docs/plans/pos-2-8-0-E83/spec.md` | Escrever spec e plano |
+| E83 | na-branch | `docs/plans/pos-2-8-0-E83/spec.md`, `e5bd902` | Em release/pos-2.8.0; vai para main com o release |
 | E84 | nao-iniciado | - | - |
 | E85 | integrado | `docs/plans/roadmap-pos-2-8-0/decisions.md`, `86283a2` | - |
 | E86 | nao-iniciado | - | - |
@@ -62,12 +62,12 @@ Estratégia v1.5 -- 2026-12-03
 - (executor) E91: spec ilegível por erro de leitura para como conteudo sem repetir; progress.mjs não separa regra nova de plano editado (revisão do E80, achados 3 e 4)
 - (executor) E86: block-close não tira o prefixo bloqueado por BLQ-n da nota inflight (revisão do E81, achado 8)
 - (executor) E86: tarefa externa BLOCKED com efeito concluído depois fica BLOCKED e some do relatório; roadmap-release.js restoreFromLog, 22 caracteres (revisão do E81, achado 9)
+- (executor) E96: a varredura de 14 dias não alcança .pt-review; só o prune por prefixo a limpa (E83)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | release/pos-2.8.0 | viva | Branch de release, criado de 33f4f58 (main); alvo do roadmap-release; sem push |
-| e83-coordinator | viva | E83, plan-coordinator alinhado ao caminho corrigido |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)
