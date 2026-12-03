@@ -1046,9 +1046,9 @@ function recordCommands({ cli, folder, E, word, piece, blockedBy, evidence, stat
     const local = d.scope === 'local'
     const phrase = `${isPt(lang) ? 'Alcance' : 'Scope'}: ${local ? 'local' : isPt(lang) ? 'contrato' : 'contract'}.`
     // One more character: the CLI adds a final period when the text has none.
-    const text = fit('add-decision --decision', d.text, max - phrase.length - 2)
+    const text = fit('add-decision --decision', d.text, max - phrase.length - 2 - (d.act ? d.act.length + 3 : 0))
     const discarded = collapseWs(d.discarded)
-    cmds.push(cliCmd(cli, 'add-decision', folder, ['--deliverable ' + shq(E), '--decision ' + shq(text), '--scope ' + shq(local ? 'local' : 'contrato'), ...(discarded ? ['--discarded ' + shq(fit('add-decision --discarded', discarded, max))] : [])]))
+    cmds.push(cliCmd(cli, 'add-decision', folder, ['--deliverable ' + shq(E), '--decision ' + shq(text), '--scope ' + shq(local ? 'local' : 'contrato'), ...(discarded ? ['--discarded ' + shq(fit('add-decision --discarded', discarded, max))] : []), ...(d.act ? ['--act ' + shq(d.act)] : [])]))
   }
   for (const p of pending || []) {
     const text = fit('add-pending --text', p, max - `(${P.owner}) `.length)
@@ -1208,7 +1208,7 @@ function stopOrCarry({ rulings, needsPerson, approved }) {
 }
 // Decisions to record, from the spec rulings only: the shape recordCommands takes from parseDecision, plus the discarded alternative.
 function rulingDecisions(rulings) {
-  return (rulings || []).map(r => ({ text: r.decision, scope: r.scope === 'contract' ? 'contrato' : 'local', discarded: r.alternative }))
+  return (rulings || []).map(r => ({ text: r.decision, scope: r.scope === 'contract' ? 'contrato' : 'local', discarded: r.alternative, act: r.id }))
 }
 function specCardMismatch(data, E, card) {
   const out = []
@@ -2260,6 +2260,7 @@ async function runDeliverable(E, idx) {
   const br = `${PREFIX}${E}`
   const port = 5200 + idx * 10
   const human = []
+  let lost
   const out = { id: E, merged: false, ok: false, human, concerns: [], acceptedRisks: [], reviews: [], externalRun: [], recordCuts: [] }
   const annotateHuman = () => { const kept = annotateAuthorizedHuman(human, out.externalRun); human.length = 0; human.push(...kept) }
   const baseOf = (withNotes = true) => `${COMMON_BASE}
@@ -2420,7 +2421,7 @@ Review (read-only) the post-merge fix: git -C "${INTWT}" diff ${preFix}..HEAD. B
     const pendRoom = CELL_CHARS - `(${phrases(LANG).owner}) `.length
     const critPending = (out.acOpen || []).map(x => fitCell(phrases(LANG).critNoEvidence(E, x.ac, x.kind, x.blq), pendRoom, planTxt(), LANG).text)
     const docsRc = skipStatus => recordCommands({ cli: A.trackerCli, folder: absFolder, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedBy: null,
-      evidence: [mergeCommit, `gates ${GATES.map(d => d.name).join(', ')}`, specTxt(), planTxt(), reviewsTxt()], statusEvidence: [mergeCommit], decisions: [], skipStatus,
+      evidence: [mergeCommit, `gates ${GATES.map(d => d.name).join(', ')}`, specTxt(), planTxt(), reviewsTxt()], statusEvidence: [mergeCommit], decisions: rulingDecisions(lost), skipStatus,
       pending: [...out.acceptedRisks.map(fmtRisk), ...human.filter(h => !ranHuman(h)).map(h => h.what), ...critPending], inflight: { remove: br },
       lang: LANG, cellChars: CELL_CHARS, source: reviewsTxt(), blockedStatus: STATUSES.blocked })
     const docsAll = docsRc(false).commands
@@ -2453,7 +2454,7 @@ ${BASH_ONLY}`,
       meas = rd && mm ? { ...rd, measureOk: mm.measureOk, measureDetails: mm.measureDetails } : null
       if (docs && meas) {
         const maybeSet = new Set(docsMaybe)
-        verdict = recordVerdict({ expected: cmds, results: { error: docs.error, runs: (docs.runs || []).filter(r => !(r && maybeSet.has(r.command) && !cmds.includes(r.command))) }, read: { status: meas.status, brief: meas.brief, pendingDecisions: '', head: meas.head, porcelain: '', exits: meas.exits }, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedStatus: STATUSES.blocked })
+        verdict = recordVerdict({ expected: cmds, results: { error: docs.error, runs: (docs.runs || []).filter(r => !(r && maybeSet.has(r.command) && !cmds.includes(r.command))) }, read: { status: meas.status, brief: meas.brief, pendingDecisions: meas.pendingDecisions, head: meas.head, porcelain: '', exits: meas.exits }, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedStatus: STATUSES.blocked })
         if (!cmds.length) verdict.failures = verdict.failures.filter(f => f !== 'the record agent ran no command')
         verdict.ok = verdict.failures.length === 0
         const bc = parseCli(meas.brief)
@@ -2943,7 +2944,7 @@ ${NO_ASK}`,
   const recRun = await recordStatus(E, STATUSES.executing, [spec.specPath, plan.planPath], { ...recordExtra(), inflight: { add: br, note: '' } })
   if (recRun) out.recordCuts.push(...recRun.cuts)
 
-  if (!recRun || !recRun.ok) out.concerns.push(`the "executing" roadmap record failed (${failedRecord(recRun)}); check the in-flight block for ${br} and run inflight-add if it is missing`)
+  if (!recRun || !recRun.ok) lost = out.rulings, out.concerns.push(`the "executing" roadmap record failed (${failedRecord(recRun)}); check the in-flight block for ${br} and run inflight-add if it is missing`)
 
   // ---------- Tasks (resumable)
   // Only this subject ends the wait: a re-run that commits and then fails is still waiting for the person.
@@ -3430,7 +3431,7 @@ order.forEach((id, idx) => {
           if (MODE !== 'plan-only') {
             // The full text of a cut goes to the review log of the branch (the file persistLog writes), so the source names that real file.
             const canLog = typeof r.logPath === 'function' && typeof r.persistLog === 'function'
-            const rec = await safe(() => recordStatus(id, STATUSES.blocked, [r.branch ? 'branch ' + r.branch : RM + 'state.md'], { reason: `automatic execution stopped (${r.failKind}): ${String(r.error).slice(0, 400)}; branch ${r.branch} kept at ${r.worktree}`, source: canLog ? r.logPath() : artifactPaths(disc.roadmapSlug, id).reviews }))
+            const rec = await safe(() => recordStatus(id, STATUSES.blocked, [r.branch ? 'branch ' + r.branch : RM + 'state.md'], { rulings: r.rulings, reason: `automatic execution stopped (${r.failKind}): ${String(r.error).slice(0, 400)}; branch ${r.branch} kept at ${r.worktree}`, source: canLog ? r.logPath() : artifactPaths(disc.roadmapSlug, id).reviews }))
             if (rec && rec.cuts && rec.cuts.length) {
               r.recordCuts = [...(r.recordCuts || []), ...rec.cuts]
               if (canLog) await safe(() => r.persistLog('blocked-record'))

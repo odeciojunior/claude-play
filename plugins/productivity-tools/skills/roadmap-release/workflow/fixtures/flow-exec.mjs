@@ -94,7 +94,9 @@ export const specLoadOk = (E, o) => ({ checkExit: 0, checkStdout: '{}', emitExit
 export const ruling = (o) => ({ id: 'R1', decision: 'Use X.', alternative: 'Y', costIfWrong: 'low', reversible: true, scope: 'local', contradicts: null, ...o });
 export const specWith = (o, E = 'E1', acceptance = [{ id: 'AC1', text: 'works' }]) => (l) => (/:spec-load\d$/.test(l) ? specLoadOk(E, { acceptance, ...o }) : undefined);
 // What the tracker CLI answers to an add-decision it has already seen (same text, same deliverable): the same id, existing: true.
+// With --act the key is deliverable and act: another command rewrites the row while pending and gets a new id once ratified.
 export const seenDecisions = new Map();
+const actCommands = new Map();  // key -> last command written under an act
 // E46: a value as shq writes it, quoted (with the '\'' idiom) or one token without spaces. SHQ_VALUE keeps it in the group that matched (1 quoted, 2 bare); SHQ_SKIP only passes over it.
 export const SHQ_VALUE = String.raw`(?:'((?:[^']|'\\'')*)'|([^\s']+))`;
 export const SHQ_SKIP = String.raw`(?:'(?:[^']|'\\'')*'|[^\s']+)`;
@@ -155,9 +157,13 @@ export function makeRecordMock(cardsOf) {
         if (verb === 'set-status') x.word = shqValue(command, `set-status ${SHQ_SKIP} ${SHQ_SKIP}`);
         if (verb === 'block-open') { x.word = 'blocked'; x.note = 'BLQ-9'; over = { result: { id: 'BLQ-9' }, changed: ['state.md'] }; }
         if (verb === 'add-decision') {
-          const key = E + '|' + command;
-          if (seenDecisions.has(key)) over = { result: { id: seenDecisions.get(key), existing: true }, changed: [] };
+          const act = shqValue(command, '--act');
+          const key = E + '|' + (act ? '--act ' + act : command);
+          const seen = seenDecisions.get(key);
+          const same = !act || actCommands.get(key) === command;
+          if (seen && (same || !ratifiedDecisions.has(seen))) over = { result: { id: seen, existing: true }, changed: same ? [] : ['decisions.md'] };
           else { const id = 'DEC-' + decN++; seenDecisions.set(key, id); x.decisionIds.push(id); over = { result: { id, existing: false }, changed: ['decisions.md'] }; }
+          if (act) actCommands.set(key, command);
         }
         return { command, exit: 0, stdout: cliJson(over) };
       });
@@ -282,7 +288,7 @@ export async function exec({ cards, over, deliverables, config = {}, args = {}, 
     if (/spec-review|:t\d+:(spec|quality)|:final-/.test(l)) return { issues: [], headSha: 'a1', clean: true, commitsInRange: 2 };
     if (/:impl$/.test(l)) return { status: 'DONE', summary: 's', checks: [{ command: 'x', output: 'y', exit: 0 }] };
     if (/:status-.*-read(-slice\d+)?(-retry\d)?$/.test(l)) return { exit: 0, stdout: readStdout(prompt, recMock.read(E)) };
-    if (/:docs-read\d(-slice\d+)?(-retry\d)?$/.test(l)) return { exit: 0, stdout: readStdout(prompt, { ...recMock.read(E), pendingDecisions: '', head: 'm2' }) };
+    if (/:docs-read\d(-slice\d+)?(-retry\d)?$/.test(l)) return { exit: 0, stdout: readStdout(prompt, { ...recMock.read(E), head: 'm2' }) };
     if (/:status-/.test(l)) return { exit: 0, stdout: groupStdout(prompt, recMock.run(prompt, E).runs) };
     if (/:progress$/.test(l)) return { head: 'h0', clean: true, done: [] };
     if (/:sync$/.test(l)) return { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'abc1234', deltaFiles: [] };
