@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E97 | E97 execution started: versão 2.10.0, nota, decisão do lote e volta 2.10.1 | `1ad6be4` |
 | 2026-12-03 | E96 | branch e96-operador deleted (merged at `8c3688b`) | `8c3688b` |
 | 2026-12-03 | E96 | Tokens informados por agente: spec 118570, plano 130949, implementação 301112, revisão 112271 | `docs/plans/pos-2-8-0-E96/plan.md` |
 | 2026-12-03 | E96 | Pré-merge na árvore b5a84d6: G2, G4, G6 e G10 verdes (3350 testes, 0 falhas, 8 pulados, 71 s) e G5 verde; check reprovou só a integridade dos 2 t.skip; merge reusa a medida | `8c3688b` |

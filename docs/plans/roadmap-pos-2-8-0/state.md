@@ -32,7 +32,7 @@ Estratégia v1.7 -- 2026-12-03
 | E94 | na-branch | `docs/plans/pos-2-8-0-E94/spec.md`, `4a2aa9d`, `2d64b69` | Em release/pos-2.8.0; vai para main com o release |
 | E95 | na-branch | `docs/plans/pos-2-8-0-E95/spec.md`, `6e4f9f3`, `d6d4517` | Em release/pos-2.8.0; vai para main com o release |
 | E96 | na-branch | `docs/plans/pos-2-8-0-E96/spec.md`, `5e94c96`, `8c3688b` | Em release/pos-2.8.0; vai para main com o release |
-| E97 | nao-iniciado | - | - |
+| E97 | executando | `1ad6be4` | Candidato 2.10.0, volta 2.10.1, revisão final e gates (DEC-052) |
 | E98 | publicado | `e98-release`, `7284f08`, `8edbac1` | - |
 | E99 | na-branch | `docs/plans/pos-2-8-0-E99/spec.md`, `44daa23`, `43c2272` | Em release/pos-2.8.0; vai para main com o release |
 | E100 | publicado | `e100-runner`, `02eda7f`, `8edbac1` | - |
