@@ -7,6 +7,7 @@ Project-specific settings for `roadmap-release`, stored in the roadmap folder ne
 - Fields
 - Gates
 - Generated config
+- Merge and push decision
 - Permission preflight
 - Minimal example
 
@@ -48,6 +49,10 @@ A red baseline stops the preflight: an `exit` gate with a non-zero code, a `test
 When the file does not exist, `scripts/preflight.mjs` derives one from the strategy's `<!-- roadmap:gates -->` table (columns ID, Command, Environment, When, Baseline). `projectContext` is a one-line pointer to the repository's `CLAUDE.md` when that file exists (its content is not copied), and empty otherwise; a hand-written config keeps its own text. Commands that name a test runner (such as `npm test`, `vitest`, `pytest`, `node --test`, `go test`) become `tests`; all others become `exit`. `install` comes from a lockfile at the repository root (for example `package-lock.json` gives `npm ci`); with none it stays empty and the preflight adds a `warnings` entry. The result carries `generated: true`, and the preflight prints it as `config` in its JSON. A row of that table with other than five columns is skipped and the preflight adds a `warnings` entry naming it (a pipe inside a cell is written `\|`). The block is found the way the roadmap checker finds it, so a malformed opening comment gives no rows. The script never writes it: persisting and committing the file on the target branch is the skill's job.
 
 While `generated` is true and `locks` is empty the run uses `maxParallel: 1`, because an undetected shared resource would corrupt parallel runs. With `locks` declared on a generated config, `maxParallel` of the args or of the config applies (default 3). Review `locks` and `needsLock`, then remove the flag to release parallelism. To release it with no commit, pass `parallelOk: true` in the run args: only then does `maxParallel` apply, read from the args alone (without it, the default 3); the `maxParallel` of this file is ignored in that release. `parallelOk` written in this file has no effect, and the argument never comes back in `resumeArgs` or `resumeWith`.
+
+## Merge and push decision
+
+The discovery reads the optional key `mergePushDecision` (a `DEC-<n>` id) of `roadmap.config.json`, the roadmap's own config, not this file. It looks the id up in the decisions table, follows "superseded by" up to the decision in force and gives it to the workflow as `<id>: <text>`; the final report then says that the merge of the target into the integration branch and the push follow it. It changes only that report text: it authorizes no merge and no push. An id that is absent, pending or without a decision in force keeps the fixed sentence (only the owner decides) and adds a `warnings` entry.
 
 ## Permission preflight
 

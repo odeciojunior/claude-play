@@ -956,10 +956,60 @@ test('E10 AC1: data has no wtRoot, pendingDecisions is a list, and the always-pr
   assert.ok(!('wtRoot' in d));
   assert.ok(Array.isArray(d.pendingDecisions));
   assert.deepEqual(d.pendingDecisions.map((p) => p.id), ['DEC-002']);
-  for (const f of ['repo', 'today', 'roadmapDir', 'roadmapSlug', 'strategy', 'checker', 'checkerExists', 'integrationBranch', 'releaseBranch', 'target', 'targetExists', 'readFrom', 'deliverableStatuses', 'integratedStatuses', 'discardedStatus', 'blockedStatus', 'language', 'cards', 'blockers', 'donot', 'pendingDecisions']) assert.ok(f in d, f);
+  for (const f of ['repo', 'today', 'roadmapDir', 'roadmapSlug', 'strategy', 'checker', 'checkerExists', 'integrationBranch', 'releaseBranch', 'target', 'targetExists', 'readFrom', 'deliverableStatuses', 'integratedStatuses', 'discardedStatus', 'blockedStatus', 'language', 'cards', 'blockers', 'donot', 'pendingDecisions', 'mergePush']) assert.ok(f in d, f);
   for (const c of d.cards) for (const f of ['id', 'title', 'phase', 'track', 'priority', 'deps', 'reqs', 'critical', 'criticalMissing', 'status', 'mergeCommit', 'mergeFound', 'mergeSha', 'onTarget', 'onTargetEvidence', 'acceptance', 'acceptanceOmitted']) assert.ok(f in c, `${c.id}.${f}`);
   assert.equal(d.readFrom, 'alvo');
   assert.deepEqual(disc(root).pendingDecisions, []);
+});
+
+// E88: the fixture repo with mergePushDecision = key (omitted when undefined) and the given decision rows [id, text, status].
+const FIXED_SENTENCE = 'the report keeps the fixed merge and push sentence';
+function mergeRepo(key, rows) {
+  const row = ([id, text, status]) => `| ${id} | 2026-01-02 | E2 | ${text} | - | - | - | SRC-01 | ${status} |`;
+  const repo = discRepo((name, text) => {
+    if (name === 'roadmap.config.json' && key !== undefined) return JSON.stringify({ ...JSON.parse(text), mergePushDecision: key });
+    if (name === 'decisions.md' && rows) return text.replace(/^\| DEC-001 \|.*$/m, rows.map(row).join('\n'));
+    return text;
+  });
+  writeFileSync(join(repo.dir, 'release.config.json'), JSON.stringify({ ...good(), locks: [], gates: [{ name: 'lint', cmd: 'npm run lint', kind: 'exit' }] }));
+  return repo;
+}
+const mergeWarnings = (dir) => {
+  const r = runPreflight(dir, { home: mkdtempSync(join(tmpdir(), 'home-')), configDir: mkdtempSync(join(tmpdir(), 'cfg-')) });
+  assert.deepEqual(r.errors, []);
+  return r.warnings.filter((w) => w.startsWith('mergePushDecision'));
+};
+
+test('E88 AC2: discover gives the decision named by mergePushDecision as "<id>: <text>"', () => {
+  const { root, dir } = mergeRepo('DEC-001');
+  assert.equal(disc(root).mergePush, 'DEC-001: Sharing ships in piece 2, after editing');
+  assert.deepEqual(mergeWarnings(dir), []);
+});
+
+test('E88 C2: a superseded mergePushDecision follows to the decision in force', () => {
+  const { root, dir } = mergeRepo('DEC-001', [['DEC-001', 'Owner merges', 'superseded by DEC-002'], ['DEC-002', 'The delegate pushes', 'superseded by DEC-003'], ['DEC-003', 'The delegate merges and pushes', 'in-force']]);
+  assert.equal(disc(root).mergePush, 'DEC-003: The delegate merges and pushes');
+  assert.deepEqual(mergeWarnings(dir), []);
+});
+
+test('E88 C3: an absent, pending, malformed or cyclic mergePushDecision gives an empty mergePush and a warning', () => {
+  const cases = [
+    ['DEC-009', undefined],
+    ['DEC-001', [['DEC-001', 'Owner merges', 'pending']]],
+    ['the owner', undefined],
+    ['DEC-001', [['DEC-001', 'a', 'superseded by DEC-002'], ['DEC-002', 'b', 'superseded by DEC-001']]],
+  ];
+  for (const [key, rows] of cases) {
+    const { root, dir } = mergeRepo(key, rows);
+    assert.equal(disc(root).mergePush, '', key);
+    assert.deepEqual(mergeWarnings(dir), [`mergePushDecision ${key} has no decision in force on the roadmap: ${FIXED_SENTENCE}`]);
+  }
+});
+
+test('E88 AC2: without mergePushDecision mergePush is empty with no warning', () => {
+  const { root, dir } = mergeRepo(undefined);
+  assert.equal(disc(root).mergePush, '');
+  assert.deepEqual(mergeWarnings(dir), []);
 });
 
 test('E10 R12: acceptance is empty with acceptanceOmitted for an integrated or discarded card only', () => {

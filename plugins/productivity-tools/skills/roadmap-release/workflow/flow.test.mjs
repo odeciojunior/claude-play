@@ -6479,6 +6479,17 @@ test('E88 AC1: a generated config with declared locks runs in parallel and the r
   assert.equal((await peakRun({ config: { locks: ['db'] }, args: { maxParallel: 2 } })).peak, 2);
 });
 
+test('E88 AC2: the report sentence about merge and push follows the roadmap decision, else stays fixed', async () => {
+  const base = { cards: [card('E1')], deliverables: ['E1'], args: { mode: 'plan-only' } };
+  const decided = reportPrompt((await exec({ ...base, discOver: { mergePush: 'DEC-9: the delegate merges and pushes' } })).calls);
+  assert.ok(decided.includes('into main and the push follow DEC-9: the delegate merges and pushes; (4)'), decided);
+  assert.ok(!decided.includes('only for the owner to decide'));
+  for (const discOver of [{}, { mergePush: '' }]) {
+    const fixed = reportPrompt((await exec({ ...base, discOver })).calls);
+    assert.ok(fixed.includes('into main and the push are only for the owner to decide; (4)'), fixed);
+  }
+});
+
 // E49: with an explicit target and args.repo, a run measures the gates (preflight-early) before the discovery.
 // The answer of preflight-early: the fields of the measure at the top level, so withCapture builds the capture lines.
 const earlyOf = (measure, dir = '/wt/_integracao') => ({ skipped: false, integrationWorktree: dir, ...measure });

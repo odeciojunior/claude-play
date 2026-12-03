@@ -448,6 +448,31 @@ function readPendingDecisions(texts, warnings) {
   }
 }
 
+// The decision named by mergePushDecision of roadmap.config.json, following "superseded by" up to the one in force, as
+// "<id>: <text>"; else ''. A key with no decision in force is a warning. It only feeds a sentence of the final report.
+export function mergePushOf(texts, warnings) {
+  const key = texts?.config?.mergePushDecision;
+  if (key === undefined) return '';
+  try {
+    const vocab = texts.config.vocab || {};
+    const { rows } = parseRoadmapTexts({ strategy: texts.strategy, files: texts.files }).blocks.decisions.decisions;
+    let id = key;
+    // One hop per row at most: a cycle of "superseded by" ends here.
+    for (let hop = 0; hop <= rows.length; hop += 1) {
+      const row = rows.find((r) => r[0] === id);
+      if (!row) break;
+      const status = String(row[8] || '');
+      if (status === vocab.decisionInForce) return `${id}: ${row[3]}`;
+      if (!vocab.decisionSupersededBy || !status.startsWith(vocab.decisionSupersededBy)) break;
+      id = (status.match(/DEC-\d+/) || [])[0];
+    }
+  } catch (e) {
+    warnings.push(`mergePushDecision ${key} not read: ${e.message}`);
+  }
+  warnings.push(`mergePushDecision ${key} has no decision in force on the roadmap: the report keeps the fixed merge and push sentence`);
+  return '';
+}
+
 function readRef(root, ref, relFile) {
   try {
     return execFileSync('git', ['show', `${ref}:${relFile}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -587,6 +612,7 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix } = {}
     blockers: parsed.blocks.state.blockers.rows.map((r) => ({ id: r[0] || '', text: r[1] || '', affects: idsIn(r[2], /\bE\d+\b/g) })),
     donot: parsed.blocks.state.donot.items,
     pendingDecisions: readPendingDecisions(texts, warnings),
+    mergePush: mergePushOf(texts, warnings),
   };
   return data;
 }
@@ -675,6 +701,7 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
       }
     }
     pending = readPendingDecisions(texts, warnings);
+    mergePushOf(texts, warnings); // only for its warning: the value goes to the workflow through discover
     const extras = {
       cards,
       // roadmap.mjs lives in the tracker skill; review-package.mjs and run-record.mjs in <plugin root>/scripts; preflight.mjs and verify-run.mjs in <plugin root>/skills/roadmap-release/scripts; review-package.mjs is required only with taskReview.restricted.
