@@ -411,7 +411,8 @@ function sweep(dir, cutoff, isRoot, removed, rel = '') {
   for (const name of names) {
     const p = path.join(dir, name);
     let st;
-    try { st = fs.statSync(p); } catch { continue; }
+    try { st = fs.lstatSync(p); } catch { continue; }
+    if (st.isSymbolicLink()) continue; // link (ou juncao) abaixo da raiz: nao desce nem apaga
     if (st.isDirectory()) sweep(p, cutoff, false, removed, `${rel}${name}/`);
     else if (st.mtimeMs < cutoff) { try { fs.unlinkSync(p); removed?.push(`${rel}${name}`); } catch { /* segue */ } }
   }
@@ -420,7 +421,7 @@ function sweep(dir, cutoff, isRoot, removed, rel = '') {
   }
 }
 
-// Varredura por idade de <raiz>/.pt-review/, separada de sweep (que segue link e desce em pasta). So mexe numa pasta de verdade
+// Varredura por idade de <raiz>/.pt-review/, separada de sweep (que desce em pasta). So mexe numa pasta de verdade
 // com a marca que review-package.mjs grava (.gitignore comum de conteudo `*`) e so apaga arquivos comuns diretos dela, nunca o
 // .gitignore: tudo conferido por lstat, para nenhum link levar a limpeza para fora. Devolve os nomes apagados, em ordem.
 function sweepReview(dir, cutoff, platform) {
