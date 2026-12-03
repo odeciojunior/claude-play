@@ -31,7 +31,7 @@ Data: 2026-12-03. Sobre a 2.9.0. Entrega as fases C e D do roadmap pós-2.8.0: *
 ### Revisão, paradas e registro (E90, E91)
 
 - **Laço de revisão (E90):** um achado já corrigido que volta depois de uma correção posterior para o estágio como regressão. O `final-fix` não começa diante de um achado de decisão (divergência sobre ruling ou DEC pendente), a não ser que a nota da entrega cite um id `DEC-<n>`.
-- **Rulings (E90):** cada ruling da spec vira uma DEC por ato (`add-decision --act`), também nos registros de bloqueio e de pós-merge; um texto novo reescreve a linha enquanto ela está pendente. Uma linha sem marca, anterior à primeira marcada da entrega e com o mesmo texto (como a 2.9.0 gravava), é reconhecida e fica como está.
+- **Rulings (E90):** cada ruling da spec vira uma DEC por ato (`add-decision --act`), também nos registros de bloqueio e de pós-merge; um texto novo reescreve a linha enquanto ela está pendente. Uma linha sem marca, anterior à primeira marcada da entrega e com o mesmo texto (como a 2.9.0 gravava), é reconhecida e fica como está. Corrigido na 2.10.2 (E101).
 - **Relato (E91):** um `BLOCKED` por nome divergente traz junto as divergências das tarefas; uma tarefa de medição com saída de zero linhas falha; a conferência final acusa o `reviews.md` citado e ausente; um log de revisão não gravado vira ação `docs` para o operador; o resultado do checker do roadmap entra no relatório também quando a parada vem antes do estágio de docs.
 - **`notes` com lista** no lugar de um texto é recusado antes de qualquer agente (E91).
 - **Agentes (E91):** o autor do plano pede um teste curto da CLI antes de uma medição, e os autores de spec e de plano gravam scripts pela ferramenta de escrita.
@@ -86,8 +86,16 @@ Prefira corrigir adiante numa `2.10.x`. Em último caso há a branch `volta/prod
 - A correção da revisão da sincronização tardia (`delta-fix`) não usa a captura.
 - A regressão é comparada pelo achado (id ou arquivo e descrição): reescrita, pode escapar.
 - O texto do registro de bloqueio é cortado em 400 caracteres, o que pode truncar as divergências de nome.
-- Uma ruling longa, cortada para caber na célula, é cortada mais cedo com a marca: a linha gravada pela 2.9.0 não é reconhecida e a DEC se repete.
-- O `run.json` commitado ainda pode levar, em `outPath` dos gates de teste, um caminho local absoluto; confira antes de publicar o repositório.
+- Uma ruling longa, cortada para caber na célula, é cortada mais cedo com a marca: a linha gravada pela 2.9.0 não é reconhecida e a DEC se repete. Corrigido na 2.10.2 (E101).
+- O `run.json` commitado ainda pode levar, em `outPath` dos gates de teste, um caminho local absoluto; confira antes de publicar o repositório. Corrigido na 2.10.2 (E101).
 - O prep do baseline não é gravado depois do último merge de uma execução.
 - `drop-pending`, `supersede`, `reject` e `ratify` deixam órfã uma continuação sem recuo na lista de pendências; `now` sem `--json` não mostra a lista anterior. O registro do roadmap-release falha com um texto igual a um nome de opção do tracker.
-- A varredura por idade de `pt-evidence` segue link simbólico e apagaria fora da pasta se alguém com escrita local plantasse um link dentro do `.git` (DEC-059).
+- A varredura por idade de `pt-evidence` segue link simbólico e apagaria fora da pasta se alguém com escrita local plantasse um link dentro do `.git` (DEC-059). Corrigido na 2.10.2 (E101).
+
+## 2.10.2
+
+Patch do productivity-tools sobre a 2.10.0 (E101, DEC-063).
+
+- **`run.json` sem caminho local:** o `approve` do `run-record.mjs` tira `outPath` (além de `log`) dos gates do baseline no `run.json`; o prep local o mantém e `outSha` fica. A atualização não altera um `run.json` já commitado: confira antes de publicar o repositório.
+- **`add-decision --act` não repete a DEC:** a linha sem marca de mesmo texto é devolvida em qualquer posição da entrega, e a ruling cortada gravada pela 2.9.0 é reconhecida quando o sufixo a partir de ` [...] ` é o mesmo e o corpo novo, com pelo menos 40 caracteres, é o começo do antigo até uma fronteira de palavra. Limite aceito: duas rulings da mesma entrega e fonte que só divergem depois do corte são tratadas como a mesma.
+- **Varredura de `pt-evidence` não segue link:** um link abaixo da raiz não é seguido nem apagado; a própria raiz pode ser um link.
