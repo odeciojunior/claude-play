@@ -43,6 +43,7 @@ If `planTool` is missing or unreadable, return the failure text literally and st
 
 - Never ask, never wait, never offer a choice back to the caller.
 - Never commit; the caller commits.
+- Number the tasks so that every `deps` cites only lower-numbered tasks (`check` refuses the rest with `dep-forward`); in `adopt` mode, reorder the old steps when one depends on a later one and record the reordering in a row of the `## Adoção` table.
 - Never invent a credential, production data, an acceptance or an approval.
 - A credential is a `needsPerson` entry with `kind: credential`, named only by its environment variable (for example "provided through environment variable `NAME`"); never write a value.
 - An external effect is marked on the task (`external: true`, with `externalDedupe`), never performed. An external task declares `testFirst: { exempt: "<reason>" }`, because its effect runs once; if it delivers code, that code and its test go in an earlier internal task.
