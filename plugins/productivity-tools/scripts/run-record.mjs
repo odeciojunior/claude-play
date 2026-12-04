@@ -5,7 +5,9 @@
 //   prep <repo> <payload>                              grava o prep no diretorio git comum, sem commit
 //   baseline <repo> <target> <gatesKey> [<branch:dir>...] imprime o prep que confere (o do arquivo
 //                                                      gravado por prep, senao o dos run.json dos pares
-//                                                      dados), ou sai 1; sem par, le so o arquivo
+//                                                      dados), ou sai 1; sem par, le so o arquivo;
+//                                                      prep com gate vermelho (ran false ou exit != 0
+//                                                      em baseline.gates) e recusado
 // Uso invalido sai 2. Git por execFileSync, sem shell.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -122,7 +124,9 @@ function approve(wt, dir, E, stages, tip, rawPayload) {
 function baseline(repo, target, gatesKey, specs) {
   const head = gitOrNull(repo, 'rev-parse', target);
   if (!head) process.exit(1);
-  const matches = (p) => !!p && p.targetHead === head && p.gatesKey === gatesKey;
+  // base com array de gates so serve inteira verde; sem array, quem consome a julga
+  const green = (gates) => !Array.isArray(gates) || gates.every((g) => !!g && g.ran !== false && g.exit === 0);
+  const matches = (p) => !!p && p.targetHead === head && p.gatesKey === gatesKey && green(p.baseline?.gates);
   const print = (p) => process.stdout.write(`${JSON.stringify(p)}\n`);
   const saved = readPrep(repo, gatesKey);
   if (matches(saved)) {
