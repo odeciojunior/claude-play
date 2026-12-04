@@ -2439,6 +2439,13 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     return fail('conteudo', `the branch ${br} has ${setup.taskCommits} task commit(s) of the previous version and no native spec; the workflow writes no spec over committed work`)
   }
 
+  // E123: key vouches for head, target and version; the note, beforeEvidence and authorization are checked here.
+  const ST = K0?.recorded?.stale
+  if (K0?.staleStop && normSha(K0.staleStop.tip) === normSha(lastGood) && (!noteE || noteE === '<owner instruction>') && ST?.beforeKey === BEFORE_KEY && ST.rows.every(r => authorized(`${E}:${r.ac}`) || authorized(`${E}:${r.ac}@${ST.fp}`))) {
+    op('stale-evidence', E, K0.staleStop.what, K0.staleStop.doNow, { ...A, deliverables: [E] })
+    return fail('externo', 'stale evidence, see the action')
+  }
+
   // ---------- Spec and plan: child workflow productivity-tools:release-specplan (release-specplan.js), the same agent calls in the journal of this run
   if (!pluginRoot) return fail('infra', `args.trackerCli (${A.trackerCli}) does not end with skills/roadmap-tracker/scripts/roadmap.mjs, so the plugin root and the path of spec-tool cannot be derived`)
   const CAP = `node "${pluginRoot}/scripts/capture.mjs"`

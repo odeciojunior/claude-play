@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, existsSync, mkdtempSync, cpSync, writeFileSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, cpSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -6014,6 +6014,169 @@ test('E123 CMD_CAP: a stale record that does not fit is left out with one concer
   const x = await staleRun({ rows: [huge], results: [ran(huge, 1)] });
   noStale(x, 'above the cap');
   assert.equal(x.r.results[0].concerns.filter((c) => c === 'run record: stale evidence left out, the command is above CMD_CAP; the next run reviews again').length, 1);
+});
+
+// ---- E123 T3: a resume with nothing new since the recorded external failure stops right after the setup.
+const RR_REAL = fileURLToPath(new URL('../../../scripts/run-record.mjs', import.meta.url));
+const STALE_AUTH = { authorizeExternal: ['E1:AC1', 'E1:AC2'] };
+const payloadOfFirstStop = (x) => stalePayload(logPrompt(x, 'E1:review-log-failed'));
+// The real run-record script on a temporary repository: records the payload, commits on the target what a stopped run
+// commits there (the blocked status and the run report), applies the extra step of a variant and reads the key.
+const realKey = (pay, between = () => {}) => {
+  const repo = mkdtempSync(join(tmpdir(), 'e123-resume-'));
+  try {
+    const dir = 'docs/plans/x-E1/';
+    const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
+    const commit = (subject, files = {}) => {
+      for (const [rel, body] of Object.entries(files)) {
+        mkdirSync(dirname(join(repo, rel)), { recursive: true });
+        writeFileSync(join(repo, rel), body);
+        git('add', '--', rel);
+      }
+      git('commit', '-q', '--allow-empty', '-m', subject);
+    };
+    git('init', '-q');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'user.name', 'T');
+    git('config', 'commit.gpgsign', 'false');
+    commit('base');
+    git('branch', pay.target);
+    git('checkout', '-q', '-b', pay.br);
+    const at = git('rev-parse', 'HEAD');
+    const sent = encodeURIComponent(JSON.stringify({ ...pay, headSha: at, targetTip: at })).replace(/'/g, '%27');
+    execFileSync(process.execPath, [RR_REAL, 'stale', repo, dir, 'E1', sent]);
+    const onTarget = (subject, files) => { git('checkout', '-q', pay.target); commit(subject, files); git('checkout', '-q', pay.br); };
+    onTarget('E1: status blocked', { [`${pay.roadmapDir}ROADMAP.md`]: 'blocked\n', 'docs/reports/2026-12-04-E1-run.md': 'run\n' });
+    between({ commit, onTarget, runFile: `${dir}run.json`, read: (rel) => readFileSync(join(repo, rel), 'utf8') });
+    return JSON.parse(execFileSync(process.execPath, [RR_REAL, 'key', repo, dir], { encoding: 'utf8' }));
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+};
+// The resume of the first stop. The setup answers with what the real key printed, moving only staleStop.tip to the
+// target head of the mock; edit changes the object before it is signed and copy what the agents return of it.
+const staleResume = async ({ first, between, edit = (o) => o, copy = (s) => s, args = STALE_AUTH, seed = SEED } = {}) => {
+  const stop = first || await staleRun();
+  const key = realKey(payloadOfFirstStop(stop), between);
+  const record = copy(signedOut(edit({ recorded: key.recorded, spec: SB, plan: B1, tree: 't1', version: REC_VER, ...(key.staleStop && { staleStop: { ...key.staleStop, tip: FULL('abc1234') } }) })));
+  const answers = (l) => (l === 'E1:setup' ? { ...recordedSetup(null)(l), nativeSpec: false, nativePlan: false, record }
+    : /^E1:record-key-r/.test(l) ? { exit: 0, stdout: record } : undefined);
+  const children = [];
+  const x = await exec({
+    cards: [card('E1', { acceptance: STALE_ROWS.map((p) => ({ id: p.ac, text: 'works' })) })], deliverables: ['E1'], config: { beforeEvidence: seed }, args,
+    over: both(answers, planRows(STALE_ROWS), evidence(GREEN, /^E1:evidence1/), evidence(GREEN, /^E1:evidence2/, 'a3'), syncOnly),
+    workflowOpts: { onCall: (c) => children.push(c) },
+  });
+  return { ...x, key, children: children.length };
+};
+const staleActions = (x) => x.r.operatorActions.filter((o) => o.kind === 'stale-evidence');
+const stoppedOnStale = (x) => {
+  assert.equal(x.r.results[0].merged, false);
+  assert.equal(x.r.results[0].failKind, 'externo', x.r.results[0].error);
+  assert.equal(x.r.results[0].error, 'stale evidence, see the action');
+  assert.equal(x.children, 0);
+  assert.ok(x.labels.includes('E1:setup'));
+  for (const l of x.labels) assert.ok(!/^E1:(spec|plan|t\d+:|progress|sync|final-|gates|regates|evidence|review-log)|status-blocked/.test(l), l);
+  assert.ok(!x.r.operatorActions.some((o) => o.kind === 'defect'));
+  const a = staleActions(x);
+  assert.equal(a.length, 1);
+  assert.equal(a[0].deliverable, 'E1');
+  assert.ok(a[0].what.includes(deploy), a[0].what);
+  assert.ok(a[0].doNow.includes('E1: external state refreshed') && a[0].doNow.includes('resumeWith'), a[0].doNow);
+  assert.deepEqual(a[0].resumeWith.deliverables, ['E1']);
+};
+const todayPath = (x) => {
+  assert.deepEqual(staleActions(x), []);
+  assert.equal(x.children, 1);
+  assert.ok(x.labels.includes('E1:final-1-r1'), x.labels.join(' '));
+  assert.ok(x.labels.some((l) => /^E1:gates1-/.test(l)) && x.labels.includes('E1:evidence1'), x.labels.join(' '));
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+};
+
+test('E123 retomada, controle: with nothing after the stop but the target records, the real key prints staleStop', async () => {
+  const key = realKey(payloadOfFirstStop(await staleRun()));
+  assert.ok(key.staleStop, JSON.stringify(key));
+});
+
+test('E123 AC1 retomada: without a note, the resume stops after the setup and asks to refresh the external state', async () => {
+  const x = await staleResume({ args: { authorizeExternal: ['E1:AC1'] } });
+  stoppedOnStale(x);
+});
+
+test('E123 AC1 retomada: the resumeWith of the defect action, without its unanswered note, stops the same way', async () => {
+  const first = await staleRun();
+  const { notes, ...args } = first.r.operatorActions.find((o) => o.kind === 'defect').resumeWith;
+  assert.deepEqual(notes, { E1: '<owner instruction>' });
+  // with the marker left in, the argument check of the workflow refuses the run before any call; SKILL.md has the session remove it
+  const unfilled = await staleResume({ first, args: { ...args, notes } });
+  assert.match(unfilled.r.error, /template text/);
+  assert.deepEqual(unfilled.labels, []);
+  stoppedOnStale(await staleResume({ first, args }));
+});
+
+test('E123 AC1 retomada: an authorization bound to the recorded fingerprint counts', async () => {
+  const first = await staleRun();
+  stoppedOnStale(await staleResume({ first, args: { authorizeExternal: [`E1:AC1@${payloadOfFirstStop(first).fp}`] } }));
+});
+
+test('E123 AC2 caminho de hoje: a new commit on the working branch', async () => {
+  const x = await staleResume({ between: ({ commit }) => commit('E1: external state refreshed') });
+  assert.equal(x.key.staleStop, undefined);
+  todayPath(x);
+});
+
+test('E123 AC2 caminho de hoje: the target tip gained a file outside the roadmap directory', async () => {
+  const x = await staleResume({ between: ({ onTarget }) => onTarget('docs: note', { 'docs/notes.md': 'n\n' }) });
+  assert.equal(x.key.staleStop, undefined);
+  todayPath(x);
+});
+
+test('E123 AC2 caminho de hoje: the record was made by another plugin version', async () => {
+  const x = await staleResume({ between: ({ commit, read, runFile }) => {
+    const run = JSON.parse(read(runFile));
+    run.stale.version = '0.0.1';
+    commit('E1: run record (stale)', { [runFile]: `${JSON.stringify(run)}\n` });
+  } });
+  assert.equal(x.key.staleStop, undefined);
+  todayPath(x);
+});
+
+test('E123 AC2 caminho de hoje: the staleStop tip is not the target head of this run', async () => {
+  todayPath(await staleResume({ edit: (o) => ({ ...o, staleStop: { ...o.staleStop, tip: FULL('def5678') } }) }));
+});
+
+test('E123 AC2 caminho de hoje: a real note of the owner for the deliverable', async () => {
+  todayPath(await staleResume({ args: { ...STALE_AUTH, notes: { E1: 'use the X adapter' } } }));
+});
+
+test('E123 AC2 caminho de hoje: the beforeEvidence of the configuration changed', async () => {
+  todayPath(await staleResume({ seed: ['npm run other'] }));
+});
+
+test('E123 AC2 caminho de hoje: a recorded row is no longer authorized, and the external hold of today appears', async () => {
+  const first = await staleRun();
+  for (const authorizeExternal of [[], ['E1:AC2'], ['E1:AC1@00000000', 'E1:AC2']]) {
+    const x = await staleResume({ first, args: { authorizeExternal } });
+    assert.deepEqual(staleActions(x), [], String(authorizeExternal));
+    assert.equal(x.children, 1);
+    assert.ok(ext(x.r).length > 0, JSON.stringify(x.r.operatorActions));
+  }
+});
+
+test('E123 AC2 caminho de hoje: the recorded run has no stale record', async () => {
+  todayPath(await staleResume({ edit: (o) => ({ ...o, recorded: { schema: 'run/1' } }) }));
+});
+
+test('E123 AC2 caminho de hoje: every copy of the key is corrupted, at the setup and in both rereads', async () => {
+  const x = await staleResume({ copy: miscopy });
+  assert.deepEqual(keyLabels(x.labels), ['E1:record-key-r1', 'E1:record-key-r2']);
+  todayPath(x);
+});
+
+test('E123 commit vazio na re-revisão: the resumed last task accepts one commit more in its range and merges without a fix round', async () => {
+  const oneMore = (l) => (/^E1:t1:(spec|quality)\d$/.test(l) ? { issues: [], headSha: 'c1', clean: true, commitsInRange: 2 } : undefined);
+  const x = await resumedRun(oneMore);
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  assert.ok(x.labels.includes('E1:t1:spec1') && x.labels.includes('E1:t1:quality1'), x.labels.join(' '));
+  assert.ok(!x.labels.some((l) => /^E1:t1:(impl|\w+-fix)/.test(l)), x.labels.join(' '));
 });
 
 // ---- E122 T5: the copy of run-record key is checked by its digest and, when it does not match, the read alone runs again.
