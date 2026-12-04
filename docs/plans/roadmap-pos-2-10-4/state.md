@@ -25,7 +25,7 @@ Estratégia v1.3 -- 2026-12-04
 | E117 | publicado | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580`, `82c1935a8e69` | - |
 | E118 | publicado | `29e6c7ec`, `82c1935a`, `5bcf6cb5` | - |
 | E119 | na-branch | `18193f28`, `11ec15e4`, `433c679e` | na release/pos-2.10.4; publica na 2.12.0 (E121) |
-| E120 | nao-iniciado | - | - |
+| E120 | executando | `d514ab70`, `e4876d4c` | implementar na branch, modo Agent |
 | E121 | nao-iniciado | - | - |
 | E122 | nao-iniciado | - | - |
 | E123 | nao-iniciado | - | - |
@@ -84,6 +84,7 @@ Estratégia v1.3 -- 2026-12-04
 | feat/pos-2-10-4-E116 | viva | E116 em execucao |
 | feat/pos-2-10-4-E119 | viva | so a spec, sem integrar antes da 2.11.0 |
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
+| feat/pos-2-10-4-E120 | viva | spec em escrita |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
