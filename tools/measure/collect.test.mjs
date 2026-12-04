@@ -184,7 +184,38 @@ test('free agent types, free workflow labels and a non-semver version never appe
     const label = `free:${hash8('acme-secret-label')}`;
     assert.deepEqual(Object.keys(run.roles).sort(), [`agent:free:${hash8('acme-secret-type')}`, 'agent:productivity-tools:task-reviewer', `other:${label}`].sort());
     assert.deepEqual(Object.keys(run.labels).sort(), ['', label]);
+    assert.equal(run.labels[''].role, 'mixed');
     assert.deepEqual(Object.keys(run.deliveries).sort(), ['-', 'E7']);
+  });
+});
+
+test('a ruled label stays literal only when every segment is an index or a plugin word', async () => {
+  await inTemp(async (dir) => {
+    const session = join(dir, 'root', 'p', sid(1));
+    jsonl(`${session}.jsonl`, [reply('msg_fab1')]);
+    const descriptions = [
+      'docs-acme-site', 'commit-acme', 'e7:merge-acme',
+      'e7:t1:spec-fix2', 'e7:final-verify-r1', 'e7:gates1:reread-g1', 'e7:status-spec-part2',
+    ];
+    descriptions.forEach((description, i) => {
+      const base = join(session, 'subagents', 'workflows', 'wf_fab01', `agent-afab0${i}`);
+      jsonl(`${base}.jsonl`, [reply(`msg_fab1${i}`)]);
+      put(`${base}.meta.json`, JSON.stringify({ description }));
+    });
+    const out = join(dir, 'out');
+    assert.equal(await main(['--root', join(dir, 'root'), '--out', out, '--prices', pricesFile]), 0);
+    const text = readFileSync(join(out, 'collect.json'), 'utf8');
+    assert.ok(!text.includes('acme'), text);
+    const roles = Object.fromEntries(Object.entries(JSON.parse(text).runs[0].labels).map(([label, g]) => [label, g.role]));
+    assert.deepEqual(roles, {
+      [`free:${hash8('docs-acme-site')}`]: 'docs',
+      [`free:${hash8('commit-acme')}`]: 'guards',
+      [`free:${hash8('merge-acme')}`]: 'merge',
+      't1:spec-fix2': 'task-fix',
+      'final-verify-r1': 'final-review',
+      'gates1:reread-g1': 'gates',
+      'status-spec-part2': 'status-record',
+    });
   });
 });
 
@@ -268,6 +299,46 @@ test('compareTotals fails when the number of runs differs', () => {
     assert.equal(r.ok, false);
     assert.ok(r.maxRelDiff >= 1);
   }
+});
+
+test('compareTotals measures costs below one dollar relatively', () => {
+  assert.equal(compare([sample(0.504)], [sample(0.5)]).ok, true);
+  const off = compare([sample(0.506)], [sample(0.5)]);
+  assert.equal(off.ok, false);
+  assert.ok(Math.abs(off.maxRelDiff - 0.012) < 1e-9);
+  assert.equal(compare([sample(0.001)], [sample(0)]).maxRelDiff, 1);
+});
+
+test('compareTotals fails without runs and on a run without any token on either side', () => {
+  assert.equal(compareTotals({ runs: [] }, { runs: [] }).ok, false);
+  const r = compare([sample(1), sample(null, 0)], [sample(1), sample(null, 0)]);
+  assert.equal(r.ok, false);
+  assert.ok(r.maxRelDiff >= 1);
+});
+
+test('an empty --root, a missing manifest session or a malformed manifest exits 2 and writes nothing', async () => {
+  await inTemp(async (dir) => {
+    const out = join(dir, 'out');
+    const manifest = (name, sessions) => {
+      const file = join(dir, name);
+      put(file, JSON.stringify({ attempts: [{ n: 1, sessions }] }));
+      return file;
+    };
+    const errors = [];
+    const { error } = console;
+    console.error = (...args) => errors.push(args.join(' '));
+    try {
+      assert.equal(await main(['--root', join(dir, 'no-root'), '--out', out, '--prices', pricesFile]), 2);
+      assert.equal(await runOn(out, '--runs', manifest('absent.json', [sid(1), sid(9)])), 2);
+      assert.equal(await runOn(out, '--runs', manifest('string.json', sid(1))), 2);
+      assert.equal(await runOn(out, '--runs', manifest('numbers.json', [1])), 2);
+    } finally {
+      console.error = error;
+    }
+    assert.ok(!existsSync(join(out, 'collect.json')));
+    assert.match(errors.join('\n'), /1 manifest session/);
+    assert.ok(!errors.join('\n').includes('00000000-0000'));
+  });
 });
 
 test('an unreadable --against file exits 2', async () => {

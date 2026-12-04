@@ -53,7 +53,7 @@ Formato de `collect.json` (`schema: "collect/1"`), um item por execução em `ru
 - `version`: a versão do plugin (R3) ou `null`;
 - `durationMs`: soma, por sessão, de último menos primeiro timestamp, como `session-metrics.mjs:325` e `:379`;
 - `totals.agents` e `totals.main`: `{ requests, tokens, cost }` com as mesmas definições do `total` e do `main` do `session-metrics.mjs` (`total` só agentes, `main` só a sessão orquestradora fora de `isSidechain`, `session-metrics.mjs:175-195` e `:307-308`); `totals.main.avgContext` é a média de `input + cacheWrite5m + cacheWrite1h + cacheRead` por requisição;
-- `roles.<papel>` e `labels.<rótulo>`: `{ role, agents, requests, tokens, cost, durationMs, firstRequest, pauses, findings }`. `durationMs` é a soma do vão de cada agente (R8 do relatório de 2026-11-30, pelo N01); `firstRequest` é `{ context, cacheRead, cacheWrite }` médios da primeira requisição dos agentes do grupo; `pauses` é `{ count, lossUsd }` pela R5; `findings` é `{ critical, important, minor, other }` somados ou `null` quando nenhum agente do grupo tem retorno estruturado;
+- `roles.<papel>` e `labels.<rótulo>`: `{ role, agents, requests, tokens, cost, durationMs, firstRequest, pauses, findings }`. `durationMs` é a soma do vão de cada agente (R8 do relatório de 2026-11-30, pelo N01); `firstRequest` é `{ context, cacheRead, cacheWrite }` médios da primeira requisição dos agentes do grupo; `pauses` é `{ count, lossUsd }` pela R5; `findings` é `{ critical, important, minor, other }` somados ou `null` quando nenhum agente do grupo tem retorno estruturado; agentes de papéis diferentes com o mesmo rótulo: `labels.<rótulo>.role` é `mixed`;
 - `deliveries.<Eid>`: `{ spawns, cost, durationMs }`, onde o id da entrega sai de `^e(\d+)\b` no rótulo bruto, sem diferença de maiúsculas (cobre `e108:` dos workflows e `E108 …` do modo Agent), em maiúscula; agentes sem prefixo caem em `deliveries["-"]`;
 - `unpriced`: famílias sem preço, como `session-metrics.mjs:385`.
 
@@ -65,7 +65,7 @@ Teste do leitor (`transcript-reader.test.mjs`, ao lado dele, rodado por `node --
 
 A verificação é humana, feita pelo orquestrador contra a cópia privada da 2.8.0, que fica fora do git. A spec prepara o caminho determinístico para isso:
 
-- `compareTotals(collected, metrics)` em `collect.mjs` casa as execuções por ordem (custo `null` dos dois lados conta como igual; `null` de um lado só dá `ok: false`) e, para `totals.agents` contra `total` e `totals.main` contra `main` do `metrics.json`, calcula a diferença relativa de cada tipo de token e do custo (`|a - b| / max(|b|, 1)`). Devolve `{ maxRelDiff, ok: maxRelDiff <= 0.01, rows }`, onde `rows` traz só os números, sem nomes de execução nem de sessão;
+- `compareTotals(collected, metrics)` em `collect.mjs` casa as execuções por ordem (custo `null` dos dois lados conta como igual; `null` de um lado só dá `ok: false`) e, para `totals.agents` contra `total` e `totals.main` contra `main` do `metrics.json`, calcula a diferença relativa de cada tipo de token e do custo (`|a - b| / |b|`, conforme a R9, que substituiu a fórmula anterior com piso de 1 no denominador); execução sem nenhum token dos dois lados, ou zero execuções, dá `ok: false`. Devolve `{ maxRelDiff, ok: maxRelDiff <= 0.01, rows }`, onde `rows` traz só os números, sem nomes de execução nem de sessão;
 - com `--against <metrics.json>`, a CLI imprime esse objeto em stdout e sai `0` com `ok` verdadeiro e `1` com falso;
 - o orquestrador roda `session-metrics.mjs` e `collect.mjs --against` sobre a mesma raiz e o mesmo agrupamento por execução, com `--out` fora do repositório, e registra no `log.md` só a linha `maxRelDiff` e o `ok`, sem caminho nem nome.
 
@@ -109,8 +109,8 @@ O teste do critério 1 cobre também `compareTotals` sobre a fixture (diferença
     {
       "id": "R2",
       "question": "Como emitir o rótulo do agente sem copiar texto livre da transcrição?",
-      "decision": "O rótulo normalizado sai como está só quando casa com ^[a-z0-9:_-]{1,40}$ e classifyRole o reconhece por uma regra da tabela de papéis; senão sai como free:<8 primeiros hex do sha256 do rótulo normalizado>, que conta agentes distintos sem expor o texto.",
-      "basis": "Os rótulos dos workflows do plugin são estruturados (t1:impl, spec-review1), mas descrições de agentes em modo Agent são texto livre e podem conter nomes de projeto; o card proíbe conteúdo de transcrição.",
+      "decision": "O rótulo normalizado sai como está só quando casa com ^[a-z0-9:_-]{1,40}$, quando classifyRole o reconhece por uma regra da tabela de papéis, e quando cada segmento separado por :, - ou _ é um índice (t<n>, e<n>, r<n>, g<n> ou número) ou uma palavra do vocabulário fechado dos rótulos do plugin, com dígitos finais opcionais. Senão sai free:<hash>.",
+      "basis": "Os rótulos dos workflows do plugin são estruturados (t1:impl, spec-review1), mas descrições de agentes em modo Agent são texto livre e podem conter nomes de projeto; o card proíbe conteúdo de transcrição. As regras por prefixo (^docs, ^merge, ^status-, exec:) casariam docs-<projeto>.",
       "alternative": "Emitir todo rótulo normalizado como está.",
       "costIfWrong": "low",
       "reversible": true,
@@ -182,6 +182,17 @@ O teste do critério 1 cobre também `compareTotals` sobre a fixture (diferença
       "reversible": true,
       "scope": "contract",
       "contradicts": null
+    },
+    {
+      "id": "R9",
+      "question": "Qual diferença relativa o critério 2 mede?",
+      "decision": "|a-b|/|b|. Valores iguais, null incluído, dão 0. Referência zero, ausente ou não finita diante de valor diferente dá 1.",
+      "basis": "O card exige até 1%, e o piso de 1 virava tolerância absoluta de US$ 0,01 para custo abaixo de US$ 1.",
+      "alternative": "Manter max(|b|,1).",
+      "costIfWrong": "low",
+      "reversible": true,
+      "scope": "local",
+      "contradicts": null
     }
   ],
   "needsPerson": [],
@@ -212,6 +223,16 @@ O teste do critério 1 cobre também `compareTotals` sobre a fixture (diferença
       "id": "C5",
       "input": "Revisor sem retorno estruturado.",
       "expected": "findings é null para ele, não zero."
+    },
+    {
+      "id": "C6",
+      "input": "--root sem sessão ou sessão do manifesto ausente.",
+      "expected": "Saída 2, nada gravado."
+    },
+    {
+      "id": "C7",
+      "input": "Agentes de papéis diferentes com o mesmo rótulo.",
+      "expected": "labels.<rótulo>.role é mixed."
     }
   ]
 }
