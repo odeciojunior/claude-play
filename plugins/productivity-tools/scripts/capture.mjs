@@ -5,6 +5,7 @@
 // Uso: node capture.mjs run --nonce <n> --task <id> [--cwd <dir>] [--tests] [--brief] (-- <programa> [args...] | --bash "<string>")
 //        --brief: a linha impressa omite tail e tailCut (com --tests, failedNames e cortado como sem --brief, com tail vazio); o digest assina o objeto impresso. cmdDigest nao depende dos flags.
 //        Grava tambem <seq>-line.json, a linha assinada identica a impressa, ao lado de <seq>-stdout.txt.
+//        A linha traz treeHash (hash da arvore de trabalho, igual antes e depois do comando; null se mudou ou nao deu para ler) e durationMs (so o comando).
 //      node capture.mjs line --nonce <n> --task <id> [--cwd <dir>]
 //        Reimprime em forma brief a linha gravada, sem rodar comando: le os *-line.json de pt-evidence/<task>, descarta os que nao parseiam,
 //        de digest errado ou com outro nonce, e do de maior seq imprime o objeto sem digest, tail e tailCut, assinado de novo (exit 0).
@@ -40,6 +41,7 @@
 // Sai com o exit do comando; sai com 2 e imprime {"tool":"capture","error":...} se o uso ou o ambiente estiver errado.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -338,6 +340,35 @@ function gitOut(args) {
   return r.error || r.status !== 0 ? null : r.stdout.trim();
 }
 
+// Hash da arvore de trabalho (rastreados e nao ignorados) por um indice temporario copiado do real, que fica intocado.
+// Qualquer falha devolve null: a captura nunca deixa de sair por causa do hash.
+function treeHashOf(cwd, env) {
+  let scratch = null;
+  try {
+    const git = (args, extra = {}) => {
+      const r = spawnSync('git', args, { cwd, env: { ...env, ...extra }, encoding: 'utf8', maxBuffer: MAX_BUFFER, windowsHide: true });
+      if (r.error || r.status !== 0) throw new Error(`git ${args[0]}`);
+      return r.stdout.trim();
+    };
+    const real = path.resolve(cwd, git(['rev-parse', '--git-path', 'index']));
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'capture-index-'));
+    const index = path.join(scratch, 'index');
+    if (fs.existsSync(real)) {
+      // A copia reaproveita o cache de stat. A data recuada impede que o git tome por limpo um
+      // arquivo alterado no mesmo instante em que o indice real foi gravado.
+      fs.copyFileSync(real, index);
+      const seconds = Math.floor(fs.statSync(real).mtimeMs / 1000) - 1;
+      fs.utimesSync(index, seconds, seconds);
+    }
+    git(['add', '-A'], { GIT_INDEX_FILE: index });
+    return git(['write-tree'], { GIT_INDEX_FILE: index });
+  } catch {
+    return null;
+  } finally {
+    try { if (scratch) fs.rmSync(scratch, { recursive: true, force: true }); } catch { /* segue */ }
+  }
+}
+
 function findBash(platform, env) {
   if (env.PT_BASH) return env.PT_BASH;
   if (platform !== 'win32') return 'bash';
@@ -560,7 +591,11 @@ export function runCapture(argv, { platform = process.platform, env = process.en
       : spawnPlan(opts.program, { platform, env: childEnv });
     const evidence = path.join(gitDir, 'pt-evidence');
     sweep(evidence, now() - KEEP_MS, true);
+    const treeBefore = treeHashOf(cwd, env);
+    const startedAt = now();
     const r = spawnSync(file, args, { cwd, env: childEnv, shell: false, windowsVerbatimArguments, maxBuffer: MAX_BUFFER, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const durationMs = Math.max(0, Math.round(now() - startedAt));
+    const treeHash = treeBefore !== null && treeHashOf(cwd, env) === treeBefore ? treeBefore : null;
     const requested = opts.bash !== null ? file : opts.program[0];
     if (r.error && r.error.code === 'ENOENT') throw new UsageError(`programa não encontrado: ${requested}`);
     const notFound = notFoundError(requested, { platform, bash: opts.bash !== null, status: r.status });
@@ -575,6 +610,8 @@ export function runCapture(argv, { platform = process.platform, env = process.en
       task: opts.task,
       cmdDigest: commandDigest(cmd),
       exit,
+      treeHash,
+      durationMs,
       bytes: stdout.length,
       sha256: sha256Of(stdout),
       lines: countLines(stdout),

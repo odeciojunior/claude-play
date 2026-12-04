@@ -371,6 +371,7 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
     tasks.forEach((t, i) => {
       for (const d of t.deps) {
         if (d < 1 || d > tasks.length) err('dep-unknown', `T${i + 1}`, `depende de T${d}, que não existe`);
+        else if (d > i + 1) err('dep-forward', `T${i + 1}`, `depende de T${d}, de número maior; renumere as tarefas para que toda dependência aponte para uma tarefa anterior`);
       }
     });
     for (const cyc of findCycles(tasks)) {

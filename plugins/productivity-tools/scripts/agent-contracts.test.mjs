@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -92,6 +92,14 @@ test('E46 AC2: spec-author and plan-author say what gate is and when it is requi
       'read the gate names in `release.config.json`',
     ]) assert.ok(t.includes(p), `${n}: ${p}`);
   }
+});
+
+test('E114 AC1: plan-author numera as tarefas para que deps só cite número menor', () => {
+  const t = read('plan-author.md');
+  const line = t.split('\n').find((l) => l.includes('every `deps` cites only lower-numbered tasks'));
+  assert.ok(line, 'every `deps` cites only lower-numbered tasks');
+  assert.ok(line.includes('in `adopt` mode, reorder the old steps'));
+  assert.ok(line.includes('`## Adoção`'));
 });
 
 test('spec-author and plan-author never search the plugin folder and edit only with Edit or Write (DEC-052)', () => {
@@ -209,5 +217,58 @@ test('no agent file writes the copy limit as a bare digit run or the forbidden w
     const t = read(n);
     assert.doesNotMatch(t, /\b3500\b/, n);
     assert.doesNotMatch(t, /superpowers/i, n);
+  }
+});
+
+test('E110 AC2: task-reviewer confia na captura de arvore igual e a retomada reexecuta', () => {
+  const s = section('task-reviewer.md', '## Rules for every mode', '## Reading a range');
+  const trusted = s.indexOf('- Trusted capture:');
+  const rerun = s.indexOf("- Re-run the implementer's checks you doubt");
+  const resumed = s.indexOf('- Resumed task (the summary says it was resumed from a previous run)');
+  assert.ok(trusted >= 0 && trusted < rerun && rerun < resumed, `${trusted} ${rerun} ${resumed}`);
+  const rule = s.slice(trusted, rerun);
+  for (const p of [
+    'treeHash',
+    '<seq>-line.json',
+    'rev-parse <headSha>^{tree}',
+    'at least one test executed',
+    're-run only the narrow check',
+    'which always re-runs',
+  ]) assert.ok(rule.includes(p), p);
+  const t = read('task-reviewer.md');
+  assert.ok(!t.includes('pt-evidence'));
+  assert.ok(!t.includes('absolute-git-dir'));
+});
+
+test('E110 revisao final: a linha de captura so vale pela checagem com o mesmo exit e a saida do comando relatado', () => {
+  const s = section('task-reviewer.md', '## Rules for every mode', '## Reading a range');
+  assert.ok(s.includes('- A capture line stands for its check only when the `exit` of its `<seq>-line.json` is the exit shown for the check and the file at its `path` is the output of the reported command (the tests of the reported test file or test names appear in it); otherwise the re-run rule applies.\n- Trusted capture:'));
+});
+
+test('E110 revisao final: implementer diz onde vai o redirect com e sem a linha CAPTURE', () => {
+  const s = section('implementer.md', '## Working directory', '## Choosing the mode');
+  assert.ok(s.includes('- Without a `CAPTURE:` line, `command` reports the string with the redirect. With it, the redirect goes after the whole capture call, never inside `--bash "<command>"` (the capture already gives the command no input), and `checks[].command` stays the inner command, without the redirect, identical in the red and the green round.'));
+  assert.ok(!s.includes('- `command` reports the string with the redirect.'));
+});
+
+test('E110 AC2: implementer roda o teste direcionado no vermelho-verde e a suite completa uma vez', () => {
+  assert.ok(section('implementer.md', '## Implementation mode', '## Fix mode')
+    .includes('- In the red-green cycle run only the targeted test of the task (its test file or test name), red and green with the identical command; run the full suite once, after the last change, through the `CAPTURE:` line when the prompt has one.'));
+});
+
+const STDIN_RULE = '- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`, or wrap a compound command as `{ ...; } < /dev/null`), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. A throwaway script or helper file that is not one of the task\'s files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.';
+
+test('E110 AC3: os agentes com Bash trazem a regra de stdin', () => {
+  const withBash = readdirSync(join(here, '..', 'agents'))
+    .filter((n) => n.endsWith('.md'))
+    .filter((n) => /^tools:.*\bBash\b/m.test(read(n).match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? ''));
+  for (const n of ['implementer.md', 'task-reviewer.md', 'final-reviewer.md', 'script-runner.md', 'test-integrity.md', 'spec-author.md', 'plan-author.md']) {
+    assert.ok(withBash.includes(n), n);
+  }
+  for (const n of withBash) {
+    assert.equal(read(n).split(STDIN_RULE).length - 1, 1, n);
+  }
+  for (const n of ['script-runner.md', 'test-integrity.md']) {
+    assert.ok(read(n).includes('except the stdin redirect of the rule below'), n);
   }
 });

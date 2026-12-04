@@ -3,6 +3,24 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E104 | Lote pago fechado: 3 validas, US$ 12,254656 de 18, sobras 0, lote-gate fechar (exit 3); copia do token apagada e worktree da tag removida | `e08340c8` |
+| 2026-12-04 | E113 | Plano do E113 aprovado pelo delegado opus com ajustes aplicados | `e75f9634` |
+| 2026-12-04 | E111 | Plano do E111 aprovado pelo delegado opus com ajustes aplicados | `e75f9634` |
+| 2026-12-04 | E109 | E109 integrado; revisão final sem bloqueio; AC2 passou no teste de comportamento e reteste; a linha Heavy diverge da letra do desenho (as duas lentes substituem lens: all) | `2d5f232c` |
+| 2026-12-04 | E109 | strategy v1.1: nível do E109 no card | `docs/plans/2026-12-04-roadmap-pos-2-10-4.md` |
+| 2026-12-04 | E115 | Plano do E115 aprovado pelo delegado opus com ajustes aplicados | `9818e2b9` |
+| 2026-12-04 | E111 | Specs E111, E113 e E115 aprovadas pelo delegado opus com ajustes aplicados; E111 H1 fica sem bloqueio (sonda no Git Bash do Windows com a pessoa) | `9ee299f4` |
+| 2026-12-04 | E109 | Plano do E109 aprovado pelo delegado opus com ajustes aplicados; ele aprova a revisão v1.1 da estratégia (linha do nível no card) depois do merge | `6d052f45` |
+| 2026-12-04 | E110 | E110 merged into release/pos-2.10.4; pre-merge ok, G2-G7 verdes (G7 3222/3214/0/8), reuse true; revisão final opus achou 2 defeitos nos contratos dos agentes, corrigidos em 27dc9623 | `ef79c784` |
+| 2026-12-04 | E114 | E114 merged into release/pos-2.10.4; pre-merge ok, G2-G7 verdes (G7 3213/3205/0/8), reuse true; revisão passou sem achado bloqueante | `d01dcf40` |
+| 2026-12-04 | E108 | Revisão achou F1 (--against ok sem nada lido) e F2-F4; delegado opus mandou aplicar os quatro, com desvio R9 (diferença relativa \|a-b\|/\|b\|) | `ae110f58` |
+| 2026-12-04 | E108 | E108 merged into release/pos-2.10.4; pre-merge ok, G2-G7 verdes (G7 3204/3196/0/8), reuse true. Critério 2 sobre a execução 2.8.0 guardada: maxRelDiff 0, ok true | `5a77a9b7` |
+| 2026-12-04 | E110 | Plano do E110 aprovado com ajustes aplicados; E108, E110 e E114 em execução em worktrees próprias | `9de5e6d5` |
+| 2026-12-04 | E108 | Planos do E108 e do E114 revisados pelo delegado opus (aprovados com ajustes), ajustes aplicados; execução iniciada | `71017e75` |
+| 2026-12-04 | E109 | Spec E109 aprovada pelo delegado opus com 4 ajustes aplicados; H1 (esforço do revisor no Leve) fica com a pessoa, contorno: esforço alto | `71fde01f` |
+| 2026-12-04 | E108 | Specs E108, E110 e E114 aprovadas pelo delegado opus com ajustes aplicados; spec-tool 0 erros. Os três rodam em paralelo; integração E108, E114, E110, E109 | `98432f11` |
+| 2026-12-04 | E104 | E104 tarefas 7 e 8: superpowers 7.0.0 bb92a777 na configuração descartável; roteiro sem custo 15/15 verde (tools 677/675/0/2); lote pago iniciado sob a DEC-031 | `cea1ff05` |
+| 2026-12-04 | E104 | E104 Parte 1 (tarefas 1-6, tools/measure) merged into release/pos-2.10.4; pre-merge ok, G2-G7 verdes (G7 3175/3167/0/8), reuse true; revisão achou F1 e F2 (bloqueantes), F3, F5, F6 e F7, todos corrigidos. Faltam as tarefas 7-9 (superpowers fixo, roteiro sem custo, lote pago) | `6a9ff9da` |
 | 2026-12-04 | E117 | E117 merged into release/pos-2.10.4; pre-merge ok, G2-G7 verdes (G7 3150/3142/0/8), reuse true; smoke AC1 exit 0; revisão da tarefa passou com um achado menor (comando de versão que falha escrevendo em stdout não vira erro) | `de695580` |
 | 2026-12-04 | E103 | pendência retirada: (executor) Conferir os testes pulados em cada ambiente (ver a linha de base dos gates) e regravar as linhas de base depois do primeiro card | `e3e07de6` |
 | 2026-12-04 | E103 | Linhas de base pós-E103: G1 3142 testes, 3135 pass, 0 fail, 7 skipped, 42 s; G2 58 OK; G7 3134 pass, 8 pulados, 41 s; G8 3140 pass, 2 skipped, 296 s. 1ª rodada do G8 deu EADDRINUSE com testes do WSL em paralelo | `d110d4446ad99430e1affad0edcd83242e0b9ee8` |
