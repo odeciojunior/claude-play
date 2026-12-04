@@ -320,6 +320,41 @@ test('E103: no non-test file of the plugin mentions agy, antigravity or run_work
   assert.equal(readme.slice(start + 1, end).filter((l) => l.trim() !== '').length, 2);
 });
 
+// E109: a secao de modo Agent so cita agentes deste plugin.
+test('E109: the Agent mode section of operator.md cites only this plugin\'s agents', () => {
+  const lines = read('skills/roadmap-release/references/operator.md').split('\n');
+  const start = lines.indexOf('## Agent mode and the integration queue');
+  assert.ok(start >= 0, 'operator.md sem a secao de modo Agent');
+  const next = lines.findIndex((l, i) => i > start && l.startsWith('## '));
+  const section = lines.slice(start, next < 0 ? lines.length : next);
+
+  assert.ok(section.includes('### Levels'), 'falta a subsecao ### Levels');
+  for (const level of ['Light', 'Standard', 'Heavy', 'Release']) {
+    assert.ok(section.some((l) => l.startsWith(`| ${level} |`)), `falta a linha do nivel ${level}`);
+  }
+
+  const spans = section.flatMap((l) => [...l.matchAll(/`([^`]*)`/g)].map((m) => m[1]));
+  const refs = spans.flatMap((s) => [...s.matchAll(/(?<![\w<>:-])([a-z][a-z0-9-]*):([a-z][a-z0-9-]*)(?![\w<>:-])/g)]);
+  assert.ok(refs.length > 0, 'nenhuma referencia <namespace>:<nome> na secao');
+  assert.deepEqual(refs.filter((m) => m[1] !== 'productivity-tools').map((m) => m[0]), []);
+  assert.deepEqual(refs.map((m) => m[2]).filter((n) => !existsSync(join(PLUGIN, 'agents', `${n}.md`))), []);
+
+  assert.deepEqual(section.filter((l) => /superpowers|npm install|\bnpx |pip install/i.test(l)), []);
+  assert.ok(!section.join('\n').replaceAll('never `general-purpose`', '').includes('general-purpose'),
+    'general-purpose citado fora da proibicao');
+
+  const levels = section.indexOf('### Levels');
+  const rules = section.indexOf('### Rules for every level');
+  const pipeline = section.indexOf('### Two-card pipeline');
+  assert.ok(rules > levels, 'falta ### Rules for every level depois de ### Levels');
+  assert.ok(pipeline > rules, 'falta ### Two-card pipeline depois de ### Rules for every level');
+  for (const agent of ['spec-author', 'plan-author', 'implementer', 'task-reviewer', 'final-reviewer']) {
+    assert.ok(refs.some((m) => m[2] === agent), `falta o agente productivity-tools:${agent}`);
+  }
+  assert.ok(section.join('\n').includes('never `general-purpose`'), 'falta a proibicao de general-purpose');
+  assert.ok(section.join('\n').includes('CAPTURE:'), 'falta a linha CAPTURE:');
+});
+
 // T11: lint limpo.
 const REPO = join(PLUGIN, '..', '..');
 
