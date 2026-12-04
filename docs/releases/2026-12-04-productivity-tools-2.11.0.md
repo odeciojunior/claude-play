@@ -78,6 +78,10 @@ Entrega os cards **E103** e **E108** a **E117** do roadmap pós-2.10.4 e as corr
 
 - Nenhum lote pago mediu a 2.11.0, e esta nota não promete economia de custo ou de tempo. A [linha de base da 2.10.4](../reports/2026-12-04-E104-linha-de-base-2-10-4.md) foi medida antes dela.
 
+## Como voltar (volta 2.11.1)
+
+Prefira corrigir adiante numa `2.11.x`. Em último caso há a branch `volta/productivity-tools-2.11.1`, com o conteúdo da 2.10.4 numerado 2.11.1; publicá-la pede autorização explícita do dono. Depois de publicada, atualize com os mesmos comandos acima. Ao voltar, o porte para o Antigravity retorna, o `plan-tool` volta a aceitar dependência para tarefa posterior, o preflight deixa de testar `flock` e `jq` e somem o `explain`, a lista de autorizações antes do run e o `--wait-max` do `capture.mjs`.
+
 ## Limites conhecidos
 
 - A espera em fatias ainda não foi sondada no Git Bash do Windows; no Windows o `run` bloqueia como antes.
