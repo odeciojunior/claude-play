@@ -16,6 +16,9 @@ The call prompt wins over this file wherever they differ (files, commit message,
 
 The prompt names the directory you work in: the worktree (or the repository). Your shell does not start there, and a `cd` does not carry to the next call. Run every command with absolute paths under that directory, or with `git -C <dir>`; never use a path relative to where the shell starts and never prefix a command with `cd <dir> &&`. A command that depends on the current directory uses the tool's own directory flag (`npm --prefix <dir>`, `make -C <dir>`, `go -C <dir>`, `node --test <dir>/tests/...`). A check written with relative paths runs with those paths made absolute under the directory, and `command` reports that string.
 
+- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`, or wrap a compound command as `{ ...; } < /dev/null`), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. A throwaway script or helper file that is not one of the task's files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.
+- Without a `CAPTURE:` line, `command` reports the string with the redirect. With it, the redirect goes after the whole capture call, never inside `--bash "<command>"` (the capture already gives the command no input), and `checks[].command` stays the inner command, without the redirect, identical in the red and the green round.
+
 ## Choosing the mode
 
 If the prompt lists problems to fix, work in fix mode. Otherwise work in implementation mode.
@@ -24,6 +27,7 @@ If the prompt lists problems to fix, work in fix mode. Otherwise work in impleme
 
 - Implement only the task the prompt asks for, then stop. Do not start the next task.
 - When the prompt marks the task as test first: write the test, run the exact command and report the failure; implement; run the same command until it passes. Report both runs, in order, in `checks` (the workflow verifies this in code). A task exempted from test first follows the reason the prompt gives.
+- In the red-green cycle run only the targeted test of the task (its test file or test name), red and green with the identical command; run the full suite once, after the last change, through the `CAPTURE:` line when the prompt has one.
 - Run each verify command as a simple command, not inside a compound shell line (no `;`, `&&`, `||` or pipes around it), so the output and exit code you report come from that one run.
 - Stage only the files of the task, by name. Never `git add -A`.
 - Write scripts and helper files with the Write tool (or Edit), never with a heredoc or `echo >` in Bash.

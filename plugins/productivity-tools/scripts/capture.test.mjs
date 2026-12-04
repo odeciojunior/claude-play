@@ -814,8 +814,9 @@ test('run --brief: sem tail e tailCut, digest confere pela regra do workflow e c
     assert.equal(ob.exit, 0);
     assert.ok(digestOk(ob));
     assert.equal(checkCapture(brief.stdout, { nonce: 'B1', cmdDigest: commandDigest({ argv: gen }) }).ok, true);
-    const { tail, tailCut, digest, path: p1, stderrPath: e1, ...rest } = op;
-    const { digest: d2, path: p2, stderrPath: e2, ...restBrief } = ob;
+    const { tail, tailCut, digest, path: p1, stderrPath: e1, durationMs: ms1, ...rest } = op;
+    const { digest: d2, path: p2, stderrPath: e2, durationMs: ms2, ...restBrief } = ob;
+    for (const ms of [ms1, ms2]) assert.ok(Number.isInteger(ms) && ms >= 0, String(ms));
     assert.notEqual(digest, d2);
     assert.deepEqual(restBrief, rest);
   });
@@ -1547,5 +1548,100 @@ test('E96: too many names are cut to fit the copy limit, removed first and remov
     assert.equal(o.removedReview[0], 'revisao-com-nome-bem-comprido-0000-final.txt');
     assert.ok(digestOk(o));
     assert.deepEqual(fs.readdirSync(path.join(repo, '.pt-review')), ['.gitignore']);
+  });
+});
+
+// Arvore de trabalho calculada pelo proprio teste: indice temporario vazio, add -A e write-tree.
+function expectedTree(repo) {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'capture-tree-'));
+  try {
+    const env = { ...cleanEnv(), GIT_INDEX_FILE: path.join(scratch, 'index') };
+    const git = (...args) => {
+      const r = spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', env });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    git('add', '-A');
+    return git('write-tree');
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+function treeRun(repo, nonce, script, ...args) {
+  const r = runCli(['run', '--nonce', nonce, '--task', 'E110-T1', '--cwd', fwd(repo), '--', 'node', '-e', script, ...args]);
+  const o = JSON.parse(r.stdout);
+  assert.ok(digestOk(o), r.stdout);
+  return { r, o };
+}
+
+const savedLine = (o) => JSON.parse(fs.readFileSync(o.path.replace(/-stdout\.txt$/, '-line.json'), 'utf8'));
+
+test('E110 AC1: treeHash e o da arvore intocada, na linha impressa, na gravada e na de line', () => {
+  withRepo((repo) => {
+    fs.writeFileSync(path.join(repo, 'no-indice.txt'), 'a\n');
+    const added = spawnSync('git', ['-C', repo, 'add', 'no-indice.txt'], { encoding: 'utf8' });
+    assert.equal(added.status, 0, added.stderr);
+    fs.writeFileSync(path.join(repo, 'solto.txt'), 'b\n');
+    fs.mkdirSync(path.join(repo, '.pt-review'));
+    fs.writeFileSync(path.join(repo, '.pt-review', '.gitignore'), '*\n');
+    const tree = expectedTree(repo);
+    const indexBefore = fs.readFileSync(path.join(repo, '.git', 'index'));
+    const scripts = [
+      'process.exit(Number(process.argv[1]))',
+      "require('fs').writeFileSync('.pt-review/rascunho-' + process.argv[1] + '.txt', 'x'); process.exit(Number(process.argv[1]))",
+    ];
+    let k = 0;
+    for (const script of scripts) {
+      for (const exit of [0, 3]) {
+        const nonce = `TH${k++}`;
+        const { r, o } = treeRun(repo, nonce, script, String(exit));
+        assert.deepEqual([r.code, o.exit], [exit, exit]);
+        assert.equal(o.treeHash, tree);
+        assert.equal(savedLine(o).treeHash, tree);
+        const again = JSON.parse(runCli(['line', '--nonce', nonce, '--task', 'E110-T1', '--cwd', fwd(repo)]).stdout);
+        assert.equal(again.treeHash, tree);
+        assert.equal(again.durationMs, o.durationMs);
+        assert.ok(digestOk(again));
+      }
+    }
+    assert.deepEqual(fs.readFileSync(path.join(repo, '.git', 'index')), indexBefore);
+  });
+});
+
+test('E110 AC1: treeHash nulo quando o comando grava arquivo nao ignorado', () => {
+  withRepo((repo) => {
+    for (const exit of [0, 3]) {
+      const { r, o } = treeRun(repo, `TD${exit}`, "require('fs').writeFileSync(process.argv[1], 'x'); process.exit(Number(process.argv[2]))", `novo-${exit}.txt`, String(exit));
+      assert.deepEqual([r.code, o.exit], [exit, exit]);
+      assert.equal(o.treeHash, null);
+      assert.equal(savedLine(o).treeHash, null);
+    }
+  });
+});
+
+test('E110 AC1: treeHash nulo com o indice real corrompido', () => {
+  withRepo((repo) => {
+    fs.writeFileSync(path.join(repo, '.git', 'index'), 'isto nao e um indice do git');
+    for (const exit of [0, 3]) {
+      const { r, o } = treeRun(repo, `TC${exit}`, 'process.exit(Number(process.argv[1]))', String(exit));
+      assert.deepEqual([r.code, o.exit], [exit, exit]);
+      assert.equal(o.treeHash, null);
+      assert.equal(savedLine(o).treeHash, null);
+    }
+  });
+});
+
+test('E110 AC1: durationMs mede so o comando com o now injetado', () => {
+  withRepo((repo) => {
+    const times = [1000, 5000, 5750];
+    let calls = 0;
+    const res = runCapture(['run', '--nonce', 'DU', '--task', 'E110-T1', '--cwd', fwd(repo), '--', 'node', '-e', '1'], { env: cleanEnv(), now: () => times[calls++] });
+    const o = JSON.parse(res.line);
+    assert.equal(res.code, 0, res.line);
+    assert.equal(o.durationMs, 750);
+    assert.equal(calls, 3);
+    assert.ok(digestOk(o));
+    assert.equal(savedLine(o).durationMs, 750);
   });
 });
