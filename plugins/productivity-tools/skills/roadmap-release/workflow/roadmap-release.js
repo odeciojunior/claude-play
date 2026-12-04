@@ -969,8 +969,22 @@ function parseCli(s) {
 }
 // CLI verb of a command `node "<cli>" <verb> ...`; the cli path may contain spaces.
 function cliVerb(c) { const m = /^node "[^"]*" (\S+)/.exec(String(c == null ? "" : c)); return m ? m[1] : "" }
+// { errors, errorCodes } of the checker in a read-back; null without a read-back or a numeric errors.
+function checkerOf(read) {
+  const c = parseCli(read && read.brief)?.result?.checker
+  return c && typeof c.errors === 'number' ? { errors: c.errors, errorCodes: Array.isArray(c.errorCodes) ? c.errorCodes : [] } : null
+}
+// Failure of a checker against the baseline, or '': only a higher count or a code outside it is new (a cut code list: the count and the visible codes); no baseline: any error.
+function checkerFailure(checker, base) {
+  if (!(checker.errors > 0)) return ''
+  const head = `checker reports ${checker.errors} error(s)`
+  if (!base) return head
+  const fresh = (checker.errorCodes || []).filter(c => !base.errorCodes.includes(c))
+  if (!fresh.length && checker.errors <= base.errors) return ''
+  return `${head}, baseline ${base.errors}${fresh.length ? `; new code(s): ${fresh.join(', ')}` : ''}`
+}
 // Verdict of a record from the raw outputs only: never reads statusWritten, details or any sentence of the agent.
-function recordVerdict({ expected, results, read, E, word, piece, blockedStatus }) {
+function recordVerdict({ expected, results, read, E, word, piece, blockedStatus, checkerBase }) {
   const failures = []
   const decisionIds = []
   const res = results || {}
@@ -1023,7 +1037,7 @@ function recordVerdict({ expected, results, read, E, word, piece, blockedStatus 
   const checker = brief && brief.result && brief.result.checker
   if (!brief) failures.push('reread brief --json is missing or is not JSON of the CLI')
   else if (!checker || typeof checker.errors !== 'number') failures.push('reread brief --json has no numeric result.checker.errors')
-  else if (checker.errors > 0) failures.push(`checker reports ${checker.errors} error(s)`)
+  else if (checkerFailure(checker, checkerBase)) failures.push(checkerFailure(checker, checkerBase))
   const changedIds = decisionIds.filter(d => d.changed).map(d => d.id)
   const pend = parseCli(rd.pendingDecisions)
   const list = pend && pend.result && Array.isArray(pend.result.decisions) ? pend.result.decisions.map(d => d && d.id) : null
@@ -1984,6 +1998,7 @@ const lastWord = new Map(disc.cards.map(c => {
   return [c.id, sg ? sg.status : '']
 }))
 const CHECKERS = {}  // E -> result.checker of the last brief --json read by the docs stage
+let CHECK_BASE = null  // checker of the first valid record read-back of this invocation, never updated: the tracker refuses a new error per write
 const numbered = list => list.map((c, i) => (i + 1) + '. ' + c).join('\n')
 // Records one status of deliverable E through the tracker CLI; the verdict is computed over raw outputs only.
 // extra = { rulings?: spec rulings (the only source of recorded decisions), pending?, inflight?: { add|remove, note }, reason?, source? }.
@@ -2036,8 +2051,9 @@ const recordStatus = (E, status, refs, extra) => mergeLock(async () => {
   }
   const read = await readBack(E, `${E}:status-${status}-read`, 'Plan', INTWT, absFolder, piece)
   CHECKERS[E] = parseCli(read?.brief)?.result?.checker || CHECKERS[E]
+  CHECK_BASE = CHECK_BASE || checkerOf(read)
   if (!results || !read) { holdUnconfirmed(E, x, []); return { ok: false, failures: [!results ? 'null record agent' : 'null re-read agent'], head: null, cuts: rc.cuts } }
-  const v = recordVerdict({ expected: rc.commands, results, read, E, word: status, piece, blockedStatus: STATUSES.blocked })
+  const v = recordVerdict({ expected: rc.commands, results, read, E, word: status, piece, blockedStatus: STATUSES.blocked, checkerBase: CHECK_BASE })
   const failures = rc.commands.length ? v.failures : v.failures.filter(f => f !== 'the record agent ran no command')
   const ok = failures.length === 0
   if (ok) {
@@ -2261,7 +2277,7 @@ ${BASH_ONLY}`,
       meas = rd && mm ? { ...rd, measureOk: mm.measureOk, measureDetails: mm.measureDetails } : null
       if (docs && meas) {
         const maybeSet = new Set(docsMaybe)
-        verdict = recordVerdict({ expected: cmds, results: { error: docs.error, runs: (docs.runs || []).filter(r => !(r && maybeSet.has(r.command) && !cmds.includes(r.command))) }, read: { status: meas.status, brief: meas.brief, pendingDecisions: meas.pendingDecisions, head: meas.head, porcelain: '', exits: meas.exits }, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedStatus: STATUSES.blocked })
+        verdict = recordVerdict({ expected: cmds, results: { error: docs.error, runs: (docs.runs || []).filter(r => !(r && maybeSet.has(r.command) && !cmds.includes(r.command))) }, read: { status: meas.status, brief: meas.brief, pendingDecisions: meas.pendingDecisions, head: meas.head, porcelain: '', exits: meas.exits }, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedStatus: STATUSES.blocked, checkerBase: CHECK_BASE })
         if (!cmds.length) verdict.failures = verdict.failures.filter(f => f !== 'the record agent ran no command')
         verdict.ok = verdict.failures.length === 0
         const bc = parseCli(meas.brief)

@@ -3255,7 +3255,7 @@ test('recordCommands: bloqueio que afeta outros entregáveis é erro de fechamen
 // ---- recordVerdict
 const okOut = (command, result = {}, changed = ['state.md']) => JSON.stringify({ tool: 'roadmap', command, folder: 'f', changed, result, errors: [], warnings: [], summary: { errors: 0, warnings: 0, exitCode: 0 } });
 const panelOut = (word, { label = '', note = '' } = {}) => okOut('status', { panel: [{ id: 'E1', segments: [{ label, word, position: 3, note }], evidence: '', next: '' }] }, []);
-const briefOut = (errors = 0) => okOut('brief', { checker: { errors, warnings: 0, stale: false } }, []);
+const briefOut = (errors = 0, errorCodes) => okOut('brief', { checker: { errors, warnings: 0, stale: false, ...(errorCodes ? { errorCodes } : {}) } }, []);
 const pendOut = (ids) => okOut('pending-decisions', { decisions: ids.map((id) => ({ id })) }, []);
 const VX = () => {
   const expected = PU.recordCommands({ ...RC, decisions: [{ text: 'Usar X.', scope: 'local' }] }).commands;
@@ -3905,6 +3905,83 @@ test('recordVerdict: reprova worktree sujo na releitura (o agente não comitou)'
   const v = VX();
   v.read.porcelain = '\n';
   assert.equal(PU.recordVerdict(v).ok, true);
+});
+
+// ---- E122 T7: only a checker error that the baseline does not hold fails a record
+const judged = (errors, codes, checkerBase) => {
+  const v = VX();
+  v.read.brief = briefOut(errors, codes);
+  return PU.recordVerdict({ ...v, checkerBase });
+};
+
+test('E122 T7 recordVerdict: with a baseline only a new checker error fails, and the failure names the new code', () => {
+  const base = { errors: 2, errorCodes: ['old-a', 'old-b'] };
+  assert.deepEqual(judged(2, ['old-a', 'old-b'], base).failures, []);
+  assert.deepEqual(judged(1, ['old-b'], base).failures, [], 'a lower count with no new code passes');
+  assert.deepEqual(judged(0, [], base).failures, []);
+  assert.deepEqual(judged(3, ['old-a', 'old-b'], base).failures, ['checker reports 3 error(s), baseline 2']);
+  assert.deepEqual(judged(2, ['old-a', 'fresh'], base).failures, ['checker reports 2 error(s), baseline 2; new code(s): fresh']);
+  assert.deepEqual(judged(1, ['fresh'], base).failures, ['checker reports 1 error(s), baseline 2; new code(s): fresh']);
+  assert.deepEqual(judged(2, ['old-a', 'old-b'], null).failures, ['checker reports 2 error(s)'], 'no baseline: the rule of today');
+  assert.deepEqual(judged(0, [], null).failures, []);
+  const bare = VX();
+  bare.read.brief = okOut('brief', { checker: { errors: '2' } }, []);
+  assert.match(PU.recordVerdict({ ...bare, checkerBase: base }).failures.join('\n'), /no numeric result\.checker\.errors/);
+});
+
+test('E122 T7 C4: with the code list cut at 10 the count and the visible codes decide', () => {
+  const codes = Array.from({ length: 10 }, (_, i) => 'old-' + i);
+  const base = { errors: 14, errorCodes: codes };
+  assert.deepEqual(judged(14, codes, base).failures, []);
+  assert.deepEqual(judged(15, codes, base).failures, ['checker reports 15 error(s), baseline 14']);
+  assert.deepEqual(judged(14, [...codes.slice(0, 9), 'fresh'], base).failures, ['checker reports 14 error(s), baseline 14; new code(s): fresh']);
+});
+
+// Read-backs of the records and of the docs stage with the checker each label gets; the panel shows the word the label asks for.
+const checkerReads = (checkerOf) => (l) => {
+  const m = /^(E\d+):(?:status-([a-z]+)-read|docs-read\d)(?:-slice\d+)?(?:-retry\d)?$/.exec(l);
+  if (!m) return undefined;
+  const [, id, word] = m;
+  return readWith(word || 'e', {
+    status: cliJson({ result: { panel: [{ id, segments: [{ label: '', word: word || 'e', note: word === 'blocked' ? 'BLQ-9' : '' }] }] } }),
+    brief: cliJson({ result: { checker: checkerOf(l) } }),
+    head: word ? 'abc1234' : 'm2',
+  });
+};
+const OLD = { errors: 1, errorCodes: ['old-error'] };
+const NOT_RECORDED = /"executing" roadmap record failed/;
+
+test('E122 T7 AC3: an old checker error fails neither the record nor the docs', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: checkerReads(() => OLD) });
+  const res = x.r.results[0];
+  assert.doesNotMatch(res.concerns.join('\n'), NOT_RECORDED);
+  assert.equal(res.merge.docsOk, true, res.concerns.join('\n'));
+  assert.ok(!x.calls.some((c) => c.label === 'E1:docs2'));
+});
+
+test('E122 T7 AC3: a new code or a higher count seen only by the docs read-backs fails the docs and names the code', async () => {
+  for (const [after, re] of [
+    [{ errors: 1, errorCodes: ['fresh-error'] }, /checker reports 1 error\(s\), baseline 1; new code\(s\): fresh-error/],
+    [{ errors: 2, errorCodes: ['old-error'] }, /checker reports 2 error\(s\), baseline 1/],
+  ]) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: checkerReads((l) => (/:docs-read/.test(l) ? after : OLD)) });
+    const res = x.r.results[0];
+    assert.doesNotMatch(res.concerns.join('\n'), NOT_RECORDED);
+    assert.equal(res.merge.docsOk, false);
+    assert.match(res.concerns.join('\n'), re);
+    assert.match(x.calls.find((c) => c.label === 'E1:docs2').prompt, re);
+  }
+});
+
+test('E122 T7: a first read-back without a numeric checker.errors keeps the rule of today and the next valid one sets the baseline', async () => {
+  const over = checkerReads((l) => (l.startsWith('E1:status-') ? { errorCodes: ['old-error'] } : OLD));
+  const x = await exec({ cards: [card('E1'), card('E2', { deps: ['E1'] })], deliverables: ['E1', 'E2'], over });
+  const [first, second] = ['E1', 'E2'].map((id) => x.r.results.find((r) => r.id === id));
+  assert.match(first.concerns.join('\n'), /"executing" roadmap record failed \([^)]*no numeric result\.checker\.errors/);
+  assert.equal(first.merge.docsOk, false, 'the docs read-back never sets the baseline');
+  assert.match(first.concerns.join('\n'), /checker reports 1 error\(s\)(?!, baseline)/);
+  assert.doesNotMatch(second.concerns.join('\n'), NOT_RECORDED);
+  assert.equal(second.merge.docsOk, true, second.concerns.join('\n'));
 });
 
 test('recordCommands: statusEvidence limita só o set-status; o log segue com a lista inteira', () => {
