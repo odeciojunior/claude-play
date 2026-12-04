@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, realpathSync, readFileSync, utimesSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { tmpdir, homedir } from 'node:os';
+import { join, dirname, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync, spawn } from 'node:child_process';
 import { canon, fnv1a } from '../../../lib/plan-digest.mjs';
@@ -1139,4 +1139,419 @@ test('E41 T8: an invalid slice exits 2, an out-of-range slice names the slice co
   assert.equal('slice' in plain.json, false);
   assert.ok(outDigest(plain.json));
   assert.deepEqual(Object.keys(plain.json).slice(0, 4), ['tool', 'mode', 'nonce', 'exits']);
+});
+
+// ---- E113: explain, over synthetic transcript trees ----
+
+const SID = '00000000-0000-4000-8000-000000000001';
+const SID2 = '00000000-0000-4000-8000-000000000002';
+const at = (hms) => `2026-01-15T${hms}.000Z`;
+const jsonl = (lines) => lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\r\n') + '\r\n';
+const put = (file, text) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
+
+function tree(fn) {
+  const tmp = mkdtempSync(join(tmpdir(), 'vx-'));
+  try {
+    const root = join(tmp, 'cfg', 'projects');
+    const cwd = join(tmp, 'work', 'zebraquux-repo');
+    const project = resolve(cwd).replace(/[^A-Za-z0-9]/g, '-');
+    mkdirSync(root, { recursive: true });
+    return fn({ tmp, root, cwd, project, dir: join(root, project) });
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+// CLAUDE_CONFIG_DIR is never inherited: no test may read the transcripts of this machine.
+function explain(x, args = ['--root', x.root, '--cwd', x.cwd]) {
+  const env = { ...process.env };
+  delete env.CLAUDE_CONFIG_DIR;
+  env.CLAUDE_CONFIG_DIR = join(x.tmp, 'cfg');
+  const r = spawnSync(process.execPath, [SCRIPT, 'explain', ...args], { encoding: 'utf8', env });
+  let json = null;
+  try { json = JSON.parse(r.stdout); } catch { /* not JSON */ }
+  return { exit: r.status, stdout: r.stdout, json };
+}
+const explained = (x, args) => {
+  const r = explain(x, args);
+  assert.equal(r.exit, 0, r.stdout);
+  assert.equal(r.json.tool, 'verify-run');
+  assert.equal(r.json.mode, 'explain');
+  assert.ok(outDigest(r.json), r.stdout);
+  return r;
+};
+
+// Every kind of text the cleaner has to remove, and the exact form that must be left.
+const planted = (x, tag) => [tag, x.cwd, basename(x.cwd), x.project, homedir(), '/etc/fab/x', '~/fab/y',
+  ['C:', 'fab', 'z'].join(String.fromCharCode(92)), 'D:/fab/w', String.fromCharCode(92, 92) + 'srv' + String.fromCharCode(92) + 'share', 'end'].join(' ');
+// The four literals stay apart; the five paths after them share a line and leave as one.
+const cleaned = (tag) => [tag, ...Array(5).fill('<redacted>'), 'end'].join(' ');
+const NOTHING_PRIVATE = /SECRET|zebraquux|fab\/|srv|share/;
+
+const asks = (hms, id, name, input, usage = { output_tokens: 1 }) => ({ type: 'assistant', timestamp: at(hms), message: { id: `msg_${id}`, model: 'claude-sonnet-4-5', usage, content: [{ type: 'tool_use', id, name, input }] } });
+const answer = (hms, id, toolUseResult) => ({ type: 'user', timestamp: at(hms), message: { content: [{ type: 'tool_result', tool_use_id: id, content: '[fab] SECRETOUTPUT' }] }, toolUseResult });
+const says = (hms, id) => ({ type: 'assistant', timestamp: at(hms), message: { id, model: 'claude-sonnet-4-5', usage: { output_tokens: 1 }, content: [{ type: 'text', text: '[fab] SECRETSAID' }] } });
+const prompted = (hms, x) => ({ type: 'user', timestamp: at(hms), cwd: x.cwd, gitBranch: 'SECRETBRANCH', message: { content: '[fab] SECRETPROMPT' } });
+const launch = (hms, id, runId, workflowName) => [asks(hms, id, 'Workflow', { name: 'fab' }), answer(hms, id, { status: 'async_launched', runId, workflowName })];
+const ends = (hms, id, status, result) => ({ type: 'user', timestamp: at(hms), message: { content: `<task-notification>\n<tool-use-id>${id}</tool-use-id>\n<status>${status}</status>\n${result === undefined ? '' : `<result>${result}</result>\n`}</task-notification>` } });
+const timedOut = (hms, id, description, ms) => [asks(hms, id, 'Bash', { command: '[fab] SECRETCOMMAND', description, timeout: ms }), answer(hms, id, { timedOutAfterMs: ms })];
+
+function agent(dir, id, lines, meta) {
+  put(join(dir, `agent-${id}.jsonl`), jsonl(lines));
+  if (meta) put(join(dir, `agent-${id}.meta.json`), JSON.stringify(meta));
+}
+const runDirOf = (x, runId, sid = SID) => join(x.dir, sid, 'subagents', 'workflows', runId);
+const started = (agentId, label, phase) => ({ type: 'started', agentId, key: 'k', label, phase });
+const finished = (agentId) => ({ type: 'result', agentId, result: { note: '[fab] SECRETRESULT' } });
+
+// A stopped run: a1 (5 min) and a2 (20 min) finished, a3 (10 min) left open; a newer session that only ran Bash.
+function stopped(x, { end, workflowName = 'fab-release' } = {}) {
+  const result = JSON.stringify({
+    status: planted(x, 'status'),
+    results: [{ id: 'E1', failKind: planted(x, 'failkind') }, { id: 'E2' }],
+    operatorActions: [{ kind: 'gate', deliverable: planted(x, 'deliv'), what: '[fab] SECRETWHAT' }],
+    error: `${planted(x, 'err')} ${'y'.repeat(400)}`,
+  });
+  put(join(x.dir, `${SID}.jsonl`), jsonl([
+    prompted('09:00:00', x),
+    ...timedOut('09:50:00', 'tuBefore', '[fab] main before', 500),
+    asks('09:55:00', 'tuAgent', 'Agent', { prompt: '[fab] SECRETPROMPT' }),
+    ...launch('10:00:00', 'tuRun', 'wf_fab01', workflowName),
+    '{"type":"user","message":',
+    ...timedOut('10:10:00', 'tuMain', '[fab] main slow', 1000),
+    ...(end === null ? [] : [end ?? ends('10:30:00', 'tuRun', 'completed', result)]),
+  ]));
+  const run = runDirOf(x, 'wf_fab01');
+  agent(run, 'a1', [prompted('10:01:00', x), says('10:02:00', 'm1'), says('10:06:00', 'm2')], { description: `${'x'.repeat(100)} ${x.cwd} tail`, agentType: 'fab-implementer' });
+  agent(run, 'a2', [prompted('10:02:00', x), ...timedOut('10:03:00', 'tuA2', planted(x, 'bash'), 2000), '{broken', says('10:22:00', 'm3')], { description: planted(x, 'desc'), agentType: planted(x, 'type') });
+  agent(run, 'a3', [prompted('10:05:00', x), says('10:15:00', 'm4')]);
+  put(join(run, 'journal.jsonl'), jsonl([
+    started('a1', 'fab-one', 'Plan'), started('a2', 'fab-two', 'Implement'), finished('a1'), '{"type":"started",', finished('a2'),
+    started('a3', planted(x, 'label'), planted(x, 'phase')),
+  ]));
+  put(join(x.dir, `${SID2}.jsonl`), jsonl([...timedOut('12:00:00', 'tuClean', '[fab] clean session', 1)]));
+}
+
+const LONG_DESCRIPTION = `${'x'.repeat(100)} <redacted> tail`;
+const longestOf = (x) => [
+  { label: cleaned('desc'), agentType: cleaned('type'), minutes: 20, requests: 2 },
+  { label: cleaned('label'), agentType: null, minutes: 10, requests: 1 },
+  { label: LONG_DESCRIPTION, agentType: 'fab-implementer', minutes: 5, requests: 2 },
+];
+
+test('E113 AC1: explain summarizes the run, phase, cause, open and longest agents and timeouts of a stopped run', () => {
+  tree((x) => {
+    stopped(x, { workflowName: planted(x, 'wfname') });
+    const r = explained(x);
+    assert.deepEqual(Object.keys(r.json), ['tool', 'mode', 'run', 'phase', 'cause', 'open', 'longest', 'timeouts', 'digest']);
+    assert.deepEqual(r.json.run, { sid: SID, id: 'wf_fab01', workflow: cleaned('wfname'), launchedAt: at('10:00:00'), endedAt: at('10:30:00'), minutes: 30, agents: 3 });
+    assert.deepEqual(r.json.phase, { phase: cleaned('phase'), label: cleaned('label') });
+    assert.deepEqual(r.json.cause, {
+      kind: 'result',
+      status: cleaned('status'),
+      failKinds: [{ id: 'E1', failKind: cleaned('failkind') }],
+      actions: [{ kind: 'gate', deliverable: cleaned('deliv') }],
+      error: `${cleaned('err')} ${'y'.repeat(400)}`.slice(0, 300),
+    });
+    assert.deepEqual(r.json.open, [cleaned('label')]);
+    assert.deepEqual(r.json.longest, longestOf(x));
+    assert.deepEqual(r.json.timeouts, [
+      { agent: 'main', description: '[fab] main slow', timeoutMs: 1000, afterMs: 1000 },
+      { agent: cleaned('desc'), description: cleaned('bash'), timeoutMs: 2000, afterMs: 2000 },
+    ]);
+    assert.doesNotMatch(r.stdout, NOTHING_PRIVATE);
+    for (const secret of [x.cwd, x.project, homedir(), x.tmp]) {
+      assert.equal(r.stdout.includes(JSON.stringify(secret).slice(1, -1)), false, secret);
+    }
+  });
+});
+
+test('E113: explain without a notification reports no-end, the open agents and the last time of the agents', () => {
+  tree((x) => {
+    stopped(x, { end: null });
+    const r = explained(x);
+    assert.deepEqual(r.json.cause, { kind: 'no-end', status: null });
+    assert.deepEqual(r.json.open, [cleaned('label')]);
+    assert.equal(r.json.run.endedAt, at('10:22:00'));
+    assert.equal(r.json.run.minutes, 22);
+    assert.equal(r.json.run.workflow, 'fab-release');
+    assert.deepEqual(r.json.timeouts.map((t) => t.agent), ['main', cleaned('desc')]);
+    assert.doesNotMatch(r.stdout, NOTHING_PRIVATE);
+  });
+});
+
+test('E113: explain with a result that is not JSON reports ended with the cleaned status', () => {
+  tree((x) => {
+    stopped(x, { end: ends('10:30:00', 'tuRun', planted(x, 'ended'), '[fab] SECRETBROKEN {') });
+    const r = explained(x);
+    assert.deepEqual(r.json.cause, { kind: 'ended', status: cleaned('ended') });
+    assert.equal(r.json.run.endedAt, at('10:30:00'));
+    assert.doesNotMatch(r.stdout, NOTHING_PRIVATE);
+  });
+});
+
+test('E113: explain picks the latest run, honors --run and --session, and finds a --session without the derived folder', () => {
+  tree((x) => {
+    stopped(x);
+    // an older session with two runs of its own
+    put(join(x.dir, '00000000-0000-4000-8000-000000000003.jsonl'), jsonl([
+      ...launch('08:00:00', 'tuOld', 'wf_fabold', 'fab-old'),
+      ...launch('08:30:00', 'tuNew', 'wf_fabnew', 'fab-new'),
+    ]));
+    const sid3 = '00000000-0000-4000-8000-000000000003';
+    assert.equal(explained(x).json.run.id, 'wf_fab01');
+    const bySession = explained(x, ['--root', x.root, '--cwd', x.cwd, '--session', sid3]);
+    assert.equal(bySession.json.run.id, 'wf_fabnew');
+    assert.deepEqual(bySession.json.run, { sid: sid3, id: 'wf_fabnew', workflow: 'fab-new', launchedAt: at('08:30:00'), endedAt: null, minutes: null, agents: 0 });
+    assert.deepEqual(bySession.json.phase, { phase: null, label: null });
+    assert.equal(explained(x, ['--root', x.root, '--cwd', x.cwd, '--session', sid3, '--run', 'wf_fabold']).json.run.id, 'wf_fabold');
+    assert.equal(explained(x, ['--root', x.root, '--cwd', x.cwd, '--run', 'wf_fabold']).json.run.id, 'wf_fabold');
+    const elsewhere = join(x.tmp, 'work', 'other-place');
+    assert.equal(explained(x, ['--root', x.root, '--cwd', elsewhere, '--session', SID]).json.run.id, 'wf_fab01');
+  });
+});
+
+test('E113: explain reads $CLAUDE_CONFIG_DIR/projects by default', () => {
+  tree((x) => {
+    stopped(x);
+    assert.equal(explained(x, ['--cwd', x.cwd]).json.run.id, 'wf_fab01');
+  });
+});
+
+test('E113: explain refuses with exit 2 and a fixed text without paths', () => {
+  tree((x) => {
+    const refused = (args) => {
+      const r = explain(x, args);
+      assert.equal(r.exit, 2, r.stdout);
+      assert.deepEqual(Object.keys(r.json), ['tool', 'mode', 'error']);
+      assert.equal(r.json.mode, 'explain');
+      assert.ok(r.json.error);
+      assert.doesNotMatch(r.stdout, /zebraquux|vx-|wf_fabmissing/);
+    };
+    const base = ['--root', x.root, '--cwd', x.cwd];
+    refused(base); // no project folder
+    put(join(x.dir, `${SID}.jsonl`), jsonl([...timedOut('12:00:00', 'tuClean', '[fab] only bash', 1)]));
+    refused(base); // no session with a run or a subagent
+    stopped(x);
+    refused([...base, '--session', '00000000-0000-4000-8000-000000000009']);
+    refused([...base, '--run', 'wf_fabmissing']);
+    refused([...base, '--session', SID, '--run', 'wf_fabmissing']);
+    refused([...base, '--nope', x.cwd]);
+    refused([...base, x.cwd]);
+    refused([...base, '--session']);
+    refused(['--root', '--cwd', x.cwd]);
+    put(join(x.root, 'fab-twin', `${SID}.jsonl`), '');
+    refused([...base, '--session', SID]); // the same session in two folders
+    mkdirSync(join(runDirOf(x, 'wf_fab01'), 'agent-a9.jsonl')); // a folder where a transcript is expected
+    refused(base);
+  });
+});
+
+test('E113: explain caps its lists and keeps the line under 8000 characters, cutting timeouts from the end', () => {
+  tree((x) => {
+    const long = (c) => c.repeat(300);
+    const ids = Array.from({ length: 15 }, (_, i) => i);
+    const result = JSON.stringify({
+      status: 'needs-operator',
+      results: ids.map((i) => ({ id: `E${i}`, failKind: long('f') })),
+      operatorActions: ids.map(() => ({ kind: 'gate', deliverable: long('d') })),
+    });
+    put(join(x.dir, `${SID}.jsonl`), jsonl([...launch('10:00:00', 'tuRun', 'wf_fabbig', long('w')), ends('11:00:00', 'tuRun', 'completed', result)]));
+    const run = runDirOf(x, 'wf_fabbig');
+    for (const i of ids) {
+      const id = `b${String(i).padStart(2, '0')}`;
+      agent(run, id, [
+        ...timedOut('10:01:00', `tu${id}x`, long('t'), 2 * i),
+        ...timedOut('10:02:00', `tu${id}y`, long('t'), 2 * i + 1),
+        says('10:30:00', `m${id}`),
+      ]);
+    }
+    put(join(run, 'journal.jsonl'), jsonl(ids.map((i) => started(`b${String(i).padStart(2, '0')}`, long('l'), long('p')))));
+    const r = explained(x);
+    assert.ok(r.stdout.length < 8000, String(r.stdout.length));
+    assert.equal(r.json.run.agents, 15);
+    assert.equal(r.json.run.workflow, 'w'.repeat(120));
+    assert.equal(r.json.longest.length, 5);
+    assert.equal(r.json.open.length, 10);
+    assert.equal(r.json.cause.failKinds.length, 10);
+    assert.equal(r.json.cause.actions.length, 10);
+    const kept = r.json.timeouts.map((t) => t.afterMs);
+    assert.ok(kept.length > 0 && kept.length < 20, String(kept.length));
+    assert.deepEqual(kept, kept.map((_, i) => i));
+  });
+});
+
+// The harness keeps the first part of a long result and points to a file with the rest.
+const cutAt = (x, full, kept = 8000) => `${full.slice(0, kept)}\n... (truncated ${full.length - kept} chars, full result in ${join(x.tmp, 'fab-gone', 'SECRETPATH.json')})`;
+
+test('E113 F1: explain builds the cause from the kept part of a result cut by the harness', () => {
+  tree((x) => {
+    const full = JSON.stringify({
+      status: 'needs-operator',
+      operatorActions: [{ kind: 'gate', deliverable: 'E1', what: '[fab] SECRETWHAT' }],
+      results: [{ id: 'E1', failKind: 'defect', error: 'z'.repeat(9000) }],
+    });
+    assert.ok(full.length > 8000);
+    stopped(x, { end: ends('10:30:00', 'tuRun', 'completed', cutAt(x, full)) });
+    const r = explained(x);
+    assert.deepEqual(r.json.cause, { kind: 'result', status: 'needs-operator', failKinds: [], actions: [{ kind: 'gate', deliverable: 'E1' }], error: null, truncated: true });
+    assert.doesNotMatch(r.stdout, /SECRET|fab-gone|zzzz/);
+
+    stopped(x, { end: ends('10:30:00', 'tuRun', 'completed', cutAt(x, full, full.indexOf('"what"'))) });
+    const early = explained(x);
+    assert.deepEqual(early.json.cause, { kind: 'result', status: 'needs-operator', failKinds: [], actions: [], error: null, truncated: true });
+    assert.doesNotMatch(early.stdout, /SECRET|fab-gone/);
+  });
+});
+
+// One description per case, read back through the phase label of an Agent mode session.
+function cleanedLabel(x, description) {
+  put(join(x.dir, `${SID}.jsonl`), '');
+  agent(join(x.dir, SID, 'subagents'), 'p1', [says('10:00:00', 'm1')], { description });
+  return explained(x).json.phase.label;
+}
+const BS = String.fromCharCode(92);
+
+test('E113 F1: explain redacts the whole of an absolute path with spaces', () => {
+  tree((x) => {
+    const mount = '/mnt/q/Users/fab/OneDrive - Invented Company/Plans/draft.docx';
+    const drive = ['C:', 'Users', 'fab', 'Some Client Files', 'a.docx'].join(BS);
+    assert.equal(cleanedLabel(x, `open ${mount} now`), 'open <redacted> now');
+    assert.equal(cleanedLabel(x, `open ${drive} now`), 'open <redacted> now');
+    assert.equal(cleanedLabel(x, `"${mount}", then src/a.js`), '"<redacted>", then src/a.js');
+    assert.equal(cleanedLabel(x, `(${drive}) kept; a/b`), '(<redacted>');
+    assert.equal(cleanedLabel(x, `/srv/fab/x\nsee a/b`), '<redacted>\nsee a/b');
+  });
+});
+
+test('E113 F1: explain redacts the tail of known literals, glued option paths and home variables', () => {
+  tree((x) => {
+    assert.equal(cleanedLabel(x, `run ${x.cwd}-wt/E7/src/x.js now`), 'run <redacted> now');
+    assert.equal(cleanedLabel(x, `run ${x.project}/abc.jsonl now`), 'run <redacted> now');
+    assert.equal(cleanedLabel(x, `run ${join(x.cwd, 'Some Folder', 'x.js')} now`), 'run <redacted> now');
+    assert.equal(cleanedLabel(x, 'git -C/srv/fab/x log'), 'git -C<redacted> log');
+    assert.equal(cleanedLabel(x, `git -CD:${BS}fab${BS}x log`), 'git -C<redacted> log');
+    assert.equal(cleanedLabel(x, 'cat $HOME/fab/x now'), 'cat <redacted> now');
+    assert.equal(cleanedLabel(x, 'cat ${HOME}/fab/x now'), 'cat <redacted> now');
+    assert.equal(cleanedLabel(x, `type %USERPROFILE%${BS}fab${BS}x now`), 'type <redacted> now');
+    assert.equal(cleanedLabel(x, 'keep lib/x-C/y and a-b/c and $HOMER'), 'keep lib/x-C/y and a-b/c and $HOMER');
+    assert.equal(cleanedLabel(x, `at ${x.cwd} see`), 'at <redacted> see');
+  });
+});
+
+test('E113 F2: explain redacts a path past brackets, commas and semicolons in its folder names', () => {
+  tree((x) => {
+    const paths = [
+      'C:/Users/u/Documents (Acme)/Clients/BigBank/x.md',
+      'C:/Program Files (x86)/AcmeTool/bin/x.exe',
+      'D:/Work/Acme, Inc/BigBank/x.md',
+      'D:/Work/Acme; Inc/[BigBank]/{q}/x.md',
+      'D:/(Acme)/BigBank/x.md',
+      '//srv/Share (Acme)/BigBank/x.md',
+      '/srv/Docs (Acme), old/BigBank/x.md',
+      '/(Acme)/BigBank/x.md',
+      '~/Docs (Acme)/BigBank/x.md',
+      '$HOME/Docs, Acme/BigBank/x.md',
+      '%USERPROFILE%/Docs (Acme)/BigBank/x.md',
+      `${x.cwd}/Docs (Acme)/BigBank/x.md`,
+      `${x.cwd} (Acme)/BigBank/x.md`,
+      `${x.cwd}, Acme/BigBank/x.md`,
+    ];
+    for (const path of paths) {
+      // a single leading backslash is not one of the absolute forms: POSIX roots stay with "/"
+      const forms = /^\/(?!\/)/.test(path) && !path.startsWith(x.cwd) ? [path] : [path, path.replace(/\//g, BS)];
+      for (const text of forms) assert.equal(cleanedLabel(x, `open ${text} now`), 'open <redacted> now', text);
+    }
+    const windows = ['C:', 'Work (Acme)', 'x.md'].join(BS);
+    assert.equal(cleanedLabel(x, `"${windows}" then a/b`), '"<redacted>" then a/b');
+    assert.equal(cleanedLabel(x, `${windows}\nthen a/b, (c)`), '<redacted>\nthen a/b, (c)');
+    assert.equal(cleanedLabel(x, 'see lib/a/c (b), d; e'), 'see lib/a/c (b), d; e');
+  });
+});
+
+test('E113 F2: explain cleans long lines of separators, brackets and literals quickly', () => {
+  tree((x) => {
+    const long = [
+      `/a${' (b), ;/c'.repeat(20000)}`,
+      `${basename(x.cwd)} `.repeat(20000),
+      `${basename(x.cwd)} (`.repeat(20000),
+      `a/b (c), `.repeat(20000),
+      `/a${' '.repeat(100000)}b`,
+    ].join('\n');
+    const began = Date.now();
+    assert.ok(cleanedLabel(x, long).startsWith('<redacted>\n<redacted> <redacted> '));
+    assert.ok(Date.now() - began < 5000, `${Date.now() - began} ms`);
+  });
+});
+
+// A delivery in Agent mode: no Workflow launch, two direct subagents of 10 and 30 minutes.
+function agentMode(x) {
+  put(join(x.dir, `${SID}.jsonl`), jsonl([
+    prompted('09:00:00', x),
+    ...timedOut('09:30:00', 'tuBefore', '[fab] main before', 500),
+    asks('09:59:00', 'tuAgent', 'Agent', { prompt: '[fab] SECRETPROMPT' }),
+    answer('09:59:01', 'tuAgent', { status: 'async_launched', agentId: 'c1' }),
+    '{"type":"user",',
+    ...timedOut('10:20:00', 'tuMain', planted(x, 'main'), 1000),
+    ...timedOut('10:40:00', 'tuAfter', '[fab] main after', 700),
+  ]));
+  const sub = join(x.dir, SID, 'subagents');
+  agent(sub, 'c1', [prompted('10:00:00', x), ...timedOut('10:02:00', 'tuC1', planted(x, 'bash'), 2000), says('10:10:00', 'm1')], { description: planted(x, 'desc'), agentType: planted(x, 'type') });
+  agent(sub, 'c2', [prompted('10:05:00', x), '{broken', says('10:35:00', 'm2')], { description: planted(x, 'latest'), agentType: 'general-purpose' });
+  agent(join(sub, 'workflows', 'wf_faborphan'), 'w1', [prompted('08:00:00', x), ...timedOut('08:30:00', 'tuW', '[fab] workflow agent', 9), says('11:30:00', 'm3')]);
+  put(join(x.dir, `${SID2}.jsonl`), jsonl([...timedOut('12:00:00', 'tuClean', '[fab] clean session', 1)]));
+}
+
+test('E113 AC1: explain summarizes the direct subagents of a session in Agent mode', () => {
+  tree((x) => {
+    agentMode(x);
+    const r = explained(x);
+    assert.deepEqual(r.json.run, { sid: SID, id: null, workflow: 'agent-mode', launchedAt: at('10:00:00'), endedAt: at('10:35:00'), minutes: 35, agents: 2 });
+    assert.deepEqual(r.json.phase, { phase: null, label: cleaned('latest') });
+    assert.deepEqual(r.json.cause, { kind: 'agent-mode', status: null });
+    assert.deepEqual(r.json.open, []);
+    assert.deepEqual(r.json.longest, [
+      { label: cleaned('latest'), agentType: 'general-purpose', minutes: 30, requests: 1 },
+      { label: cleaned('desc'), agentType: cleaned('type'), minutes: 10, requests: 2 },
+    ]);
+    assert.deepEqual(r.json.timeouts, [
+      { agent: 'main', description: cleaned('main'), timeoutMs: 1000, afterMs: 1000 },
+      { agent: cleaned('desc'), description: cleaned('bash'), timeoutMs: 2000, afterMs: 2000 },
+    ]);
+    assert.doesNotMatch(r.stdout, NOTHING_PRIVATE);
+    assert.equal(r.stdout.includes(JSON.stringify(homedir()).slice(1, -1)), false);
+  });
+});
+
+test('E113: explain in Agent mode refuses --run and a session without Workflow or subagent', () => {
+  tree((x) => {
+    agentMode(x);
+    for (const args of [['--session', SID, '--run', 'wf_faborphan'], ['--run', 'wf_faborphan'], ['--session', SID2]]) {
+      const r = explain(x, ['--root', x.root, '--cwd', x.cwd, ...args]);
+      assert.equal(r.exit, 2, r.stdout);
+      assert.deepEqual(Object.keys(r.json), ['tool', 'mode', 'error']);
+      assert.doesNotMatch(r.stdout, /zebraquux|vx-/);
+    }
+  });
+});
+
+test('E113: explain in Agent mode keeps the line under 8000 characters', () => {
+  tree((x) => {
+    put(join(x.dir, `${SID}.jsonl`), '');
+    for (let i = 0; i < 15; i++) {
+      const id = `d${String(i).padStart(2, '0')}`;
+      agent(join(x.dir, SID, 'subagents'), id, [
+        ...timedOut('10:01:00', `tu${id}x`, 't'.repeat(300), 2 * i),
+        ...timedOut('10:02:00', `tu${id}y`, 't'.repeat(300), 2 * i + 1),
+        says('10:30:00', `m${id}`),
+      ], { description: 'd'.repeat(300), agentType: 'a'.repeat(300) });
+    }
+    const r = explained(x);
+    assert.ok(r.stdout.length < 8000, String(r.stdout.length));
+    assert.equal(r.json.run.agents, 15);
+    assert.equal(r.json.longest.length, 5);
+    const kept = r.json.timeouts.map((t) => t.afterMs);
+    assert.ok(kept.length > 0 && kept.length <= 20, String(kept.length));
+    assert.deepEqual(kept, kept.map((_, i) => i));
+  });
 });
