@@ -616,6 +616,38 @@ test('E123 C6 e C2: the target may only gain commits under the roadmap directory
   });
 });
 
+test('E123 DEC-048: the run report committed on the target keeps staleStop', () => {
+  for (const rel of ['docs/reports/2026-12-04-E9-run.md', 'docs/reports/2026-12-04-E8-E9-run.md']) {
+    withRepo((repo) => {
+      recordStale(repo);
+      onTarget(repo, 'docs/plans/roadmap-x/ROADMAP.md');
+      onTarget(repo, rel);
+      assert.equal(keyOf(repo).staleStop?.tip, head(repo, 'alvo'), rel);
+    });
+  }
+});
+
+test('E123 DEC-048: only the exact run report path is accepted outside the roadmap directory', () => {
+  const refused = [
+    'docs/other/2026-12-04-E9-run.md',
+    'docs/reports/sub/2026-12-04-E9-run.md',
+    'docs/reports/2026-12-04-E9/old-run.md',
+    'docs/reports/2026-12-04-E9-review.md',
+    'docs/reports/2026-12-04-E9-run.md.bak',
+    'x/docs/reports/2026-12-04-E9-run.md',
+    'docs/reports/notes.md',
+  ];
+  for (const rel of refused) {
+    withRepo((repo) => {
+      recordStale(repo);
+      onTarget(repo, 'docs/plans/roadmap-x/ROADMAP.md');
+      assert.ok(keyOf(repo).staleStop, rel);
+      onTarget(repo, rel);
+      assert.deepEqual(Object.keys(keyOf(repo)), KEY_FIELDS, rel);
+    });
+  }
+});
+
 test('E123 versão: a record made by another plugin version leaves staleStop out', () => withRepo((repo) => {
   recordStale(repo);
   const run = readRun(repo);

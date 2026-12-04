@@ -16,7 +16,8 @@
 //                                                      Leva ainda staleStop { tip, what, doNow } so quando
 //                                                      o run.stale vale: mesma versao, nenhum commit alem
 //                                                      de registro desde headSha e o alvo so mudou sob
-//                                                      roadmapDir desde targetTip
+//                                                      roadmapDir, ou em docs/reports/<data>-<ids>-run.md,
+//                                                      desde targetTip
 //   prep <repo> <payload>                              grava o prep no diretorio git comum, sem commit
 //   baseline <repo> <target> <gatesKey> [<branch:dir>...] imprime o prep que confere (o do arquivo
 //                                                      gravado por prep, senao o dos run.json dos pares
@@ -131,12 +132,16 @@ function onlyRecordCommits(wt, dir, E, from) {
   });
 }
 
-// A ponta atual do alvo quando, desde <from>, ele so mudou sob a pasta do roadmap; senao null.
+// O relatorio que a propria execucao commita no alvo ao chegar ao resultado (DEC-048).
+const RUN_REPORT = /^docs\/reports\/\d{4}-\d{2}-\d{2}-[^/]+-run\.md$/;
+
+// A ponta atual do alvo quando, desde <from>, ele so mudou sob a pasta do roadmap ou em relatorios de
+// execucao; senao null.
 function recordOnlyTip(wt, target, from, roadmapDir) {
   const tip = gitOrNull(wt, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${target}^{commit}`);
   if (!tip || gitOrNull(wt, 'merge-base', '--is-ancestor', from, tip) === null) return null;
   const files = git(wt, 'diff', '--no-renames', '--name-only', '-z', from, tip).split('\0').filter(Boolean);
-  return files.every((f) => f.startsWith(withSlash(roadmapDir))) ? tip : null;
+  return files.every((f) => f.startsWith(withSlash(roadmapDir)) || RUN_REPORT.test(f)) ? tip : null;
 }
 
 // { tip, what, doNow } quando a parada antecipada por evidencia externa obsoleta pode valer; senao null.
