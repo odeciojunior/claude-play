@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E112 | R7: a duracao G1 do N07 fica fora do card; coberta pelo durationMs do capture.mjs lido pelo coletor do N01, senao backlog | `712a3f47` |
+| 2026-12-04 | E112 | Teste de comportamento nos textos finais: nenhum item sem nome, sem quinta pergunta, sem vetor pronto. AC3 nao se aplica (E105 bloqueado) | `712a3f47` |
+| 2026-12-04 | E112 | Delegado opus aprovou a segunda revisao do plano (tarefa ja commitada na lista, run seguinte) | `3e32c25c` |
+| 2026-12-04 | E112 | Integrado; final opus aprovou na terceira rodada e as 4 revisoes por tarefa passaram; gates 3398/3390/0 | `712a3f47` |
 | 2026-12-04 | E112 | Delegado opus aprovou a revisao de spec e plano apos a final (run seguinte, nomeacao, sondas fora da raiz, verificacao da tarefa 5 trocada pelo teste da CLI: sem release.config.json o roadmap real sai 1) | `03068fb9` |
 | 2026-12-04 | - | Cobertura do desvio (delegado opus): a revisao Release do E118 revisa tarefa a tarefa esses diffs (E107 teve a por tarefa dentro da final); prioridade E111, E105, E115, E107, E109, E113. E112 recebe task-reviewer antes de integrar | `af44e375` |
 | 2026-12-04 | - | Desvio do nivel Pesado: E105, E107, E109, E111, E113 e E115 integraram sem task-reviewer por tarefa | `af44e375` |

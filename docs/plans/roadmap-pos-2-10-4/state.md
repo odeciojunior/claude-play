@@ -1,9 +1,8 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. Corrigir e integrar E112 (dois bloqueios da revisao final)
-2. Aprovar o plano do E116, executar e integrar
-3. Depois: preparar a candidata do E118 (publicacao so com o dono)
+1. Preparar a candidata do E118: revisao Release da candidata inteira (tarefa a tarefa nos cards do desvio), gates e G8 no Windows
+2. Publicacao do E118 so com o dono em pessoa
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -17,7 +16,7 @@ Estratégia v1.3 -- 2026-12-04
 | E109 | na-branch | `71fde01f`, `6d052f45`, `2d5f232c` | publicar no E118 |
 | E110 | na-branch | `98432f11`, `9de5e6d5`, `ef79c784` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E111 | na-branch | `9ee299f4`, `e75f9634`, `20dc7b0d` | publicacao no E118 |
-| E112 | executando | `9a959e40`, `29d00c8c` | tarefas 1 a 5, revisao e integrar |
+| E112 | na-branch | `9a959e40`, `29d00c8c`, `712a3f47` | publicacao no E118 |
 | E113 | na-branch | `9ee299f4`, `e75f9634`, `74657891` | publicacao no E118 |
 | E114 | na-branch | `98432f11`, `9de5e6d5`, `d01dcf40` | na release/pos-2.10.4; aviso de entregas em andamento entra na nota da 2.11.0 (E118) |
 | E115 | na-branch | `9ee299f4`, `9818e2b9`, `28a56a75` | publicacao no E118 |
@@ -61,6 +60,7 @@ Estratégia v1.3 -- 2026-12-04
 - (dono) E111 H1: sonda de destacamento no Git Bash do Windows (no win32 o capture bloqueia como antes)
 - (dono) E105 (BLQ-2): fazer o login em pessoa na configuracao descartavel para a sonda do prefixo; roteiro em tools/measure/sonda-e105-prefixo.md
 - (executor) E119: o conselho de reverter commits (roadmap-release.js, doNow de tarefa commitada e plan-frozen-tasks, operator.md) nao faz a tarefa voltar a rodar; corrigir com o texto do workflow
+- (executor) E112 residuos: a lista de autorizacoes nao diz se a tarefa ja tem commits; resposta so por titulo repetido entre entregaveis nao tem regra
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
