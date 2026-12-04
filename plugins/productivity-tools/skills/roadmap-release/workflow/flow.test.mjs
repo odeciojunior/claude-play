@@ -5685,6 +5685,79 @@ test('AC2: the final review runs again when the target moved', async () => {
   assert.ok(p.indexOf('run-record.mjs') < p.indexOf('Write docs/plans/x-E1/reviews.md'));
 });
 
+// ---- E122 T3: an approved final review is recorded by the failure log when the invocation fails after it.
+const REVIEWED = FULL('c7');
+const reviewedAt = (headSha) => (l) => (l === 'E1:final-1-r1' ? { issues: [], headSha, clean: true, commitsInRange: 2 } : undefined);
+const lintRedNoFix = (l) => (l === 'E1:gates1-2' ? gm('a2', { exit: 1, failedNames: ['new'] }) : l === 'E1:gates-fix1' ? { status: 'BLOCKED', summary: 'no access', checks: [] } : undefined);
+const logPrompt = (x, label) => x.calls.find((c) => c.label === label).prompt;
+const finalApproveOf = (prompt) => /run-record\.mjs" approve "[^"]*" \S+ E1 final (\S+) '([^']*)'/.exec(prompt);
+const finalApproveAny = (prompt) => /run-record\.mjs" approve "[^"]*" \S+ E1 \S*final/.test(prompt);
+const finalFailRun = (...overs) => exec({ cards: [card('E1')], deliverables: ['E1'], over: both(...overs, withSync(null, 'abc1234')) });
+const resumeFinal = (rec) => exec({ cards: [card('E1')], deliverables: ['E1'], over: withSync(rec, 'abc1234') });
+
+test('E122 AC1: gates red without a commit after an approved final review: the failure log approves it at the reviewed head, and the resume skips it', async () => {
+  const x = await finalFailRun(reviewedAt(REVIEWED), lintRedNoFix);
+  assert.equal(x.r.results[0].merged, false);
+  assert.match(x.r.results[0].error, /gates fix BLOCKED/);
+  const p = logPrompt(x, 'E1:review-log-failed');
+  assert.ok(p.includes(`Run first: node "${RR_PATH}" approve "/wt/E1" docs/plans/x-E1/ E1 final abc1234 '`), p.slice(0, 600));
+  assert.equal(JSON.parse(decodeURIComponent(finalApproveOf(p)[2])).at, REVIEWED);
+  assert.equal(x.calls.filter((c) => finalApproveAny(c.prompt)).length, 1);
+  const again = await resumeFinal(FINAL_REC);
+  assert.equal(again.r.results[0].merged, true, again.r.results[0].error);
+  for (const l of again.labels) assert.ok(!/^E1:final-|^E1:test-integrity/.test(l), l);
+});
+
+test('E122 C1: a gates fix committed before the failure keeps at on the reviewed commit; the resume with another tree reviews again', async () => {
+  let n = 0;
+  const fixThenBlocked = (l) => {
+    if (l === 'E1:gates1-2') return gm('a2', { exit: 1, failedNames: ['new'] });
+    if (l === 'E1:gates-fix1') return { status: 'DONE', summary: 'f', checks: [] };
+    if (l === 'E1:gates-fix1-review') return (n++, { issues: [], headSha: FULL('d9'), clean: true, commitsInRange: 1 });
+    if (l === 'E1:gates2-2') return gm('d9', { exit: 1, failedNames: ['new'] });
+    if (/^E1:gates2-/.test(l)) return gm('d9');
+    if (l === 'E1:gates-fix2') return { status: 'BLOCKED', summary: 'no access', checks: [] };
+    return undefined;
+  };
+  const x = await finalFailRun(reviewedAt(REVIEWED), fixThenBlocked);
+  assert.equal(n, 1);
+  assert.equal(x.r.results[0].merged, false);
+  const m = finalApproveOf(logPrompt(x, 'E1:review-log-failed'));
+  assert.equal(m[1], 'abc1234');
+  assert.equal(JSON.parse(decodeURIComponent(m[2])).at, REVIEWED);
+  // the tree recorded at the reviewed commit is not the tree the sync of the resume reads
+  const again = await resumeFinal({ ...FINAL_REC, final: { ...FINAL_REC.final, tree: 't0' } });
+  assert.ok(again.labels.includes('E1:final-1-r1'), again.labels.join(' '));
+});
+
+test('E122 C3: an approved final review with a short headSha records nothing when the invocation fails', async () => {
+  const x = await finalFailRun(reviewedAt('c7'), lintRedNoFix);
+  assert.equal(x.r.results[0].merged, false);
+  assert.ok(x.labels.includes('E1:final-1-r1'));
+  assert.ok(!finalApproveAny(logPrompt(x, 'E1:review-log-failed')));
+});
+
+test('E122: a skipped final review followed by a failure records no final approval', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(reviewedAt(REVIEWED), lintRedNoFix, withSync(FINAL_REC, 'abc1234')) });
+  assert.equal(x.r.results[0].merged, false);
+  assert.ok(!x.labels.includes('E1:final-1-r1'));
+  assert.ok(!finalApproveAny(logPrompt(x, 'E1:review-log-failed')));
+});
+
+test('E122: a failure after the success record ran does not approve again; a null success record keeps the pair', async () => {
+  const stray = (l) => (l === 'E1:review-log' ? { head: 'a9', files: ['src/x.js'] } : undefined);
+  const x = await finalFailRun(reviewedAt(REVIEWED), stray);
+  assert.match(x.r.results[0].error, /review log commit changed files outside/);
+  const ok = finalApproveOf(logPrompt(x, 'E1:review-log'));
+  assert.equal(ok[1], 'abc1234');
+  assert.ok(!('at' in JSON.parse(decodeURIComponent(ok[2]))), 'the success record approves HEAD');
+  assert.ok(!finalApproveAny(logPrompt(x, 'E1:review-log-failed')));
+  const lost = (l) => (l === 'E1:review-log' || l === 'E1:pre-merge' ? null : undefined);
+  const y = await finalFailRun(reviewedAt(REVIEWED), lost);
+  assert.match(y.r.results[0].error, /pre-merge probe: null agent/);
+  assert.equal(JSON.parse(decodeURIComponent(finalApproveOf(logPrompt(y, 'E1:review-log-failed'))[2])).at, REVIEWED);
+});
+
 // E86: the status record and the head reread after it, with that head as a full sha, so the prep built from it is asserted in 40 hex.
 const fullHeadReread = () => {
   const mine = makeRecordMock(() => [card('E1')]);
