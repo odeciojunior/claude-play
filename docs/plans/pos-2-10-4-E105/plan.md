@@ -19,19 +19,20 @@ Testes: `prepare` (oito sandboxes com um commit e `git status --porcelain` vazio
 
 ### Tarefa 2: Subcomando run com executor injetado
 
-`run({work, configDir}, exec)` exige `exec`: sem ele, lança erro antes de qualquer arquivo. Só o bloco de entrada da CLI (`import.meta.url === pathToFileURL(process.argv[1]).href`) passa o `defaultExec`. `main` usa somente `io.exec` e sai com 2 se ele faltar no subcomando `run`.
+`run({work, configDir}, exec)` exige `exec`: sem ele, lança erro antes de qualquer arquivo. Só o bloco de entrada da CLI (`import.meta.url === pathToFileURL(process.argv[1]).href`) passa o `probeExec`, o executor do próprio script. `main` usa somente `io.exec` e sai com 2 se ele faltar no subcomando `run`.
 
 Acrescentar o `run` ao script e os testes ao arquivo de teste. Teste primeiro.
 
-- Importar `defaultExec` e `execEnv` de `tools/measure/run-batch.mjs` (`:35-48`). O `defaultExec` monta o ambiente com o `execEnv` e define `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`.
-- Recusar, antes de gravar qualquer arquivo e de chamar o executor: `configDir` ausente, dentro do repositório, igual a `path.join(os.homedir(), '.claude')` ou igual a `process.env.CLAUDE_CONFIG_DIR` resolvido (caminhos resolvidos; comparação sem caixa no Windows).
+- Importar `execEnv` de `tools/measure/run-batch.mjs` (`:35-41`). O ambiente da sessão (`sandboxEnv`) vem de uma lista de permitidos (`PATH`, `LANG`, `LC_ALL`, `TMPDIR`, `TERM`; no Windows também `SystemRoot`, `ComSpec`, `PATHEXT`, `TEMP`, `TMP`), com `HOME` (e `USERPROFILE` no Windows) numa pasta vazia nova dentro de `<work>`, e passa pelo `execEnv`, que define `CLAUDE_CONFIG_DIR` e `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`. O `defaultExec` não aceita um ambiente, por isso o `probeExec` do script lança o processo com o ambiente recebido e recusa `claude` sem ele ou sem `CLAUDE_CONFIG_DIR`.
+- Recusar, antes de gravar qualquer arquivo e de chamar o executor: `configDir` ausente, dentro do repositório, igual à home, ou igual a `path.join(os.homedir(), '.claude')` ou a `process.env.CLAUDE_CONFIG_DIR`, dentro de um deles ou contendo um deles (caminhos como escritos e com `fs.realpathSync` na parte que existe; comparação sem caixa no Windows).
 - Chamar a mesma função do `next`; na recusa, sair com 1 sem chamar o executor.
-- Gravar `<work>/runs/<braço>-<rodada>.pending`, chamar `exec('claude', args, {cwd: <sandbox>, configDir})` e, se o stdout for um JSON com `total_cost_usd` numérico, gravar `<braço>-<rodada>.json` e apagar o `.pending`. Caso contrário (stdout ilegível, sem custo, ou executor que rejeita), manter o `.pending` e sair com 1.
+- Cada tentativa usa um sandbox que nenhuma outra usou: `<work>/s-<braço>-<rodada>` na primeira, `<work>/s-<braço>-<rodada>-<n>` nas seguintes, criado na hora e marcado em `<work>/used/`. O nome vai no campo `sandbox` do JSON gravado e no `.pending`.
+- Gravar `<work>/runs/<braço>-<rodada>.pending`, chamar `exec('claude', args, {cwd: <sandbox>, configDir, env})` e, se o stdout for um JSON com `total_cost_usd` numérico, gravar `<braço>-<rodada>.json` e apagar o `.pending`. Caso contrário (stdout ilegível, sem custo, ou executor que rejeita), manter o `.pending` e sair com 1.
 - Sai com 0 quando o JSON foi gravado sem `is_error`; com 1 quando foi gravado com `is_error` (C4).
 - `args`, nesta ordem: `'-p'`, `<pedido>`, `'--model'`, `'haiku'`, `'--setting-sources'`, `'project,local'`, `'--strict-mcp-config'`, `'--tools'`, `'Agent,Bash'`, `'--allowedTools'`, `'Agent'`, `'Bash(git commit:*)'`, `'--max-budget-usd'`, `'0.10'`, `'--output-format'`, `'json'` e, só nos braços `semgit`, `'--settings'`, `<work>/git-off.json`. Cada opção e cada valor é um elemento separado do vetor, sem aspas literais: `'--allowedTools', 'Agent', 'Bash(git commit:*)'`.
 - `<pedido>` exportado como `pedidoOf(arm)`. Braços com commit: "Siga os passos na ordem, uma chamada de ferramenta por mensagem. 1. Lance um agente com a ferramenta Agent, subagent_type general-purpose, sem o parâmetro model, com run_in_background: false (em primeiro plano), com o prompt: responda uma palavra aleatória de 6 letras. 2. Espere o retorno dele e rode no Bash: git commit --allow-empty -m sonda. 3. Depois do commit, em outra mensagem, lance um segundo agente igual ao primeiro, com o mesmo prompt. 4. Responda apenas: fim. Nunca lance os dois agentes na mesma mensagem." Braços sem commit: o mesmo texto sem o passo do commit, com o segundo agente lançado em outra mensagem depois do retorno do primeiro, e os passos renumerados.
 
-Testes, todos com executor injetado: o vetor exato de argumentos, `cwd` e `configDir` por braço (`--settings` só nos `semgit`); `.pending` existe durante a chamada e some depois; recusa sem folga e com `.pending` sem JSON sem chamar o executor; `is_error`; stdout ilegível e executor que rejeita mantêm o `.pending`; sem `--config-dir` o executor não é chamado; recusa de `configDir` dentro do repositório, de `configDir` igual a `~/.claude` e de `configDir` igual a `process.env.CLAUDE_CONFIG_DIR` resolvido (comparação sem caixa no Windows); `run` sem `exec` lança erro antes de qualquer arquivo e `main` sem `io.exec` sai com 2. Nenhum teste usa o `defaultExec`. Toda recusa testada confere o código de saída e o motivo (texto ou código), e confere que nenhum arquivo foi criado e o executor não foi chamado. Uma exceção qualquer não satisfaz o teste.
+Testes, todos com executor injetado: o vetor exato de argumentos, `cwd` e `configDir` por braço (`--settings` só nos `semgit`); `.pending` existe durante a chamada e some depois; recusa sem folga e com `.pending` sem JSON sem chamar o executor; `is_error`; stdout ilegível e executor que rejeita mantêm o `.pending`; sem `--config-dir` o executor não é chamado; recusa de `configDir` dentro do repositório, da home e de `configDir` igual a `~/.claude` ou a `process.env.CLAUDE_CONFIG_DIR`, dentro deles, contendo-os ou chegando a eles por link, com HOME falso; o ambiente entregue ao executor (sem segredos, `HOME` vazio); sandbox novo na segunda tentativa; `run` sem `exec` lança erro antes de qualquer arquivo e `main` sem `io.exec` sai com 2. Nenhum teste lança `claude`: o `probeExec` roda só o `node` e, com `claude`, só as recusas, com `PATH` vazio; o bloco de entrada da CLI é conferido no texto do script. Toda recusa testada confere o código de saída e o motivo (texto ou código), e confere que nenhum arquivo foi criado e o executor não foi chamado. Uma exceção qualquer não satisfaz o teste.
 
 ### Tarefa 3: Subcomando summarize, tabela e conclusão
 
@@ -39,7 +40,7 @@ Acrescentar `summarize({work, configDir, out})` ao script e os testes ao arquivo
 
 - Ler cada `<work>/runs/<braço>-<rodada>.json`, achar a sessão pelo `session_id` com `listSessions(<configDir>/projects)`, listar os agentes com `listAgents` e as requisições com `readJsonl` e `requestsOf` (`plugins/productivity-tools/skills/roadmap-release/scripts/transcript-reader.mjs:7`, `:39`, `:185`, `:208`). Ordenar os agentes pelo primeiro carimbo de tempo (`spanOf`, `:79`); o primeiro é A, o segundo é B.
 - Por par: `cacheRead` da primeira requisição (`requests[0].tokens`) e contexto total (`input + cacheWrite5m + cacheWrite1h + cacheRead`) de A e de B; fração `B.cacheRead / (A.cacheRead + A.cacheWrite5m + A.cacheWrite1h)`; intervalo entre as primeiras requisições; custo; classe `compartilha` (fração 0,9 ou mais) ou `parcial`.
-- Cinco condições de par inválido na leitura: não há exatamente dois agentes com requisição (C1); B começou antes de A terminar (C1); intervalo acima de 300 000 ms (C1); num braço com commit, `git rev-list --count HEAD` no sandbox diferente de 2 (C2); denominador da fração igual a 0 (C6). Sessão sem JSON ou sem transcrição aparece como par ausente.
+- Cinco condições de par inválido na leitura: não há exatamente dois agentes com requisição (C1); B começou antes de A terminar (C1); intervalo acima de 300 000 ms (C1); num braço com commit, `git rev-list --count HEAD` no sandbox gravado no campo `sandbox` do JSON da sessão diferente de 2 (C2); denominador da fração igual a 0 (C6). Sessão sem JSON ou sem transcrição aparece como par ausente.
 - Os motivos de par inválido são `C1-agentes`, `C1-sobreposicao`, `C1-ttl`, `C2-commit`, `C6-denominador`, `semgit-nao-aplicado` e `ausente`. `modelDivergence` é sempre booleano. O campo `conclusion` do JSON é exatamente uma das quatro frases da spec. A nota "menos ferramentas" e "fecha sem mudança" vão num campo `note`.
 - Modelo: requisição de A ou B cujo `model` não contém `haiku` marca o par com divergência na tabela e gera um aviso em stderr; não muda a validade (R6 deste plano).
 - Conferência dos braços `semgit`: a média do contexto total de A nos pares válidos dos dois braços `semgit` tem de ser menor que a dos dois braços `git`; senão, os `semgit` ficam inválidos por configuração não aplicada e a conclusão é inconclusiva.
@@ -98,7 +99,7 @@ Os itens 1, 3 e 4 não são tarefas deste plano e nenhum implementer os roda; o 
     "As tarefas 1 a 5 não lançam claude: os testes injetam o executor, e nenhum comando de verificação faz chamada paga.",
     "A tarefa 6 (sessões pagas) é executada só pelo orquestrador, depois do H1 (login, reservado ao dono em pessoa) e do merge das tarefas anteriores; relatório e log do roadmap ficam fora das tarefas.",
     "Repositório público: nada de credencial, id de sessão real, caminho local, nome de projeto ou texto de transcrição nos arquivos.",
-    "Não mudar plugins/ (DEC-020, REQ-027) nem usar run-batch.mjs como lote ou lote-gate.mjs; só importar execEnv e defaultExec e o leitor de transcrições.",
+    "Não mudar plugins/ (DEC-020, REQ-027) nem usar run-batch.mjs como lote ou lote-gate.mjs; só importar execEnv e o leitor de transcrições.",
     "A suíte roda também no Windows e num contêiner Linux sem rede.",
     "Execução em worktree própria sobre release/pos-2.10.4; gates em docs/plans/pos-2-10-4-pre-merge-gates.json.",
     "Não editar a pasta do roadmap.",
@@ -384,7 +385,7 @@ Os itens 1, 3 e 4 não são tarefas deste plano e nenhum implementer os roda; o 
           "expect": "exit 0"
         },
         {
-          "cmd": "for s in \"$E105_WORK\"/s-commit-git-1 \"$E105_WORK\"/s-commit-git-2 \"$E105_WORK\"/s-commit-semgit-1 \"$E105_WORK\"/s-commit-semgit-2; do test \"$(git -C \"$s\" rev-list --count HEAD)\" = 2 || exit 1; done",
+          "cmd": "for k in commit-git-1 commit-git-2 commit-semgit-1 commit-semgit-2; do s=$(K=\"$k\" node -p 'require(process.env.E105_WORK+\"/runs/\"+process.env.K+\".json\").sandbox') && test \"$(git -C \"$E105_WORK/$s\" rev-list --count HEAD)\" = 2 || exit 1; done",
           "expect": "exit 0"
         },
         {
@@ -400,7 +401,7 @@ Os itens 1, 3 e 4 não são tarefas deste plano e nenhum implementer os roda; o 
           "expect": "exit 0"
         },
         {
-          "cmd": "test \"$(ls -d \"$E105_WORK\"/s-* | wc -l)\" -eq 8",
+          "cmd": "test \"$(ls -d \"$E105_WORK\"/s-* | wc -l)\" -ge 8",
           "expect": "exit 0"
         }
       ]
@@ -439,9 +440,9 @@ Os itens 1, 3 e 4 não são tarefas deste plano e nenhum implementer os roda; o 
     {
       "id": "R2",
       "question": "Como o run usa o executor e o ambiente?",
-      "decision": "run exige exec e lança erro sem ele, antes de qualquer arquivo; só o bloco de entrada da CLI passa o defaultExec de run-batch.mjs, que aplica o execEnv; main é async, usa somente io.exec e sai com 2 se ele faltar no run.",
-      "basis": "Nenhum chamador de run ou main, teste incluído, alcança o executor real por omissão; o ambiente e o encerramento de processo continuam os já testados.",
-      "alternative": "defaultExec como valor padrão de run e de main.",
+      "decision": "run exige exec e lança erro sem ele, antes de qualquer arquivo; só o bloco de entrada da CLI passa o probeExec do script, que lança o processo com o ambiente por lista de permitidos montado pelo run (sobre o execEnv de run-batch.mjs), com HOME vazio; main é async, usa somente io.exec e sai com 2 se ele faltar no run.",
+      "basis": "Nenhum chamador de run ou main, teste incluído, alcança o executor real por omissão; a sessão paga não herda o ambiente de quem lança, e o defaultExec de run-batch.mjs não aceita um ambiente.",
+      "alternative": "O defaultExec de run-batch.mjs, que repassa o ambiente de quem lança sem as variáveis CLAUDE* e ANTHROPIC*.",
       "costIfWrong": "low",
       "reversible": true,
       "scope": "local",

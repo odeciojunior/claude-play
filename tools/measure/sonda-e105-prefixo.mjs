@@ -9,9 +9,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
-// O defaultExec monta o ambiente com o execEnv: sem CLAUDE* nem ANTHROPIC* herdados.
-import { defaultExec } from './run-batch.mjs';
+import { execFileSync, spawn } from 'node:child_process';
+import { execEnv } from './run-batch.mjs';
 import { listAgents, listSessions, readJsonl, requestsOf, spanOf } from '../../plugins/productivity-tools/skills/roadmap-release/scripts/transcript-reader.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -37,18 +36,33 @@ export const ORDER = [
 
 const inside = (parent, child) => {
   const rel = path.relative(path.resolve(parent), path.resolve(child));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
 };
 const keyOf = (item) => item.arm + '-' + item.round;
 const money = (n) => Math.round(n * 1e6) / 1e6;
-const sandboxOf = (work, item) => path.join(path.resolve(work), 's-' + keyOf(item));
+const sandboxName = (item) => 's-' + keyOf(item);
+const sandboxOf = (work, item) => path.join(path.resolve(work), sandboxName(item));
 const runsOf = (work) => path.join(path.resolve(work), 'runs');
+// Um marcador por sandbox ja entregue a uma sessao.
+const usedOf = (work) => path.join(path.resolve(work), 'used');
 
 function git(cwd, args) {
   const env = { ...process.env };
   // Herdadas de um hook do git, apontariam para outro repositorio ou para o indice real.
   for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) delete env[name];
   return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+// Repositorio git proprio, com um commit inicial e arvore limpa.
+function makeSandbox(dir) {
+  fs.mkdirSync(dir);
+  git(dir, ['init', '-b', 'main']);
+  git(dir, ['config', 'user.name', 'sonda']);
+  git(dir, ['config', 'user.email', 'sonda@example.invalid']);
+  git(dir, ['config', 'commit.gpgsign', 'false']);
+  fs.writeFileSync(path.join(dir, 'leia-me.txt'), 'sandbox da sonda\n');
+  git(dir, ['add', 'leia-me.txt']);
+  git(dir, ['commit', '-m', 'sonda: inicial']);
 }
 
 export function prepare({ work } = {}) {
@@ -63,14 +77,7 @@ export function prepare({ work } = {}) {
   fs.writeFileSync(settings, JSON.stringify({ includeGitInstructions: false }) + '\n');
   const sandboxes = ORDER.map((item) => {
     const dir = sandboxOf(root, item);
-    fs.mkdirSync(dir);
-    git(dir, ['init', '-b', 'main']);
-    git(dir, ['config', 'user.name', 'sonda']);
-    git(dir, ['config', 'user.email', 'sonda@example.invalid']);
-    git(dir, ['config', 'commit.gpgsign', 'false']);
-    fs.writeFileSync(path.join(dir, 'leia-me.txt'), 'sandbox da sonda\n');
-    git(dir, ['add', 'leia-me.txt']);
-    git(dir, ['commit', '-m', 'sonda: inicial']);
+    makeSandbox(dir);
     return dir;
   });
   return { work: root, sandboxes };
@@ -147,17 +154,71 @@ function argsOf(work, name) {
   return args;
 }
 
-const samePath = (a, b) => {
-  const norm = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
-  return norm(a) === norm(b);
-};
+// O caminho como escrito e com os links resolvidos na parte que ja existe.
+function formsOf(p) {
+  const written = path.resolve(p);
+  let head = written;
+  const tail = [];
+  while (!fs.existsSync(head) && path.dirname(head) !== head) {
+    tail.unshift(path.basename(head));
+    head = path.dirname(head);
+  }
+  const real = fs.existsSync(head) ? path.join(fs.realpathSync(head), ...tail) : written;
+  return [written, real].map((f) => (process.platform === 'win32' ? f.toLowerCase() : f));
+}
 
-// A sonda nunca roda na configuracao real de quem lanca: so comparacao de caminhos, nada e lido.
+// A sonda nunca roda sobre a configuracao real de quem lanca: so caminhos sao resolvidos, nada e lido.
 function checkConfigDir(configDir) {
   if (!configDir) throw new Error('run exige --config-dir');
-  if (inside(REPO, configDir)) throw new Error('--config-dir fica dentro do repositorio');
+  const target = formsOf(configDir);
+  const against = (p, match) => formsOf(p).some((other) => target.some((t) => match(other, t)));
+  if (against(REPO, inside)) throw new Error('--config-dir fica dentro do repositorio');
   const owner = [path.join(os.homedir(), '.claude'), process.env.CLAUDE_CONFIG_DIR].filter(Boolean);
-  if (owner.some((p) => samePath(p, configDir))) throw new Error('--config-dir e a configuracao do usuario');
+  const overlaps = (a, b) => inside(a, b) || inside(b, a);
+  if (owner.some((p) => against(p, overlaps)) || against(os.homedir(), (home, t) => home === t)) {
+    throw new Error('--config-dir e a configuracao do usuario, esta dentro dela, a contem ou e a home');
+  }
+}
+
+const ENV_ALLOWED = ['PATH', 'LANG', 'LC_ALL', 'TMPDIR', 'TERM'];
+const ENV_ALLOWED_WIN = ['SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP'];
+
+// Ambiente da sessao paga, por lista de permitidos: nada mais de quem lanca chega ao claude.
+export function sandboxEnv(base, { home, configDir, platform = process.platform }) {
+  const win = platform === 'win32';
+  const names = win ? [...ENV_ALLOWED, ...ENV_ALLOWED_WIN] : ENV_ALLOWED;
+  const allowed = Object.fromEntries(names.filter((n) => base[n] !== undefined).map((n) => [n, base[n]]));
+  const own = win ? { HOME: home, USERPROFILE: home } : { HOME: home };
+  return execEnv('claude', { ...allowed, ...own }, { configDir, platform });
+}
+
+// Executor da sonda. O defaultExec do run-batch monta o ambiente a partir de process.env e nao aceita outro.
+export function probeExec(cmd, args, { cwd, env } = {}) {
+  return new Promise((resolve, reject) => {
+    // sem ambiente o processo herdaria o de quem lanca; sem CLAUDE_CONFIG_DIR o claude usaria a configuracao real
+    if (!env || (cmd === 'claude' && !env.CLAUDE_CONFIG_DIR)) {
+      reject(new Error('probeExec exige um ambiente com CLAUDE_CONFIG_DIR para o claude'));
+      return;
+    }
+    const child = spawn(cmd, args, { cwd, env, stdio: ['ignore', 'pipe', 'inherit'] });
+    let stdout = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ code: code ?? 1, stdout }));
+  });
+}
+
+// Cada tentativa roda num sandbox que nenhuma outra usou: s-<braco>-<rodada>, depois -2, -3...
+function freshSandbox(work, item) {
+  let name = sandboxName(item);
+  let n = 1;
+  while (fs.existsSync(path.join(usedOf(work), name))) name = sandboxName(item) + '-' + ++n;
+  const dir = path.join(path.resolve(work), name);
+  if (n > 1 || !fs.existsSync(dir)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    makeSandbox(dir);
+  }
+  return { name, dir };
 }
 
 // Uma sessao paga. O .pending so sai quando o custo dela ficou gravado.
@@ -169,10 +230,17 @@ export async function run({ work, configDir } = {}, exec) {
   if (!item.ok) return item;
   const base = path.join(runsOf(work), keyOf(item));
   const result = (reason, costUsd = item.costUsd) => ({ ok: reason === null, arm: item.arm, round: item.round, reason, costUsd });
-  fs.writeFileSync(base + '.pending', '', { flag: 'wx' });
+  const sandbox = freshSandbox(work, item);
+  // HOME novo e vazio: nenhum arquivo de inicializacao do shell de quem lanca e lido.
+  const home = fs.mkdtempSync(path.join(path.resolve(work), 'home-'));
+  const cfg = path.resolve(configDir);
+  const env = sandboxEnv(process.env, { home, configDir: cfg });
+  fs.writeFileSync(base + '.pending', sandbox.name + '\n', { flag: 'wx' });
+  fs.mkdirSync(usedOf(work), { recursive: true });
+  fs.writeFileSync(path.join(usedOf(work), sandbox.name), '');
   let stdout;
   try {
-    ({ stdout } = await exec('claude', argsOf(work, item.arm), { cwd: sandboxOf(work, item), configDir: path.resolve(configDir) }));
+    ({ stdout } = await exec('claude', argsOf(work, item.arm), { cwd: sandbox.dir, configDir: cfg, env }));
   } catch {
     return result('executor-falhou');
   }
@@ -183,7 +251,7 @@ export async function run({ work, configDir } = {}, exec) {
     // ilegivel
   }
   if (!Number.isFinite(out?.total_cost_usd)) return result('saida-sem-custo');
-  fs.writeFileSync(base + '.json', stdout);
+  fs.writeFileSync(base + '.json', JSON.stringify({ ...out, sandbox: sandbox.name }) + '\n');
   fs.rmSync(base + '.pending');
   return result(out.is_error ? 'is-error' : null, money(item.costUsd + out.total_cost_usd));
 }
@@ -195,7 +263,14 @@ function sideOf(agent) {
   return { cacheRead: t.cacheRead, context: t.input + t.cacheWrite5m + t.cacheWrite1h + t.cacheRead };
 }
 
+// Sandbox da tentativa gravada no JSON; um nome que nao e do item nao e seguido.
+function recordedSandbox(work, item, saved) {
+  const name = saved?.out?.sandbox ?? sandboxName(item);
+  return new RegExp('^' + sandboxName(item) + '(-[0-9]+)?$').test(name) ? path.join(path.resolve(work), name) : null;
+}
+
 function commitCount(sandbox) {
+  if (!sandbox) return null;
   try {
     return Number(git(sandbox, ['rev-list', '--count', 'HEAD']));
   } catch {
@@ -236,7 +311,7 @@ function pairOf(work, item, saved, session) {
   if (agents.length !== 2) row.reason = 'C1-agentes';
   else if (!(a.span && b.span && b.span.min >= a.span.max)) row.reason = 'C1-sobreposicao';
   else if (row.intervalMs === null || row.intervalMs > CACHE_TTL_MS) row.reason = 'C1-ttl';
-  else if (armOf(item.arm).commit && commitCount(sandboxOf(work, item)) !== 2) row.reason = 'C2-commit';
+  else if (armOf(item.arm).commit && commitCount(recordedSandbox(work, item, saved)) !== 2) row.reason = 'C2-commit';
   else if (denominator === 0) row.reason = 'C6-denominador';
   else {
     row.valid = true;
@@ -395,5 +470,5 @@ export async function main(argv, io = { stdout: process.stdout, stderr: process.
 
 // So a entrada da CLI entrega o executor real; quem importa o modulo precisa injetar o seu.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = await main(process.argv.slice(2), { stdout: process.stdout, stderr: process.stderr, exec: defaultExec });
+  process.exitCode = await main(process.argv.slice(2), { stdout: process.stdout, stderr: process.stderr, exec: probeExec });
 }

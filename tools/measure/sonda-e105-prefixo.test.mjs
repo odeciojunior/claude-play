@@ -1,15 +1,21 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { ARMS, BUDGET_HEADROOM, BUDGET_PER_RUN, BUDGET_TOTAL, ORDER, main, next, pedidoOf, prepare, run, summarize } from './sonda-e105-prefixo.mjs';
-import { execEnv } from './run-batch.mjs';
+import { ARMS, BUDGET_HEADROOM, BUDGET_PER_RUN, BUDGET_TOTAL, ORDER, main, next, pedidoOf, prepare, probeExec, run, sandboxEnv, summarize } from './sonda-e105-prefixo.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..');
+
+// HOME falso no arquivo inteiro: a guarda do run resolve caminhos e nunca pode tocar a configuracao real.
+const FAKE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'e105-home-'));
+process.env.HOME = FAKE_HOME;
+process.env.USERPROFILE = FAKE_HOME;
+delete process.env.CLAUDE_CONFIG_DIR;
+after(() => fs.rmSync(FAKE_HOME, { recursive: true, force: true }));
 
 const GIT_VARS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'];
 function git(cwd, ...args) {
@@ -71,7 +77,7 @@ const writeCosts = (work, costs) => costs.forEach((cost, i) => writeRun(work, 'a
 test('o roteiro traz os quatro subcomandos, o H1, o teto e o destino do relatorio', () => {
   const roteiro = fs.readFileSync(path.join(here, 'sonda-e105-prefixo.md'), 'utf8').replace(/\r\n/g, '\n');
   for (const sub of ['prepare', 'next', 'run', 'summarize']) assert.match(roteiro, new RegExp('sonda-e105-prefixo\\.mjs ' + sub + ' --work'));
-  for (const text of ['H1', 'DEC-026', 'DEC-032', 'mktemp', 'fora do reposit', '--max-budget-usd 0.10', '--model haiku', 'abortada-', 'docs/reports/', 'roadmap-tracker', 'E112', 'E124']) {
+  for (const text of ['H1', 'DEC-026', 'DEC-032', 'mktemp', 'fora do reposit', '--max-budget-usd 0.10', '--model haiku', 'abortada-', 'docs/reports/', 'roadmap-tracker', 'E112', 'E124', 'lista de permitidos', 's-<braço>-<rodada>-<n>', '.sandbox', 'export E105_WORK']) {
     assert.ok(roteiro.includes(text), 'o roteiro nao traz ' + text);
   }
 });
@@ -296,7 +302,7 @@ test('run passa ao executor o vetor exato, o cwd e o configDir de cada braco', w
     });
     assert.equal(await main(['run', '--work', work, '--config-dir', cfg], io), 0, io.err);
     assert.equal(fs.existsSync(pending), false);
-    assert.deepEqual(JSON.parse(fs.readFileSync(json, 'utf8')), { is_error: false, total_cost_usd: 0.01 });
+    assert.deepEqual(JSON.parse(fs.readFileSync(json, 'utf8')), { is_error: false, total_cost_usd: 0.01, sandbox: 's-' + key(item) });
     assert.equal(io.calls.length, 1);
     const [cmd, args, opts] = io.calls[0];
     assert.equal(cmd, 'claude');
@@ -304,7 +310,10 @@ test('run passa ao executor o vetor exato, o cwd e o configDir de cada braco', w
     const expected = ['-p', commit ? PEDIDO_COMMIT : PEDIDO_SEM_COMMIT, '--model', 'haiku', '--setting-sources', 'project,local', '--strict-mcp-config', '--tools', 'Agent,Bash', '--allowedTools', 'Agent', 'Bash(git commit:*)', '--max-budget-usd', '0.10', '--output-format', 'json'];
     if (item.arm.endsWith('semgit')) expected.push('--settings', path.join(work, 'git-off.json'));
     assert.deepEqual(args, expected);
-    assert.deepEqual(opts, { cwd: path.join(work, 's-' + key(item)), configDir: cfg });
+    assert.deepEqual(Object.keys(opts).sort(), ['configDir', 'cwd', 'env']);
+    assert.equal(opts.cwd, path.join(work, 's-' + key(item)));
+    assert.equal(opts.configDir, cfg);
+    assert.equal(opts.env.CLAUDE_CONFIG_DIR, cfg);
   }
 }));
 
@@ -414,13 +423,165 @@ test('main run sem io.exec sai com 2 sem criar nada', withTmp(async (dir) => {
   assert.deepEqual(tree(dir), before);
 }));
 
-test('o ambiente do claude nao herda o modelo de subagente de quem lanca', () => {
-  const env = execEnv('claude', { PATH: 'p', CLAUDE_CODE_SUBAGENT_MODEL: 'opus', ANTHROPIC_MODEL: 'opus' }, { configDir: 'cfg' });
-  assert.equal(env.CLAUDE_CODE_SUBAGENT_MODEL, undefined);
-  assert.equal(env.ANTHROPIC_MODEL, undefined);
-  assert.equal(env.CLAUDE_CONFIG_DIR, path.resolve('cfg'));
-  assert.equal(env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS, '0');
+const ALLOWED = ['PATH', 'LANG', 'LC_ALL', 'TMPDIR', 'TERM'];
+const ALLOWED_WIN = ['SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP'];
+const SECRETS = { E105_FAKE_SECRET: 'segredo', GH_TOKEN: 'segredo', ANTHROPIC_API_KEY: 'segredo', CLAUDE_CODE_SUBAGENT_MODEL: 'opus', BASH_ENV: 'segredo', GIT_DIR: undefined };
+
+test('sandboxEnv so deixa passar a lista de permitidos, com HOME e configuracao proprios', () => {
+  const base = Object.fromEntries([...ALLOWED, ...ALLOWED_WIN, ...Object.keys(SECRETS), 'HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_GIT_BASH_PATH', 'SHELL'].map((k) => [k, 'de-quem-lanca']));
+  const common = { ...Object.fromEntries(ALLOWED.map((k) => [k, 'de-quem-lanca'])), HOME: 'vazia', CLAUDE_CONFIG_DIR: path.resolve('cfg'), CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0' };
+  assert.deepEqual(sandboxEnv(base, { home: 'vazia', configDir: 'cfg', platform: 'linux' }), common);
+  const win = { ...common, ...Object.fromEntries(ALLOWED_WIN.map((k) => [k, 'de-quem-lanca'])), USERPROFILE: 'vazia' };
+  assert.deepEqual(sandboxEnv(base, { home: 'vazia', configDir: 'cfg', platform: 'win32' }), win);
+  assert.deepEqual(Object.keys(sandboxEnv({}, { home: 'vazia', configDir: 'cfg', platform: 'linux' })).sort(), ['CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS', 'CLAUDE_CONFIG_DIR', 'HOME']);
 });
+
+test('run entrega ao executor um ambiente sem segredos, com HOME vazio dentro de work, novo a cada sessao', withTmp(async (dir) => {
+  const work = path.join(dir, 'work');
+  const cfg = path.join(dir, 'cfg');
+  prepare({ work });
+  const homes = [];
+  const exec = async (cmd, args, { env }) => {
+    for (const name of Object.keys(SECRETS)) assert.equal(env[name], undefined, name);
+    assert.equal(Object.values(env).includes('segredo'), false);
+    const extra = ['HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS'];
+    for (const name of Object.keys(env)) assert.ok([...ALLOWED, ...ALLOWED_WIN, ...extra].includes(name), name);
+    assert.equal(env.CLAUDE_CONFIG_DIR, cfg);
+    assert.equal(env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS, '0');
+    assert.equal(path.dirname(env.HOME), work);
+    assert.notEqual(env.HOME, process.env.HOME);
+    assert.deepEqual(fs.readdirSync(env.HOME), []);
+    if (process.platform === 'win32') assert.equal(env.USERPROFILE, env.HOME);
+    homes.push(env.HOME);
+    fs.writeFileSync(path.join(env.HOME, 'resto'), '');
+    return answer()();
+  };
+  await withEnv(SECRETS, async () => {
+    for (let i = 0; i < 2; i++) {
+      const io = fakeIo(exec);
+      assert.equal(await main(['run', '--work', work, '--config-dir', cfg], io), 0, io.err);
+    }
+  });
+  assert.equal(new Set(homes).size, 2);
+}));
+
+test('probeExec da ao processo exatamente o ambiente recebido', withTmp(async (dir) => {
+  await withEnv({ E105_FAKE_SECRET: 'segredo' }, async () => {
+    const script = 'process.stdout.write(JSON.stringify([process.env.E105_ONLY, process.env.E105_FAKE_SECRET ?? null]))';
+    const r = await probeExec(process.execPath, ['-e', script], { cwd: dir, env: { E105_ONLY: '1' } });
+    assert.equal(r.code, 0);
+    assert.deepEqual(JSON.parse(r.stdout), ['1', null]);
+  });
+}));
+
+// PATH vazio durante o teste: mesmo com um defeito, nenhum claude e encontrado.
+test('probeExec recusa claude sem ambiente ou sem CLAUDE_CONFIG_DIR', withTmp(async (dir) => {
+  await withEnv({ PATH: dir }, async () => {
+    await assert.rejects(probeExec('claude', ['--version'], { cwd: dir, configDir: dir }), /exige um ambiente/);
+    await assert.rejects(probeExec('claude', ['--version'], { cwd: dir, env: { PATH: dir } }), /exige um ambiente/);
+  });
+}));
+
+test('a entrada da CLI entrega o probeExec, e o defaultExec que herda o ambiente nao e usado', () => {
+  const source = fs.readFileSync(path.join(here, 'sonda-e105-prefixo.mjs'), 'utf8').replace(/\r\n/g, '\n');
+  const entry = source.slice(source.lastIndexOf('if (process.argv[1] &&'));
+  assert.match(entry, /main\(process\.argv\.slice\(2\), \{[^}]*exec: probeExec \}\)/);
+  assert.doesNotMatch(source, /import \{[^}]*\bdefaultExec\b/);
+  assert.match(source, /spawn\(cmd, args, \{ cwd, env,/);
+});
+
+// Link para pasta: no Windows uma juncao, que nao pede privilegio.
+const linkDir = (target, link) => fs.symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+
+test('run recusa configDir que e, contem ou esta dentro da configuracao, inclusive por link', withTmp(async (dir) => {
+  const work = path.join(dir, 'work');
+  runsDir(work);
+  const home = path.join(dir, 'home');
+  const owner = path.join(home, '.claude');
+  fs.mkdirSync(owner, { recursive: true });
+  const custom = path.join(dir, 'outra', 'config');
+  fs.mkdirSync(custom, { recursive: true });
+  const toOwner = path.join(dir, 'link-dono');
+  linkDir(owner, toOwner);
+  const toHome = path.join(dir, 'link-home');
+  linkDir(home, toHome);
+  const toCustom = path.join(dir, 'link-custom');
+  linkDir(custom, toCustom);
+  const reason = /configuracao do usuario/;
+  await withEnv({ HOME: home, USERPROFILE: home }, async () => {
+    for (const cfg of [toOwner, path.join(toOwner, 'nova'), path.join(toHome, '.claude'), toHome, path.join(owner, 'sub'), home, dir]) {
+      await runRefused(work, cfg, 2, reason);
+    }
+    await withEnv({ CLAUDE_CONFIG_DIR: custom }, async () => {
+      for (const cfg of [toCustom, path.join(toCustom, 'nova'), path.join(custom, 'sub'), path.dirname(custom)]) await runRefused(work, cfg, 2, reason);
+    });
+    await withEnv({ CLAUDE_CONFIG_DIR: toCustom }, async () => {
+      await runRefused(work, custom, 2, reason);
+    });
+    // Uma pasta vizinha, dentro da home mas fora da configuracao, continua aceita.
+    const io = fakeIo(answer());
+    assert.equal(await main(['run', '--work', work, '--config-dir', path.join(home, '.claude-descartavel')], io), 0, io.err);
+    assert.equal(io.calls.length, 1);
+  });
+}));
+
+// A sessao fabricada: dois agentes em sequencia, B compartilhando o prefixo.
+function writeSession(cfg, sid) {
+  const sub = path.join(cfg, 'projects', 'fab-project', sid, 'subagents');
+  fs.mkdirSync(sub, { recursive: true });
+  fs.writeFileSync(path.join(cfg, 'projects', 'fab-project', sid + '.jsonl'), '');
+  const a = { model: HAIKU, input: 10, write5m: 600, write1h: 400, read: 9000 };
+  writeAgent(sub, 'a', agentLines('a', 0, [a]));
+  writeAgent(sub, 'b', agentLines('b', 10, [{ ...a, read: 9500 }]));
+}
+
+for (const [label, secondCommits, reason] of [['sem commit', false, 'C2-commit'], ['com commit', true, null]]) {
+  test('nova tentativa depois de uma que commitou usa sandbox novo (segunda ' + label + ')', withTmp(async (dir) => {
+    const work = path.join(dir, 'work');
+    const cfg = path.join(dir, 'cfg');
+    prepare({ work });
+    const seen = [];
+    const attempt = (commits, data) => async (cmd, args, { cwd }) => {
+      seen.push({ cwd, commits: git(cwd, 'rev-list', '--count', 'HEAD'), status: git(cwd, 'status', '--porcelain') });
+      if (commits) git(cwd, 'commit', '--allow-empty', '-m', 'sonda');
+      return answer(data)();
+    };
+    const argv = ['run', '--work', work, '--config-dir', cfg];
+    assert.equal(await main(argv, fakeIo(attempt(true, { is_error: true, total_cost_usd: 0.01 }))), 1);
+    const runs = path.join(work, 'runs');
+    fs.renameSync(path.join(runs, 'commit-git-1.json'), path.join(runs, 'abortada-commit-git-1-limite.json'));
+    const io = fakeIo(attempt(secondCommits, { is_error: false, total_cost_usd: 0.01, session_id: SID(1) }));
+    assert.equal(await main(argv, io), 0, io.err);
+    assert.deepEqual(seen.map((s) => path.basename(s.cwd)), ['s-commit-git-1', 's-commit-git-1-2']);
+    assert.deepEqual(seen.map((s) => [s.commits, s.status]), [['1', ''], ['1', '']]);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(runs, 'commit-git-1.json'), 'utf8')).sandbox, 's-commit-git-1-2');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(runs, 'abortada-commit-git-1-limite.json'), 'utf8')).sandbox, 's-commit-git-1');
+    writeSession(cfg, SID(1));
+    const out = path.join(dir, 'saida.json');
+    summarize({ work, configDir: cfg, out });
+    assert.equal(rowOf(JSON.parse(fs.readFileSync(out, 'utf8')), 'commit-git-1').reason, reason);
+  }));
+}
+
+test('depois de um .pending liberado a mao, a tentativa seguinte tambem usa sandbox novo', withTmp(async (dir) => {
+  const work = path.join(dir, 'work');
+  const cfg = path.join(dir, 'cfg');
+  prepare({ work });
+  const argv = ['run', '--work', work, '--config-dir', cfg];
+  assert.equal(await main(argv, fakeIo(async () => { throw new Error('caiu'); })), 1);
+  writeRun(work, 'abortada-commit-git-1-queda', { is_error: true, total_cost_usd: 0.12 });
+  fs.rmSync(path.join(work, 'runs', 'commit-git-1.pending'));
+  const io = fakeIo(answer());
+  assert.equal(await main(argv, io), 0, io.err);
+  assert.equal(path.basename(io.calls[0][2].cwd), 's-commit-git-1-2');
+}));
+
+test('summarize nao segue um nome de sandbox que nao e do item', withTmp(async (dir) => {
+  const s = scenario(dir);
+  writeRun(s.work, 'commit-git-1', { is_error: false, total_cost_usd: 0.01, session_id: SID(1), sandbox: 's-commit-git-2' });
+  const { json } = await summarizeCli(dir, s);
+  assert.equal(rowOf(json, 'commit-git-1').reason, 'C2-commit');
+}));
 
 const HAIKU = 'claude-haiku-4-5';
 const SID = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');

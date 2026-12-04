@@ -12,11 +12,11 @@ Dos quatro subcomandos, só o `run` faz chamada paga.
 
 ```
 E105_BASE=$(mktemp -d /tmp/e105-XXXXXX)
-E105_WORK="$E105_BASE/work"
-E105_CFG="$E105_BASE/cfg"
+export E105_WORK="$E105_BASE/work"
+export E105_CFG="$E105_BASE/cfg"
 ```
 
-O dono faz o login em pessoa nessa configuração (H1), passando `CLAUDE_CONFIG_DIR="$E105_CFG"` só no próprio comando de login. Não exporte `CLAUDE_CONFIG_DIR` no shell que roda a sonda: o `run` recusa um `--config-dir` igual a essa variável ou a `~/.claude`.
+O dono faz o login em pessoa nessa configuração (H1), passando `CLAUDE_CONFIG_DIR="$E105_CFG"` só no próprio comando de login. Não exporte `CLAUDE_CONFIG_DIR` no shell que roda a sonda: o `run` recusa um `--config-dir` que seja essa variável ou `~/.claude`, esteja dentro de uma delas, as contenha ou seja a home, com os links resolvidos.
 
 ## 2. Preparar (offline, grátis)
 
@@ -46,8 +46,12 @@ O `next` só indica a próxima sessão quando a soma gasta mais US$ 0,12 cabe em
 Comando base de referência, montado pelo `run` no sandbox da sessão (`--settings <work>/git-off.json` só nos braços `semgit`):
 
 ```
-CLAUDE_CONFIG_DIR=<cfg> CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p "<pedido>" --model haiku --setting-sources project,local --strict-mcp-config --tools Agent,Bash --allowedTools Agent "Bash(git commit:*)" --max-budget-usd 0.10 --output-format json
+HOME=<home vazia> CLAUDE_CONFIG_DIR=<cfg> CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p "<pedido>" --model haiku --setting-sources project,local --strict-mcp-config --tools Agent,Bash --allowedTools Agent "Bash(git commit:*)" --max-budget-usd 0.10 --output-format json
 ```
+
+A sessão não herda o ambiente de quem lança. O ambiente vem de uma lista de permitidos: `PATH`, `LANG`, `LC_ALL`, `TMPDIR` e `TERM` (no Windows também `SystemRoot`, `ComSpec`, `PATHEXT`, `TEMP` e `TMP`), mais `HOME` (e `USERPROFILE` no Windows) numa pasta vazia nova `<work>/home-*`, `CLAUDE_CONFIG_DIR` e `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`.
+
+Cada tentativa roda num sandbox que nenhuma outra usou: a primeira em `<work>/s-<braço>-<rodada>`, as seguintes em `<work>/s-<braço>-<rodada>-<n>`, criado na hora. O nome fica no campo `sandbox` do JSON da sessão (e no `.pending`), e o `summarize` conta os commits nele.
 
 ### Piloto
 
@@ -81,7 +85,13 @@ rm -rf "$E105_CFG"
 
 O `--out` é opcional; dentro do repositório ele só aceita um caminho sob `tools/measure/out/` (por exemplo `tools/measure/out/sonda-e105.json`). O `summarize` sai com 0 com os oito pares lidos e soma até US$ 1, e com 1 se faltar par ou a soma passar do teto; a tabela e a conclusão saem nos dois casos.
 
-**Modelo:** o `run` não passa `CLAUDE_CODE_SUBAGENT_MODEL` (o `execEnv` retira as variáveis herdadas) e o `summarize` marca a divergência quando um agente não rodou em haiku. Se houver, o delegado é avisado antes do relatório.
+Com as oito sessões gravadas, confira que cada braço com commit deixou dois commits no sandbox usado (campo `.sandbox` do JSON; sai com 0):
+
+```
+for k in commit-git-1 commit-git-2 commit-semgit-1 commit-semgit-2; do s=$(K="$k" node -p 'require(process.env.E105_WORK+"/runs/"+process.env.K+".json").sandbox') && test "$(git -C "$E105_WORK/$s" rev-list --count HEAD)" = 2 || exit 1; done
+```
+
+**Modelo:** o `run` não passa `CLAUDE_CODE_SUBAGENT_MODEL` (fora da lista de permitidos) e o `summarize` marca a divergência quando um agente não rodou em haiku. Se houver, o delegado é avisado antes do relatório.
 
 ## 5. Depois
 

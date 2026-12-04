@@ -108,7 +108,7 @@ O `summarize` imprime a tabela em Markdown e a conclusão. Sai com 0 com os oito
       "id": "R2",
       "question": "Como é feito o commit entre os dois agentes?",
       "decision": "O condutor roda git commit --allow-empty -m sonda pelo Bash, liberado só como Bash(git commit:*).",
-      "basis": "O commit muda o HEAD e os commits recentes do retrato, deixa a árvore limpa como depois de um commit do workflow e não exige que o condutor escreva arquivo.",
+      "basis": "O commit muda o HEAD e os commits recentes do retrato, deixa a árvore limpa como depois de um commit do workflow e não exige que o condutor escreva arquivo. Risco: o prefixo libera -F, -t e --pathspec-from-file; risco registrado, pedido fixo e sem conteúdo externo, HOME vazia e ambiente por lista de permitidos.",
       "alternative": "Escrever um arquivo e commitá-lo, o que exige Write ou mais regras de Bash.",
       "costIfWrong": "medium",
       "reversible": true,
