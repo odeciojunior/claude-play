@@ -3,6 +3,13 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E129 | strategy v1.2: card novo E129 (Should, nao bloqueante), E124 depende dele; aprovada pelo delegado do dono (revisor opus do documento do E104); absorve nenhuma DEC | `docs/plans/2026-12-04-roadmap-pos-2-10-4.md` |
+| 2026-12-04 | - | REQ-080 added: a medida antecipada da retomada reaproveita o prep que a parada gravou | `requirements.md` |
+| 2026-12-04 | - | SRC-06 added: relatório da linha de base da 2.10.4 (E104) | `docs/reports/2026-12-04-E104-linha-de-base-2-10-4.md` |
+| 2026-12-04 | E105 | Spec aprovada pelo delegado opus com ajustes; H1 (login) reservado ao dono | `43b2aa34` |
+| 2026-12-04 | E104 | E104 integrado; AC2 aprovado pelo delegado opus com ajustes aplicados; reuso do E102 nao observado tem causa apurada, card novo E129 a abrir | `9f6c499e` |
+| 2026-12-04 | E107 | Spec aprovada pelo delegado opus com ajustes: o agente de decisoes fica sem Bash | `d1973930` |
+| 2026-12-04 | E104 | Lote pago fechado: 3 validas, US$ 12,254656 de 18, sobras 0, lote-gate fechar (exit 3); copia do token apagada e worktree da tag removida | `e08340c8` |
 | 2026-12-04 | E113 | Plano do E113 aprovado pelo delegado opus com ajustes aplicados | `e75f9634` |
 | 2026-12-04 | E111 | Plano do E111 aprovado pelo delegado opus com ajustes aplicados | `e75f9634` |
 | 2026-12-04 | E109 | E109 integrado; revisão final sem bloqueio; AC2 passou no teste de comportamento e reteste; a linha Heavy diverge da letra do desenho (as duas lentes substituem lens: all) | `2d5f232c` |
