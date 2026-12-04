@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E121 | Limite: run-batch nao grava costUsd em tentativa invalida ou negada; a trava as soma pelo preco de tabela | `8ccb311c` |
+| 2026-12-04 | E121 | G2-G7: 3449 testes, 0 falhas na 2a rodada; na 1a falhou capture.test.mjs:1999 (tempo, nao tocado) | `ab3833bc` |
+| 2026-12-04 | E121 | Trava de gasto com limites por entregavel (E121: 12, 6, reserva 7, 2 validas); revisao opus pass | `74c9e7de` |
 | 2026-12-04 | E105 | BLQ-2 resolvido: dono autorizou copiar o token de acesso para E121 e E105 | `DEC-040` |
 | 2026-12-04 | E105 | coberta pela copia autorizada do token | `DEC-040` |
 | 2026-12-04 | E121 | 2.12.0 publicada: main, tag e volta no GitHub; cache 2.12.0 igual a tag | `4dd5e51a` |
