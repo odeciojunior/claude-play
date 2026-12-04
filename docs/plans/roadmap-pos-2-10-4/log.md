@@ -3,6 +3,14 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E118 | Issues #16 e #32 fechadas com comentario; nota declara a remocao do agy | `DEC-035` |
+| 2026-12-04 | E103, E104, E107, E108, E109, E110, E111, E112, E113, E114, E115, E116, E117, E118 | pacote productivity-tools 2.11.0 (tag productivity-tools--v2.11.0) publicado em marketplace claude-play | `DEC-035` |
+| 2026-12-04 | E103, E104, E107, E108, E109, E110, E111, E112, E113, E114, E115, E116, E117 | E103, E104, E107, E108, E109, E110, E111, E112, E113, E114, E115, E116, E117 integrada(s) em main via release/pos-2.10.4 | `82c1935a8e69` |
+| 2026-12-04 | E119 | Plano de 8 tarefas na branch; revisor opus aprovou com 3 bloqueantes e 5 menores, aplicados | `11ec15e4` |
+| 2026-12-04 | E119 | DEC-034: plano do E119 liberado na branch, sem implementar nem integrar | `DEC-034` |
+| 2026-12-04 | E119 | Spec aprovada pelo delegado com 3 ajustes; ganho medido 41360 caracteres LF, acima dos 15000 da DEC-008 | `18193f28` |
+| 2026-12-04 | E118 | Volta 2.11.1 local com conteudo da 2.10.4: G2-G7 no Linux e G8 no Windows (3363 testes, 0 falhas) | `021e212b` |
+| 2026-12-04 | E118 | Candidata 2.11.0 revisada e verde: G2-G7 no Linux e G8 no Windows (3399 testes, 0 falhas) | `82c1935a` |
 | 2026-12-04 | - | pendência retirada: (executor) Passo 6 do SKILL.md: resumeWith mostrado carrega fingerprint que nao se mostra; retomada sem resumeWith nao tem pergunta que cubra o sinal da pessoa | `state.md` |
 | 2026-12-04 | - | pendência retirada: (executor) Restos de texto para card futuro: comentário '--page stays for the agy bridge' em flow.test.mjs e fallback ask_question em spec-writer e plan-writer | `state.md` |
 | 2026-12-04 | E118 | Correcoes da revisao Release integradas; re-revisao opus aprovou; criterio 4 cumprido nos dois documentos; gates 3399/3391/0; teste de comportamento do passo 6 passou nos 5 criterios | `e2de45f9` |

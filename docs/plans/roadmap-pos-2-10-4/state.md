@@ -1,29 +1,30 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. Preparar a candidata do E118: revisao Release da candidata inteira (tarefa a tarefa nos cards do desvio), gates e G8 no Windows
-2. Publicacao do E118 so com o dono em pessoa
+1. E119: implementar o plano na branch feat/pos-2-10-4-E119 e integrar na release/pos-2.10.4
+2. Depois do E119: E120 e a publicacao 2.12.0 (E121), com push so do dono
+3. Dono: BLQ-2 (login em pessoa) destrava o E105
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E103 | na-branch | `docs/plans/pos-2-10-4-E103/spec.md`, `feat/pos-2-10-4-E103`, `e3e07de6` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
-| E104 | na-branch | `docs/plans/pos-2-10-4-E104/spec.md`, `feat/pos-2-10-4-E104`, `6a9ff9da`, `9f6c499e` | publicar no E118 |
+| E103 | publicado | `docs/plans/pos-2-10-4-E103/spec.md`, `feat/pos-2-10-4-E103`, `e3e07de6`, `82c1935a8e69` | - |
+| E104 | publicado | `docs/plans/pos-2-10-4-E104/spec.md`, `feat/pos-2-10-4-E104`, `6a9ff9da`, `9f6c499e`, `82c1935a8e69` | - |
 | E105 | bloqueado (BLQ-2) | `28acf3fd` | arnes na release; sessoes pagas so depois do login do dono (BLQ-2) |
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
-| E107 | na-branch | `d1973930`, `6f046b83`, `0a1fe607`, `88065945` | publicacao no E118 |
-| E108 | na-branch | `98432f11`, `9de5e6d5`, `5a77a9b7` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
-| E109 | na-branch | `71fde01f`, `6d052f45`, `2d5f232c` | publicar no E118 |
-| E110 | na-branch | `98432f11`, `9de5e6d5`, `ef79c784` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
-| E111 | na-branch | `9ee299f4`, `e75f9634`, `20dc7b0d` | publicacao no E118 |
-| E112 | na-branch | `9a959e40`, `29d00c8c`, `712a3f47` | publicacao no E118 |
-| E113 | na-branch | `9ee299f4`, `e75f9634`, `74657891` | publicacao no E118 |
-| E114 | na-branch | `98432f11`, `9de5e6d5`, `d01dcf40` | na release/pos-2.10.4; aviso de entregas em andamento entra na nota da 2.11.0 (E118) |
-| E115 | na-branch | `9ee299f4`, `9818e2b9`, `28a56a75` | publicacao no E118 |
-| E116 | na-branch | `e5692a94`, `abfa3992`, `6a47c629` | publicacao no E118 |
-| E117 | na-branch | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
-| E118 | executando | `29e6c7ec` | corrigir os bloqueios da revisao Release; publicacao so com o dono |
-| E119 | nao-iniciado | - | - |
+| E107 | publicado | `d1973930`, `6f046b83`, `0a1fe607`, `88065945`, `82c1935a8e69` | - |
+| E108 | publicado | `98432f11`, `9de5e6d5`, `5a77a9b7`, `82c1935a8e69` | - |
+| E109 | publicado | `71fde01f`, `6d052f45`, `2d5f232c`, `82c1935a8e69` | - |
+| E110 | publicado | `98432f11`, `9de5e6d5`, `ef79c784`, `82c1935a8e69` | - |
+| E111 | publicado | `9ee299f4`, `e75f9634`, `20dc7b0d`, `82c1935a8e69` | - |
+| E112 | publicado | `9a959e40`, `29d00c8c`, `712a3f47`, `82c1935a8e69` | - |
+| E113 | publicado | `9ee299f4`, `e75f9634`, `74657891`, `82c1935a8e69` | - |
+| E114 | publicado | `98432f11`, `9de5e6d5`, `d01dcf40`, `82c1935a8e69` | - |
+| E115 | publicado | `9ee299f4`, `9818e2b9`, `28a56a75`, `82c1935a8e69` | - |
+| E116 | publicado | `e5692a94`, `abfa3992`, `6a47c629`, `82c1935a8e69` | - |
+| E117 | publicado | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580`, `82c1935a8e69` | - |
+| E118 | publicado | `29e6c7ec`, `82c1935a`, `5bcf6cb5` | - |
+| E119 | executando | `18193f28`, `11ec15e4` | implementar na branch feat/pos-2-10-4-E119, modo Agent |
 | E120 | nao-iniciado | - | - |
 | E121 | nao-iniciado | - | - |
 | E122 | nao-iniciado | - | - |
@@ -81,8 +82,14 @@ Estratégia v1.3 -- 2026-12-04
 | feat/pos-2-10-4-E112 | viva | E112 em execucao |
 | feat/pos-2-10-4-E105 | viva | arnes integrado; sessoes pagas bloqueadas por BLQ-2 |
 | feat/pos-2-10-4-E116 | viva | E116 em execucao |
-| fix/pos-2-10-4-E118 | viva | rodada de correcao da revisao Release |
+| feat/pos-2-10-4-E119 | viva | so a spec, sem integrar antes da 2.11.0 |
+| volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 <!-- /roadmap:inflight -->
+<!-- roadmap:releases -->
+| Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
+|---|---|---|---|---|---|
+| productivity-tools 2.11.0 (tag productivity-tools--v2.11.0) | E103 E104 E107 E108 E109 E110 E111 E112 E113 E114 E115 E116 E117 E118 | publicado; sem lote pago; cache 2.11.0 igual ao commit, so .in_use a mais; volta 021e212b (2.11.1) | `82c1935a` | 2026-12-04 | marketplace claude-play |
+<!-- /roadmap:releases -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)
 - Não portar nem manter o agy, nem rodar o CLI agy (DEC-002)
