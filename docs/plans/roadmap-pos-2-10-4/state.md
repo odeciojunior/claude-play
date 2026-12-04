@@ -17,11 +17,11 @@ Estratégia v1.0 -- 2026-12-04
 | E108 | na-branch | `98432f11`, `9de5e6d5`, `5a77a9b7` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E109 | executando | `71fde01f`, `6d052f45` | implementar, revisar, teste de comportamento e integrar; depois estratégia v1.1 |
 | E110 | na-branch | `98432f11`, `9de5e6d5`, `ef79c784` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
-| E111 | nao-iniciado | - | - |
+| E111 | spec | `9ee299f4` | plano/1; integração E115, E111, E109, E113, E112 |
 | E112 | nao-iniciado | - | - |
-| E113 | nao-iniciado | - | - |
+| E113 | spec | `9ee299f4` | plano/1; integração E115, E111, E109, E113, E112 |
 | E114 | na-branch | `98432f11`, `9de5e6d5`, `d01dcf40` | na release/pos-2.10.4; aviso de entregas em andamento entra na nota da 2.11.0 (E118) |
-| E115 | nao-iniciado | - | - |
+| E115 | executando | `9ee299f4`, `9818e2b9` | implementar, revisar e integrar (primeiro da fila) |
 | E116 | nao-iniciado | - | - |
 | E117 | na-branch | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E118 | nao-iniciado | - | - |
@@ -54,6 +54,7 @@ Estratégia v1.0 -- 2026-12-04
 - (executor) Teste instável: tools/gate/linux-run.test.mjs, /999/ casa com tempo de execução; corrigir em card próprio
 - (executor) Restos de texto para card futuro: comentário '--page stays for the agy bridge' em flow.test.mjs e fallback ask_question em spec-writer e plan-writer
 - (executor) implementer.md diz 'full suite once' sem nomear o comando nem a trava; neste repositório a suíte inclui testes que usam a porta fixa do sandbox
+- (dono) E111: sonda no Git Bash de uma sessão do Claude Code no Windows (wait-max destacado sobrevive?); até lá o win32 bloqueia como hoje
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
@@ -66,6 +67,7 @@ Estratégia v1.0 -- 2026-12-04
 | feat/pos-2-10-4-E110 | viva | E110 em execução |
 | feat/pos-2-10-4-E114 | viva | E114 em execução |
 | feat/pos-2-10-4-E109 | viva | E109 em execução |
+| feat/pos-2-10-4-E115 | viva | E115 em execução |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)
