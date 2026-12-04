@@ -1,11 +1,10 @@
 Estratégia v1.0 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. Integrar E117 e a Parte 1 do E104 na fila, um por vez, sobre e3e07de6. Runs: executor. Approves: dono delegado. Depends on: -.
-2. E104: roteiro sem custo e lote pago (DEC-025, DEC-031, DEC-032). Runs: executor. Approves: dono delegado. Depends on: E104 Parte 1.
-3. Specs dos cards da 2.11.0 (E108 primeiro, depois E109, E110, E114) e começar a spec do E119 (DEC-008). Runs: executor. Approves: dono delegado. Depends on: E103.
-4. E105 (sonda, DEC-026) e E107 (agente de decisões) quando couber. Runs: executor. Approves: dono delegado. Depends on: -.
-5. Publicar a 2.11.0 (E118): push, tag e publicação só com o dono em pessoa. Runs: dono. Approves: dono. Depends on: E103, E108, E109, E110, E114.
+1. E109: plano/1, implementação e integração; é o último Must antes do E118. Runs: executor. Approves: dono delegado. Depends on: E108.
+2. E104: terminar o lote pago (DEC-025, DEC-031, DEC-032), apagar a cópia de login e escrever o relatório. Runs: executor. Approves: dono delegado. Depends on: E104 Parte 1.
+3. Spec do E119 (DEC-008) e E105 (sonda, DEC-026) e E107 (agente de decisões). Runs: executor. Approves: dono delegado. Depends on: E103.
+4. Publicar a 2.11.0 (E118): push, tag e publicação só com o dono em pessoa. Runs: dono. Approves: dono. Depends on: E103, E108, E109, E110, E114.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
