@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E101 | 2 pendências retiradas: (executor) E96: a varredura de pt-evidence segue link com statSync e apaga fora dela se alguém plantar um link no .git (DEC-059); trocar por lstat e testar com junction antes de nova publicação de capture.mjs; (executor) E97: o reuso pós-merge leva caminhos de log já… | `c5da5a9` |
+| 2026-12-03 | E101 | AC5: 2.10.2 publicada sob a DEC-064 por push atômico de main, tag e volta; cache 2.10.2 conferido igual ao candidato, só .in_use a mais | `c5da5a9` |
+| 2026-12-03 | E101 | Revisão final adversarial (opus, high) de 42ccd19..c5da5a9 sem bloqueante; diff protegido vazio; varredura limpa (só o nome da linha Claude-Session em spec e plano); tokens 178672 | `c5da5a9` |
+| 2026-12-03 | E101 | Gates da 2.10.2 em c5da5a9: G1 no Windows 3359 testes, 3357 pass, 0 fail, 2 skipped, 340 s; G2 a G6 verdes; G10 3359/3351/0/8; checker 0 erros; volta bd882ad com G1 3352/3350/0/2 | `c5da5a9` |
+| 2026-12-03 | E101 | pacote productivity-tools 2.10.2 (tag `productivity-tools--v2.10.2`) publicado em marketplace claude-play (GitHub) | `c5da5a9` |
 | 2026-12-03 | E101 | Tokens informados, último valor: spec 81312, plano 119957, implementação 73436 e 107964, revisão 94862; delegados opus 111595 e fable 117116 | `docs/plans/pos-2-8-0-E101/plan.md` |
 | 2026-12-03 | E101 | Pré-merge verde na árvore 11dc2d0: G2, G4, G6 e G10 (3359 testes, 0 falhas, 8 pulados); G5 verde; merge reusa a medida; .js, coordinator, lib e agents sem mudança | `1ae978b` |
 | 2026-12-03 | E101 | Revisão por tarefa (sonnet) achou F1: prune --task-prefix apagava fora por junção em review; a exclusão do plano caiu (AC4); corrigido com teste antes | `dcdc5c4` |

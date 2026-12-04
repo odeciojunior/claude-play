@@ -37,7 +37,7 @@ Estratégia v1.9 -- 2026-12-03
 | E98 | publicado | `e98-release`, `7284f08`, `8edbac1` | - |
 | E99 | publicado | `docs/plans/pos-2-8-0-E99/spec.md`, `44daa23`, `43c2272`, `b94f026` | - |
 | E100 | publicado | `e100-runner`, `02eda7f`, `8edbac1` | - |
-| E101 | na-branch | `docs/plans/pos-2-8-0-E101/spec.md`, `docs/plans/pos-2-8-0-E101/plan.md`, `docs/plans/pos-2-8-0-E101/plan.md`, `1ae978b` | Publicar a 2.10.2 sob a DEC-064 |
+| E101 | publicado | `docs/plans/pos-2-8-0-E101/spec.md`, `docs/plans/pos-2-8-0-E101/plan.md`, `1ae978b`, `c5da5a9` | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -61,9 +61,9 @@ Estratégia v1.9 -- 2026-12-03
 - (executor) E91: o concern name: pode cortar o resumo do BLOCKED em 400 caracteres e falhas de gravação do log repetem a ação docs (revisão do E91, achados 3 e 4)
 - (executor) Depois da divisão do .js (DEC-050): dropStaleBound mantém item # antigo, sem autorizar; o teste do consumo não prova o limite à tarefa (E92); recordCommands falha com texto igual a nome de opção (E93, achado 4)
 - (executor) E95: drop-pending, supersede, reject e ratify deixam órfã uma continuação sem recuo na lista pending, e now sem --json não imprime a lista anterior (revisão do E95)
-- (executor) E96: a varredura de pt-evidence segue link com statSync e apaga fora dela se alguém plantar um link no .git (DEC-059); trocar por lstat e testar com junction antes de nova publicação de capture.mjs
-- (executor) E97: o reuso pós-merge leva caminhos de log já apagados, prepRun não tem o limite CMD_CAP e ruling longa da 2.9.0 pode duplicar (revisão final, achados 2 e 3; limite na nota)
 - (executor) E86: o reuso do run-record no preflight não é alcançado com a medida antecipada ligada; o desenho barato está na DEC-065 (REQ-113)
+- (executor) E97: o reuso pós-merge leva caminhos de log já apagados e prepRun não tem o limite CMD_CAP (revisão final do E97, achados 2 e 3)
+- (executor) E101: limites aceitos na nota 2.10.2: pasta trocada por link entre conferência e remoção, corte com [...] literal e ruling na janela entre os cortes ainda repete
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
@@ -71,12 +71,14 @@ Estratégia v1.9 -- 2026-12-03
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | volta/productivity-tools-2.10.1 | viva | No remoto; volta da 2.10.0: conteúdo de 8edbac1 (2.9.0) numerado 2.10.1, G1 verde em 39c3544 |
 | release/pos-2.8.0 | viva | Só local (DEC-053); 2.9.0 de 8edbac1 e 2.10.0 de b94f026; igual a main depois do fecho; apagar ao abrir o próximo roadmap |
+| volta/productivity-tools-2.10.3 | viva | No remoto; volta da 2.10.2: conteúdo de 42ccd19 (2.10.0) numerado 2.10.3, G1 verde em bd882ad |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
 |---|---|---|---|---|---|
 | productivity-tools 2.9.0 (tag `productivity-tools--v2.9.0`) | E71 E72 E73 E74 E75 E76 E77 E78 E79 E80 E81 E82 E83 E84 E98 E100 | publicado; sem lote pago (DEC-039); cache 2.9.0 conferido; volta `93f184b` | `8edbac1` | 2026-12-03 | marketplace claude-play (GitHub) |
 | productivity-tools 2.10.0 (tag `productivity-tools--v2.10.0`) | E85 E86 E87 E88 E89 E90 E91 E92 E93 E94 E95 E96 E97 E99 | publicado; sem lote pago (DEC-060); cache 2.10.0 conferido; volta `39c3544` | `b94f026` | 2026-12-03 | marketplace claude-play (GitHub) |
+| productivity-tools 2.10.2 (tag `productivity-tools--v2.10.2`) | E101 | publicado; sem lote pago (DEC-064); cache 2.10.2 conferido; volta `bd882ad` | `c5da5a9` | 2026-12-03 | marketplace claude-play (GitHub) |
 <!-- /roadmap:releases -->
 <!-- roadmap:donot -->
 - Não dividir nem extrair o roadmap-release.js neste roadmap (DEC-023)
