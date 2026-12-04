@@ -81,6 +81,7 @@ Estratégia v1.3 -- 2026-12-04
 | feat/pos-2-10-4-E112 | viva | E112 em execucao |
 | feat/pos-2-10-4-E105 | viva | arnes integrado; sessoes pagas bloqueadas por BLQ-2 |
 | feat/pos-2-10-4-E116 | viva | E116 em execucao |
+| fix/pos-2-10-4-E118 | viva | rodada de correcao da revisao Release |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)
