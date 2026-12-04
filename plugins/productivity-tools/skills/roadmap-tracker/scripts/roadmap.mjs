@@ -1802,6 +1802,9 @@ export function formatText(output) {
   for (const f of output.changed) lines.push(`changed ${f}`);
   for (const e of output.errors) lines.push(`ERROR ${e.code}: ${e.message}`);
   for (const w of output.warnings) lines.push(`WARN ${w.code}: ${w.message}`);
+  const { id, ids, existing } = output.result || {};
+  if (id) lines.push(`id ${id}${existing === true ? ' (existing)' : ''}`);
+  if (ids && ids.length > 1) lines.push(`ids ${ids.join(', ')}`);
   lines.push(`roadmap ${output.command}: changed ${output.changed.length} file(s), ${output.errors.length} error(s), ${output.warnings.length} warning(s)`);
   return lines.join('\n');
 }
