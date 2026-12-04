@@ -464,6 +464,46 @@ test('a denied run without attempts.json is invalida with the cost of its transc
   assert.equal(r.nextMaxBudgetUsd, null);
 });
 
+const UNFINISHED = [
+  ['invalid', (out, usd, extra) => invalidRun(out, { sessions: [{ usd }], ...extra })],
+  ['denied', (out, usd, extra) => denied(out, usd, extra)],
+];
+
+test('an invalid or denied run counts the larger of its recorded costUsd and the transcript cost', (t) => {
+  for (const [kind, make] of UNFINISHED) {
+    for (const [costUsd, counted] of [[2, 2], [0.2, 0.5], [0, 0.5], [undefined, 0.5], [null, 0.5], ['2', 0.5], [-1, 0.5]]) {
+      const l = lot(t);
+      make(l.out, 0.5, { attempt: { costUsd } });
+      const r = l.run();
+      const label = `${kind} ${JSON.stringify(costUsd)}`;
+      assert.equal(r.executions[0].costUsd, counted, label);
+      assert.equal(r.accumulatedUsd, counted, label);
+      assert.equal(r.verdict, 'pode-seguir', `${label}: ${r.reason}`);
+    }
+  }
+});
+
+test('a recorded costUsd above US$ 6 stops an invalid or denied run', (t) => {
+  for (const [kind, make] of UNFINISHED) {
+    const l = lot(t);
+    make(l.out, 0.5, { attempt: { costUsd: 6.01 } });
+    const r = l.run();
+    assert.equal(r.verdict, 'parar', `${kind}: ${r.reason}`);
+    assert.match(r.reason, /custo US\$ 6\.010000 acima de US\$ 6\.00/, kind);
+  }
+});
+
+test('a recorded costUsd does not hide an unknown transcript cost of an invalid or denied run', (t) => {
+  for (const [kind, make] of UNFINISHED) {
+    const l = lot(t);
+    make(l.out, 0.5, { attempt: { costUsd: 2 }, sessions: [{ lines: [userLine] }] });
+    const r = l.run();
+    assert.equal(r.executions[0].costUsd, null, kind);
+    assert.equal(r.verdict, 'parar', kind);
+    assert.match(r.reason, /desconhecido/, kind);
+  }
+});
+
 test('a valid run without integration is parar', (t) => {
   const l = lot(t);
   valid(l.out, 1, { attempt: { integrated: false } });
@@ -658,7 +698,7 @@ function lot121(t, cap = 'US$ 12') {
 
 test('BATCHES is frozen; E53 and E104 keep the limits, E121 has its own, and LIMITS stays the E104 set', () => {
   const old = { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 };
-  assert.deepEqual(lotGate.BATCHES, { E53: old, E104: old, E121: { capUsd: 12, perRunUsd: 6, reserveUsd: 6, validGoal: 2, invalidLimit: 2 } });
+  assert.deepEqual(lotGate.BATCHES, { E53: old, E104: old, E121: { capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2 } });
   assert.ok([lotGate.BATCHES, ...Object.values(lotGate.BATCHES)].every((o) => Object.isFrozen(o)));
   assert.equal(LIMITS, lotGate.BATCHES.E104);
 });
@@ -700,23 +740,21 @@ test('E121: a run above US$ 6 is parar', (t) => {
   assert.doesNotMatch(r.reason, /autorização/);
 });
 
-test('E121: the second run may start while the total plus the reserve of US$ 6 is not above US$ 12', (t) => {
-  for (const cost of [5.99, 6]) {
+test('E121: the second run may start while the total plus the reserve of US$ 7 is not above US$ 12', (t) => {
+  for (const [build, total, verdict] of [
+    [(out) => valid(out, 4.99), 4.99, 'pode-seguir'],
+    [(out) => valid(out, 5), 5, 'pode-seguir'],
+    [(out) => valid(out, 5.01), 5.01, 'fechar'],
+    [(out) => [valid(out, 4.5), denied(out, 0.5)], 5, 'pode-seguir'],
+    [(out) => [valid(out, 4.5), denied(out, 0.51)], 5.01, 'fechar'],
+  ]) {
     const l = lot121(t);
-    valid(l.out, cost);
-    const r = l.run();
-    assert.equal(r.verdict, 'pode-seguir', r.reason);
-    assert.equal(r.nextMaxBudgetUsd, '3.00', String(cost));
-  }
-  for (const [second, total, verdict] of [[0.5, 6, 'pode-seguir'], [0.51, 6.01, 'fechar']]) {
-    const l = lot121(t);
-    valid(l.out, 5.5);
-    denied(l.out, second);
+    build(l.out);
     const r = l.run();
     assert.equal(r.accumulatedUsd, total);
     assert.equal(r.verdict, verdict, r.reason);
-    assert.equal(r.nextMaxBudgetUsd, verdict === 'fechar' ? null : '3.00');
-    if (verdict === 'fechar') assert.match(r.reason, /reserva de US\$ 6\.00 passa de US\$ 12\.00/);
+    assert.equal(r.nextMaxBudgetUsd, verdict === 'fechar' ? null : '3.00', String(total));
+    if (verdict === 'fechar') assert.match(r.reason, /reserva de US\$ 7\.00 passa de US\$ 12\.00/);
   }
 });
 

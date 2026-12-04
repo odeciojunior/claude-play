@@ -15,13 +15,14 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 // Limits per deliverable: cap of the batch, cap of one run, reserve the next run must fit in, goal of valid runs and the
 // number of invalid runs that closes the batch. E53 and E104 hold the constants of DEC-025 (roadmap pos-2.10.4); E121 has
-// its own (spend of DEC-039, delegate decision of card E121). A deliverable outside the table is refused, and no
+// its own (spend of DEC-039, delegate decision of card E121), with a reserve of US$ 7: two sessions per run, each with the
+// largest budget of US$ 3.00 plus US$ 0.50 of overshoot slack. A deliverable outside the table is refused, and no
 // command-line option sets or raises a limit: a change goes back to the delegate.
 const E104_LIMITS = Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 });
 export const BATCHES = Object.freeze({
   E53: E104_LIMITS,
   E104: E104_LIMITS,
-  E121: Object.freeze({ capUsd: 12, perRunUsd: 6, reserveUsd: 6, validGoal: 2, invalidLimit: 2 }),
+  E121: Object.freeze({ capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2 }),
 });
 export const LIMITS = BATCHES.E104;
 const limitsOf = (entregavel) => (Object.hasOwn(BATCHES, entregavel) ? BATCHES[entregavel] : null);
@@ -288,6 +289,8 @@ function evaluateRun(runDir, item, { commit, prices, limits, stop }) {
   } else {
     item.costUsd = cost.usd;
     if (item.status === 'invalid' || item.status === 'denied') {
+      // a recorded costUsd counts when larger; an unknown transcript cost stays unknown (already a stop)
+      if (cost.usd !== null && isCost(entry.costUsd)) item.costUsd = Math.max(entry.costUsd, cost.usd);
       item.class = cost.sessions > 0 ? 'invalida' : 'invalida-sem-sessao';
       if (cost.sessions === 0) stop('inválida ou negada sem sessão');
     } else {
