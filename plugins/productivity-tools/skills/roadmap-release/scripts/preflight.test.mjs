@@ -2147,13 +2147,32 @@ test('E112: the jq probe runs a fixed program without input and the flock probe 
   assert.deepEqual(probe.calls.find((c) => c.cmd === 'jq').args, ['-n', '-r', '"x"']);
   assert.deepEqual(probe.calls.find((c) => c.cmd === 'flock').args, ['--version']);
   assert.deepEqual(probe.calls.map((c) => c.cmd).sort(), ['flock', 'jq']);
-  assert.ok(probe.calls.every((c) => typeof c.opts.cwd === 'string' && c.opts.cwd.length > 0), root);
+  // The tools run from the folder of the script: nothing planted at the root of the consumer is found by name.
+  for (const c of probe.calls) assert.equal(c.opts.cwd, HERE, c.cmd);
+  assert.notEqual(realpathSync.native(root), realpathSync.native(HERE));
 });
+
+test('E112: the default executor runs the tools from the folder of the script and tells Windows not to search the current folder',
+  { skip: process.platform === 'win32' && 'the fake tools need a POSIX shell' }, () => {
+    const bin = mkdtempSync(join(tmpdir(), 'bin-'));
+    // Each fake answers well only from that folder and with the variable set.
+    const script = `#!/bin/sh\nif [ . -ef '${HERE}' ] && [ "$NoDefaultCurrentDirectoryInExePath" = 1 ]; then echo x; else exit 9; fi\n`;
+    for (const name of ['flock', 'jq']) writeFileSync(join(bin, name), script, { mode: 0o755 });
+    const root = mkdtempSync(join(tmpdir(), 'consumer-'));
+    const path = process.env.PATH;
+    process.env.PATH = bin;
+    try {
+      const facts = probeEnvironment({ platform: 'linux', root });
+      assert.deepEqual(facts.tools, [{ name: 'flock', ok: true, why: null }, { name: 'jq', ok: true, why: null }]);
+    } finally {
+      process.env.PATH = path;
+    }
+  });
 
 test('E112 AC1: on win32 a true core.fileMode and slow process creation are warnings that name WSL or a restart, never errors', () => {
   // Sorted, the ten times are 1 1 1 1 150 170 500 500 500 500: the median is 160.
   const times = [500, 500, 500, 500, 150, 170, 1, 1, 1, 1];
-  const { r, probe, errors, warnings } = envRun([LINT, { name: 'g', cmd: 'git status', kind: 'exit' }],
+  const { r, probe, root, errors, warnings } = envRun([LINT, { name: 'g', cmd: 'git status', kind: 'exit' }],
     { fileMode: answer('true\n'), spawn: (n) => answer('git version 2\n', { ms: times[n] }) }, { platform: 'win32' });
   assert.deepEqual(r.errors, []);
   assert.deepEqual(errors, []);
@@ -2167,6 +2186,11 @@ test('E112 AC1: on win32 a true core.fileMode and slow process creation are warn
   const spawns = probe.calls.filter((c) => c.key === 'spawn');
   assert.equal(spawns.length, 10);
   assert.deepEqual(spawns[0].args, ['--version']);
+  // Only core.fileMode is a question about the repository; every other probe runs from the folder of the script.
+  for (const c of probe.calls) {
+    if (c.key === 'fileMode') assert.equal(realpathSync.native(c.opts.cwd), realpathSync.native(root));
+    else assert.equal(c.opts.cwd, HERE, c.key);
+  }
   const atLimit = envRun([LINT], { spawn: answer('git version 2\n', { ms: 100 }) }, { platform: 'win32' });
   assert.deepEqual(atLimit.warnings, []);
 });
@@ -2287,6 +2311,15 @@ test('E112 AC2: the external task and the external evidence row come out as @fin
   ]);
   assert.deepEqual(out.gates, [{ item: 'gate:g2', name: 'g2', cmd: 'npm run e2e' }]);
   assertAuthorizesNothing(out);
+});
+
+test('E112: a task already committed on its branch is listed too', async () => {
+  const { root, dir } = listRepo();
+  const planned = fpOf(blobAt(root, 'refs/heads/feat/E1'));
+  git(root, 'checkout', '-q', 'feat/E1');
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'E1 T2: deploy the service');
+  git(root, 'checkout', '-q', 'main');
+  assert.deepEqual(itemsOf(await list(dir)), [`E1:T2@${planned}`, `E1:AC1@${planned}`]);
 });
 
 test('E112 R11: a criterion of the card without an evidence row in the plan is a stop', async () => {

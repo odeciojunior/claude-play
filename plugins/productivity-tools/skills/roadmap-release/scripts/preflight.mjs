@@ -787,10 +787,12 @@ const SPAWN_LIMIT_MS = 100;
 const TOOL_PROBES = [['flock', ['--version']], ['jq', ['-n', '-r', '"x"']]];
 const SLOW_ADVICE = 'run in WSL, or restart the machine';
 
-// The default executor of the probes: no shell, no input, a deadline per call.
+// The default executor of the probes: no shell, no input, a deadline per call, and Windows is told not to look for the program
+// in the current folder.
 function runTool(cmd, args, { cwd } = {}) {
   const from = performance.now();
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: PROBE_TIMEOUT_MS, killSignal: 'SIGKILL', windowsHide: true });
+  const env = { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' };
+  const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: PROBE_TIMEOUT_MS, killSignal: 'SIGKILL', windowsHide: true });
   return { status: r.status, stdout: r.stdout || '', error: r.error || null, ms: performance.now() - from };
 }
 
@@ -809,8 +811,9 @@ function judgeTool(r, platform) {
 }
 
 // The facts of this machine. core.fileMode and the process creation rate were only measured to matter on Windows.
+// Only core.fileMode is asked in `root`: the other probes run from the folder of this script, never from the consumer's.
 export function probeEnvironment({ platform = process.platform, root, run = runTool } = {}) {
-  const tools = TOOL_PROBES.map(([name, args]) => ({ name, ...judgeTool(run(name, args, { cwd: root }), platform) }));
+  const tools = TOOL_PROBES.map(([name, args]) => ({ name, ...judgeTool(run(name, args, { cwd: HERE }), platform) }));
   let fileMode = null;
   let spawnMedianMs = null;
   if (platform === 'win32') {
@@ -820,7 +823,7 @@ export function probeEnvironment({ platform = process.platform, root, run = runT
     const times = [];
     // The first call without an answer ends the measure: the others would each wait for the same deadline.
     while (times.length < SPAWN_SAMPLES) {
-      const r = run('git', ['--version'], { cwd: root });
+      const r = run('git', ['--version'], { cwd: HERE });
       if (!answered(r)) break;
       times.push(r.ms);
     }

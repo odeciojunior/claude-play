@@ -263,7 +263,7 @@ test('E113 F1: config.md lists explain among the uses of the verify-run rule', (
 });
 
 const BARE_YES = 'except for items from the `preflight --authorize-external` list, where a bare yes frees nothing: the person must name each item (deliverable plus task number or criterion when titles repeat).';
-const NO_RESUME_WITH = 'For items from that list there is no `resumeWith`: launch a new `run` (fresh preflight, step 4) whose `authorizeExternal` holds only the exact `@fingerprint` items the person named.';
+const NO_RESUME_WITH = 'For items from that list there is no `resumeWith`: launch a new `run` (fresh preflight, step 4) whose `authorizeExternal` is `<current JSON list>` plus only the exact items the person named (with `@fingerprint`; `gate:<name>` as is).';
 
 test('E112 AC2: SKILL.md and operator.md say a bare yes frees nothing of the authorization list', () => {
   const rule = skillMd.split('\n').find((l) => l.startsWith('- `authorizeExternal` grows only by the person\'s answer.'));
@@ -278,4 +278,33 @@ test('E112 AC2: step 6 item 4 of SKILL.md launches a new run for the items of th
   const line = step.split('\n').find((l) => l.startsWith('   4. **On a yes.**'));
   assert.ok(line, 'step 6 has the On a yes item');
   assert.ok(line.includes(NO_RESUME_WITH));
+});
+
+test('E112: the question of the list says a bare yes frees nothing, and nothing is launched when no item is named', () => {
+  const step = skillMd.slice(skillMd.indexOf('\n6. **Report.**'));
+  const line = step.split('\n').find((l) => l.includes('**Its arguments and use.**'));
+  assert.ok(line, 'step 6 says how the list is used');
+  assert.ok(line.includes('The question says that a bare yes frees nothing of the list.'));
+  assert.ok(line.includes('When the person names none of its items, launch nothing for the list and say so in the report.'));
+});
+
+test('E112: the authorizeExternal rule of SKILL.md copies only the items the person named', () => {
+  const rule = skillMd.split('\n').find((l) => l.startsWith('- `authorizeExternal` grows only by the person\'s answer.'));
+  assert.ok(rule.includes('For each item of that list the person named, you copy the exact item, with its `@fingerprint`'));
+  assert.doesNotMatch(rule, /by the title of the task or the criterion/);
+});
+
+test('E112: operator.md says what the run after the list carries, and that committed tasks are listed', () => {
+  const s = section(operatorMd, '## Authorizing external effects');
+  const list = s.slice(s.indexOf('### The list before the run'));
+  assert.ok(list.includes('These items have no `resumeWith`: launch a new run with a fresh preflight (SKILL.md step 4), with `mode: "run"`, the `deliverables` of the `plan-only` and an `authorizeExternal` that is `<current JSON list>` plus only the exact items and gates they named now. When they named none, launch nothing for the list and say so in the report.'));
+  assert.ok(list.includes('A task already committed on its branch is listed too: it will not run again, and naming it accepts its commits as they are; if the effect must not stand or never happened, revert those commits first.'));
+});
+
+test('E112: config.md names the environment field and the authorization list option', () => {
+  const configMd = read(path.join(SKILL, 'references', 'config.md'));
+  const line = configMd.split('\n').find((l) => l.startsWith('`node scripts/preflight.mjs <roadmap-folder>'));
+  assert.ok(line, 'config.md describes the preflight output');
+  assert.ok(line.includes('plus `missingDirs`, `missingDirsHint`, `environment` (the probes of `flock`, `jq` and, on Windows, `core.fileMode` and process creation; a gate that runs a broken tool gives an `environment:` error), `trackerCli`,'));
+  assert.ok(line.endsWith('With `--authorize-external \'<current JSON list>\' --deliverable <E>[,<E>...]` it runs no permission preflight and prints only the list of authorizations, which authorizes nothing (operator.md, "The list before the run").'));
 });
