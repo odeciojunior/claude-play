@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runCapture, resolveWin32, shimCommand, spawnPlan, notFoundError } from './capture.mjs';
+import { runCapture, runCommand, resolveWin32, shimCommand, spawnPlan, notFoundError } from './capture.mjs';
 import { gitBash } from './git-bash.mjs';
 import { MAX_COPY_BYTES, SLICE_BYTES, utf8Length, commandDigest, checkCapture, checkSlice, joinSlices, canon, fnv1a } from '../lib/plan-digest.mjs';
 
@@ -1643,6 +1643,636 @@ test('E110 AC1: durationMs mede so o comando com o now injetado', () => {
     assert.equal(calls, 3);
     assert.ok(digestOk(o));
     assert.equal(savedLine(o).durationMs, 750);
+  });
+});
+
+// ---- E111: espera em fatias (run --wait-max e wait)
+const NO_DETACH = (WIN || !fs.existsSync('/proc/self/stat')) && 'detaching needs a POSIX system with /proc';
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+const readPid = (file) => { try { const t = fs.readFileSync(file, 'utf8'); return /^\d+$/.test(t) ? Number(t) : null; } catch { return null; } };
+
+function detachEnv() {
+  const env = cleanEnv();
+  delete env.PT_CAPTURE_DETACH;
+  return env;
+}
+
+// Fields 3 (state), 5 (pgrp) and 22 (start time) of /proc/<pid>/stat, or null.
+function statOf(pid) {
+  try {
+    const text = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const fields = text.slice(text.lastIndexOf(')') + 2).split(' ');
+    return { state: fields[0], pgrp: Number(fields[2]), start: fields[19] };
+  } catch {
+    return null;
+  }
+}
+
+function cmdlineOf(pid) {
+  try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8'); } catch { return ''; }
+}
+
+function signalIfThere(target) {
+  try { process.kill(target, 'SIGKILL'); } catch (e) { if (e.code !== 'ESRCH') throw e; }
+}
+
+// Signals only what is provably a leftover of this test: pid above 1, not the runner, outside the group of the runner and with
+// the temporary repository in its command line (a reused pid fails that last check).
+function killOwned(pid, repo) {
+  if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid) return;
+  const st = statOf(pid);
+  if (!st || st.pgrp === statOf(process.pid)?.pgrp || !cmdlineOf(pid).includes(repo)) return;
+  signalIfThere(-pid);
+  signalIfThere(pid);
+}
+
+const ownedPids = (repo) => fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n)).map(Number)
+  .filter((pid) => pid !== process.pid && cmdlineOf(pid).includes(repo));
+
+function jobDirs(repo) {
+  const root = path.join(repo, '.git', 'pt-evidence');
+  const list = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } };
+  return list(root).flatMap((task) => list(path.join(root, task)).filter((n) => n.startsWith('job-')).map((n) => path.join(root, task, n)));
+}
+
+// Ends the workers and commands of the jobs, the commands that wrote a pid file, the decoys and, as a fallback, whatever has
+// the repository in its command line. The pids of a hand-made job.json are never signalled from here.
+async function cleanupJobs({ repo, decoys, handMade }) {
+  try {
+    const proc = fs.existsSync('/proc/self/stat');
+    if (proc) {
+      for (const dir of jobDirs(repo)) {
+        if (handMade.has(dir)) continue;
+        const job = readJson(path.join(dir, 'job.json'));
+        for (const p of [job?.worker, job?.command]) if (p) killOwned(p.pid, repo);
+      }
+      const gitDir = path.join(repo, '.git');
+      for (const name of fs.readdirSync(gitDir).filter((n) => n.endsWith('.pid'))) killOwned(readPid(path.join(gitDir, name)), repo);
+    }
+    for (const child of decoys) {
+      // While node has not reaped its child the pid, and so the group it leads, cannot have been reused.
+      if (child.exitCode === null && child.signalCode === null) signalIfThere(-child.pid);
+    }
+    if (proc) {
+      const end = Date.now() + 5000;
+      while (ownedPids(repo).length && Date.now() < end) {
+        for (const pid of ownedPids(repo)) killOwned(pid, repo);
+        await sleep(100);
+      }
+    }
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+}
+
+// A temporary repository whose processes are ended even when the test fails. The real path, so that it shows in command lines.
+async function withJobs(fn) {
+  const ctx = { repo: fs.realpathSync(makeRepo()), decoys: [], handMade: new Set() };
+  try {
+    return await fn(ctx);
+  } finally {
+    await cleanupJobs(ctx);
+  }
+}
+
+// A slow command: writes its pid to <repo>/.git/<name>.pid and ends by itself after ms.
+const pidFileOf = (repo, name) => path.join(repo, '.git', `${name}.pid`);
+const slowCommand = (repo, name, ms) => ['node', '-e', `require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, ${ms})`, pidFileOf(repo, name)];
+
+const jobCli = (args, env = detachEnv()) => runCli(args, { env, timeout: 20000 });
+const runJob = (repo, task, flags, argv, env) => jobCli(['run', '--nonce', 'E111', '--task', task, '--cwd', fwd(repo), ...flags, '--', ...argv], env);
+const waitJob = (repo, task, id, ...flags) => jobCli(['wait', '--nonce', 'E111', '--task', task, '--id', id, '--cwd', fwd(repo), ...flags]);
+const lineFiles = (repo, task) => fs.readdirSync(taskDirOf(repo, task)).filter((n) => n.endsWith('-line.json'));
+
+// An envelope that is not a result: exit code as given, an error, no digest, refused by checkCapture.
+function refusedEnvelope(r, code) {
+  assert.equal(r.code, code, r.stdout + r.stderr);
+  const o = JSON.parse(r.stdout);
+  assert.equal(o.tool, 'capture');
+  assert.equal(typeof o.error, 'string', r.stdout);
+  assert.ok(!('digest' in o), r.stdout);
+  assert.equal(checkCapture(r.stdout, { nonce: o.nonce }).ok, false);
+  return o;
+}
+
+test('E111 AC1: a command slower than --wait-max gives an unsigned envelope and wait ends with the same signed line', { skip: NO_DETACH }, async () => {
+  await withJobs(({ repo }) => {
+    const argv = slowCommand(repo, 'ac1', 4000);
+    const r = runJob(repo, 'E111-T1', ['--wait-max', '1', '--total-max', '30'], argv);
+    const env = refusedEnvelope(r, 3);
+    assert.deepEqual(Object.keys(env).sort(), ['command', 'error', 'id', 'nonce', 'running', 'task', 'tool', 'waitedMs']);
+    assert.deepEqual([env.command, env.nonce, env.task, env.running], ['run', 'E111', 'E111-T1', true]);
+    assert.match(env.id, /^[0-9a-f]{12}$/);
+    assert.ok(env.waitedMs >= 1000, r.stdout);
+    assert.ok(env.error.startsWith(`still running: node capture.mjs wait --id ${env.id} --nonce E111 --task E111-T1`), env.error);
+    assert.deepEqual(lineFiles(repo, 'E111-T1'), []);
+    let w;
+    for (let i = 0; i < 15; i++) {
+      w = waitJob(repo, 'E111-T1', env.id, '--wait-max', '1');
+      if (w.code !== 3) break;
+      assert.equal(refusedEnvelope(w, 3).command, 'wait');
+    }
+    assert.equal(w.code, 0, w.stdout + w.stderr);
+    const chk = checkCapture(w.stdout, { nonce: 'E111', cmdDigest: commandDigest({ argv }) });
+    assert.equal(chk.ok, true, chk.why);
+    assert.deepEqual(lineFiles(repo, 'E111-T1'), ['0001-line.json']);
+    assert.equal(w.stdout, `${fs.readFileSync(path.join(taskDirOf(repo, 'E111-T1'), '0001-line.json'), 'utf8')}\n`);
+    assert.equal(waitJob(repo, 'E111-T1', env.id).stdout, w.stdout);
+  });
+});
+
+test('E111 AC1: a quick command under --wait-max returns the signed line at once, and a missing program stays a usage error', { skip: NO_DETACH }, async () => {
+  await withJobs(({ repo }) => {
+    const argv = ['node', '-e', 'console.log("quick"); process.exitCode = 5'];
+    const r = runJob(repo, 'E111-T1', ['--wait-max', '60', '--total-max', '30', '--tests', '--brief'], argv);
+    assert.equal(r.code, 5, r.stdout + r.stderr);
+    const chk = checkCapture(r.stdout, { nonce: 'E111', cmdDigest: commandDigest({ argv }) });
+    assert.equal(chk.ok, true, chk.why);
+    const o = JSON.parse(r.stdout);
+    assert.deepEqual([o.exit, o.lines, 'tail' in o, o.extract.format], [5, 1, false, 'unknown']);
+    assert.equal(r.stdout, `${fs.readFileSync(path.join(taskDirOf(repo, 'E111-T1'), '0001-line.json'), 'utf8')}\n`);
+    assert.equal(jobDirs(repo).length, 1);
+
+    const missing = runJob(repo, 'E111-T2', ['--wait-max', '60', '--total-max', '30'], ['e111-no-such-program']);
+    assert.equal(missing.code, 2, missing.stdout + missing.stderr);
+    assert.deepEqual(JSON.parse(missing.stdout), { tool: 'capture', error: 'programa não encontrado: e111-no-such-program' });
+    const [dir] = jobDirs(repo).filter((d) => d.includes('E111-T2'));
+    const again = waitJob(repo, 'E111-T2', path.basename(dir).slice(4));
+    assert.deepEqual([again.code, again.stdout], [2, missing.stdout]);
+  });
+});
+
+test('E111 C1 C2: wait refuses an unknown id, another nonce or task, and a result that is not the signed line of the job', { skip: NO_DETACH }, async () => {
+  await withJobs(({ repo }) => {
+    const r = runJob(repo, 'E111-T1', ['--wait-max', '60', '--total-max', '30'], ['node', '-e', '1']);
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    const [dir] = jobDirs(repo);
+    const id = path.basename(dir).slice(4);
+    const wait = (nonce, task, jobId) => jobCli(['wait', '--nonce', nonce, '--task', task, '--id', jobId, '--cwd', fwd(repo), '--wait-max', '1']);
+    const refused = (nonce, task, jobId) => {
+      const o = refusedEnvelope(wait(nonce, task, jobId), 1);
+      assert.deepEqual(Object.keys(o).sort(), ['command', 'error', 'id', 'nonce', 'task', 'tool']);
+      assert.deepEqual([o.command, o.nonce, o.task, o.id], ['wait', nonce, task, jobId]);
+    };
+    refused('E111', 'E111-T1', id === '0123456789ab' ? 'ba9876543210' : '0123456789ab');
+    refused('OTHER', 'E111-T1', id);
+    refused('E111', 'E111-T2', id);
+    for (const bad of ['XYZ', `${id}0`, '../../config']) assert.equal(wait('E111', 'E111-T1', bad).code, 2, bad);
+
+    const file = path.join(dir, 'result.json');
+    const original = fs.readFileSync(file, 'utf8');
+    const result = JSON.parse(original);
+    const signedAgain = (changes) => {
+      const { digest, ...rest } = { ...JSON.parse(result.line), ...changes };
+      return JSON.stringify({ ...rest, digest: fnv1a(JSON.stringify(canon(rest))) });
+    };
+    for (const forged of [
+      JSON.stringify({ ...result, line: JSON.stringify({ ...JSON.parse(result.line), exit: 1 }) }),
+      JSON.stringify({ code: 0, line: signedAgain({ cmdDigest: commandDigest({ argv: ['other'] }) }) }),
+      JSON.stringify({ code: 0, line: signedAgain({ nonce: 'OTHER' }) }),
+      JSON.stringify({ code: 0, line: signedAgain({ task: 'E111-T2' }) }),
+      JSON.stringify({ ...result, code: 1 }),
+      JSON.stringify({ code: 2, line: result.line }),
+      'not json',
+    ]) {
+      fs.writeFileSync(file, forged);
+      refused('E111', 'E111-T1', id);
+    }
+    fs.writeFileSync(file, original);
+    assert.equal(wait('E111', 'E111-T1', id).stdout, r.stdout);
+  });
+});
+
+test('E111 C3: --wait-max and --total-max out of range exit 2 and write nothing; the limits are accepted', () => {
+  withRepo((repo) => {
+    const env = { ...cleanEnv(), PT_CAPTURE_DETACH: '0' };
+    const cli = (args) => runCli(args, { env, timeout: 20000 });
+    const run = (...flags) => cli(['run', '--nonce', 'E111', '--task', 'E111-T1', '--cwd', fwd(repo), ...flags, '--', 'node', '-e', '1']);
+    const cases = [
+      ['--wait-max', '0', '1 a 280', ['--total-max', '30']],
+      ['--wait-max', '281', '1 a 280', ['--total-max', '30']],
+      ['--wait-max', '1.5', '1 a 280', ['--total-max', '30']],
+      ['--total-max', '0', '1 a 86400', ['--wait-max', '1']],
+      ['--total-max', '86401', '1 a 86400', ['--wait-max', '1']],
+    ];
+    const outOfRange = (r, flag, range) => {
+      assert.equal(r.code, 2, r.stdout);
+      const o = refusedEnvelope(r, 2);
+      assert.ok(o.error.startsWith(`${flag} `) && o.error.includes(range), o.error);
+      assert.equal(fs.existsSync(taskDirOf(repo, 'E111-T1')), false);
+    };
+    for (const [flag, value, range, other] of cases) outOfRange(run(flag, value, ...other), flag, range);
+    outOfRange(cli(['wait', '--nonce', 'E111', '--task', 'E111-T1', '--id', '0123456789ab', '--cwd', fwd(repo), '--wait-max', '281']), '--wait-max', '1 a 280');
+    const ok = run('--wait-max', '280', '--total-max', '86400');
+    assert.equal(ok.code, 0, ok.stdout + ok.stderr);
+    assert.equal(checkCapture(ok.stdout, { nonce: 'E111' }).ok, true);
+  });
+});
+
+test('E111 C4: PT_CAPTURE_DETACH=0 and win32 ignore --wait-max: the run blocks and creates no job', () => {
+  withRepo((repo) => {
+    // Simulating win32 on a POSIX host: an absolute path there looks msys and is refused, so pass it relative.
+    const relative = fwd(WIN ? repo : path.relative(process.cwd(), repo));
+    for (const [task, cwd, options] of [
+      ['E111-T1', fwd(repo), { env: { ...cleanEnv(), PT_CAPTURE_DETACH: '0' } }],
+      ['E111-T2', relative, { platform: 'win32', env: detachEnv() }],
+    ]) {
+      const res = runCapture(['run', '--nonce', 'E111', '--task', task, '--cwd', cwd, '--wait-max', '1', '--total-max', '30', '--', 'node', '-e', '1'], options);
+      assert.equal(res.code, 0, res.line);
+      const chk = checkCapture(res.line, { nonce: 'E111' });
+      assert.equal(chk.ok, true, chk.why);
+    }
+    assert.deepEqual(jobDirs(repo), []);
+  });
+});
+
+test('E111 AC1: without a readable /proc the run does not detach', { skip: WIN }, async () => {
+  await withJobs(({ repo }) => {
+    const empty = path.join(repo, '.git', 'no-proc');
+    fs.mkdirSync(empty);
+    const res = runCapture(['run', '--nonce', 'E111', '--task', 'E111-T1', '--cwd', fwd(repo), '--wait-max', '5', '--total-max', '30', '--', 'node', '-e', '1'],
+      { env: detachEnv(), procRoot: empty });
+    assert.equal(res.code, 0, res.line);
+    assert.equal(checkCapture(res.line, { nonce: 'E111' }).ok, true);
+    assert.deepEqual(jobDirs(repo), []);
+  });
+});
+
+const DEADLINE = 'total deadline expired: process killed';
+const GONE = 'worker gone: process killed; run again without --wait-max';
+const LOST = 'process identity not confirmed: nothing signalled to it; run again without --wait-max';
+const jobDirOf = (repo, task, id) => path.join(taskDirOf(repo, task), `job-${id}`);
+const jobOf = (dir) => readJson(path.join(dir, 'job.json'));
+
+// Gone: no such process, or a zombie that its init never collects.
+function isGone(pid) {
+  try { process.kill(pid, 0); } catch (e) { if (e.code === 'ESRCH') return true; throw e; }
+  return statOf(pid)?.state === 'Z';
+}
+
+async function until(check, deadline, what) {
+  for (;;) {
+    const found = check();
+    if (found) return found;
+    assert.ok(Date.now() <= deadline, `timed out: ${what}`);
+    await sleep(50);
+  }
+}
+
+const soon = () => Date.now() + 10000;
+
+// Starts a job with --wait-max 1 and waits until the worker recorded the command and the command wrote its pid.
+async function startSlow(repo, name, totalMax, argv = slowCommand(repo, name, 60000), env = undefined) {
+  const { id } = refusedEnvelope(runJob(repo, 'E111-T1', ['--wait-max', '1', '--total-max', String(totalMax)], argv, env), 3);
+  const dir = jobDirOf(repo, 'E111-T1', id);
+  const job = await until(() => (jobOf(dir)?.command ? jobOf(dir) : null), soon(), 'command recorded');
+  const pid = await until(() => readPid(pidFileOf(repo, name)), soon(), 'pid file');
+  assert.equal(pid, job.command.pid);
+  return { id, dir, job, pid };
+}
+
+// The envelope of a job that was ended: exit 4, the given error, no digest.
+function endedBy(r, error) {
+  const o = refusedEnvelope(r, 4);
+  assert.deepEqual(Object.keys(o).sort(), ['command', 'error', 'id', 'nonce', 'task', 'tool']);
+  assert.equal(o.error, error);
+}
+
+// A pid that this test spawned and node already collected.
+function reapedPid() {
+  const r = spawnSync(process.execPath, ['-e', ''], { timeout: 20000 });
+  assert.equal(r.status, 0);
+  return r.pid;
+}
+
+// A decoy that leads a group of its own.
+function decoyLeader(ctx, name) {
+  const [, ...args] = slowCommand(ctx.repo, name, 30000);
+  const child = spawn(process.execPath, args, { detached: true, stdio: 'ignore' });
+  ctx.decoys.push(child);
+  return child.pid;
+}
+
+// A decoy that is not the leader: a child of a detached bash, so that its group is disposable and never the one of the runner.
+async function decoyMember(ctx, name) {
+  const [, , script, file] = slowCommand(ctx.repo, name, 30000);
+  ctx.decoys.push(spawn('bash', ['-c', '"$0" -e "$1" "$2" & wait', process.execPath, script, file], { detached: true, stdio: 'ignore' }));
+  return until(() => readPid(file), soon(), 'decoy pid');
+}
+
+const identityOf = (pid) => ({ pid, start: statOf(pid).start });
+
+// A job.json written by the test, by default past its deadline.
+function handJob(ctx, id, fields, task = 'E111-T1') {
+  const dir = jobDirOf(ctx.repo, task, id);
+  fs.mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const job = { id, nonce: 'E111', task, flags: { tests: false, brief: false }, cmd: { argv: ['node', '-e', '1'] }, cwd: ctx.repo, startedAt: now - 60000, deadlineAt: now - 30000, ...fields };
+  ctx.handMade.add(dir);
+  fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify(job));
+  return dir;
+}
+
+test('E111 AC2: with nobody waiting, the worker ends the command at the total deadline', { skip: NO_DETACH }, async () => {
+  await withJobs(async ({ repo }) => {
+    // The command also leaves a descendant outside its group holding the pipes: the worker still has to end.
+    const held = "require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 30000)";
+    const script = `const [own, other] = process.argv.slice(1);
+      require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(held)}, other], { detached: true, stdio: 'inherit' }).unref();
+      require('fs').writeFileSync(own, String(process.pid)); setTimeout(() => {}, 60000)`;
+    const argv = ['node', '-e', script, pidFileOf(repo, 'ac2'), pidFileOf(repo, 'holder')];
+    const { id, dir, job, pid } = await startSlow(repo, 'ac2', 2, argv);
+    const limit = job.deadlineAt + 10000;
+    await until(() => isGone(pid), limit, 'command gone');
+    await until(() => isGone(job.worker.pid), limit, 'worker gone');
+    assert.equal(isGone(await until(() => readPid(pidFileOf(repo, 'holder')), soon(), 'holder pid')), false);
+    assert.deepEqual([jobOf(dir).state, jobOf(dir).reason], ['killed', 'deadline']);
+    const w = waitJob(repo, 'E111-T1', id, '--wait-max', '5');
+    endedBy(w, DEADLINE);
+    assert.equal(waitJob(repo, 'E111-T1', id).stdout, w.stdout);
+    assert.equal(fs.existsSync(path.join(dir, 'result.json')), false);
+    assert.deepEqual(lineFiles(repo, 'E111-T1'), []);
+  });
+});
+
+test('E111 AC2: with the worker killed, wait ends the command by the id after the deadline', { skip: NO_DETACH }, async () => {
+  await withJobs(async ({ repo }) => {
+    const { id, dir, job, pid } = await startSlow(repo, 'orphan', 3);
+    assert.ok(cmdlineOf(job.worker.pid).includes(repo));
+    killOwned(job.worker.pid, repo);
+    await until(() => isGone(job.worker.pid), soon(), 'worker killed');
+    assert.equal(isGone(pid), false);
+    await until(() => Date.now() > job.deadlineAt, job.deadlineAt + 10000, 'deadline');
+    const w = waitJob(repo, 'E111-T1', id, '--wait-max', '10');
+    endedBy(w, GONE);
+    await until(() => isGone(pid), soon(), 'command gone');
+    assert.equal(jobOf(dir).state, 'killed');
+    assert.equal(waitJob(repo, 'E111-T1', id).stdout, w.stdout);
+  });
+});
+
+test('E111 AC2: a worker that is alive but stopped past the deadline is ended with its command', { skip: NO_DETACH }, async () => {
+  await withJobs(async ({ repo }) => {
+    const { id, dir, job, pid } = await startSlow(repo, 'stopped', 20);
+    assert.ok(job.worker.pid > 1 && cmdlineOf(job.worker.pid).includes(repo));
+    process.kill(job.worker.pid, 'SIGSTOP');
+    const res = runCapture(['wait', '--nonce', 'E111', '--task', 'E111-T1', '--id', id, '--cwd', fwd(repo), '--wait-max', '5'],
+      { env: detachEnv(), now: () => Date.now() + 60000 });
+    endedBy({ code: res.code, stdout: res.line, stderr: '' }, DEADLINE);
+    await until(() => isGone(job.worker.pid) && isGone(pid), soon(), 'worker and command gone');
+    assert.equal(jobOf(dir).state, 'killed');
+  });
+});
+
+test('E111 AC2: the worker never writes over a state already recorded', { skip: NO_DETACH }, async () => {
+  await withJobs(async ({ repo }) => {
+    // The command ends when the test says so, after the state was recorded.
+    const go = path.join(repo, '.git', 'go');
+    const script = `const fs = require('fs'); const [own, go] = process.argv.slice(1); fs.writeFileSync(own, String(process.pid));
+      setInterval(() => { if (fs.existsSync(go)) process.exit(0); }, 20); setTimeout(() => process.exit(1), 30000)`;
+    const { dir, job } = await startSlow(repo, 'recorded', 30, ['node', '-e', script, pidFileOf(repo, 'recorded'), go]);
+    fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify({ ...job, state: 'lost' }));
+    fs.writeFileSync(go, '');
+    await until(() => isGone(job.worker.pid), soon(), 'worker gone');
+    assert.equal(jobOf(dir).state, 'lost');
+    assert.equal(fs.existsSync(path.join(dir, 'result.json')), false);
+    assert.deepEqual(lineFiles(repo, 'E111-T1'), []);
+  });
+});
+
+test('E111 AC2: a zombie worker counts as gone', { skip: NO_DETACH }, async () => {
+  await withJobs(async (ctx) => {
+    const file = pidFileOf(ctx.repo, 'zombie');
+    // sleep takes the place of bash and never collects the node child.
+    ctx.decoys.push(spawn('bash', ['-c', '"$0" -e "$1" "$2" & exec sleep 20', process.execPath, "require('fs').writeFileSync(process.argv[1], String(process.pid))", file], { detached: true, stdio: 'ignore' }));
+    const zombie = await until(() => readPid(file), soon(), 'zombie pid');
+    await until(() => statOf(zombie)?.state === 'Z', soon(), 'zombie state');
+    const command = decoyLeader(ctx, 'victim');
+    const now = Date.now();
+    const dir = handJob(ctx, '0000000000dd', { startedAt: now, deadlineAt: now + 30000, worker: identityOf(zombie), command: identityOf(command) });
+    endedBy(waitJob(ctx.repo, 'E111-T1', '0000000000dd', '--wait-max', '5'), GONE);
+    await until(() => isGone(command), soon(), 'command gone');
+    assert.equal(jobOf(dir).state, 'killed');
+  });
+});
+
+// A job folder whose job.json cannot be used: cleaning must step over it.
+function brokenJob(repo, task, id, text) {
+  const dir = jobDirOf(repo, task, id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'job.json'), text);
+  return dir;
+}
+
+test('E111 C5: prune --task-prefix ends a live job before deleting its folder', { skip: NO_DETACH }, async () => {
+  await withJobs(async ({ repo }) => {
+    const { job, pid } = await startSlow(repo, 'pruned', 30);
+    brokenJob(repo, 'E111-T9', '0000000000f1', 'not json');
+    const r = jobCli(['prune', '--task-prefix', 'E111-', '--cwd', fwd(repo)]);
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    const o = JSON.parse(r.stdout);
+    assert.deepEqual(o, { tool: 'capture', command: 'prune', removed: ['E111-T1', 'E111-T9'], removedReview: [], swept: [], digest: o.digest });
+    assert.ok(digestOk(o));
+    await until(() => isGone(pid) && isGone(job.worker.pid), soon(), 'command and worker gone');
+    assert.equal(fs.existsSync(taskDirOf(repo, 'E111-T1')), false);
+  });
+});
+
+test('E111 AC2: a plain run in another task ends the command of an expired job whose worker died, and only that one', { skip: NO_DETACH }, async () => {
+  await withJobs(async (ctx) => {
+    const { repo } = ctx;
+    const live = await startSlow(repo, 'live', 30);
+    const orphan = await startSlow(repo, 'orphaned', 30);
+    assert.ok(cmdlineOf(orphan.job.worker.pid).includes(repo));
+    killOwned(orphan.job.worker.pid, repo);
+    await until(() => isGone(orphan.job.worker.pid), soon(), 'worker killed');
+    // With its only writer dead, the test brings the deadline of the orphan to the past instead of waiting for it.
+    fs.writeFileSync(path.join(orphan.dir, 'job.json'), JSON.stringify({ ...orphan.job, deadlineAt: Date.now() - 1 }));
+    assert.equal(isGone(orphan.pid), false);
+    for (const [id, text] of [['0000000000f1', 'not json'], ['0000000000f2', 'null']]) brokenJob(repo, 'E111-T9', id, text);
+    const r = jobCli(['run', '--nonce', 'E111', '--task', 'E111-T2', '--cwd', fwd(repo), '--', 'node', '-e', 'process.exitCode = 6']);
+    assert.equal(r.code, 6, r.stdout + r.stderr);
+    const chk = checkCapture(r.stdout, { nonce: 'E111' });
+    assert.equal(chk.ok, true, chk.why);
+    await until(() => isGone(orphan.pid), soon(), 'orphan gone');
+    assert.equal(jobOf(orphan.dir).state, 'killed');
+    await sleep(200);
+    assert.deepEqual([isGone(live.pid), isGone(live.job.worker.pid), jobOf(live.dir).state], [false, false, undefined]);
+  });
+});
+
+test('E111 AC2: without a readable /proc wait signals nothing and gives the job up 10 s after the deadline', { skip: NO_DETACH }, async () => {
+  await withJobs(async (ctx) => {
+    const empty = path.join(ctx.repo, '.git', 'no-proc');
+    fs.mkdirSync(empty);
+    const command = identityOf(decoyLeader(ctx, 'blind'));
+    const worker = { pid: reapedPid(), start: '1' };
+    const waitBlind = (id, deadlineAt) => {
+      const dir = handJob(ctx, id, { deadlineAt, worker, command });
+      const res = runCapture(['wait', '--nonce', 'E111', '--task', 'E111-T1', '--id', id, '--cwd', fwd(ctx.repo), '--wait-max', '1'], { env: detachEnv(), procRoot: empty });
+      assert.equal(jobOf(dir).state, undefined);
+      return { code: res.code, stdout: res.line, stderr: '' };
+    };
+    assert.equal(refusedEnvelope(waitBlind('0000000000e1', Date.now() - 1000), 3).running, true);
+    endedBy(waitBlind('0000000000e2', Date.now() - 30000), LOST);
+    await sleep(200);
+    assert.equal(isGone(command.pid), false);
+  });
+});
+
+test('E111 C6: a pid that does not confirm the identity is never signalled and the job is lost', { skip: NO_DETACH }, async () => {
+  await withJobs(async (ctx) => {
+    const leader = decoyLeader(ctx, 'decoy-a');
+    const member = await decoyMember(ctx, 'decoy-b');
+    assert.notEqual(statOf(member).pgrp, member);
+    const worker = { pid: reapedPid(), start: '1' };
+    const reused = { pid: leader, start: `${Number(statOf(leader).start) + 1}` };
+    for (const [id, command] of [['0000000000aa', reused], ['0000000000bb', identityOf(member)]]) {
+      const dir = handJob(ctx, id, { worker, command });
+      const w = waitJob(ctx.repo, 'E111-T1', id, '--wait-max', '5');
+      endedBy(w, LOST);
+      assert.equal(jobOf(dir).state, 'lost');
+      assert.equal(waitJob(ctx.repo, 'E111-T1', id).stdout, w.stdout);
+      await sleep(200);
+      assert.equal(isGone(command.pid), false, id);
+    }
+    const dir = handJob(ctx, '0000000000cc', { worker, command: reused }, 'E111-P1');
+    const r = jobCli(['prune', '--task-prefix', 'E111-P', '--cwd', fwd(ctx.repo)]);
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    assert.equal(fs.existsSync(dir), false);
+    await sleep(200);
+    assert.equal(isGone(leader), false);
+  });
+});
+
+// A preload for the detached processes that records, in <repo>/.git/signals.log, every signal the worker sends (probes with
+// signal 0 left out).
+function signalSpy(repo) {
+  const preload = path.join(repo, '.git', 'spy.cjs');
+  const log = path.join(repo, '.git', 'signals.log');
+  fs.writeFileSync(preload, `const fs = require('fs');
+const real = process.kill;
+const note = (entry) => { if (process.argv.includes('__worker')) fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(entry) + '\\n'); };
+process.kill = function (pid, signal) { if (signal !== 0) note([pid, signal]); return real.call(this, pid, signal); };
+note('spying');
+`);
+  const env = detachEnv();
+  env.NODE_OPTIONS = [env.NODE_OPTIONS, `--require ${JSON.stringify(preload)}`].filter(Boolean).join(' ');
+  const sent = () => {
+    const [first, ...rest] = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.equal(first, 'spying');
+    return rest;
+  };
+  return { env, sent };
+}
+
+// A command that writes its pid, starts a child with the given spawn options and script on the same pipes, and goes on with `then`.
+function parentCommand(repo, name, child, options, then = '') {
+  const script = `const [own, other, ...rest] = process.argv.slice(1);
+    require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(child)}, other, ...rest], ${JSON.stringify(options)}).unref();
+    require('fs').writeFileSync(own, String(process.pid)); ${then}`;
+  return ['node', '-e', script, pidFileOf(repo, name), pidFileOf(repo, `${name}-child`)];
+}
+
+const OWN_SESSION = { detached: true, stdio: 'inherit' };
+
+test('E111 AC2: after the leader was reaped and its group emptied, the deadline records the state and ends without signalling', { skip: NO_DETACH }, async () => {
+  await withJobs(async ({ repo }) => {
+    const holds = "require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 30000)";
+    const spy = signalSpy(repo);
+    const { id, dir, job, pid } = await startSlow(repo, 'quitter', 3, parentCommand(repo, 'quitter', holds, OWN_SESSION), spy.env);
+    await until(() => statOf(pid) === null, job.deadlineAt, 'leader reaped before the deadline');
+    const holder = await until(() => readPid(pidFileOf(repo, 'quitter-child')), soon(), 'holder pid');
+    await until(() => isGone(job.worker.pid), job.deadlineAt + 10000, 'worker gone');
+    assert.deepEqual(spy.sent(), []);
+    assert.deepEqual([jobOf(dir).state, jobOf(dir).reason], ['killed', 'deadline']);
+    assert.equal(isGone(holder), false);
+    endedBy(waitJob(repo, 'E111-T1', id, '--wait-max', '5'), DEADLINE);
+    assert.equal(fs.existsSync(path.join(dir, 'result.json')), false);
+  });
+});
+
+test('E111 AC2: a child of the group that ignores SIGTERM still gets the SIGKILL after the leader was reaped', { skip: NO_DETACH }, async () => {
+  await withJobs(async ({ repo }) => {
+    // The child stays in the group of the command and ignores SIGTERM; the leader dies of it.
+    const stubborn = "process.on('SIGTERM', () => {}); require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 30000)";
+    const spy = signalSpy(repo);
+    const argv = parentCommand(repo, 'termed', stubborn, { stdio: 'inherit' }, 'setTimeout(() => {}, 60000)');
+    const { dir, job, pid } = await startSlow(repo, 'termed', 3, argv, spy.env);
+    const member = await until(() => readPid(pidFileOf(repo, 'termed-child')), job.deadlineAt, 'child ready before the deadline');
+    assert.equal(statOf(member).pgrp, pid);
+    await until(() => isGone(job.worker.pid), job.deadlineAt + 10000, 'worker gone');
+    assert.deepEqual(spy.sent(), [[-pid, 'SIGTERM'], [-pid, 'SIGKILL']]);
+    await until(() => isGone(member), soon(), 'child gone');
+    assert.equal(isGone(pid), true);
+    assert.deepEqual([jobOf(dir).state, jobOf(dir).reason], ['killed', 'deadline']);
+  });
+});
+
+test('E111 AC2: a member of the group that outlives the leader is ended at the deadline', { skip: NO_DETACH }, async () => {
+  await withJobs(async ({ repo }) => {
+    // A non-interactive bash leaves its background job in its own group and exits at once.
+    const file = fwd(pidFileOf(repo, 'left'));
+    const command = `node -e "require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 30000)" "${file}" & exit 0`;
+    const r = jobCli(['run', '--nonce', 'E111', '--task', 'E111-T1', '--cwd', fwd(repo), '--wait-max', '1', '--total-max', '3', '--bash', command]);
+    const { id } = refusedEnvelope(r, 3);
+    const dir = jobDirOf(repo, 'E111-T1', id);
+    const job = await until(() => (jobOf(dir)?.command ? jobOf(dir) : null), soon(), 'command recorded');
+    const member = await until(() => readPid(file), job.deadlineAt, 'member pid before the deadline');
+    await until(() => statOf(job.command.pid) === null, job.deadlineAt, 'leader reaped before the deadline');
+    assert.equal(statOf(member).pgrp, job.command.pid);
+    await until(() => isGone(member), job.deadlineAt + 10000, 'member gone');
+    await until(() => isGone(job.worker.pid), job.deadlineAt + 10000, 'worker gone');
+    assert.deepEqual([jobOf(dir).state, jobOf(dir).reason], ['killed', 'deadline']);
+    endedBy(waitJob(repo, 'E111-T1', id, '--wait-max', '5'), DEADLINE);
+    assert.equal(fs.existsSync(path.join(dir, 'result.json')), false);
+  });
+});
+
+test('E111 AC2: output over the limit after the group emptied cuts the output, signals nothing and resolves', { skip: NO_DETACH }, async () => {
+  await withJobs(async ({ repo }) => {
+    const go = path.join(repo, '.git', 'go');
+    // The child writes past the limit only when told to, after the leader is gone.
+    const writes = "const fs = require('fs'); const [own, go] = process.argv.slice(1); fs.writeFileSync(own, String(process.pid)); setInterval(() => { if (fs.existsSync(go)) process.stdout.write('x'.repeat(100)); }, 20); setTimeout(() => process.exit(), 30000)";
+    const [, ...args] = [...parentCommand(repo, 'short', writes, OWN_SESSION), go];
+    const sent = [];
+    const real = process.kill;
+    process.kill = function (pid, signal) { if (signal !== 0) sent.push([pid, signal]); return real.call(this, pid, signal); };
+    try {
+      let leader;
+      let gaveUp = null;
+      let result = null;
+      runCommand({ file: process.execPath, args }, {
+        cwd: repo, env: cleanEnv(), deadlineAt: Date.now() + 15000, maxBuffer: 10,
+        onSpawn: (who) => { leader = who; }, onGiveUp: (patch) => { gaveUp = patch; },
+      }).then((r) => { result = r; });
+      await until(() => statOf(leader) === null, soon(), 'leader reaped');
+      await until(() => readPid(pidFileOf(repo, 'short-child')), soon(), 'writer pid');
+      assert.equal(result, null);
+      fs.writeFileSync(go, '');
+      await until(() => gaveUp || result, soon(), 'output over the limit');
+      assert.deepEqual(sent, []);
+      assert.equal(gaveUp, null);
+      assert.deepEqual([result.error, result.status], [undefined, 0]);
+      // Cut at the chunk that crossed the limit: the writer never stops by itself.
+      assert.match(String(result.stdout), /^x+$/);
+      assert.ok(result.stdout.length > 10 && result.stdout.length < 10000, String(result.stdout.length));
+    } finally {
+      process.kill = real;
+    }
+  });
+});
+
+test('E111 C6: with a live worker that cannot be confirmed, the command is not signalled either', { skip: NO_DETACH }, async () => {
+  await withJobs(async (ctx) => {
+    // Alive and with the recorded start, but not the leader of its group.
+    const worker = identityOf(await decoyMember(ctx, 'unconfirmed'));
+    const command = identityOf(decoyLeader(ctx, 'bystander'));
+    const dir = handJob(ctx, '0000000000f3', { worker, command });
+    endedBy(waitJob(ctx.repo, 'E111-T1', '0000000000f3', '--wait-max', '5'), LOST);
+    await sleep(200);
+    assert.deepEqual([isGone(worker.pid), isGone(command.pid), jobOf(dir).state], [false, false, undefined]);
   });
 });
 
