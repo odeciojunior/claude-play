@@ -51,7 +51,6 @@ Estratégia v1.3 -- 2026-12-04
 - (executor) Pendências do pós-2.8.0 sem card continuam em docs/plans/roadmap-pos-2-8-0/state.md
 - (executor) Não rodar G8 no Windows com testes do WSL em paralelo: rede espelhada divide a porta 48731 do sandbox
 - (executor) Teste instável: tools/gate/linux-run.test.mjs, /999/ casa com tempo de execução; corrigir em card próprio
-- (executor) Restos de texto para card futuro: comentário '--page stays for the agy bridge' em flow.test.mjs e fallback ask_question em spec-writer e plan-writer
 - (executor) implementer.md diz 'full suite once' sem nomear o comando nem a trava; neste repositório a suíte inclui testes que usam a porta fixa do sandbox
 - (dono) E111: sonda no Git Bash de uma sessão do Claude Code no Windows (wait-max destacado sobrevive?); até lá o win32 bloqueia como hoje
 - (dono) E109 (DEC-018, tabela de roteamento): esforço da revisão do card no nível Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent
@@ -62,6 +61,7 @@ Estratégia v1.3 -- 2026-12-04
 - (executor) E111: duas corridas raras no capture.mjs (trabalhador lento regrava job.json sem o estado do reapJob; prune entre o spawn e o registro do comando deixa orfao)
 - (executor) E110: medir na primeira execucao real da 2.11.0 se o redirecionamento de stdin ainda casa com as regras de permissao em acceptEdits
 - (dono) Historico publico: 51b2047 (origin/main) e docs antigos citam projeto privado e caminhos locais; reescrever ou limpar so com o dono. Relatorio de 2026-11-30 segue fora do git
+- (executor) Restos de texto: '--page stays for the agy bridge' em flow.test.mjs; ask_question em spec-writer e plan-writer; passo 6 do SKILL.md mostra resumeWith com fingerprint e retomada sem resumeWith nao tem pergunta
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |

@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | - | pendência retirada: (executor) Passo 6 do SKILL.md: resumeWith mostrado carrega fingerprint que nao se mostra; retomada sem resumeWith nao tem pergunta que cubra o sinal da pessoa | `state.md` |
+| 2026-12-04 | - | pendência retirada: (executor) Restos de texto para card futuro: comentário '--page stays for the agy bridge' em flow.test.mjs e fallback ask_question em spec-writer e plan-writer | `state.md` |
+| 2026-12-04 | E118 | Correcoes da revisao Release integradas; re-revisao opus aprovou; criterio 4 cumprido nos dois documentos; gates 3399/3391/0; teste de comportamento do passo 6 passou nos 5 criterios | `e2de45f9` |
 | 2026-12-04 | E118 | Verificacao confirmou os tres bloqueios; delegado opus decidiu as correcoes e aprovou, com ajustes, as revisoes de spec e plano do E107 e do E113 (DEC-021) | `0cc13724` |
 | 2026-12-04 | - | pendência retirada: (dono) O relatório de métricas de 2026-11-30 fica fora do git; no WSL está excluído em .git/info/exclude | `state.md` |
 | 2026-12-04 | - | pendência retirada: (dono) E111 H1: sonda de destacamento no Git Bash do Windows (no win32 o capture bloqueia como antes) | `state.md` |
