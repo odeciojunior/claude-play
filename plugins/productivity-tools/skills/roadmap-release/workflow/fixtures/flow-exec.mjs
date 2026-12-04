@@ -139,7 +139,7 @@ export const readOf = (p, raw) => {
   return buildRead({ status: o(raw.status), brief: o(raw.brief), pending: o(raw.pendingDecisions), head: o(raw.head), porcelain: o(raw.porcelain) }, p.deliverable);
 };
 export const readStdout = (prompt, raw) => { const p = verifyArg(prompt, 'read'); return sliceStdout({ tool: 'verify-run', mode: 'read', nonce: p.nonce }, JSON.stringify(canon(readOf(p, raw))), p.slice === undefined ? 0 : p.slice); };
-export const isRead = (l) => /(:status-.*-read|:docs-read\d)(-slice\d+)?(-retry\d)?$/.test(l);
+export const isRead = (l) => /(:status-.*-read|:docs-read\d|:docs-base-read)(-slice\d+)?(-retry\d)?$/.test(l);
 export function makeRecordMock(cardsOf) {
   const st = {};
   let decN = 900;
@@ -308,7 +308,7 @@ export async function exec({ cards, over, deliverables, config = {}, args = {}, 
     if (/spec-review|:t\d+:(spec|quality)|:final-/.test(l)) return { issues: [], headSha: 'a1', clean: true, commitsInRange: 2 };
     if (/:impl$/.test(l)) return { status: 'DONE', summary: 's', checks: [{ command: 'x', output: 'y', exit: 0 }] };
     if (/:status-.*-read(-slice\d+)?(-retry\d)?$/.test(l)) return { exit: 0, stdout: readStdout(prompt, recMock.read(E)) };
-    if (/:docs-read\d(-slice\d+)?(-retry\d)?$/.test(l)) return { exit: 0, stdout: readStdout(prompt, { ...recMock.read(E), head: 'm2' }) };
+    if (/:docs(-read\d|-base-read)(-slice\d+)?(-retry\d)?$/.test(l)) return { exit: 0, stdout: readStdout(prompt, { ...recMock.read(E), head: 'm2' }) };
     if (/:status-/.test(l)) return { exit: 0, stdout: groupStdout(prompt, recMock.run(prompt, E).runs) };
     if (/:progress$/.test(l)) return { head: 'h0', clean: true, done: [] };
     if (/:sync$/.test(l)) return { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'abc1234', deltaFiles: [] };

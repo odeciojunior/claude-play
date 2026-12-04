@@ -3939,7 +3939,7 @@ test('E122 T7 C4: with the code list cut at 10 the count and the visible codes d
 
 // Read-backs of the records and of the docs stage with the checker each label gets; the panel shows the word the label asks for.
 const checkerReads = (checkerOf) => (l) => {
-  const m = /^(E\d+):(?:status-([a-z]+)-read|docs-read\d)(?:-slice\d+)?(?:-retry\d)?$/.exec(l);
+  const m = /^(E\d+):(?:status-([a-z]+)-read|docs-read\d|docs-base-read)(?:-slice\d+)?(?:-retry\d)?$/.exec(l);
   if (!m) return undefined;
   const [, id, word] = m;
   return readWith(word || 'e', {
@@ -3991,6 +3991,53 @@ test('E122 T7 AC3: the baseline stays fixed, so a later record fails on an error
   assert.doesNotMatch(first.concerns.join('\n'), NOT_RECORDED);
   assert.equal(first.merge.docsOk, true, first.concerns.join('\n'));
   assert.match(second.concerns.join('\n'), /"executing" roadmap record failed \([^)]*checker reports 1 error\(s\), baseline 1; new code\(s\): fresh-error/);
+});
+
+const BASE_READ = /:docs-base-read/;
+const recovery = (over, ids = ['E2']) => exec({ cards: ids.map((id) => ({ ...interrupted(), id })), deliverables: ids, over });
+
+test('E122 T8 C5: a recovered merge measures the baseline before the docs, so an error present then does not fail the docs', async () => {
+  const x = await recovery(checkerReads(() => OLD));
+  const labels = x.calls.map((c) => c.label);
+  assert.ok(labels.includes('E2:docs-base-read'), labels.join(','));
+  assert.ok(labels.indexOf('E2:docs-base-read') < labels.indexOf('E2:docs1'), labels.join(','));
+  assert.equal(x.r.results[0].merge.docsOk, true, x.r.results[0].concerns.join('\n'));
+  assert.ok(!labels.includes('E2:docs2'));
+});
+
+test('E122 T8 C5: a code that appears only after the docs fails the recovered docs and names it', async () => {
+  const x = await recovery(checkerReads((l) => (/:docs-read/.test(l) ? { errors: 1, errorCodes: ['fresh-error'] } : OLD)));
+  const res = x.r.results[0];
+  const re = /checker reports 1 error\(s\), baseline 1; new code\(s\): fresh-error/;
+  assert.equal(res.merge.docsOk, false);
+  assert.match(res.concerns.join('\n'), re);
+  assert.match(x.calls.find((c) => c.label === 'E2:docs2').prompt, re);
+});
+
+test('E122 T8: a null docs-base-read leaves the baseline empty and the rule of today holds', async () => {
+  const reads = checkerReads(() => OLD);
+  const x = await recovery((l) => (BASE_READ.test(l) ? null : reads(l)));
+  const res = x.r.results[0];
+  assert.ok(x.calls.some((c) => BASE_READ.test(c.label)));
+  assert.equal(res.merge.docsOk, false);
+  assert.match(res.concerns.join('\n'), /checker reports 1 error\(s\)(?!, baseline)/);
+});
+
+test('E122 T8: a recovery that finds the baseline already set does not measure it again', async () => {
+  const x = await recovery(checkerReads(() => OLD), ['E2', 'E3']);
+  assert.deepEqual(x.calls.map((c) => c.label).filter((l) => BASE_READ.test(l)), ['E2:docs-base-read']);
+  for (const res of x.r.results) assert.equal(res.merge.docsOk, true, res.concerns.join('\n'));
+});
+
+test('E122 T8: no docs-base-read outside the recovery of an interrupted merge, even with the baseline empty', async () => {
+  const reads = checkerReads(() => ({ errorCodes: [] }));
+  for (const merged of [false, true]) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (merged ? mergedProbe(l) : undefined) ?? reads(l) });
+    const labels = x.calls.map((c) => c.label);
+    assert.ok(labels.includes('E1:docs1'), labels.join(','));
+    assert.equal(labels.includes('E1:merge-locate'), merged);
+    assert.ok(!labels.some((l) => BASE_READ.test(l)), labels.join(','));
+  }
 });
 
 test('recordCommands: statusEvidence limita só o set-status; o log segue com a lista inteira', () => {

@@ -2094,6 +2094,7 @@ Never write or quote a credential, token or key from the owner instruction in an
   let specRef = null, planRef = null  // null while recovering an interrupted merge
   let setupOk = false  // the worktree exists, so the log can be written
   let finalOk = null  // { at, tip } of an approved final review not recorded yet: a failure records it
+  let recovered = false  // finishing an interrupted merge
   // Outside the spec and plan stages, an approved spec or plan is never edited for a finding.
   const noSpecEdit = () => `Never edit the spec${specRef ? ' ' + specRef : ''} or the plan${planRef ? ' ' + planRef : ''} to satisfy a finding: they are approved, so if an item can only be met by changing them, do not apply it and explain in concerns.`
   const fmtRisk = x => `${x.stage}: [${x.severity}/${x.category}] ${x.description}`
@@ -2252,6 +2253,10 @@ Review (read-only) the post-merge fix: git -C "${INTWT}" diff ${preFix}..HEAD. B
     // Human items marked as already run stay with the agent's judgment: it runs the assembled add-pending only for the ones that keep an open need.
     const docsMaybe = recordCommands({ cli: A.trackerCli, folder: absFolder, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedBy: null, evidence: [], decisions: [], skipStatus: true,
       pending: human.filter(ranHuman).map(h => h.what), lang: LANG, cellChars: CELL_CHARS, source: reviewsTxt(), blockedStatus: STATUSES.blocked }).commands
+    if (recovered && !CHECK_BASE) {  // a recovered merge may reach the docs with no record read-back yet: measure before they write
+      const before = checkerOf(await readBack(E, `${E}:docs-base-read`, 'Docs', INTWT, absFolder, docPiece))
+      CHECK_BASE = CHECK_BASE || before  // another record may have set it during the read
+    }
     let docs = null, meas = null, verdict = null, docsMeasure = null
     let cmds = docsFirst
     for (let k = 0; k < 2; k++) {
@@ -2380,6 +2385,7 @@ Review (read-only) the commits that sit on ${TARGET} after the merge ${mergeSha}
           return markBroken(`the merge ${card.mergeSha} weakened the tests: ${hardAlerts.join('; ')}${declNote}`, 'conteudo', `These alerts come from the merge itself, so a later fix does not clear them on a re-run. Check each one, then either undo it: git -C "${INTWT}" revert -m 1 ${card.mergeSha}, delete the branch ${br} and the worktree ${wt}, and run again (the deliverable restarts from scratch); or, only if you decide to accept the merge as it is, add acceptIntegrityAlerts:${JSON.stringify(ack)} yourself to the args and run again with deliverables:["${E}"] (the resume args below leave it out on purpose, so they re-measure and stay broken)`)
         }
       }
+      recovered = true
       return postMerge(card.mergeSha, 0, markBroken, null)  // commits may exist after the merge
     }))
   }
