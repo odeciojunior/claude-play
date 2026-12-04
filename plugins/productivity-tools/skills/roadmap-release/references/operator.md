@@ -125,7 +125,7 @@ For a stop in Agent mode, run the same `explain` without `--run`: it summarizes 
 
 The session that watched the run does not read transcripts, journals or files under `subagents/`. Resume from a clean session only when no authorization question (SKILL.md step 6, item 1) is pending, or once the person's answer is in the resume args: `authorizeExternal` never comes from a summary. The source of the resume is the committed report, or, when `reportPath` is null, the short items of "Authorizing external effects", item 3. The `explain` output is diagnosis only, never a source of args.
 
-Right after a plugin update, a stop with "null preflight agent" (action `preflight:other`) or "the do-not check returned nothing" (a discovery error) may mean that the session has not loaded the new agents: run `/reload-plugins` or restart the session before running again.
+Right after a plugin update, a stop with "null preflight agent" (action `preflight:other`) or "the do-not check returned nothing" (a discovery error), or a run rejected in the Preflight phase, may mean that the session has not loaded the new agents: run `/reload-plugins` or restart the session before running again.
 
 ## Without the interface (claude -p)
 

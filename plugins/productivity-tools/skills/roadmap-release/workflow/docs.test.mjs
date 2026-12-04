@@ -357,7 +357,7 @@ test('E124: operator.md reviews the plan on workflow-reviewer', () => {
   const launch = section(operatorMd, '## Launch and discovery');
   assert.ok(launch.includes('After installing or updating the plugin, run `/reload-plugins` or restart the session before launching the workflow or the agents; without that, the first call typed with a new agent may fail.'));
   const diagnosis = section(operatorMd, '## Diagnosing a stop');
-  assert.ok(diagnosis.includes('Right after a plugin update, a stop with "null preflight agent" (action `preflight:other`) or "the do-not check returned nothing" (a discovery error) may mean that the session has not loaded the new agents: run `/reload-plugins` or restart the session before running again.'));
+  assert.ok(diagnosis.includes('Right after a plugin update, a stop with "null preflight agent" (action `preflight:other`) or "the do-not check returned nothing" (a discovery error), or a run rejected in the Preflight phase, may mean that the session has not loaded the new agents: run `/reload-plugins` or restart the session before running again.'));
 });
 
 test('E112 AC3: operator.md recommends includeGitInstructions false in the launching session', () => {
