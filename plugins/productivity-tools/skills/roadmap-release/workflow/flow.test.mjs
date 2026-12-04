@@ -6723,6 +6723,7 @@ test('E102 AC1: a recorded baseline of the same commit and gates is used instead
   const x = await earlyRun({ early: (p) => (p.includes('run-record.mjs" baseline') ? { skipped: true } : earlyOf(gm('abc1234'))), also: recordedPre(JSON.stringify(prep)) });
   const early = callOf(x.calls, 'preflight-early').prompt;
   assert.ok(early.includes(`run-record.mjs" baseline "/r" ${PURE_X.shq('integracao/x')} ${key}`), early);
+  assert.ok(early.includes(` ${key} prints JSON: skipped=true.`), early);
   assert.deepEqual(x.labels.slice(0, 3), ['preflight-early', 'discovery', 'preflight']);
   assert.deepEqual(x.labels.filter((l) => l.startsWith('preflight:reread-g')), []);
   assert.deepEqual(preflightActions(x.r), []);
