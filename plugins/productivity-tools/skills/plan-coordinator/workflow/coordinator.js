@@ -1441,7 +1441,7 @@ const checkWrite = async (data, nonce, why, events, after) => {
   if (checkSigned(data, nonce, 'apply').ok) {
     if (data.ok !== true) {
       if (data.code === 'concurrent-change') return { result: divergence('progress.json changed while the run was writing (concurrent-change); this chunk was not written') }
-      return { result: failWith(`progress.mjs refused the events: ${data.code}${Number.isInteger(data.index) ? ` at event ${data.index} (${events[data.index] && events[data.index].type})` : ''}`) }
+      return { result: failWith(`progress.mjs refused the events: ${data.code}${Number.isInteger(data.index) ? ` at event ${data.index} (${events[data.index]?.type})` : ''}`) }
     }
     if (data.stateDigest !== want) return { result: divergence('the state written by progress.mjs differs from the state this run computed') }
     return written(data.now)
@@ -1639,14 +1639,13 @@ const sweepCommitted = async () => {
 }
 
 const ownPrefix = (s) => `${S.plan.id} T${s.n}:`
-// One commit-step.mjs call: commits the steps, then applies `events` plus one commit event per step.
-const batchCmd = (steps, events, nonce) => {
-  const load = { expect: stateDigest(DISK), events, at: NOW, body: A.commitBody || '', steps: steps.map((s) => ({ n: s.n, subject: commitSubject(S.plan.id, s), grep: commitGrep(S.plan.id, s.n), files: filesOf(s) })) }
+// One commit-step.mjs call: commits the steps, then applies one commit event per step.
+const batchCmd = (steps, nonce) => {
+  const load = { expect: stateDigest(DISK), events: [], at: NOW, body: A.commitBody || '', steps: steps.map((s) => ({ n: s.n, subject: commitSubject(S.plan.id, s), grep: commitGrep(S.plan.id, s.n), files: filesOf(s) })) }
   return `node ${shq(COMMIT_STEP)} --root ${shq(ROOT)} --batch ${shq(signedArg(load))} --progress ${shq(PROGRESS)} --state ${shq(STATE_FILE)} --nonce ${shq(nonce)}`
 }
-const overCap = (steps) => cmdOverCap(batchCmd(steps, queued, SIZING)).refuse
-// The estimated line: 1200 bytes of frame and apply object, then 100 and the prefix per commit.
-const batchFits = (steps) => !overCap(steps) && steps.reduce((sum, s) => sum + 100 + utf8Length(ownPrefix(s)), 1200) <= MAX_COPY_BYTES
+// The command, and the estimated line: 1200 bytes of frame and apply object, then 100 and the prefix per commit.
+const batchFits = (steps) => !cmdOverCap(batchCmd(steps, SIZING)).refuse && steps.reduce((sum, s) => sum + 100 + utf8Length(ownPrefix(s)), 1200) <= MAX_COPY_BYTES
 // Consecutive batches that fit; a step that fits none goes alone (runCmd refuses a command above the cap).
 const batchesOf = (steps) => {
   const out = []
@@ -1662,30 +1661,30 @@ const batchesOf = (steps) => {
 // unconfirmed step ends the run. Returns what the run must return, or null.
 const commitBatch = async (steps, name) => {
   const nonce = nonceOf()
-  const out = await runCmd(batchCmd(steps, queued, nonce), `commit:${name}`, { phase: 'Commit', writes: true, json: true })
+  const out = await runCmd(batchCmd(steps, nonce), `commit:${name}`, { phase: 'Commit', writes: true, json: true })
   const so = stdoutOf(out)
   const data = copiedJson(so)
-  const line = data && Array.isArray(data.commits) && out.exit === (data.ok === true ? 0 : 1) ? data : null
+  const line = Array.isArray(data?.commits) && out.exit === (data.ok === true ? 0 : 1) ? data : null
   let done = 0
   // The script is the only point of the commits: each one is checked before its sha reaches the state.
   for (; line && done < steps.length; done++) {
     const s = steps[done]
     const c = line.commits[done]
-    if (!(c && c.n === s.n && /^[0-9a-f]{40,64}$/.test(c.sha) && (c.subject === null ? c.committed !== true : String(c.subject).startsWith(ownPrefix(s))))) break
+    if (!(c?.n === s.n && /^[0-9a-f]{40,64}$/.test(c.sha) && (c.subject === null ? c.committed !== true : String(c.subject).startsWith(ownPrefix(s))))) break
     queue({ type: 'commit', step: s.n, sha: c.sha })
     again.delete(s.n)
   }
   if (queued.length) {
     const why = `commit-${name}`
-    const c = await checkWrite(line && line.apply, nonce, why, queued.slice(), applyEvents(DISK, queued, NOW).state)
+    const c = await checkWrite(line?.apply, nonce, why, queued.slice(), applyEvents(DISK, queued, NOW).state)
     const w = c.unwritten ? await flush(why) : c.result
     if (w) return w
   }
   const open = steps[done]
-  const failed = line && line.failed && (!open || line.failed.n === open.n) ? line.failed : null
+  const failed = line?.failed && (!open || line.failed.n === open.n) ? line.failed : null
   if (!failed && !open) return null
   const n = (failed || open).n
-  return failWith(`the commit of step T${n} failed at stage ${(failed && failed.stage) || 'output'}: ${tailOf((failed && failed.error) || so, 400)}`, { step: n })
+  return failWith(`the commit of step T${n} failed at stage ${failed?.stage || 'output'}: ${tailOf(failed?.error || so, 400)}`, { step: n })
 }
 
 const commitSteps = async () => {
@@ -1696,11 +1695,9 @@ const commitSteps = async () => {
   const bare = todo.find((s) => filesOf(s).length === 0)
   if (bare) return { result: failWith(`step T${bare.n} passed but the state has no files to commit for it (a state made before E12?): run progress.mjs init --restart to rebuild the state; nothing was committed`, { step: bare.n }) }
   const name = `w${S.run.wave}`
-  // Queued events that push the whole batch over the command cap are written first.
-  if (overCap(todo)) {
-    const w = await flush(`commit-${name}`)
-    if (w) return { result: w }
-  }
+  // Queued verdicts are written before any commit: a run that dies in a batch never leaves a committed step review-owed.
+  const w = await flush(`commit-${name}`)
+  if (w) return { result: w }
   const parts = batchesOf(todo)
   for (let k = 0; k < parts.length; k++) {
     const r = await commitBatch(parts[k], parts.length > 1 ? `${name}-${k + 1}` : name)

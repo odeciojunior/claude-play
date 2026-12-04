@@ -228,6 +228,7 @@ const implOf = (sim, n) => byAgent(sim, IMPL).find((c) => c.step === n);
 const runnerCmds = (sim) => byAgent(sim, RUNNER).map((c) => c.cmd);
 const commitCalls = (sim) => byAgent(sim, RUNNER).filter((c) => c.o.label.startsWith('commit:'));
 const labels = (calls) => calls.map((c) => c.o.label);
+const commitApplies = (sim) => labels(byAgent(sim, RUNNER)).filter((l) => l.startsWith('apply:commit'));
 const decodeLoad = (cmd) => JSON.parse(decodeURIComponent(/--batch '([^']*)'/.exec(cmd)[1]));
 // The simulated runner runs a whole batch (commits and apply) before the hook sees it. This hook keeps the bytes the state
 // has after each call; on the call of `label` it puts them back (the script wrote nothing) and answers then(rec, res).
@@ -303,7 +304,13 @@ test("AC1: per-step commits run in series after the wave with each step's files"
   const commits = commitCalls(sim);
   assert.deepEqual(labels(commits), ['commit:w1', 'commit:w2'], 'one runner call commits the steps of a wave');
   assert.deepEqual(commits.map((c) => decodeLoad(c.cmd).steps.map((s) => s.n)), [[1, 2], [3]], 'T4 has no commit');
-  assert.ok(byAgent(sim, RUNNER).every((c) => !/^T\d+:(commit|git-add|git-commit|git-log|git-head)$|^apply:commit-/.test(c.o.label)), labels(byAgent(sim, RUNNER)).join(' '));
+  assert.ok(byAgent(sim, RUNNER).every((c) => !/^T\d+:(commit|git-add|git-commit|git-log|git-head)$|^apply:commit-T/.test(c.o.label)), labels(byAgent(sim, RUNNER)).join(' '));
+  // DEC-045: the verdict of T2 is written before the batch of wave 1; wave 2 owes no write before its batch, and no batch has one after it
+  assert.deepEqual(commitApplies(sim), ['apply:commit-w1']);
+  const verdictWrite = byAgent(sim, RUNNER).find((c) => c.o.label === 'apply:commit-w1');
+  assert.equal(verdictWrite.seq, commits[0].seq - 1);
+  assert.ok(verdictWrite.seq > byAgent(sim, REVIEWER)[0].seq);
+  assert.deepEqual(commits.map((c) => decodeLoad(c.cmd).events), [[], []], 'no batch carries earlier events');
   for (const c of commits) {
     assert.equal(c.par, null, `${c.cmd} ran outside parallel()`);
     assert.deepEqual([c.o.model, c.o.effort, c.o.phase], ['haiku', 'low', 'Commit']);
@@ -1301,7 +1308,12 @@ const commitsOf = (sb, n) => sh(sb.dir, 'git', ['log', '--format=%s', '--grep', 
 const changed = (fn) => (rec, res) => ({ exit: res.exit, stdout: JSON.stringify(fn(JSON.parse(res.stdout))) });
 const onBatch = (fn) => (rec, res) => (rec.o.label === 'commit:w1' ? changed(fn)(rec, res) : undefined);
 const rereads = (sim) => labels(byAgent(sim, RUNNER)).filter((l) => l.startsWith('reread:'));
-const commitApplies = (sim) => labels(byAgent(sim, RUNNER)).filter((l) => l.startsWith('apply:commit'));
+// The labels of the runner call before and after the first commit:w1.
+const around = (sim) => {
+  const all = labels(byAgent(sim, RUNNER));
+  const i = all.indexOf('commit:w1');
+  return [all[i - 1], all[i + 1]];
+};
 
 test('E127 AC1: commitBody reaches the body of every step commit and is documented in the args', () => withSandbox(async (sb) => {
   const sim = makeSim(sb);
@@ -1376,7 +1388,9 @@ test('E127 R5: the commits of a batch line are confirmed in order up to the firs
   assert.equal(r.status, 'error', JSON.stringify(r));
   assert.match(r.error, /T2 failed at stage output/);
   assert.equal(r.step, 2);
-  assert.deepEqual(commitApplies(sim), ['apply:commit-w1'], 'the state was still the one before: what is queued is written');
+  assert.deepEqual(commitApplies(sim), ['apply:commit-w1', 'apply:commit-w1'], 'the verdict before the batch; the state was still the one before: what is queued is written');
+  assert.equal(around(sim)[0], 'apply:commit-w1');
+  assert.match(around(sim)[1], /^reread:commit-w1-/);
   const st = readState(sb);
   assert.ok(st.steps[0].sha);
   assert.ok(!st.steps[1].sha);
@@ -1389,7 +1403,8 @@ test('E127 C3: a tampered or missing apply object falls into the reread, which d
     const r = await sim.go(launchArgs(sb));
     assert.equal(r.status, 'done', JSON.stringify(r));
     assert.equal(rereads(sim)[0], 'reread:commit-w1-slice0');
-    assert.deepEqual(commitApplies(sim), [], 'nothing is written twice');
+    assert.deepEqual(commitApplies(sim), ['apply:commit-w1'], 'nothing is written twice: only the verdict before the batch');
+    assert.equal(around(sim)[0], 'apply:commit-w1');
     assert.deepEqual(labels(commitCalls(sim)), ['commit:w1', 'commit:w2']);
     assert.deepEqual([1, 2, 3].map((n) => commitsOf(sb, n)), [1, 1, 1]);
     assert.deepEqual(commitEvents(readState(sb)), [1, 2, 3]);
@@ -1399,7 +1414,9 @@ test('E127 C3: a tampered or missing apply object falls into the reread, which d
     const sim = makeSim(sb, { runner: unwritten(sb, 'commit:w1', changed((o) => ({ ...o, apply: null }))) });
     const r = await sim.go(launchArgs(sb));
     assert.equal(r.status, 'done', JSON.stringify(r));
-    assert.deepEqual(commitApplies(sim), ['apply:commit-w1']);
+    assert.deepEqual(commitApplies(sim), ['apply:commit-w1', 'apply:commit-w1'], 'the verdict before the batch, then the flush of its commits');
+    assert.equal(around(sim)[0], 'apply:commit-w1');
+    assert.match(around(sim)[1], /^reread:commit-w1-/);
     assert.deepEqual(commitEvents(readState(sb)), [1, 2, 3]);
   });
   // Neither: another writer changed the state.
@@ -1434,9 +1451,26 @@ test('E127: a signed apply with ok false in a batch line follows the rule of flu
       }
       assert.deepEqual(rereads(sim), [], 'a signed refusal is not read again');
       assert.deepEqual(labels(commitCalls(sim)), ['commit:w1']);
+      assert.equal(readState(sb).steps[1].status, 'pass', 'DEC-045: the verdict was on disk before the commits');
     });
   }
 });
+
+test('E127 DEC-045: a death inside the batch of a wave with a reviewed step resumes with no review of a committed step and no duplicate commit', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb, { runner: unwritten(sb, 'commit:w1', () => { throw new Error('killed after the commit') }) });
+  await assert.rejects(sim.go(launchArgs(sb)), /killed/);
+  assert.equal(byAgent(sim, REVIEWER).length, 1, 'T2 is reviewed in wave 1');
+  assert.deepEqual([1, 2].map((n) => commitsOf(sb, n)), [1, 1], 'the commits were made before the death');
+  const dead = readState(sb);
+  assert.deepEqual(dead.steps.slice(0, 2).map((s) => [s.status, s.sha ?? null]), [['pass', null], ['pass', null]], 'no committed step is left review-owed');
+  const sim2 = makeSim(sb);
+  const r2 = await sim2.go(launchArgs(sb));
+  assert.equal(r2.status, 'done', JSON.stringify(r2));
+  assert.deepEqual(labels(byAgent(sim2, REVIEWER)), [], 'no review of an already committed step');
+  assert.deepEqual([1, 2, 3].map((n) => commitsOf(sb, n)), [1, 1, 1], 'no duplicate commit');
+  const end = readState(sb);
+  for (const s of end.steps.slice(0, 3)) assert.equal(sh(sb.dir, 'git', ['log', '-1', '--format=%s', s.sha]), `FX T${s.n}: ${s.title}`);
+}));
 
 test('E127 R4: a batch that fits neither the command nor the output is split into consecutive batches', () => withSandbox(async (sb) => {
   const sim = makeSim(sb);
