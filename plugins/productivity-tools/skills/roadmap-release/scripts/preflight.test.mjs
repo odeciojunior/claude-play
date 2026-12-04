@@ -8,11 +8,9 @@ import {
   validateReleaseConfig, deriveConfig, classifyGate,
   requiredRules, requiredCommands, missingRules, parseGatesTable, runPreflight, readRoadmapStructure,
   WORKFLOW_SCRIPTS, scriptRule, openCardCommands, trackerCliPath,
-  RELEASE_WORKFLOW, releaseWorkflowRule, workflowRuleCovered, discoverRoadmap,
+  RELEASE_WORKFLOW, releaseWorkflowRule, workflowRuleCovered, discoverRoadmap, discoveryPages, DISCOVERY_PAGE_CHARS,
   MAX_WORKFLOW_LAUNCH_BYTES, workflowFilePath,
-  probeEnvironment, environmentFindings, listAuthorizations,
 } from './preflight.mjs';
-import { loadPure } from '../workflow/load-pure.mjs';
 import { readBlocks, parseTable, parseRoadmap, loadRoadmap } from '../../roadmap-tracker/scripts/check-roadmap.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -26,23 +24,6 @@ const good = () => ({
   gates: [{ name: 'lint', cmd: 'npm run lint', kind: 'exit' }, { name: 'unit', cmd: 'npm test', kind: 'tests', needsLock: 'db' }],
   locks: ['db'],
 });
-
-// E112: fake executor of the environment probes, so no test depends on the tools installed on this machine. Healthy by default;
-// each key of `over` (flock, jq, fileMode, spawn) replaces the answer of that probe, as an object or a function of the call count.
-const answer = (stdout, extra = {}) => ({ status: 0, stdout, error: null, ms: 5, ...extra });
-function fakeProbe(over = {}) {
-  const calls = [];
-  const healthy = { flock: answer('flock from util-linux 2.39\n'), jq: answer('x\n'), fileMode: answer('false\n'), spawn: answer('git version 2.43.0\n') };
-  const run = (cmd, args, opts) => {
-    const key = cmd !== 'git' ? cmd : args[0] === 'config' ? 'fileMode' : 'spawn';
-    const nth = calls.filter((c) => c.key === key).length;
-    calls.push({ key, cmd, args, opts });
-    const hit = over[key] ?? healthy[key];
-    return typeof hit === 'function' ? hit(nth) : hit;
-  };
-  run.calls = calls;
-  return run;
-}
 
 test('validateReleaseConfig accepts a valid config', () => {
   assert.deepEqual(validateReleaseConfig(good()), []);
@@ -363,11 +344,11 @@ test('I5: a derived config detects the lockfile for install, or warns about the 
   // E25: the workflow-rule warning is not what this test is about, so the rule is granted here.
   mkdirSync(join(home, '.claude'), { recursive: true });
   writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Workflow(productivity-tools:release-workflow)'] } }));
-  const npm = runPreflight(locked.dir, { home, probe: fakeProbe() });
+  const npm = runPreflight(locked.dir, { home });
   assert.equal(npm.config.install, 'npm ci');
   assert.deepEqual(npm.warnings, ['roadmap cards read from the working tree (no --ref given)']);
   const reviewed = repoWithRoadmap(true);
-  assert.deepEqual(runPreflight(reviewed.dir, { home, ref: 'rel', probe: fakeProbe() }).warnings, []);
+  assert.deepEqual(runPreflight(reviewed.dir, { home, ref: 'rel' }).warnings, []);
 });
 
 test('m4: the helpers unused by the workflow are gone', async () => {
@@ -1140,6 +1121,54 @@ test('E10 AC1: discover exits 1 with { tool, error } without a roadmap folder, a
   assert.match(JSON.parse(many.stdout).error, /roadmap-y/);
 });
 
+// The agent that copies the stdout of discover sees a Bash output over ~30 KB only as a preview: no page may come near that.
+const BASH_INLINE_SAFE = 16000;
+test('E10 final-fix: discoveryPages keeps the whole data in one page when it fits, else splits the cards', () => {
+  const small = { repo: '/r', cards: [{ id: 'E1' }] };
+  assert.deepEqual(discoveryPages(small), [small]);
+  const cards = Array.from({ length: 40 }, (_, i) => ({ id: `E${i + 1}`, acceptance: [{ id: 'AC1', text: 'x'.repeat(900) }] }));
+  const pages = discoveryPages({ repo: '/r', today: 't', cards, pendingDecisions: [] });
+  const n = pages.length - 1;
+  assert.ok(n > 1);
+  assert.equal(pages[0].pages, n);
+  assert.equal(pages[0].cardCount, 40);
+  assert.equal(pages[0].cards, undefined);
+  assert.deepEqual(pages.slice(1).flatMap((p) => p.cards), cards);
+  pages.slice(1).forEach((p, i) => { assert.equal(p.page, i + 1); assert.equal(p.pages, n); });
+  assert.ok(pages.every((p) => JSON.stringify(p).length <= DISCOVERY_PAGE_CHARS));
+  // a card bigger than the budget still gets its own page
+  const big = discoveryPages({ cards: [{ id: 'E1', t: 'y'.repeat(9000) }, { id: 'E2' }] });
+  assert.deepEqual(big.slice(1).map((p) => p.cards.map((c) => c.id)), [['E1'], ['E2']]);
+});
+
+test('E10 final-fix: discover --page prints each signed page of the project roadmap under a size cap', () => {
+  const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..');
+  const road = 'docs/plans/roadmap-evolucao-skills';
+  if (!existsSync(join(repo, road, 'roadmap.config.json'))) return;
+  const run = (page) => discCli('--repo', repo, '--roadmap', road, '--today', '2026-01-05', '--prefix', 'pf-', '--nonce', 'n-p', ...(page === undefined ? [] : ['--page', String(page)]));
+  const first = run();
+  assert.equal(first.status, 0, first.stderr);
+  assert.ok(first.stdout.length <= BASH_INLINE_SAFE, `page 0 has ${first.stdout.length} chars`);
+  const p0 = JSON.parse(first.stdout);
+  assert.equal(p0.digest, fnv1a(JSON.stringify(canon({ nonce: 'n-p', data: p0.data }))));
+  const n = p0.data.pages ?? 0;
+  const ids = p0.data.cards ? p0.data.cards.map((c) => c.id) : [];
+  for (let p = 1; p <= n; p++) {
+    const r = run(p);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.length <= BASH_INLINE_SAFE, `page ${p} has ${r.stdout.length} chars`);
+    const o = JSON.parse(r.stdout);
+    assert.equal(o.digest, fnv1a(JSON.stringify(canon({ nonce: 'n-p', data: o.data }))));
+    assert.equal(o.data.page, p);
+    ids.push(...o.data.cards.map((c) => c.id));
+  }
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(ids.length, p0.data.cardCount ?? ids.length);
+  const beyond = run(n + 1);
+  assert.equal(beyond.status, 1);
+  assert.match(JSON.parse(beyond.stdout).error, /page/);
+});
+
 // ---- E41 T9: discover --slice ----
 const bigBlockers = (n) => (name, text) => (name === 'state.md'
   ? text.replace('|---|---|---|---|---|\n<!-- /roadmap:blockers -->', `|---|---|---|---|---|\n${Array.from({ length: n }, (_, i) => `| B${i + 1} | blocked by é ${'x'.repeat(200)} | E1 | 2026-01-01 | later |`).join('\n')}\n<!-- /roadmap:blockers -->`)
@@ -1188,13 +1217,11 @@ test('E41 T9: every disc.<field> read by the workflow exists in the rejoined dis
   for (const f of fields) if (!writtenByWorkflow.has(f)) assert.ok(f in data, `disc.${f} missing`);
 });
 
-test('E103: discover --page is refused as a bad argument with exit 2', () => {
+test('E41 T9: --slice with --page is refused with exit 2', () => {
   const { root } = discRepo();
-  const r = discCli('--repo', root, '--roadmap', DISC_ROADMAP, '--prefix', 'pf-', '--nonce', 'n', '--page', '0');
-  assert.equal(r.status, 2, r.stdout + r.stderr);
-  const o = JSON.parse(r.stdout);
-  assert.equal(o.tool, 'release-discovery');
-  assert.match(o.error, /bad argument: --page/);
+  const r = discCli('--repo', root, '--roadmap', DISC_ROADMAP, '--prefix', 'pf-', '--nonce', 'n', '--slice', '0', '--page', '0');
+  assert.equal(r.status, 2);
+  assert.match(JSON.parse(r.stdout).error, /slice/);
 });
 
 // ---- E45 T2: the branch changes during the discovery ----
@@ -1852,7 +1879,7 @@ test('E96 C4: a corrupt, edited or malformed file is a doubt: null, a warning an
   doubt('unknown schema', (f) => resignDecl(f, (r) => ({ ...r, schema: 'declared-permissions/2' })));
   doubt('digest does not match', (f) => writeFileSync(f, readFileSync(f, 'utf8').replace(TEXT, 'edited by hand')));
   doubt('digest does not match', (f) => { const r = JSON.parse(readFileSync(f, 'utf8')); delete r.digest; writeFileSync(f, JSON.stringify(r)); });
-  for (const text of ['', '   ', 7]) doubt('it holds no usable text', (f) => resignDecl(f, (r) => ({ ...r, text })));
+  for (const text of ['', '   ', 7, 'agy', ' AGY ']) doubt('it holds no usable text', (f) => resignDecl(f, (r) => ({ ...r, text })));
   for (const declaredAt of ['yesterday', '2026-01-01', 7, null]) doubt('declaredAt is not a valid date', (f) => resignDecl(f, (r) => ({ ...r, declaredAt })));
   for (const unmet of [undefined, null, { rules: 'Bash', dirs: [] }, { rules: [], dirs: null }, { rules: [7], dirs: [] }]) doubt('unknown schema', (f) => resignDecl(f, (r) => ({ ...r, unmet })));
 });
@@ -1952,11 +1979,14 @@ test('E96 AC3: --forget-permissions removes only the stored file, also next to -
   assert.equal(existsSync(c.file), false);
 });
 
-test('E103: the declared text agy is stored like any other', () => {
+test('E96 AC3: the agy text applies to the run only: never stored, and a stored declaration is left alone', () => {
   const c = declCase();
+  for (const text of ['agy', ' AGY ']) assert.deepEqual(stateOf(c.declare(text)), flagState(text));
+  assert.deepEqual(declFiles(join(c.root, '.git')), []);
+  c.declare();
+  const before = readFileSync(c.file);
   assert.deepEqual(stateOf(c.declare('agy')), flagState('agy'));
-  assert.deepEqual(declFiles(join(c.root, '.git')), [DECL_FILE]);
-  assert.deepEqual(stateOf(c.run()), { text: 'agy', source: 'stored', at: c.declaredAt(), warnings: [] });
+  assert.ok(readFileSync(c.file).equals(before));
 });
 
 test('E96 AC3: an empty flag declares nothing and neither reads nor writes the file', () => {
@@ -2040,587 +2070,4 @@ test('E96 AC3: through the CLI the declaration is kept between runs and --forget
   const usage = spawnSync(process.execPath, [PF_CLI, '--forget-permissions'], { encoding: 'utf8', env });
   assert.equal(usage.status, 2);
   assert.match(usage.stderr, /--forget-permissions/);
-});
-
-// ---- E112 T1: environment and health probes ----
-const CR_JQ = { jq: answer('x\r\n') };
-const spawnFailure = (code) => ({ status: null, stdout: '', error: Object.assign(new Error(`spawnSync ${code}`), { code }), ms: 1 });
-const USES_JQ = { name: 'shape', cmd: 'jq -e . package.json', kind: 'exit' };
-const LINT = { name: 'lint', cmd: 'npm run lint', kind: 'exit' };
-
-// A repository whose reviewed working-tree release.config.json holds the given gates, run through runPreflight with a fake executor.
-function envRun(gates, over = {}, extra = {}) {
-  const { dir, root } = repoWithRoadmap(false);
-  writeFileSync(join(dir, 'release.config.json'), JSON.stringify({ projectContext: '', install: '', locks: [], gates, generated: false }));
-  const probe = fakeProbe(over);
-  const r = runPreflight(dir, pfOpts({ platform: 'linux', probe, ...extra }));
-  const env = (list) => list.filter((m) => m.startsWith('environment:'));
-  return { r, probe, root, errors: env(r.errors), warnings: env(r.warnings) };
-}
-
-test('E112 AC1: a jq that prints a carriage return and a gate that runs jq give one error naming the gate and the reason', () => {
-  const { r, errors, warnings } = envRun([LINT, USES_JQ], CR_JQ);
-  assert.equal(errors.length, 1, r.errors.join('\n'));
-  assert.deepEqual(r.errors, errors);
-  assert.match(errors[0], /\bjq\b/);
-  assert.match(errors[0], /\bshape\b/);
-  assert.match(errors[0], /carriage return/);
-  assert.doesNotMatch(errors[0], /\blint\b/);
-  assert.deepEqual(warnings, []);
-  assert.deepEqual(r.environment.tools.find((t) => t.name === 'jq').usedBy, ['shape']);
-  assert.deepEqual(r.missingRules.includes('Bash(jq:*)'), true, 'an environment error does not stop the permission rules from being computed');
-});
-
-test('E112 AC1: the same broken jq without a gate that runs it is only a warning', () => {
-  const { r, errors, warnings } = envRun([LINT], CR_JQ);
-  assert.deepEqual(r.errors, []);
-  assert.deepEqual(errors, []);
-  assert.equal(warnings.length, 1, r.warnings.join('\n'));
-  assert.match(warnings[0], /\bjq\b.*carriage return/);
-});
-
-test('E112 AC1: a tool name inside a path or a compound name is not a use', () => {
-  const gates = [{ name: 'a', cmd: 'node scripts/jq-check.mjs', kind: 'exit' }, { name: 'b', cmd: 'ls scripts/jq/', kind: 'exit' }, { name: 'c', cmd: 'myflock run && cat .flock', kind: 'exit' }];
-  const { r, warnings } = envRun(gates, { ...CR_JQ, flock: spawnFailure('ENOENT') });
-  assert.deepEqual(r.errors, []);
-  assert.equal(warnings.length, 2, r.warnings.join('\n'));
-  assert.deepEqual(r.environment.tools.map((t) => t.usedBy), [[], []]);
-});
-
-const FACTS = (tools, extra = {}) => ({ platform: 'linux', tools, fileMode: null, spawnMedianMs: null, ...extra });
-const BROKEN_BOTH = [{ name: 'flock', ok: false, why: 'exit 1' }, { name: 'jq', ok: false, why: 'exit 1' }];
-
-test('E112 AC1: every separator around the name counts as a use, restricted gates included', () => {
-  for (const [cmd, tool] of [['a|jq .', 'jq'], ['x;flock f y', 'flock'], ['(jq .)', 'jq'], ['a && jq', 'jq'], ['a&jq', 'jq'], ['jq', 'jq'], ['make\njq .', 'jq'], ['echo $(jq -n 1)', 'jq']]) {
-    const r = environmentFindings(FACTS(BROKEN_BOTH), [{ name: 'g', cmd, restricted: true }]);
-    assert.equal(r.errors.length, 1, cmd);
-    assert.match(r.errors[0], new RegExp(`^environment: .*\\b${tool}\\b.*\\bg\\b`), cmd);
-    assert.equal(r.warnings.length, 1, cmd);
-    assert.deepEqual(r.environment.tools.find((t) => t.name === tool).usedBy, ['g'], cmd);
-  }
-  const two = environmentFindings(FACTS(BROKEN_BOTH), [{ name: 'g1', cmd: 'jq .' }, { name: 'g2', cmd: 'x | jq' }]);
-  assert.equal(two.errors.length, 1);
-  assert.match(two.errors[0], /g1, g2/);
-});
-
-test('E112 C4: a missing tool (outside win32) and a nonzero exit are broken, and an error when a gate runs the tool', () => {
-  for (const [jq, why] of [[spawnFailure('ENOENT'), /not found/], [answer('', { status: 3 }), /exit 3/], [spawnFailure('EACCES'), /EACCES/]]) {
-    const { r, errors } = envRun([LINT, USES_JQ], { jq });
-    assert.equal(errors.length, 1, r.errors.join('\n'));
-    assert.match(errors[0], why);
-    const tool = r.environment.tools.find((t) => t.name === 'jq');
-    assert.equal(tool.ok, false);
-    assert.match(tool.why, why);
-  }
-});
-
-test('E112 C4: on win32 a tool that is not found is not measured, while a nonzero exit and a carriage return stay broken', () => {
-  const missing = envRun([LINT], { jq: spawnFailure('ENOENT') }, { platform: 'win32' });
-  assert.equal(missing.r.environment.tools.find((t) => t.name === 'jq').ok, null);
-  assert.equal(missing.warnings.length, 1, missing.r.warnings.join('\n'));
-  assert.match(missing.warnings[0], /not measured/);
-  assert.match(missing.warnings[0], /does not use the PATH of Git Bash/);
-  for (const jq of [answer('', { status: 2 }), answer('x\r\n')]) {
-    const { r, errors } = envRun([LINT, USES_JQ], { jq }, { platform: 'win32' });
-    assert.equal(r.environment.tools.find((t) => t.name === 'jq').ok, false);
-    assert.equal(errors.length, 1, r.errors.join('\n'));
-  }
-});
-
-test('E112 C4: on win32 a tool that is not found gives no error even when a gate runs it', () => {
-  const { r, warnings } = envRun([LINT, USES_JQ], { jq: spawnFailure('ENOENT') }, { platform: 'win32' });
-  assert.deepEqual(r.errors, []);
-  assert.equal(warnings.length, 1, r.warnings.join('\n'));
-  assert.match(warnings[0], /\bshape\b/);
-});
-
-test('E112 C4: a probe that times out is not measured: a warning and never an error', () => {
-  const { r, warnings } = envRun([LINT, USES_JQ], { jq: spawnFailure('ETIMEDOUT') });
-  assert.deepEqual(r.errors, []);
-  assert.equal(r.environment.tools.find((t) => t.name === 'jq').ok, null);
-  assert.equal(warnings.length, 1, r.warnings.join('\n'));
-  assert.match(warnings[0], /not measured/);
-});
-
-test('E112: the jq probe runs a fixed program without input and the flock probe asks only for the version', () => {
-  const { probe, root } = envRun([LINT]);
-  assert.deepEqual(probe.calls.find((c) => c.cmd === 'jq').args, ['-n', '-r', '"x"']);
-  assert.deepEqual(probe.calls.find((c) => c.cmd === 'flock').args, ['--version']);
-  assert.deepEqual(probe.calls.map((c) => c.cmd).sort(), ['flock', 'jq']);
-  // The tools run from the folder of the script: nothing planted at the root of the consumer is found by name.
-  for (const c of probe.calls) assert.equal(c.opts.cwd, HERE, c.cmd);
-  assert.notEqual(realpathSync.native(root), realpathSync.native(HERE));
-});
-
-test('E112: the default executor runs the tools from the folder of the script and tells Windows not to search the current folder',
-  { skip: process.platform === 'win32' && 'the fake tools need a POSIX shell' }, () => {
-    const bin = mkdtempSync(join(tmpdir(), 'bin-'));
-    // Each fake answers well only from that folder and with the variable set.
-    const script = `#!/bin/sh\nif [ . -ef '${HERE}' ] && [ "$NoDefaultCurrentDirectoryInExePath" = 1 ]; then echo x; else exit 9; fi\n`;
-    for (const name of ['flock', 'jq']) writeFileSync(join(bin, name), script, { mode: 0o755 });
-    const root = mkdtempSync(join(tmpdir(), 'consumer-'));
-    const path = process.env.PATH;
-    process.env.PATH = bin;
-    try {
-      const facts = probeEnvironment({ platform: 'linux', root });
-      assert.deepEqual(facts.tools, [{ name: 'flock', ok: true, why: null }, { name: 'jq', ok: true, why: null }]);
-    } finally {
-      process.env.PATH = path;
-    }
-  });
-
-test('E112 AC1: on win32 a true core.fileMode and slow process creation are warnings that name WSL or a restart, never errors', () => {
-  // Sorted, the ten times are 1 1 1 1 150 170 500 500 500 500: the median is 160.
-  const times = [500, 500, 500, 500, 150, 170, 1, 1, 1, 1];
-  const { r, probe, root, errors, warnings } = envRun([LINT, { name: 'g', cmd: 'git status', kind: 'exit' }],
-    { fileMode: answer('true\n'), spawn: (n) => answer('git version 2\n', { ms: times[n] }) }, { platform: 'win32' });
-  assert.deepEqual(r.errors, []);
-  assert.deepEqual(errors, []);
-  assert.equal(r.environment.fileMode, true);
-  assert.equal(r.environment.spawnMedianMs, 160);
-  assert.equal(warnings.length, 2, r.warnings.join('\n'));
-  assert.match(warnings[0], /core\.fileMode/);
-  assert.match(warnings[1], /160 ms/);
-  for (const w of warnings) assert.match(w, /WSL|restart/);
-  assert.deepEqual(probe.calls.find((c) => c.key === 'fileMode').args, ['config', '--type=bool', 'core.fileMode']);
-  const spawns = probe.calls.filter((c) => c.key === 'spawn');
-  assert.equal(spawns.length, 10);
-  assert.deepEqual(spawns[0].args, ['--version']);
-  // Only core.fileMode is a question about the repository; every other probe runs from the folder of the script.
-  for (const c of probe.calls) {
-    if (c.key === 'fileMode') assert.equal(realpathSync.native(c.opts.cwd), realpathSync.native(root));
-    else assert.equal(c.opts.cwd, HERE, c.key);
-  }
-  const atLimit = envRun([LINT], { spawn: answer('git version 2\n', { ms: 100 }) }, { platform: 'win32' });
-  assert.deepEqual(atLimit.warnings, []);
-});
-
-test('E112: on win32 a git that does not answer leaves the creation rate unmeasured, with a warning, and stops probing it', () => {
-  const { r, probe, warnings } = envRun([LINT], { fileMode: answer('', { status: 1 }), spawn: (n) => (n < 2 ? answer('v') : spawnFailure('ETIMEDOUT')) }, { platform: 'win32' });
-  assert.deepEqual(r.errors, []);
-  assert.equal(r.environment.fileMode, null);
-  assert.equal(r.environment.spawnMedianMs, null);
-  assert.equal(probe.calls.filter((c) => c.key === 'spawn').length, 3);
-  assert.equal(warnings.length, 1, r.warnings.join('\n'));
-  assert.match(warnings[0], /not measured/);
-});
-
-test('E112: outside win32 the file mode and the creation rate are not even asked', () => {
-  const run = fakeProbe();
-  const facts = probeEnvironment({ platform: 'linux', root: '.', run });
-  assert.equal(facts.fileMode, null);
-  assert.equal(facts.spawnMedianMs, null);
-  assert.deepEqual(run.calls.filter((c) => c.cmd === 'git'), []);
-});
-
-test('E112: a healthy environment gives no error, no environment warning and the whole environment field', () => {
-  const healthy = envRun([LINT, USES_JQ]);
-  assert.deepEqual(healthy.r.errors, []);
-  assert.deepEqual(healthy.warnings, []);
-  assert.deepEqual(healthy.r.environment, {
-    platform: 'linux',
-    tools: [{ name: 'flock', ok: true, why: null, usedBy: [] }, { name: 'jq', ok: true, why: null, usedBy: ['shape'] }],
-    fileMode: null,
-    spawnMedianMs: null,
-  });
-  const win = envRun([LINT], {}, { platform: 'win32' });
-  assert.deepEqual(win.warnings, []);
-  assert.equal(win.r.environment.fileMode, false);
-  assert.equal(win.r.environment.spawnMedianMs, 5);
-});
-
-test('E112: with an invalid config the probes do not run and environment is null', () => {
-  const { r, probe } = envRun([{ name: 'x', cmd: 'jq', kind: 'weird' }]);
-  assert.ok(r.errors.length > 0);
-  assert.equal(r.environment, null);
-  assert.deepEqual(probe.calls, []);
-});
-
-// ---- E112 T2: the list of authorizations of a written plan ----
-const PLAN_PATH = 'docs/plans/x-E1/plan.md';
-const planData = (edit = {}) => ({
-  schema: 'plan/1', id: 'E1',
-  tasks: [
-    { n: 1, title: 'Write the code', files: { modify: ['a.js'] }, external: false, externalDedupe: null },
-    { n: 2, title: 'Deploy the service', files: { modify: ['b.js'] }, external: true, externalDedupe: 'the deploy is keyed by version' },
-  ],
-  evidence: [
-    { ac: 'AC1', kind: 'smoke', command: 'npm run smoke', external: true, externalDedupe: 'read only request' },
-    { ac: 'AC2', kind: 'test', command: 'npm test', external: false },
-  ],
-  ...edit,
-});
-const planMd = (data = planData()) => `# Plan\n\n\`\`\`json data\n${JSON.stringify(data, null, 2)}\n\`\`\`\n`;
-const listCard = (id, criteria) => [`<!-- roadmap:card id=${id} phase=p track=engineering priority=Must size="not estimated" depends=- reqs=REQ-001 critical=true -->`,
-  `### ${id} -- Card`, '', '<!-- roadmap:acceptance -->', ...criteria.map((c, i) => `${i + 1}. ${c}`), '<!-- /roadmap:acceptance -->', '<!-- /roadmap:card -->', ''].join('\n');
-const E1_CRITERIA = ['Given a, then b. {verify: smoke; evidence: npm run smoke}', 'Given c, then d. {verify: test; evidence: npm test}', 'Given e, then f. {verify: test; evidence: npm run extra}'];
-const LIST_GATES = '| g1 | npm run lint | local | every task | green |\n| g2 | npm run e2e | prod | before merge | green |';
-const gitTree = (root, file, text) => { mkdirSync(dirname(join(root, file)), { recursive: true }); writeFileSync(join(root, file), text); };
-// Commits one file on a branch born from the current one and comes back to main.
-function commitOn(root, branch, file, text) {
-  git(root, 'checkout', '-q', '-b', branch);
-  gitTree(root, file, text);
-  git(root, 'add', '.');
-  git(root, 'commit', '-q', '-m', branch);
-  git(root, 'checkout', '-q', 'main');
-}
-const blobAt = (root, rev, file = PLAN_PATH) => git(root, 'rev-parse', `${rev}:${file}`).trim();
-const fpOf = (blob) => loadPure().planFingerprint([], blob);
-
-// A roadmap x with cards E1 and E2, one free and one restricted gate, and the plan of E1 committed only on `branch`.
-function listRepo({ plan = planMd(), branch = 'feat/E1', criteria = E1_CRITERIA, gates = LIST_GATES, blockers = [] } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'pfa-'));
-  git(root, 'init', '-q', '-b', 'main');
-  git(root, 'config', 'core.autocrlf', 'false');
-  const dir = join(root, 'docs', 'plans', 'roadmap-x');
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'roadmap.config.json'), JSON.stringify({ strategy: 's.md', files: { state: 'state.md' }, vocab: VOCAB }));
-  writeFileSync(join(dir, 's.md'), [`<!-- roadmap:gates -->\n| ID | Command | Environment | When | Baseline |\n|---|---|---|---|---|\n${gates}\n<!-- /roadmap:gates -->\n`,
-    listCard('E1', criteria), listCard('E2', ['Given g, then h. {verify: test; evidence: npm test}'])].join('\n'));
-  writeFileSync(join(dir, 'state.md'), [panelMd(['| E1 | plan | - | - |', '| E2 | plan | - | - |']), '', '<!-- roadmap:blockers -->', '| ID | Blocker | Affects | Since | Note |', '|---|---|---|---|---|', ...blockers, '<!-- /roadmap:blockers -->', ''].join('\n'));
-  git(root, 'add', '.');
-  git(root, 'commit', '-q', '-m', 'roadmap');
-  if (plan !== null) commitOn(root, branch, PLAN_PATH, plan);
-  return { root, dir };
-}
-const list = (dir, extra = {}) => listAuthorizations(dir, { current: [], deliverables: ['E1'], ...extra });
-const itemsOf = (out, id = 'E1') => out.deliverables.find((d) => d.id === id).items.map((i) => i.item);
-const warned = (out, re) => out.warnings.some((w) => re.test(w));
-// Every list of the output that holds only strings.
-const stringLists = (v) => (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string') ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(stringLists) : []);
-function assertAuthorizesNothing(out) {
-  assert.equal(out.authorizes, false);
-  assert.doesNotMatch(JSON.stringify(out), /authorizeExternal|resumeWith|resumeArgs/);
-  for (const l of stringLists(out)) assert.ok(!l.some((x) => /^(gate:\S+|E\d+:(T|AC)\d+(@\w+)?)$/.test(x)), `a ready-to-paste list: ${JSON.stringify(l)}`);
-}
-
-test('E112 AC2: the external task and the external evidence row come out as @fingerprint items of the committed plan, and nothing is authorized', async () => {
-  const { root, dir } = listRepo();
-  const fp = fpOf(blobAt(root, 'refs/heads/feat/E1'));
-  assert.match(fp, /^[0-9a-f]{8}$/);
-  const out = await list(dir);
-  assert.deepEqual(Object.keys(out), ['tool', 'authorizes', 'deliverables', 'gates', 'warnings']);
-  assert.equal(out.tool, 'release-authorizations');
-  const [d] = out.deliverables;
-  assert.equal(d.id, 'E1');
-  assert.equal(d.fingerprint, fp);
-  assert.equal(d.planSource, 'refs/heads/feat/E1');
-  assert.deepEqual(d.items, [
-    { item: `E1:T2@${fp}`, kind: 'task', title: 'Deploy the service', dedupe: ['the deploy is keyed by version'], commands: [] },
-    { item: `E1:AC1@${fp}`, kind: 'evidence', ac: 'AC1', dedupe: ['read only request'], commands: ['npm run smoke'] },
-  ]);
-  assert.deepEqual(out.gates, [{ item: 'gate:g2', name: 'g2', cmd: 'npm run e2e' }]);
-  assertAuthorizesNothing(out);
-});
-
-test('E112: a task already committed on its branch is listed too', async () => {
-  const { root, dir } = listRepo();
-  const planned = fpOf(blobAt(root, 'refs/heads/feat/E1'));
-  git(root, 'checkout', '-q', 'feat/E1');
-  git(root, 'commit', '-q', '--allow-empty', '-m', 'E1 T2: deploy the service');
-  git(root, 'checkout', '-q', 'main');
-  assert.deepEqual(itemsOf(await list(dir)), [`E1:T2@${planned}`, `E1:AC1@${planned}`]);
-});
-
-test('E112 R11: a criterion of the card without an evidence row in the plan is a stop', async () => {
-  const { dir } = listRepo();
-  const [d] = (await list(dir)).deliverables;
-  assert.equal(d.stops.length, 1, d.stops.join('\n'));
-  assert.match(d.stops[0], /criterion AC3 has no evidence row/);
-});
-
-test('E112 R11: a blocked criterion stops only without its blocker, and a malformed tag is a stop', async () => {
-  const criteria = ['Given a. {verify: blocked BLQ-1}', 'Given b. {verify: nonsense}'];
-  const plan = planMd(planData({ evidence: [{ ac: 'AC1', kind: 'blocked', blq: 'BLQ-1' }, { ac: 'AC2', kind: 'test', command: 'npm test', external: false }] }));
-  const open = listRepo({ criteria, plan, blockers: ['| BLQ-1 | waiting | E1 | 2026-01-01 | - |'] });
-  const stops = (await list(open.dir)).deliverables[0].stops;
-  assert.equal(stops.length, 1, stops.join('\n'));
-  assert.match(stops[0], /criterion AC2 has an invalid \{verify:\} tag/);
-  const closed = listRepo({ criteria, plan });
-  assert.ok((await list(closed.dir)).deliverables[0].stops.some((s) => /blocked without a registered blocker/.test(s)));
-});
-
-test('E112 C1: an item already in the current list, bare or bound to the same fingerprint, is not listed; another fingerprint stays listed', async () => {
-  const { root, dir } = listRepo();
-  const fp = fpOf(blobAt(root, 'refs/heads/feat/E1'));
-  const other = fp === 'aaaaaaaa' ? 'bbbbbbbb' : 'aaaaaaaa';
-  for (const [name, left] of [['T2', 'AC1'], ['AC1', 'T2']]) {
-    for (const held of [`E1:${name}`, `E1:${name}@${fp}`]) assert.deepEqual(itemsOf(await list(dir, { current: [held] })), [`E1:${left}@${fp}`], held);
-    assert.deepEqual(itemsOf(await list(dir, { current: [`E1:${name}@${other}`] })), [`E1:T2@${fp}`, `E1:AC1@${fp}`], name);
-  }
-  assert.deepEqual(itemsOf(await list(dir, { current: ['E2:T2', 'E2:AC1'] })), [`E1:T2@${fp}`, `E1:AC1@${fp}`]);
-});
-
-test('E112 AC2: a restricted gate is listed until gate:<name> is in the current list', async () => {
-  const { dir } = listRepo();
-  assert.deepEqual((await list(dir)).gates.map((g) => g.item), ['gate:g2']);
-  assert.deepEqual((await list(dir, { current: ['gate:g2'] })).gates, []);
-});
-
-test('E112 AC2: the output of a derived config with an unrecognized gate offers no vector either', async () => {
-  const { dir } = listRepo({ gates: `${LIST_GATES}\n| g3 | kubectl get pods | cluster | nightly | green |` });
-  const out = await list(dir);
-  assert.deepEqual(out.gates.map((g) => g.name), ['g2', 'g3']);
-  assert.ok(warned(out, /^gate g3: Environment\/When not recognized, treated as restricted/), out.warnings.join('\n'));
-  assertAuthorizesNothing(out);
-});
-
-// Every file under the folders, with a digest of its content.
-function snapshot(...folders) {
-  const out = {};
-  const walk = (p) => {
-    for (const e of readdirSync(p, { withFileTypes: true })) {
-      const f = join(p, e.name);
-      if (e.isDirectory()) { out[`${f}/`] = ''; walk(f); } else out[f] = createHash('sha256').update(readFileSync(f)).digest('hex');
-    }
-  };
-  folders.forEach(walk);
-  return out;
-}
-
-test('E112 AC2: the list changes no file of the repository, of the git common dir or of the Claude configuration folder', async () => {
-  const { root, dir } = listRepo();
-  const cfgDir = mkdtempSync(join(tmpdir(), 'cc-'));
-  writeFileSync(join(cfgDir, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(git:*)'] } }));
-  const before = process.env.CLAUDE_CONFIG_DIR;
-  process.env.CLAUDE_CONFIG_DIR = cfgDir;
-  try {
-    const same = async (extra) => {
-      const was = snapshot(root, cfgDir);
-      const out = await list(dir, extra);
-      assert.deepEqual(snapshot(root, cfgDir), was);
-      return out;
-    };
-    assert.equal((await same({})).deliverables[0].items.length, 2);
-    // From the working tree the plan is hashed, never written to the object store.
-    gitTree(root, PLAN_PATH, planMd(planData({ id: 'tree' })));
-    assert.equal((await same({ branchPrefix: 'absent/' })).deliverables[0].planSource, 'working tree');
-  } finally {
-    if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = before;
-  }
-});
-
-test('E112 R2: --plan-ref wins over the branch, and one without the file falls back to the branch with a warning', async () => {
-  const { root, dir } = listRepo();
-  commitOn(root, 'reviewed', PLAN_PATH, planMd(planData({ id: 'reviewed' })));
-  const fromBranch = fpOf(blobAt(root, 'refs/heads/feat/E1'));
-  const fromRef = fpOf(blobAt(root, 'reviewed'));
-  assert.notEqual(fromRef, fromBranch);
-  const given = (await list(dir, { planRef: 'reviewed' })).deliverables[0];
-  assert.deepEqual([given.planSource, given.fingerprint], ['reviewed', fromRef]);
-  const missing = await list(dir, { planRef: 'main' });
-  assert.deepEqual([missing.deliverables[0].planSource, missing.deliverables[0].fingerprint], ['refs/heads/feat/E1', fromBranch]);
-  assert.ok(warned(missing, /^E1: main has no docs\/plans\/x-E1\/plan\.md/), missing.warnings.join('\n'));
-  for (const planRef of ['no-such-rev', '--all']) await assert.rejects(list(dir, { planRef }), /--plan-ref does not resolve to a commit/);
-});
-
-test('E112 R2: the branch prefix names the branch, and without a branch the working tree is read with a warning about the fingerprint', async () => {
-  const { root, dir } = listRepo({ branch: 'work/E1' });
-  const committed = fpOf(blobAt(root, 'refs/heads/work/E1'));
-  gitTree(root, PLAN_PATH, planMd(planData({ id: 'tree' })));
-  const branch = (await list(dir, { branchPrefix: 'work/' })).deliverables[0];
-  assert.deepEqual([branch.planSource, branch.fingerprint], ['refs/heads/work/E1', committed]);
-  const tree = await list(dir);
-  const inTree = fpOf(git(root, 'hash-object', `--path=${PLAN_PATH}`, '--', PLAN_PATH).trim());
-  assert.notEqual(inTree, committed);
-  assert.deepEqual([tree.deliverables[0].planSource, tree.deliverables[0].fingerprint], ['working tree', inTree]);
-  assert.deepEqual(itemsOf(tree), [`E1:T2@${inTree}`, `E1:AC1@${inTree}`]);
-  assert.ok(warned(tree, /^E1: plan read from the working tree .*committed without change/), tree.warnings.join('\n'));
-});
-
-test('E112 R2: the hash of the working-tree file goes through the filters of the repository: CRLF under core.autocrlf is the committed blob', async () => {
-  const { root, dir } = listRepo();
-  const committed = fpOf(blobAt(root, 'refs/heads/feat/E1'));
-  git(root, 'config', 'core.autocrlf', 'true');
-  gitTree(root, PLAN_PATH, planMd().replace(/\n/g, '\r\n'));
-  const d = (await list(dir, { branchPrefix: 'absent/' })).deliverables[0];
-  assert.deepEqual([d.planSource, d.fingerprint], ['working tree', committed]);
-});
-
-test('E112 C2: a plan found nowhere leaves that deliverable without items, and the others come out as usual', async () => {
-  const { dir } = listRepo();
-  const out = await list(dir, { deliverables: ['E2', 'E1', 'E2'] });
-  assert.deepEqual(out.deliverables.map((d) => d.id), ['E2', 'E1']);
-  assert.deepEqual(out.deliverables[0], { id: 'E2', fingerprint: null, planSource: null, items: [], stops: [] });
-  assert.ok(warned(out, /^E2: plan docs\/plans\/x-E2\/plan\.md not found/), out.warnings.join('\n'));
-  assert.equal(out.deliverables[1].items.length, 2);
-});
-
-const realGit = (root, args) => { try { return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
-
-test('E112 R2: a blob that is not a hash gives a warning, no item and no fingerprint, and planFingerprint is not called', async () => {
-  const { root, dir } = listRepo();
-  let called = 0;
-  const load = () => ({ ...loadPure(), planFingerprint: (...a) => { called += 1; return loadPure().planFingerprint(...a); } });
-  const bad = (r, args) => (args.some((a) => a.endsWith(PLAN_PATH)) ? 'fatal: not a blob\n' : realGit(r, args));
-  const check = async (extra) => {
-    const out = await list(dir, { load, git: bad, ...extra });
-    assert.deepEqual(out.deliverables, [{ id: 'E1', fingerprint: null, planSource: null, items: [], stops: [] }]);
-    assert.ok(warned(out, /^E1: .*no valid blob/), out.warnings.join('\n'));
-  };
-  await check({});
-  gitTree(root, PLAN_PATH, planMd());
-  await check({ branchPrefix: 'absent/' });
-  assert.equal(called, 0);
-});
-
-test('E112: a plan without a readable plan/1 data block gives a warning and no item', async () => {
-  for (const plan of ['# Plan\n\nno data here\n', '```json data\n{ not json\n```\n', planMd(planData({ schema: 'spec/1' })), planMd(planData({ tasks: [{ title: 'no number', external: true }] })), planMd(planData({ evidence: 'none' }))]) {
-    const { dir } = listRepo({ plan });
-    const out = await list(dir);
-    assert.deepEqual(out.deliverables[0].items, [], plan);
-    assert.ok(warned(out, /^E1: .*plan\/1 data block/), out.warnings.join('\n'));
-  }
-});
-
-test('E112 R1: a load that throws, or that lacks one of the six functions, rejects with the reason and gives no list', async () => {
-  const { dir } = listRepo();
-  await assert.rejects(list(dir, { load: () => { throw new Error('markers not found'); } }), /did not load: markers not found/);
-  await assert.rejects(list(dir, { load: async () => null }), /does not provide/);
-  for (const name of ['planFingerprint', 'tasksFromPlan', 'externalHold', 'normalizePlanAc', 'evidenceHolds', 'evidenceGaps']) {
-    const load = () => ({ ...loadPure(), [name]: undefined });
-    await assert.rejects(list(dir, { load }), new RegExp(`does not provide ${name}$`), name);
-    // Also with nothing to compute: the check comes before any output.
-    await assert.rejects(list(dir, { load, deliverables: ['E2'] }), new RegExp(name), name);
-  }
-});
-
-test('E112 C3: an invalid item in the current list rejects with the text of parseAuthorizeExternal', async () => {
-  const { dir } = listRepo();
-  await assert.rejects(list(dir, { current: ['E1:T2', 'E1:X'] }), { message: 'authorizeExternal item not recognized: "E1:X"' });
-  await assert.rejects(list(dir, { current: 'E1:T2' }), /authorizeExternal must be a list/);
-});
-
-test('E112 R3: no deliverable, or an id that is not a card of the roadmap, rejects', async () => {
-  const { dir } = listRepo();
-  for (const deliverables of [[], undefined]) await assert.rejects(list(dir, { deliverables }), /at least one deliverable/);
-  await assert.rejects(list(dir, { deliverables: ['E1', 'E9'] }), /not a card of the roadmap: E9$/);
-});
-
-test('E112: a configuration that cannot be read or does not validate rejects, and so does an unreadable roadmap', async () => {
-  const bad = listRepo();
-  writeFileSync(join(bad.dir, 'release.config.json'), JSON.stringify({ projectContext: '', install: '' }));
-  await assert.rejects(list(bad.dir), /gates must be a non-empty list/);
-  writeFileSync(join(bad.dir, 'release.config.json'), '{ not json');
-  await assert.rejects(list(bad.dir), /release\.config\.json is not valid JSON/);
-  const gone = listRepo();
-  writeFileSync(join(gone.dir, 'release.config.json'), JSON.stringify(good()));
-  writeFileSync(join(gone.dir, 'roadmap.config.json'), '{ not json');
-  await assert.rejects(list(gone.dir), /JSON/);
-});
-
-test('E112: ref reads the cards and the configuration from that revision', async () => {
-  const { root, dir } = listRepo();
-  commitOn(root, 'rel', 'docs/plans/roadmap-x/release.config.json', JSON.stringify({ projectContext: '', install: '', locks: [], gates: [LINT, { name: 'ship', cmd: 'make ship', kind: 'exit', restricted: true }] }));
-  assert.deepEqual((await list(dir, { ref: 'rel' })).gates.map((g) => g.name), ['ship']);
-  assert.deepEqual((await list(dir)).gates.map((g) => g.name), ['g2']);
-});
-
-test('E112: an external row whose ac does not name a criterion of the card gives a warning and no item', async () => {
-  const evidence = [
-    { ac: 'AC1 - the smoke', kind: 'smoke', command: 'npm run smoke', external: true, externalDedupe: 'read only' },
-    { ac: 'release smoke', kind: 'smoke', command: 'npm run other', external: true, externalDedupe: 'read only' },
-  ];
-  const { root, dir } = listRepo({ plan: planMd(planData({ tasks: [], evidence })) });
-  const out = await list(dir);
-  assert.deepEqual(itemsOf(out), [`E1:AC1@${fpOf(blobAt(root, 'feat/E1'))}`]);
-  assert.ok(warned(out, /^E1: .*"release smoke".*does not name a criterion/), out.warnings.join('\n'));
-});
-
-// ---- E112 T3: --authorize-external on the command line ----
-function listCli(...args) {
-  const env = { ...process.env, HOME: mkdtempSync(join(tmpdir(), 'home-')), USERPROFILE: mkdtempSync(join(tmpdir(), 'home-')) };
-  delete env.CLAUDE_CONFIG_DIR;
-  const r = spawnSync(process.execPath, [PF_CLI, ...args], { encoding: 'utf8', env });
-  return { status: r.status, stdout: r.stdout, stderr: r.stderr, json: r.stdout.trim() ? JSON.parse(r.stdout) : null };
-}
-const ASK = ['--authorize-external', '[]', '--deliverable', 'E1'];
-// A refusal: exit 1, only the tool and the reason, no list.
-function assertRefused(r, re, label) {
-  assert.equal(r.status, 1, `${label}: ${r.stdout}${r.stderr}`);
-  assert.deepEqual(Object.keys(r.json), ['tool', 'error'], label);
-  assert.equal(r.json.tool, 'release-authorizations');
-  assert.match(r.json.error, re, label);
-}
-
-test('E112 AC2: the command prints the list and exits 0 without running the permission preflight', () => {
-  const { root, dir } = listRepo();
-  const fp = fpOf(blobAt(root, 'refs/heads/feat/E1'));
-  const r = listCli(dir, ...ASK);
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.json.tool, 'release-authorizations');
-  assert.deepEqual(itemsOf(r.json), [`E1:T2@${fp}`, `E1:AC1@${fp}`]);
-  assert.deepEqual(Object.keys(r.json), ['tool', 'authorizes', 'deliverables', 'gates', 'warnings']);
-  assertAuthorizesNothing(r.json);
-  const held = listCli(dir, '--authorize-external', JSON.stringify([`E1:T2@${fp}`, 'gate:g2']), '--deliverable', 'E1');
-  assert.deepEqual(itemsOf(held.json), [`E1:AC1@${fp}`]);
-  assert.deepEqual(held.json.gates, []);
-});
-
-test('E112 AC2: --deliverable takes several ids, and --branch-prefix, --plan-ref and --ref reach the list', () => {
-  const { root, dir } = listRepo({ branch: 'work/E1' });
-  const fp = fpOf(blobAt(root, 'refs/heads/work/E1'));
-  const both = listCli(dir, '--authorize-external', '[]', '--deliverable', 'E1,E2', '--branch-prefix', 'work/');
-  assert.deepEqual(both.json.deliverables.map((d) => [d.id, d.planSource, d.fingerprint]), [['E1', 'refs/heads/work/E1', fp], ['E2', null, null]]);
-  const given = listCli(dir, ...ASK, '--plan-ref', 'work/E1');
-  assert.deepEqual([given.json.deliverables[0].planSource, given.json.deliverables[0].fingerprint], ['work/E1', fp]);
-  commitOn(root, 'rel', 'docs/plans/roadmap-x/release.config.json', JSON.stringify({ projectContext: '', install: '', locks: [], gates: [LINT, { name: 'ship', cmd: 'make ship', kind: 'exit', restricted: true }] }));
-  assert.deepEqual(listCli('--ref', 'rel', dir, ...ASK).json.gates.map((g) => g.name), ['ship']);
-  assertRefused(listCli(dir, ...ASK, '--plan-ref', 'no-such-rev'), /--plan-ref does not resolve/, 'plan-ref');
-});
-
-test('E112 AC2: without --deliverable the command refuses and gives no list', () => {
-  const { dir } = listRepo();
-  assertRefused(listCli(dir, '--authorize-external', '[]'), /at least one deliverable/, 'absent');
-  assertRefused(listCli(dir, '--authorize-external', '[]', '--deliverable', ','), /at least one deliverable/, 'empty');
-});
-
-test('E112 C3: a missing, malformed or invalid current list is refused', () => {
-  const { dir } = listRepo();
-  assertRefused(listCli(dir, '--deliverable', 'E1', '--authorize-external'), /--authorize-external needs a value/, 'last');
-  assertRefused(listCli(dir, '--authorize-external', '--deliverable', 'E1'), /--authorize-external needs a value/, 'before a flag');
-  assertRefused(listCli(dir, '--authorize-external', 'E1:T2', '--deliverable', 'E1'), /--authorize-external is not JSON/, 'not JSON');
-  assertRefused(listCli(dir, '--authorize-external', '["E1:X"]', '--deliverable', 'E1'), /^authorizeExternal item not recognized: "E1:X"$/, 'item');
-});
-
-test('E112: a flag without its value, a repeated or extra argument and a missing folder are refused', () => {
-  const { dir } = listRepo();
-  for (const [args, re] of [
-    [[dir, '--authorize-external', '[]', '--deliverable'], /--deliverable needs a value/],
-    [[dir, ...ASK, '--plan-ref'], /--plan-ref needs a value/],
-    [[dir, ...ASK, '--branch-prefix'], /--branch-prefix needs a value/],
-    [[dir, ...ASK, '--ref'], /--ref needs a value/],
-    [[dir, '--ref', ...ASK], /--ref needs a value/],
-    [[dir, ...ASK, '--deliverable', 'E2'], /unexpected argument/],
-    [[dir, 'E2', ...ASK], /unexpected argument/],
-    [ASK, /roadmap folder is required/],
-    [[dir, '--authorize-external', '[]', '--deliverable', 'E9'], /not a card of the roadmap: E9/],
-  ]) assertRefused(listCli(...args), re, args.join(' '));
-});
-
-test('E112: next to --declare-permissions or --forget-permissions the command is refused and no declaration is stored or removed', () => {
-  const { root, dir } = listRepo();
-  const file = join(root, '.git', DECL_FILE);
-  for (const extra of [['--declare-permissions', 'granted'], ['--declare-permissions'], ['--forget-permissions']]) {
-    assertRefused(listCli(dir, ...ASK, ...extra), /does not go with --declare-permissions or --forget-permissions/, extra.join(' '));
-    assert.equal(existsSync(file), false, extra.join(' '));
-  }
-  writeFileSync(file, 'kept');
-  assertRefused(listCli(dir, '--forget-permissions', ...ASK), /does not go with/, 'forget');
-  assertRefused(listCli(dir, '--declare-permissions', ...ASK), /does not go with/, 'declare before the list');
-  assert.equal(readFileSync(file, 'utf8'), 'kept');
-});
-
-test('E112: --deliverable, --plan-ref or --branch-prefix without --authorize-external is a usage error and no preflight runs', () => {
-  const { root, dir } = listRepo();
-  for (const extra of [['--deliverable', 'E1'], ['--plan-ref', 'main'], ['--branch-prefix', 'work/']]) {
-    const r = listCli(dir, ...extra, '--declare-permissions', 'granted');
-    assert.equal(r.status, 2, extra.join(' '));
-    assert.equal(r.stdout, '', extra.join(' '));
-    assert.match(r.stderr, /--authorize-external <json list> --deliverable/, extra.join(' '));
-    assert.equal(existsSync(join(root, '.git', DECL_FILE)), false);
-  }
-  const swallowed = listCli(dir, '--declare-permissions', '--branch-prefix', 'x');
-  assert.equal(swallowed.status, 2);
-  assert.equal(existsSync(join(root, '.git', DECL_FILE)), false);
 });

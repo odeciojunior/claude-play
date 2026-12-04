@@ -17,11 +17,9 @@ The call prompt wins over this file wherever they differ (paths, command, progra
 The prompt gives the path of a Node program, the exact command to run and the program text.
 
 1. Write the program text to the path given. Change nothing else: this is read-only for the branch.
-2. The program calls git in the current directory. Run exactly the command given, once, in the Bash tool, except the stdin redirect of the rule below.
+2. Run exactly the command given, once, in the Bash tool. The program calls git in the current directory.
 3. Delete the program file.
 4. Return the fields of the JSON the program printed.
-
-- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`, or wrap a compound command as `{ ...; } < /dev/null`), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. A throwaway script or helper file that is not one of the task's files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.
 
 If the printed JSON does not arrive whole, the answer is `removedAsserts=-1`, never a partial copy.
 

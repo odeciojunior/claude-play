@@ -16,9 +16,6 @@ The call prompt wins over this file wherever they differ (files, commit message,
 
 The prompt names the directory you work in: the worktree (or the repository). Your shell does not start there, and a `cd` does not carry to the next call. Run every command with absolute paths under that directory, or with `git -C <dir>`; never use a path relative to where the shell starts and never prefix a command with `cd <dir> &&`. A command that depends on the current directory uses the tool's own directory flag (`npm --prefix <dir>`, `make -C <dir>`, `go -C <dir>`, `node --test <dir>/tests/...`). A check written with relative paths runs with those paths made absolute under the directory, and `command` reports that string.
 
-- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`, or wrap a compound command as `{ ...; } < /dev/null`), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. A throwaway script or helper file that is not one of the task's files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.
-- Without a `CAPTURE:` line, `command` reports the string with the redirect. With it, the redirect goes after the whole capture call, never inside `--bash "<command>"` (the capture already gives the command no input), and `checks[].command` stays the inner command, without the redirect, identical in the red and the green round.
-
 ## Choosing the mode
 
 If the prompt lists problems to fix, work in fix mode. Otherwise work in implementation mode.
@@ -27,7 +24,6 @@ If the prompt lists problems to fix, work in fix mode. Otherwise work in impleme
 
 - Implement only the task the prompt asks for, then stop. Do not start the next task.
 - When the prompt marks the task as test first: write the test, run the exact command and report the failure; implement; run the same command until it passes. Report both runs, in order, in `checks` (the workflow verifies this in code). A task exempted from test first follows the reason the prompt gives.
-- In the red-green cycle run only the targeted test of the task (its test file or test name), red and green with the identical command; run the full suite once, after the last change, through the `CAPTURE:` line when the prompt has one.
 - Run each verify command as a simple command, not inside a compound shell line (no `;`, `&&`, `||` or pipes around it), so the output and exit code you report come from that one run.
 - Stage only the files of the task, by name. Never `git add -A`.
 - Write scripts and helper files with the Write tool (or Edit), never with a heredoc or `echo >` in Bash.
@@ -41,15 +37,6 @@ If the prompt lists problems to fix, work in fix mode. Otherwise work in impleme
 - Never edit the approved spec or plan to make a finding go away. If an item can only be resolved by changing them, do not apply it and explain in `concerns`.
 - If you disagree technically with an item, do not apply it and explain in `concerns`.
 - Run the same command until it passes.
-
-## Reading and editing
-
-These rules apply in both modes.
-
-- Partial reading: in a file of more than 400 lines, find the passage with Grep (`-n`) and read it with `Read` using `offset`/`limit` of up to 400 lines; read the whole file only when the task changes most of it.
-- No rereading: do not read again a passage already read in this call unless it changed since; the result of an Edit already confirms the replacement.
-- Captured output: to see the output of a captured check, find the failure with Grep in the file at the `path` of the printed line and read only that passage with `offset`/`limit`; never the whole file when it has more than 400 lines, and never through a pipe.
-- Edit before Write: on a file that already exists use Edit; Write only creates a new file or replaces a file that the task rewrites entirely.
 
 ## CAPTURE
 
@@ -71,7 +58,6 @@ These rules apply in both modes.
   - The failing run and the passing run of a test-first task, or of a fix, are two separate calls of the same plain command. Long output is no reason to filter: run it plain and cut the quote in `output` with `[...]`.
   - `output` quotes the real output verbatim. Trim long output only by cutting, marked with `[...]`. Never reword, summarize or invent output.
   - With a `CAPTURE:` line in the prompt, `output` of each check is the JSON line the capture printed, copied whole, not the content of the file it points to.
-  - With a `CAPTURE:` line in the prompt, the text report and `concerns` point to the capture line (its `path`, `sha256` and `exit`) instead of pasting the test output or passages of the captured file; `checks[].output` stays the printed JSON line, whole.
 - When a name given by the plan or the spec (a file, a test, an export, a command, an option) does not match the code, put each one first in `concerns` as its own line `name: <given> -> <found>`; a `BLOCKED` over one name lists every mismatched name of the task, not only the first.
 - `humanInputs` is only for what truly needs a person: credentials, an external effect, or a product decision the spec cannot answer. A finding that contradicts the spec or plan is a technical disagreement: report it in the text report or in `concerns`, not as a question to a person.
 - Status:

@@ -4,7 +4,6 @@
 //   node verify-run.mjs group <payload>   runs the record commands in order and commits them
 //   node verify-run.mjs check <payload>   measures the git truth and lists what the run claimed against it
 //   node verify-run.mjs procs <payload>   lists and ends the processes of a deliverable (worktree path in the command line, or a listener in its port range that descends from such a process)
-//   node verify-run.mjs explain [--root <dir>] [--cwd <dir>] [--session <sid>] [--run <wf_id>]   summarizes a stopped run (read-only, plain arguments, no payload)
 //
 // <payload> is encodeURIComponent(JSON) (plus !'()* as %XX) in ONE argument. It carries `nonce` and `digest`,
 // where digest = fnv1a(JSON.stringify(canon(payload without digest))) of lib/plan-digest.mjs, computed by the workflow.
@@ -23,37 +22,17 @@
 //   procs payload: { nonce, digest, wt, ports: [lo, hi] }  (ends every process whose command line holds the worktree path followed by a boundary, and every process that listens on a port in lo..hi when it or an ancestor holds that path (a listener without that proof goes to unchecked, not ended; a port match carries no cmd; on Windows it is ended with its children (taskkill /T) only when a path match is its ancestor, never beyond that tree; on Linux every match gets SIGTERM alone); never itself or its ancestors; no marker: ending is idempotent)
 //     -> { tool: 'verify-run', mode: 'procs', nonce, matched: [{ pid, why, cmd? }], ended: [pid] (port matches are ended first, then the path trees), failed: [{ pid, error }], unchecked: [text], digest }  (a listing that could not run goes to unchecked; a pid already gone, taskkill exit 128 or ESRCH, counts as ended; the exit code stays 0)
 //
-//   explain: --root is the transcript folder (default $CLAUDE_CONFIG_DIR/projects, else ~/.claude/projects); the project folder is
-//     resolve(--cwd, default the current directory) with every character outside [A-Za-z0-9] as "-". Without --session: the newest
-//     session of that folder with a Workflow run or a subagent (with --run, the one holding it); --session is looked up in every folder
-//     of --root. Without --run: the latest launched run.
-//     -> { tool: 'verify-run', mode: 'explain', run: { sid, id, workflow, launchedAt, endedAt, minutes, agents }, phase: { phase, label },
-//          cause: { kind: 'result', status, failKinds: [{ id, failKind }], actions: [{ kind, deliverable }], error, truncated? } | { kind: 'ended' | 'no-end', status },
-//          open: [label], longest: [{ label, agentType, minutes, requests }], timeouts: [{ agent, description, timeoutMs, afterMs }], digest }
-//     truncated: true marks a result the harness cut: the cause comes from the values that are whole in the kept part.
-//     Every text from a transcript loses --cwd, its basename, the project folder name, the home folder and absolute paths (<redacted>),
-//     also after -X, $HOME or %USERPROFILE%: from where a path or a literal with a tail starts, everything up to the last separator
-//     before the next quote or newline goes (brackets, commas and spaces included). It is cut at 120 characters (error at 300).
-//     At most 5 longest, 20 timeouts, 10 open, 10 failKinds, 10 actions; while the line
-//     would reach 8000 characters, items leave the end of timeouts, then actions, failKinds and open.
-//     A session without a Workflow launch (Agent mode) is summarized from its direct subagents: run { sid, id: null, workflow: 'agent-mode' }
-//     with the dates of their spans, phase { phase: null, label: description of the latest one }, cause { kind: 'agent-mode', status: null },
-//     open empty. --run in such a session, or a session with neither a Workflow run nor a direct subagent, is refused.
-//     Exit 0 with the summary; exit 2 with { tool, mode, error } (fixed texts, no paths) on a bad argument or nothing found.
-//
 // The group is idempotent by nonce (DEC-714): before any step a marker <git dir>/verify-run/<fnv1a(nonce)>.json is created with flag wx
 // ({ nonce, digest }); at the end it receives the signed stdout ({ nonce, digest, output }). The same nonce and digest with output prints that output
 // byte-identical and runs nothing; a marker without output or with another digest is refused. Markers older than 7 days are pruned at start.
 //
-// Exit codes: 0 the command ran (a failing step is reported in the output, not in the exit code), 2 refused payload or explain arguments.
+// Exit codes: 0 the command ran (a failing step is reported in the output, not in the exit code), 2 refused payload.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync, realpathSync, mkdirSync, writeFileSync, readFileSync, unlinkSync, renameSync } from 'node:fs';
-import { join, resolve, basename, dirname } from 'node:path';
-import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canon, fnv1a, sliceEnvelopes } from '../../../lib/plan-digest.mjs';
-import { readJsonl, listSessions, listAgents, spanOf, requestsOf, workflowRunsOf, journalOf, timeoutsOf } from './transcript-reader.mjs';
 
 const TOOL = 'verify-run';
 const OUT_CHARS = 2000;
@@ -460,197 +439,6 @@ function openMarker(p) {
   } catch (e) { return { error: 'the marker of this group cannot be created (' + e.message + '): nothing was run' }; }
 }
 
-// ---- explain: a stopped run summarized from its transcripts (all reading is done by transcript-reader.mjs) ----
-
-const EXPLAIN_FLAGS = ['--root', '--cwd', '--session', '--run'];
-const EXPLAIN_USAGE = 'usage: node verify-run.mjs explain [--root <dir>] [--cwd <dir>] [--session <sid>] [--run <wf_id>]';
-const LIST_MAX = { longest: 5, timeouts: 20, open: 10, failKinds: 10, actions: 10 };
-const LINE_CHARS = 8000;
-const TEXT_CHARS = 120;
-const ERROR_CHARS = 300;
-
-const MARK = String.fromCharCode(0); // stands for a removed text until the end, so no later step reads inside "<redacted>"
-const REST = String.raw`[^\s"'\x60<>|,;()\[\]{}\x00]`; // a character of a path (\x60 is the backtick)
-const VARIABLE = String.raw`(?:\$HOME|\$\{HOME\}|%(?:USERPROFILE|UserProfile|userprofile)%)[\\/]`;
-const FLAG = String.raw`(?<=(?<![^\s"'\x60=(\[{])-[A-Za-z])`; // right after a one-letter option, as in -C/srv
-const BEGINS = String.raw`(?![\s"'\x60])`;
-// Where an absolute path starts: home variables, <letter>:\ or <letter>:/, ~/, \\server and /. One that continues a relative name (a/b) does not.
-const PATH_START = new RegExp(String.raw`${VARIABLE}|(?:(?<![\p{L}\p{N}_])|${FLAG})[A-Za-z]:[\\/]|(?:(?<![\p{L}\p{N}_.~\-/\\])|${FLAG})(?:~[\\/]|\\\\${BEGINS}|/${BEGINS})`, 'u');
-// A removed literal also starts one when something other than the next path follows it.
-const LITERAL_START = new RegExp(String.raw`\x00(?![ \t]+(?:\x00|~?[\\/]${BEGINS}|[A-Za-z]:[\\/]|${VARIABLE}))`);
-const PATH_REST = new RegExp(`${REST}*`, 'y');
-const LINE_BREAKS = /(["'`\r\n])/;
-
-// Folder names hold spaces, brackets, commas and semicolons: from where a path starts, everything up to the last
-// separator before the next quote or newline goes, with the rest of that last name. Merging two paths is accepted.
-// One search of each kind per piece keeps it linear.
-function redactPaths(piece) {
-  const last = Math.max(piece.lastIndexOf('/'), piece.lastIndexOf('\\'));
-  if (last === -1) return piece;
-  const literal = LITERAL_START.exec(piece)?.index ?? Infinity;
-  const from = Math.min(PATH_START.exec(piece)?.index ?? Infinity, literal < last ? literal : Infinity);
-  if (from === Infinity) return piece;
-  PATH_REST.lastIndex = last + 1;
-  PATH_REST.exec(piece);
-  return piece.slice(0, from) + MARK + piece.slice(PATH_REST.lastIndex);
-}
-
-// The one cleaner of every text that comes from a transcript: known private literals (longest first),
-// then absolute paths, then the cut.
-function cleanerOf({ cwdArg, cwd, project, home, platform }) {
-  const literals = [cwdArg, cwd, home, basename(cwd), project]
-    .filter((s) => typeof s === 'string' && s.length >= 2)
-    .flatMap((s) => [s, s.replace(/\\/g, '/'), s.replace(/\//g, '\\')]);
-  const patterns = [...new Set(literals)].sort((a, b) => b.length - a.length).map((s) => {
-    const escaped = s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return platform === 'win32' ? new RegExp(escaped.replace(/\\\\|\//g, '[\\\\/]'), 'gi') : new RegExp(escaped, 'g');
-  });
-  return (value, max = TEXT_CHARS) => {
-    if (typeof value !== 'string') return null;
-    let s = value.split(MARK).join(' ');
-    for (const p of patterns) s = s.replace(p, MARK);
-    return s.split(LINE_BREAKS).map(redactPaths).join('').replace(/\u0000+/g, '<redacted>').slice(0, max);
-  };
-}
-
-function explainArgs(argv) {
-  const flags = {};
-  for (let i = 0; i < argv.length; i += 2) {
-    const value = argv[i + 1];
-    if (!EXPLAIN_FLAGS.includes(argv[i]) || !value || value.startsWith('--')) return null;
-    flags[argv[i].slice(2)] = value;
-  }
-  return flags;
-}
-
-const lastTime = (spans) => spans.reduce((max, s) => (s && (max === null || s.max > max) ? s.max : max), null);
-const isoOf = (t) => (t === null ? null : new Date(t).toISOString());
-const minutesOf = (from, to) => (from === null || to === null ? null : Math.round((to - from) / 6000) / 10);
-const hasRun = (runs, runId) => runs.some((r) => r.runId === runId);
-
-// { session, lines, runs } | { error }. Without --session: the newest session of the project folder that ran
-// a workflow or a subagent (with --run, the one that holds that run), so the clean session asking is skipped.
-function pickSession(root, project, flags) {
-  const open = (session) => { const lines = readJsonl(session.file); return { session, lines, runs: workflowRunsOf(lines) }; };
-  if (flags.session) {
-    const found = listSessions(root).filter((s) => s.sid === flags.session);
-    if (!found.length) return { error: 'the session was not found' };
-    if (found.length > 1) return { error: 'more than one project folder holds that session' };
-    return open(found[0]);
-  }
-  const folder = join(root, project);
-  const sessions = listSessions(root).filter((s) => dirname(s.file) === folder);
-  if (!sessions.length) return { error: 'no session found in the project folder derived from --cwd' };
-  const newest = sessions.map((s) => ({ s, t: spanOf(readJsonl(s.file))?.max ?? 0 })).sort((a, b) => b.t - a.t);
-  for (const { s } of newest) {
-    const picked = open(s);
-    if (flags.run ? hasRun(picked.runs, flags.run) : picked.runs.length || listAgents(s.dir).some((a) => !a.workflow)) return picked;
-  }
-  return { error: flags.run ? 'the run was not found' : 'no session with a workflow run or a subagent was found' };
-}
-
-const measured = (a) => {
-  const lines = readJsonl(a.file);
-  return { id: a.id, meta: a.meta, lines, span: spanOf(lines) };
-};
-
-const longestOf = (agents, nameOf, clean) => agents
-  .map((a) => ({ a, ms: a.span ? a.span.max - a.span.min : -1 }))
-  .sort((x, y) => y.ms - x.ms)
-  .slice(0, LIST_MAX.longest)
-  .map(({ a }) => ({ label: clean(nameOf(a)), agentType: clean(a.meta.agentType), minutes: a.span ? minutesOf(a.span.min, a.span.max) : null, requests: requestsOf(a.lines).length }));
-
-// The main session first (only what ran inside the window of the run), then each agent.
-function timeoutList(mainLines, [from, to], agents, nameOf, clean) {
-  const entry = (agent) => (x) => ({ agent, description: clean(x.description), timeoutMs: x.timeoutMs, afterMs: x.afterMs });
-  const main = from === null || to === null ? [] : timeoutsOf(mainLines).filter((x) => x.t !== null && x.t >= from && x.t <= to);
-  return [...main.map(entry('main')), ...agents.flatMap((a) => timeoutsOf(a.lines).map(entry(clean(nameOf(a)))))].slice(0, LIST_MAX.timeouts);
-}
-
-function causeOf(end, clean) {
-  if (!end) return { kind: 'no-end', status: null };
-  const r = end.result;
-  if (!r) return { kind: 'ended', status: clean(end.status) };
-  return {
-    kind: 'result',
-    status: clean(r.status),
-    failKinds: asList(r.results).filter((x) => x && x.failKind).slice(0, LIST_MAX.failKinds).map((x) => ({ id: clean(x.id), failKind: clean(x.failKind) })),
-    actions: asList(r.operatorActions).filter(Boolean).slice(0, LIST_MAX.actions).map((x) => ({ kind: clean(x.kind), deliverable: clean(x.deliverable) })),
-    error: clean(r.error, ERROR_CHARS),
-    ...(end.truncated ? { truncated: true } : {}),
-  };
-}
-
-function explainRun({ session, lines }, run, clean) {
-  const runDir = join(session.dir, 'subagents', 'workflows', run.runId);
-  const agents = listAgents(session.dir).filter((a) => dirname(a.file) === runDir).map(measured);
-  const journal = journalOf(join(runDir, 'journal.jsonl'));
-  const startOf = new Map(journal.started.flatMap((s) => [[s.agentId, s], [`agent-${s.agentId}`, s]]));
-  const nameOf = (a) => a.meta.description ?? startOf.get(a.id)?.label ?? a.id;
-  const endedAt = run.end?.t ?? lastTime(agents.map((a) => a.span));
-  const last = journal.started.at(-1);
-  const done = new Set(journal.finished);
-  const open = new Map(journal.started.filter((s) => !done.has(s.agentId)).map((s) => [s.agentId, s.label ?? s.agentId]));
-  return {
-    run: { sid: clean(session.sid), id: clean(run.runId), workflow: clean(run.workflowName), launchedAt: isoOf(run.launchedAt), endedAt: isoOf(endedAt), minutes: minutesOf(run.launchedAt, endedAt), agents: agents.length },
-    phase: { phase: clean(last?.phase), label: clean(last?.label) },
-    cause: causeOf(run.end, clean),
-    open: [...open.values()].slice(0, LIST_MAX.open).map((label) => clean(label)),
-    longest: longestOf(agents, nameOf, clean),
-    timeouts: timeoutList(lines, [run.launchedAt, endedAt], agents, nameOf, clean),
-  };
-}
-
-// A session without a Workflow launch (a delivery in Agent mode): its direct subagents stand for the run.
-function explainAgents({ session, lines }, agents, clean) {
-  const spans = agents.map((a) => a.span).filter(Boolean);
-  const from = spans.length ? Math.min(...spans.map((s) => s.min)) : null;
-  const to = lastTime(spans);
-  const latest = agents.filter((a) => a.span).sort((a, b) => a.span.max - b.span.max).at(-1);
-  const nameOf = (a) => a.meta.description ?? a.id;
-  return {
-    run: { sid: clean(session.sid), id: null, workflow: 'agent-mode', launchedAt: isoOf(from), endedAt: isoOf(to), minutes: minutesOf(from, to), agents: agents.length },
-    phase: { phase: null, label: clean(latest?.meta.description) },
-    cause: { kind: 'agent-mode', status: null },
-    open: [],
-    longest: longestOf(agents, nameOf, clean),
-    timeouts: timeoutList(lines, [from, to], agents, nameOf, clean),
-  };
-}
-
-// Drops items from the end of the lists, in this order, until the signed line is under LINE_CHARS.
-function fitLine(result) {
-  const tooLong = () => JSON.stringify({ ...result, digest: signDigest(result) }).length + 1 >= LINE_CHARS;
-  for (const list of [result.timeouts, result.cause.actions, result.cause.failKinds, result.open]) {
-    while (list?.length && tooLong()) list.pop();
-  }
-  return result;
-}
-
-// { result } | { error }; the error texts are fixed, since system messages carry paths.
-function explain(argv, { env = process.env, platform = process.platform } = {}) {
-  const flags = explainArgs(argv);
-  if (!flags) return { error: EXPLAIN_USAGE };
-  try {
-    const root = resolve(flags.root ?? join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects'));
-    const cwd = resolve(flags.cwd ?? process.cwd());
-    const project = cwd.replace(/[^A-Za-z0-9]/g, '-');
-    const picked = pickSession(root, project, flags);
-    if (picked.error) return picked;
-    const clean = cleanerOf({ cwdArg: flags.cwd, cwd, project, home: homedir(), platform });
-    const run = flags.run
-      ? picked.runs.find((r) => r.runId === flags.run)
-      : [...picked.runs].sort((a, b) => (a.launchedAt ?? 0) - (b.launchedAt ?? 0)).at(-1);
-    if (!run && flags.run) return { error: 'the run was not found' };
-    const direct = run ? [] : listAgents(picked.session.dir).filter((a) => !a.workflow).map(measured);
-    if (!run && !direct.length) return { error: 'the session has no Workflow run and no subagent' };
-    const summary = run ? explainRun(picked, run, clean) : explainAgents(picked, direct, clean);
-    return { result: fitLine({ tool: TOOL, mode: 'explain', ...summary }) };
-  } catch {
-    return { error: 'the transcripts could not be read' };
-  }
-}
-
 const REQUIRED = {
   group: (p) => typeof p.cwd === 'string' && p.cwd && Array.isArray(p.steps) && p.steps.every((t) => typeof t === 'string'),
   read: (p) => ['cwd', 'cli', 'folder', 'deliverable'].every((k) => typeof p[k] === 'string' && p[k]) && (p.piece === undefined || typeof p.piece === 'string') && (p.slice === undefined || (Number.isInteger(p.slice) && p.slice >= 0)) && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(p.deliverable),
@@ -666,11 +454,7 @@ function cli(argv) {
   };
   const [mode, arg] = argv;
   const refuse = (error, nonce) => out({ tool: TOOL, mode, ...(nonce === undefined ? {} : { nonce }), error }, 2);
-  if (mode === 'explain') {
-    const e = explain(argv.slice(1));
-    return e.error ? refuse(e.error) : out(e.result, 0);
-  }
-  if (!REQUIRED[mode] || argv.length !== 2) return refuse('usage: node verify-run.mjs group|read|check|procs <payload: encodeURIComponent(JSON)> | explain [--root <dir>] [--cwd <dir>] [--session <sid>] [--run <wf_id>]');
+  if (!REQUIRED[mode] || argv.length !== 2) return refuse('usage: node verify-run.mjs group|read|check|procs <payload: encodeURIComponent(JSON)>');
   let p;
   try { p = JSON.parse(decodeURIComponent(arg)); } catch (e) { return refuse(`the payload is not encodeURIComponent(JSON): ${e.message}`); }
   if (!p || typeof p !== 'object' || Array.isArray(p) || typeof p.nonce !== 'string' || !p.nonce || typeof p.digest !== 'string') return refuse('the payload needs nonce and digest');

@@ -15,8 +15,6 @@ import { canon, fnv1a, planDigest } from '../lib/plan-digest.mjs';
 export const SCHEMA = 'plan/1';
 const TOP = ['schema', 'id', 'title', 'spec', 'roadmap', 'constraints', 'externalPatterns', 'tasks', 'evidence', 'rulings', 'needsPerson', 'removedTests', 'waveTest'];
 const TASK_FIELDS = ['n', 'title', 'deps', 'files', 'writes', 'score', 'produces', 'consumes', 'covers', 'testFirst', 'checks', 'locks', 'external', 'externalDedupe', 'noCommit'];
-const MAX_TASK_COVERS = 5;
-const MAX_TASK_CHECKS = 5;
 const FILE_KINDS = ['create', 'modify', 'test'];
 const SCORE_KEYS = ['ambiguity', 'reasoning', 'blast', 'verifiability'];
 const EVIDENCE_FIELDS = ['ac', 'kind', 'command', 'external', 'externalDedupe', 'blq'];
@@ -373,7 +371,6 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
     tasks.forEach((t, i) => {
       for (const d of t.deps) {
         if (d < 1 || d > tasks.length) err('dep-unknown', `T${i + 1}`, `depende de T${d}, que não existe`);
-        else if (d > i + 1) err('dep-forward', `T${i + 1}`, `depende de T${d}, de número maior; renumere as tarefas para que toda dependência aponte para uma tarefa anterior`);
       }
     });
     for (const cyc of findCycles(tasks)) {
@@ -451,12 +448,6 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
       }
       const distinct = new Set([...t.files.create, ...t.files.modify, ...t.files.test].map(normPath));
       if (distinct.size > 4) warn('task-too-wide', ref, `${distinct.size} arquivos em "files" (mais de 4); divida a tarefa`);
-      if (distinct.size > 0) {
-        const parts = [];
-        if (t.covers.length > MAX_TASK_COVERS) parts.push(`${t.covers.length} critérios em "covers" (mais de ${MAX_TASK_COVERS})`);
-        if (t.checks.length > MAX_TASK_CHECKS) parts.push(`${t.checks.length} checagens em "checks" (mais de ${MAX_TASK_CHECKS})`);
-        if (parts.length) warn('task-too-big', ref, `tarefa grande demais: ${parts.join(' e ')}; divida a tarefa`);
-      }
     });
 
     if (evidenceOk) {

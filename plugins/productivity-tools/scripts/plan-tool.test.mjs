@@ -68,6 +68,53 @@ test('routing is pure', () => {
   assert.equal(checkPureSource(text, 'routing.mjs'), null);
 });
 
+import { AGY_MODEL_RANK, agyModelFor, agyReviewModelFor, nextAgyTier, toAgyRoute } from '../lib/agy-routing.mjs';
+
+const AGY_EXPECTED = [
+  ['flash_lite', 'flash_lite', 'flash', 'flash'], ['flash_lite', 'flash_lite', 'flash', 'flash'],
+  ['flash', 'flash', 'flash', 'flash'], ['flash', 'flash', 'flash', 'flash'],
+  ['flash', 'pro', 'flash', 'pro'], ['pro', 'pro', 'pro', 'pro'],
+  ['flash', 'pro', 'flash', 'pro'], ['pro', 'pro', 'pro', 'pro'],
+  ['flash_lite', 'flash_lite', 'flash', 'flash'], ['flash', 'flash', 'pro', 'pro'],
+  ['pro', 'pro', 'pro', 'pro'], ['flash', 'pro', 'flash', 'pro'],
+  ['flash', 'flash', 'pro', 'pro'], ['flash', 'flash', 'pro', 'pro'],
+  ['pro', 'pro', 'pro', 'pro'], ['flash', 'flash', 'pro', 'pro'],
+  ['flash_lite', 'flash_lite', 'flash', 'pro'], ['flash_lite', 'flash_lite', 'flash', 'flash'],
+];
+
+ROUTING_TABLE.rows.forEach((row, i) => {
+  test(`AC1: agy route row ${i + 1} ${row.name}`, () => {
+    const r = route(rowTask(row.input), { hasDependents: row.input.hasDependents });
+    assert.deepEqual(Object.keys(r).sort(), ['effort', 'gate', 'reviewTier', 'score', 'tier']);
+    const a = toAgyRoute(r);
+    const [agyTier, agyModel, agyReviewTier, agyReviewModel] = AGY_EXPECTED[i];
+    assert.deepEqual({ agyTier: a.agyTier, agyModel: a.agyModel, agyReviewTier: a.agyReviewTier, agyReviewModel: a.agyReviewModel }, { agyTier, agyModel, agyReviewTier, agyReviewModel });
+    assert.equal(a.gate, row.expected.gate);
+    assert.equal(a.tier, r.tier);
+  });
+});
+
+test('agy helpers', () => {
+  assert.deepEqual(AGY_MODEL_RANK, { flash_lite: 0, flash: 1, pro: 2 });
+  assert.equal(agyModelFor('sonnet', 'high'), 'pro');
+  assert.equal(agyModelFor('haiku', 'low'), 'flash_lite');
+  assert.equal(agyModelFor('sonnet', 'medium'), 'flash');
+  assert.equal(agyReviewModelFor('sonnet', true, 'flash'), 'pro');
+  assert.equal(agyReviewModelFor('sonnet'), 'flash');
+  assert.equal(nextAgyTier('flash', false), 'flash');
+  assert.equal(nextAgyTier('flash_lite', true), 'flash');
+  assert.equal(nextAgyTier('haiku', true), 'flash');
+  assert.equal(nextAgyTier('flash', true), 'pro');
+  assert.equal(nextAgyTier('sonnet', true), 'pro');
+  assert.equal(nextAgyTier('pro', true), null);
+  assert.equal(nextAgyTier('opus', true), null);
+});
+
+test('agy-routing is pure', () => {
+  const text = fs.readFileSync(path.join(HERE, '..', 'lib', 'agy-routing.mjs'), 'utf8');
+  assert.equal(checkPureSource(text, 'agy-routing.mjs'), null);
+});
+
 // ---- Task 3: check (esquema, spec, prosa, grafo, conflito de escrita) ----
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -176,37 +223,6 @@ test('unknown dep -> dep-unknown, no exception, cycle detection and levels survi
   }));
   assert.ok(find(both, 'dep-unknown'));
   assert.match(find(both, 'dependency-cycle').message, /T3 -> T4 -> T3/);
-});
-
-test('E114 AC1: forward dependency without cycle -> dep-forward', () => {
-  assert.deepEqual(check(PLAN_TEXT).errors, []);
-  const r = check(mutate((d) => (d.tasks[1].deps = [1, 3])));
-  const e = find(r, 'dep-forward');
-  assert.ok(e, JSON.stringify(r.errors));
-  assert.equal(e.ref, 'T2');
-  assert.match(e.message, /depende de T3, de número maior/);
-  assert.equal(find(r, 'dependency-cycle'), undefined);
-});
-
-test('E114 C1: self dependency is only dependency-cycle, no dep-forward', () => {
-  const r = check(mutate((d) => (d.tasks[1].deps = [2])));
-  assert.ok(find(r, 'dependency-cycle'));
-  assert.equal(find(r, 'dep-forward'), undefined);
-});
-
-test('E114 C2: dependency beyond the task count is only dep-unknown, no dep-forward', () => {
-  const r = check(mutate((d) => (d.tasks[1].deps = [9])));
-  assert.ok(find(r, 'dep-unknown'));
-  assert.equal(find(r, 'dep-forward'), undefined);
-});
-
-test('E114 C3: cycle T1 <-> T4 -> dependency-cycle and dep-forward on T1', () => {
-  const r = check(mutate((d) => (d.tasks[0].deps = [4])));
-  assert.match(find(r, 'dependency-cycle').message, /T1 -> T4 -> T1/);
-  const e = find(r, 'dep-forward');
-  assert.ok(e, JSON.stringify(r.errors));
-  assert.equal(e.ref, 'T1');
-  assert.match(e.message, /T4/);
 });
 
 test('AC1: two tasks of the same wave write the same file -> write-conflict', () => {
@@ -572,64 +588,6 @@ test('task-too-wide is a warning', () => {
   const r = check(mutate((d) => d.tasks[5].files.modify.push('a.md', 'b.md', 'c.md', 'd.md')));
   assert.equal(r.errors.length, 0);
   assert.equal(r.warnings.find((w) => w.code === 'task-too-wide').ref, 'T6');
-});
-
-const sixChecks = () => Array.from({ length: 6 }, () => ({ cmd: 'node --version', expect: 'exit 0' }));
-const tooBig = (r) => r.warnings.filter((w) => w.code === 'task-too-big');
-
-test('E116 AC2: more than 5 entries in covers is a task-too-big warning', () => {
-  const r = check(mutate((d) => { d.tasks[5].covers = Array(6).fill('AC1'); }));
-  assert.deepEqual(r.errors, []);
-  assert.deepEqual(tooBig(r).map((w) => w.ref), ['T6']);
-});
-
-test('E116 AC2: more than 5 checks is a task-too-big warning', () => {
-  const r = check(mutate((d) => { d.tasks[5].checks = sixChecks(); }));
-  assert.deepEqual(r.errors, []);
-  assert.deepEqual(tooBig(r).map((w) => w.ref), ['T6']);
-});
-
-test('E116 AC2: a task without files never gets task-too-big (C1)', () => {
-  const r = check(mutate((d) => {
-    d.tasks[5].files = { create: [], modify: [], test: [] };
-    d.tasks[5].noCommit = true;
-    d.tasks[5].checks = sixChecks();
-  }));
-  assert.deepEqual(r.errors, []);
-  assert.deepEqual(tooBig(r), []);
-});
-
-test('E116 AC2: exactly 5 covers and 5 checks give no task-too-big (C3)', () => {
-  const r = check(mutate((d) => {
-    d.tasks[5].covers = Array(5).fill('AC1');
-    d.tasks[5].checks = sixChecks().slice(1);
-  }));
-  assert.deepEqual(r.errors, []);
-  assert.deepEqual(tooBig(r), []);
-});
-
-test('E116 AC2: task-too-wide and task-too-big on the same task keep check at exit 0 (C2)', () => {
-  const text = mutate((d) => {
-    d.tasks[5].files.modify.push('a.md', 'b.md', 'c.md', 'd.md');
-    d.tasks[5].covers = Array(6).fill('AC1');
-    d.tasks[5].checks = sixChecks();
-  });
-  const r = check(text);
-  assert.deepEqual(r.errors, []);
-  assert.equal(r.warnings.find((w) => w.code === 'task-too-wide').ref, 'T6');
-  const big = tooBig(r);
-  assert.deepEqual(big.map((w) => w.ref), ['T6']);
-  assert.equal(big[0].message, 'tarefa grande demais: 6 critérios em "covers" (mais de 5) e 6 checagens em "checks" (mais de 5); divida a tarefa');
-  const dir = tmpDir();
-  try {
-    const file = path.join(dir, 'plan.md');
-    fs.writeFileSync(file, text);
-    const cli = runCli(['check', file, '--spec', SPEC_PATH]);
-    assert.equal(cli.status, 0, cli.stdout + cli.stderr);
-    assert.match(cli.stdout, /WARN task-too-big T6/);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test('AC1: each planted defect gives its named error', () => {

@@ -45,7 +45,6 @@ Commits: `type(scope): description` (`feat`, `fix`, `docs`, `chore`).
 - `plugins/<name>/.claude-plugin/plugin.json`: directory name = plugin name (kebab-case); required keys `name`, `description`, `version`, `author`, `license`, `keywords`.
 - `plugins/productivity-tools/{lib,scripts}/`: module and embed map in `.claude/rules/workflows-and-lib.md`.
 - `.claude/agents/plugin-reviewer.md`: repo-local reviewer ("review plugin X"); hooks in `.claude/rules/hooks.md`.
-- `.claude/agents/decision-delegate.md`: opus, read-only; delegated decisions go to it (never `general-purpose`) with the decision package its body defines.
 - `docs/claude-code-extensibility-reference.md`: spec digest of plugin, skill, hook and agent formats.
 - `tools/measure/`: not shipped; rules in `.claude/rules/measure.md`.
 

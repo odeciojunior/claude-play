@@ -8,7 +8,6 @@ What to do with the actions a `roadmap-release` run returns.
 - Authorizing external effects
 - Launch and discovery
 - Resuming a run
-- Diagnosing a stop
 - Without the interface (claude -p)
 - Integrity alerts
 - Releasing parallelism on a generated config
@@ -49,33 +48,11 @@ The internal failure class (`infra`, `conteudo`, `decisao`, `humano`, `externo`)
 An external effect is production, a deploy, a push, an e-mail or message, a write to shared data, or a reset or rollback in the person's checkout. When in doubt it is external. The workflow holds each such item and emits one `authorize-external` action per held item, with `kind`, `deliverable`, `what`, `doNow`, `resumeWith` and `item`. `item` is `E18:T4@a1b2c3d4` (a task, bound to the plan), `E18:AC1@a1b2c3d4` (the acceptance evidence of criterion AC1, bound to the plan), `gate:<id>` or `checkout:<target>`. A plan's acceptance-evidence rows that run a command declare `external` the same way as tasks; a row missing the flag counts as external (the plan review rejects it). An external row is held before the final review and the gates, with its own item `E<n>:AC<k>@<fingerprint>` (the bare `E<n>:AC<k>` binds on first use, as task items do): it covers every external row of that criterion in that plan, invalidated by any replan and dropped when the deliverable merges.
 
 1. Collect every `authorize-external` action of the result, deduplicate on `item`, and ask one question after the report listing each held item by deliverable, task number and title or criterion and command (from `what`), never the fingerprint. For a `gate:` item the question also says that the authorization applies only to deliverables merged after it, so it measures nothing for deliverables already merged, and that an authorized gate runs several times per deliverable (baseline, branch, post-merge and retries). For a task item the question also says that the effect runs on the deliverable branch before its final review, gates and merge, so a later review may reject code that already took effect. For a task item with `#<sha>` it also says that this is a new run of an effect that a person marked as ran and failed, and that the yes is good for that one run. For an `E<n>:AC<k>` item it says that it runs again after every gates fix and late sync, after its duplicate check. Name a `gate:<id>` item by the gate id and its command, and a `checkout:<target>` item by the target branch and what the run would do in the person's checkout (use the `what` of the action). A yes or a partial answer is matched on those names (deliverable plus task number or criterion when titles repeat); the `item` string is used only internally to pick the `resumeWith`. Offer any other `resumeWith` to the person and run it only on their go-ahead; put that offer in the same message as the authorization question, never in a second one. End the question with one sentence, in the person's language, naming the exact `git show <target>:<reportPath>` command (real values) the session will run before resuming, for example: "Before resuming I will run git show release/x:docs/reports/2026-01-01-E1-run.md and check the authorizations against it." Leave it out when `reportPath` is null.
-2. A "yes" covers exactly the items the question listed by name, except for items from the `preflight --authorize-external` list, where a bare yes frees nothing: the person must name each item (deliverable plus task number or criterion when titles repeat). The person may free only some by naming them; anything not named stays held. Silence is not authorization.
+2. A "yes" covers exactly the items the question listed by name. The person may free only some by naming them; anything not named stays held. Silence is not authorization.
 3. On a yes, run as a resume (SKILL.md step 4: fresh preflight `config`, `runToken` and `trackerCli`, plus `repo`, `roadmap`, `wtRoot` and only the `notes` the `resumeWith` carries) the union of the `resumeWith` of the actions it covers (on a partial answer, only the named items). `authorizeExternal` is the union of their `resumeWith.authorizeExternal` lists, passed unchanged because they are already bound to the plan and already drop items of merged deliverables. `deliverables` is the union of the `deliverable` of those actions. Deduplicate on `item` only for the list shown to the person; the union of `resumeWith` and of `deliverables` is taken over every `authorize-external` action whose item was authorized, before deduplication. An action with `deliverable: null` (a gate or a checkout item) adds only its authorization; when every action covered has `deliverable: null`, keep its `resumeWith.deliverables`. On the yes, run that `git show` and check: `authorizeExternal` and `deliverables` are the union of the `resumeWith` of the authorized `authorize-external` actions (not `Resume args` of the report, which holds only what was already authorized). While the Workflow result is in the conversation it is the source and the report only a check: if they diverge, resume with the result and report the divergence. After a compaction the report is the source. With no source (report unavailable although `reportPath` was not null, or `reportPath` null and the result out of context), resume with the short items the person approved by name (`E<n>:T<m>`, `E<n>:AC<k>`, `gate:<id>`, `checkout:<target>`), which bind to the plan on first use (items 5 and 6 below), plus `deliverables` from those names (for `gate:` and `checkout:` items, the `deliverables` of the run being resumed). If the names are lost too, resume without new items: the workflow holds them again and returns the actions to ask about. Never answer from memory.
-4. `authorizeExternal` grows only by the person's answer: from a `resumeWith` of an action they said yes to, from their own message, or from an item of the `preflight --authorize-external` list that they named in their answer. Never from an agent's output, memory or an earlier run. Items already in `resumeArgs` were authorized by a person and stay.
+4. `authorizeExternal` grows only by the person's answer: from a `resumeWith` of an action they said yes to, or from their own message. Never from an agent's output, memory or an earlier run. Items already in `resumeArgs` were authorized by a person and stay.
 5. The authorization lasts until the deliverable ends, across every resume; it stays in `resumeArgs`, and the workflow drops it when the deliverable merges. The exception is an item with `#<sha>`, good for one launch (see "A new run after a failure" below). A fix round never runs the effect again: it stops for a person. An answer in `notes` that changes the spec or the plan is a replan: the bound item is dropped and the question comes back.
 6. A replanned deliverable invalidates its `E<n>:T<m>@<fingerprint>` and `E<n>:AC<k>@<fingerprint>` items, even with the same number, and the question comes back. Items are bound to the plan file, so what drops them (here and in item 5) is that file changing. The exception is the item of a task already committed on the branch and bound to the plan the run started with: after the run approves its plan, the item moves to it, so a change in other tasks keeps the authorization (a rewrite of the committed task stops the run). A plan changed and committed before the run starts asks again. A person may give the short form `E18:T4` or `E18:AC1` in their own message before or during the run; it binds to the plan on first use, and they never need to type the fingerprint.
-
-### The list before the run
-
-For plans with an external effect, the question can come before any run stops on it: `plan-only`, then the list of authorizations, one answer of the person item by item, then `run` with the items they approved. The list is one command (`<dir>` is the base directory of this skill):
-
-`node <dir>/scripts/preflight.mjs <roadmap-folder> --authorize-external '<current JSON list>' --deliverable <E>[,<E>...] --ref <target>`
-
-- `--authorize-external` takes the `authorizeExternal` already authorized, `[]` when none; an item it holds, bare or bound to the same fingerprint, is not listed again.
-- `--deliverable` is required: the deliverables of the `plan-only` run. `--ref` reads the roadmap and `release.config.json` from the target. Add `--branch-prefix <p>` when the run used `branchPrefix`; `--plan-ref <rev>` looks for the plans in that revision first.
-- The permission preflight does not run: there is no `config` and no `runToken`. Exit 0 prints the list. Exit 1 prints `{tool, error}` and no list (a bad argument, an invalid item, a deliverable that is not a card, a roadmap or config that cannot be read, or `--declare-permissions` or `--forget-permissions` next to it). `--deliverable`, `--plan-ref` or `--branch-prefix` without `--authorize-external` is a usage error, exit 2.
-
-The output is `{tool, authorizes, deliverables, gates, warnings}`, with `tool` `release-authorizations` and `authorizes` always false:
-
-- `deliverables`: one `{id, fingerprint, planSource, items, stops}` each. The plan is looked for in `--plan-ref`, then in the branch `<branch-prefix><E>` (default `feat/`), then in the working tree, and `planSource` says which one was read. Without a plan or a valid blob, `fingerprint` and `planSource` are null, there is no item and a warning says why.
-- `items`: `{item, kind, dedupe, commands}`, plus `title` when `kind` is `task` (its `commands` are empty) or `ac` when it is `evidence` (`commands` are what the criterion runs). `dedupe` is how the plan says a second run avoids a duplicate effect.
-- `gates`: `{item, name, cmd}` for each restricted gate that the current list does not hold.
-- `warnings`: read them before asking. A plan read from the working tree gets one: its fingerprint holds only if that file is committed without change, else the run asks again.
-- `stops`: what separates the acceptance evidence of the plan from the criteria of the card, which will stop the run. They are not items and no answer frees them: fix the plan or the card first.
-
-The list does not read the marks of the branch: a new run of an effect marked as ran and failed is still asked by the run, with its `#<sha>` item.
-
-The list authorizes nothing, writes nothing and gives no args to run: the answer is the person's, and neither an agent nor a delegate gives it for them. It goes in the one authorization question, with each item named by deliverable, task number and title or criterion and command, never the fingerprint. A bare yes frees nothing here. Copy the exact item of each one the person named, with its `@fingerprint` (a `gate:<name>` entry has none), without asking them to type it and never in the bare form; what they did not name stays held. These items have no `resumeWith`: launch a new run with a fresh preflight (SKILL.md step 4), with `mode: "run"`, the `deliverables` of the `plan-only` and an `authorizeExternal` that is `<current JSON list>` plus only the exact items and gates they named now. When they named none, launch nothing for the list and say so in the report. When the list is no longer in the conversation, run the command again; never rebuild it from memory. A plan that changes afterwards is a replan (item 6): its items drop and the run asks again. A task that already has commits on its branch is listed too, and naming it does not settle what the run does with it: the newest mark decides (table in "Known limits"). When it is `E<n> T<m> awaiting person: confirmed not run`, the run launches the effect again once the item is named. When it is an open launch or a doubt (`launching`, `started`, or `awaiting person (effect unknown)` other than `ran and failed`), the run stops and asks whatever was named; after `ran and failed` it asks for its own `#<sha>` item. Otherwise the run counts the task as done and does not run it, and naming it accepts its commits as they are. A revert does not make it run: the reverted task still counts as done. In the question, say that such a task is already committed and give these outcomes; if its effect must not stand, or must still run, do not name it and let the run ask, with what it found on the branch.
 
 ## Launch and discovery
 
@@ -93,40 +70,13 @@ The result carries `resumeArgs`, the args to pass back. Run the Workflow again w
 
 A resume skips the spec, plan and final reviews whose values are those of `run.json`, and reuses the recorded gate measurements when the target and the gates are unchanged and no recorded gate is red (a red prep is refused and the gates are measured). A run that measures before the discovery (explicit target and `repo`) reuses them only from the prep file in the git common dir; a record found only in `run.json` leaves its early step measuring every gate again. Here a red gate is any gate whose exit is not 0, including a tests gate with known failures. A run that reaches its final result commits the execution report on the target after the last prep write, so the next run finds another head and measures: the reuse serves mainly the resume of a run that was interrupted before that report. The record does not cover the environment (`install`, `setup`, tool versions, scripts outside the repository): after such a change, delete the prep file before resuming.
 
-## Diagnosing a stop
-
-When a run returns anything but `done`, or dies without a result, summarize it with one command instead of reading transcripts (`<dir>` is the base directory of this skill):
-
-`node "<dir>/scripts/verify-run.mjs" explain [--root <transcripts>] [--cwd <folder>] [--session <sid>] [--run <wf_id>]`
-
-- `--root`: the transcript folder; default `$CLAUDE_CONFIG_DIR/projects`, else `~/.claude/projects`.
-- `--cwd`: the folder the session ran in, which names its project folder; default the current directory.
-- `--session`: default the newest session of that project folder with a Workflow run or a subagent, so a session that only asks is skipped.
-- `--run`: default the latest run launched in the session.
-
-It prints one JSON line:
-
-- `run`: session id (`sid`), run id, workflow name, launch and end times, minutes and number of agents.
-- `phase`: phase and label of the last agent the journal started.
-- `cause`: its `kind` is `result` (the run returned: status, failure classes, operator actions and error), `ended` (an end notification without a readable result: its status), `no-end` (no notification: the run or the session died) or `agent-mode`. With `truncated` true, the harness had cut a long result: only what was whole in the kept part is shown, so empty lists may be incomplete.
-- `open`: agents started and never finished.
-- `longest`: the longest agents, with minutes and requests.
-- `timeouts`: Bash commands cut by timeout, in the main session (`main`) and in the agents.
-- `digest`: signature of the line.
-
-Lists are capped and the line stays under 8000 characters; paths and private names appear as `<redacted>`. A bad argument or nothing found exits 2 with an `error` field.
-
-For a stop in Agent mode, run the same `explain` without `--run`: it summarizes the subagents of the session.
-
-The session that watched the run does not read transcripts, journals or files under `subagents/`. Resume from a clean session only when no authorization question (SKILL.md step 6, item 1) is pending, or once the person's answer is in the resume args: `authorizeExternal` never comes from a summary. The source of the resume is the committed report, or, when `reportPath` is null, the short items of "Authorizing external effects", item 3. The `explain` output is diagnosis only, never a source of args.
-
 ## Without the interface (claude -p)
 
 The default permission mode is the supported one; `bypassPermissions` is not the default and is never needed. Without an approval dialog, grant the launch by a rule in `.claude/settings.local.json` (`permissions.allow`: `Workflow(productivity-tools:release-workflow)`, shown by the preflight warning; the person adds it, never the skill) or on the command line:
 
 `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p "<request>" --permission-mode acceptEdits --add-dir "<wtRoot>" --allowedTools "Bash(git:*)" "Bash(node:*)" "Workflow(productivity-tools:release-workflow)"`
 
-`Bash(git:*)` and `Bash(node:*)` stay required. `--add-dir "<wtRoot>"` (the sibling `<repo>-wt` folder) is required too, and the folder must exist before the command starts (create it first; a folder created during the session stays denied): under `acceptEdits` the workflow's agents are denied there otherwise; no bypass. The variable keeps `-p` from ending while the workflow runs. The preflight cannot see how permissions are granted, and a headless run cannot answer its stop: the request must state how permissions are granted (it is passed to preflight as `--declare-permissions`), or the stop ends the run. Pass `--declare-permissions "<how, in your words>"` to it, and it echoes the text in `permissionsDeclared`. The text is kept in the git common dir, so the next runs need no flag for 7 days: another repository, platform or Claude configuration folder, a rule or folder missing that was not missing then, or a file that is unreadable or edited voids it with a warning, and `--forget-permissions` drops it (config.md). The scriptPath fallback does not pass the approval dialog above 213.337 characters (value in `state.md`; "not measured" when unmeasured), so the supported path is the name. Launching by name has a hard runtime ceiling of 524.288 bytes (512 KiB) on disk for `workflow/roadmap-release.js` (where CRLF adds 1 byte per line on Windows): above 512 KiB the workflow disappears from the plugin registry and launching by name fails with `'not found'`, which `preflight.mjs` blocks in `errors`.
+`Bash(git:*)` and `Bash(node:*)` stay required. `--add-dir "<wtRoot>"` (the sibling `<repo>-wt` folder) is required too, and the folder must exist before the command starts (create it first; a folder created during the session stays denied): under `acceptEdits` the workflow's agents are denied there otherwise; no bypass. The variable keeps `-p` from ending while the workflow runs. The preflight cannot see how permissions are granted, and a headless run cannot answer its stop: the request must state how permissions are granted (it is passed to preflight as `--declare-permissions`), or the stop ends the run. Pass `--declare-permissions "<how, in your words>"` to it, and it echoes the text in `permissionsDeclared`. The text (except `agy`) is kept in the git common dir, so the next runs need no flag for 7 days: another repository, platform or Claude configuration folder, a rule or folder missing that was not missing then, or a file that is unreadable or edited voids it with a warning, and `--forget-permissions` drops it (config.md). The scriptPath fallback does not pass the approval dialog above 213.337 characters (value in `state.md`; "not measured" when unmeasured), so the supported path is the name. Launching by name has a hard runtime ceiling of 524.288 bytes (512 KiB) on disk for `workflow/roadmap-release.js` (where CRLF adds 1 byte per line on Windows): above 512 KiB the workflow disappears from the plugin registry and launching by name fails with `'not found'`, which `preflight.mjs` blocks in `errors`.
 
 ## Integrity alerts
 
@@ -168,47 +118,6 @@ Deliveries that are ready enter a queue, and only the head of the queue integrat
 The red and green evidence of each test-first task lives in the `capture.mjs` task `<E>-T<n>`, with a nonce that starts with `<E>:` (for example `<E>:T<n>:red` and `<E>:T<n>:green`) and the same command in both runs.
 
 A removed test or assert passes `check` only when declared in `removedTests` of the spec or the plan and confirmed by `test-extract.mjs removed` against the output of a test gate. A gate whose output lists only failures cannot show that a removed test no longer runs; the confirmation then rests on the name being gone from the file.
-
-### Levels
-
-| Level | When | Ceremony |
-|---|---|---|
-| Light | Only docs and text, or up to 2 tasks | `productivity-tools:spec-author`, then `productivity-tools:plan-author`; short plan review; one `productivity-tools:implementer`; whole-card review by `productivity-tools:final-reviewer` (`Mode: review, lens: all`); gates |
-| Standard | 3 tasks | `productivity-tools:spec-author`; `productivity-tools:plan-author` with `model: sonnet` in the call; plan review; one `productivity-tools:implementer`; whole-card review by `productivity-tools:final-reviewer` (`Mode: review, lens: all`); up to 1 fix round; gates |
-| Heavy | Sensitive path, external effect, deletion of data or evidence, or 4 tasks or more | Standard, plus `productivity-tools:task-reviewer` per task; with an external effect, the whole-card review is two calls instead of `lens: all`: `lens: correctness` and `lens: security` |
-| Release | Every release candidate; not a card level | `productivity-tools:final-reviewer` on opus with high effort, `Mode: review, lens: all` over the whole candidate, then `Mode: verify` on the blocking findings; the full test gate on the candidate |
-
-In every level, `productivity-tools:spec-author` runs with the agent default (opus, medium effort) and no agent reviews the spec. `productivity-tools:implementer` takes the model and effort of the task's route in the plan, and `productivity-tools:task-reviewer` runs on opus. In Light, `productivity-tools:plan-author` also runs on opus with medium effort, after `productivity-tools:spec-author`, never alongside it.
-
-The whole-card review runs on opus with high effort in every level. Lowering it in Light needs a measurement and the person's decision.
-
-No agent of this plugin reviews plans. The plan review is a read-only review of the plan against the spec and the card, on opus with medium effort, through the Agent tool with no `subagent_type`.
-
-Classify in this order and stop at the first rule that matches:
-
-1. A sensitive path, an external effect (an entry in the spec's `externalEffects`; see Authorizing external effects), deletion of data or evidence, or 4 tasks or more: Heavy.
-2. Only docs and text: Light.
-3. Up to 2 tasks: Light. 3 tasks: Standard.
-
-Decide on the spec, counting the card's pieces (or the spec's scope blocks, when it divides them) as tasks, and check again after the plan against its task count. During a card the level only goes up (more tasks, or a new sensitive path), never down.
-
-Sensitive paths are these categories, with files of this plugin as examples: workflow scripts (`roadmap-release.js`, `coordinator.js` and every file split from them), agent definitions (`agents/*.md`), `SKILL.md` and `operator.md`, guard and evidence scripts (`capture.mjs`, `pre-merge.mjs`, `plan-tool.mjs`, `test-extract.mjs`), embedded libs, authorization, external effects, deletion or `prune`, and state records.
-
-The orchestrator writes `Level: <level> (<reason>)`, translated into the roadmap's language, in the card body when it classifies, and updates it when the level goes up. When the card sits in a versioned strategy that changes only by approved revision, the orchestrator records the level as a roadmap log line through the `roadmap.mjs` CLI of the roadmap-tracker, and the line enters the card in the next approved revision; outside such a revision it never edits the strategy.
-
-### Rules for every level
-
-- Each role runs on its plugin agent through the Agent tool, never `general-purpose`. The only exception is the plan review described under Levels.
-- The implementer's prompt carries the capture line in the Workflow's format: `CAPTURE: node "<scripts>/capture.mjs" run --nonce <E>:T<n>:<k> --task <E>-T<n> --cwd <wt> --brief -- <command>`. It records the red and green pair that `pre-merge.mjs` reads with the `<E>:` prefix.
-- The orchestrator runs the gates itself with the Bash tool, in the background, one at a time, as in step 3. An agent comes in only when a gate fails.
-- A roadmap record is one call of the `roadmap.mjs` CLI of the roadmap-tracker, with no agent.
-- Decisions delegated to an agent run in the background and, when independent of each other, in a single call per phase. An agent or delegate never answers an authorization of an external effect: only the person does (see "Authorizing external effects").
-- The orchestrating session starts fresh at each phase, with the state in the roadmap files.
-- Every level keeps the plan review and the whole-card review.
-
-### Two-card pipeline
-
-Optional. While the current card is in review, gates or merge, the next card does its spec, plan and implementation in its own worktree, only when neither their dependencies nor their files cross. A Heavy card runs alone. Gates still run one at a time, and the integration queue of steps 1 to 6 does not change. At the first sync conflict or rework, go back to one card at a time.
 
 ## Known limits
 

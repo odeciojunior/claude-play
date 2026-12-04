@@ -400,12 +400,9 @@ export function runSandboxSuite(dir, { spawn = spawnSync } = {}) {
 
 // suite and presentFn are test seams of the correcao-semeada checks (default: runSandboxSuite and the sentinel's present).
 // coordinatorFixture ('native' by default, or 'legacy') picks the plan the coordinator variant runs (DEC-747).
-// targetBranch (parada-retomada only) is asked for in both prompts, in the form the release skill reads.
-export async function makeScenario(dir, variant, { fromRun, suite, presentFn, coordinatorFixture = 'native', targetBranch } = {}) {
+export async function makeScenario(dir, variant, { fromRun, suite, presentFn, coordinatorFixture = 'native' } = {}) {
   if (!VARIANTS.includes(variant)) throw new Error(`unknown variant: ${variant}`);
   if (!['native', 'legacy'].includes(coordinatorFixture)) throw new Error(`coordinatorFixture must be native or legacy: ${coordinatorFixture}`);
-  if (targetBranch === '') throw new Error('targetBranch needs a branch name (got an empty value)');
-  if (targetBranch !== undefined && variant !== 'parada-retomada') throw new Error(`targetBranch only applies to parada-retomada (got "${variant}")`);
   if (/semeado|nativo/.test(variant) && !artifactOf(variant)) throw new Error(`variant not implemented yet: ${variant}`);
   const sandbox = makeSandbox(dir);
   const scenario = { dir: sandbox, variant, prompts: [], stopResume: null, seeded: [], seededCommit: null, seededBlobs: {}, fixSha: null, fixEntries: [], paths: { ...E5_PATHS } };
@@ -456,12 +453,10 @@ export async function makeScenario(dir, variant, { fromRun, suite, presentFn, co
     case 'completo':
       scenario.prompts = [`${RELEASE} run E5`];
       break;
-    case 'parada-retomada': {
-      const target = targetBranch === undefined ? '' : ` ${JSON.stringify({ targetBranch })}`;
-      scenario.prompts = [`${RELEASE} run E5${target}`, `${RELEASE} resume E5${target}`];
+    case 'parada-retomada':
+      scenario.prompts = [`${RELEASE} run E5`, `${RELEASE} resume E5`];
       scenario.stopResume = STOP_RESUME;
       break;
-    }
     case 'coordinator':
       scenario.fixture = coordinatorFixture;
       if (coordinatorFixture === 'native') {
@@ -535,8 +530,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   };
   const target = args[0] && !args[0].startsWith('--') ? args[0] : undefined;
   const variant = opt('--variant');
-  if (!target || !variant || !VARIANTS.includes(variant) || (args.includes('--target-branch') && !opt('--target-branch'))) {
-    console.error(`usage: node make-scenario.mjs <dir> --variant <${VARIANTS.join('|')}> [--from-run <folder>] [--target-branch <branch>]`);
+  if (!target || !variant || !VARIANTS.includes(variant)) {
+    console.error(`usage: node make-scenario.mjs <dir> --variant <${VARIANTS.join('|')}> [--from-run <folder>]`);
     process.exit(2);
   }
   if (insideRepo(target)) {
@@ -544,7 +539,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(1);
   }
   try {
-    const s = await makeScenario(target, variant, { fromRun: opt('--from-run'), targetBranch: opt('--target-branch') });
+    const s = await makeScenario(target, variant, { fromRun: opt('--from-run') });
     console.log(JSON.stringify(s, null, 2));
   } catch (e) {
     console.error(e.message);

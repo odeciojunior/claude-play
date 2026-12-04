@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Gate of a paid measurement batch (parada-retomada runs, one at a time): reads the authorization decision and the run
 // folders and says whether the next run may start. Read only: it launches no process, uses no network and changes no file.
-// Usage: node tools/measure/lote-gate.mjs --out <batch folder> --commit <candidate sha> --autorizacao <DEC-NNN> --entregavel <Ennn> --decisions <decisions.md>
+// Usage: node tools/measure/lote-gate.mjs --out <batch folder> --commit <candidate sha> --autorizacao <DEC-NNN> --decisions <decisions.md>
 // Exit codes: 0 pode-seguir, 2 usage error, 3 fechar, 4 parar.
 // The output is one JSON line without session ids or absolute paths.
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
@@ -12,17 +12,18 @@ import { extract, loadPrices } from './session-metrics.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-// Constants of DEC-025 (roadmap pos-2.10.4): cap of the batch, cap of one run, reserve the next run must fit in,
-// goal of valid runs and the number of invalid runs that closes the batch. A change goes back to the delegate.
+// Constants of DEC-017 (roadmap pos-2.6.0, E53): cap of the batch, cap of one run, reserve the next run must fit in,
+// goal of valid runs and the number of invalid runs that closes the batch. A change goes back to the delegate (DEC-004, DEC-021).
 export const LIMITS = { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 };
 
 // Largest --max-budget-usd of one claude -p; an attempt of parada-retomada has two, so half of what is left also bounds it.
 const SESSION_BUDGET_USD = 3;
+const DELIVERABLE = 'E53';
 const ORIGINS = ['dono', 'dono (delegado, opus)'];
 const FOLDER_PREFIX = 'parada-retomada-';
 const PHASES = ['parada', 'retomada'];
 const STRUCTURAL = ['haiku', 'sonnet', 'opus', 'weighted'];
-const USAGE = 'usage: node tools/measure/lote-gate.mjs --out <batch folder> --commit <40 hex> --autorizacao <DEC-NNN> --entregavel <Ennn> --decisions <decisions.md>';
+const USAGE = 'usage: node tools/measure/lote-gate.mjs --out <batch folder> --commit <40 hex> --autorizacao <DEC-NNN> --decisions <decisions.md>';
 
 // Money is compared and summed in whole millionths of a dollar.
 const micro = (usd) => Math.round(usd * 1e6);
@@ -66,14 +67,14 @@ function decisionRows(text) {
     .map((cells) => Object.fromEntries(columns.map(([name, i]) => [name, cells[i] ?? ''])));
 }
 
-export function checkAuthorization({ decisionsText, id, commit, entregavel }) {
+export function checkAuthorization({ decisionsText, id, commit }) {
   const no = (why) => ({ ok: false, why });
   const rows = decisionRows(decisionsText);
   if (!rows) return no('tabela de decisões ausente ou sem as colunas esperadas');
   const found = rows.filter((r) => r.ID === id);
   if (found.length !== 1) return no(`${id}: ${found.length} linhas na tabela, esperada exatamente uma`);
   const [row] = found;
-  if (row.Entregável !== entregavel) return no(`${id}: entregável diferente de ${entregavel}`);
+  if (row.Entregável !== DELIVERABLE) return no(`${id}: entregável diferente de ${DELIVERABLE}`);
   if (row.Status !== 'vigente') return no(`${id}: status diferente de vigente`);
   if (!ORIGINS.includes(row.Origem)) return no(`${id}: origem diferente de ${ORIGINS.join(' ou ')}`);
   const sha = String(commit).toLowerCase();
@@ -111,10 +112,9 @@ export function costOfTranscripts(dir, { prices = loadPrices(join(here, 'prices.
 
 // Incomplete folder: the attempt number is unknown, so every private/transcripts/<k>/ that exists is summed.
 function costOfAllSubfolders(transcripts, prices) {
-  if (!existsSync(transcripts)) return { usd: null, why: 'sem pasta de transcrições' };
   let total = 0;
   let why = null;
-  for (const name of subfolders(transcripts)) {
+  for (const name of existsSync(transcripts) ? subfolders(transcripts) : []) {
     const c = costOfTranscripts(join(transcripts, name), { prices });
     if (c.usd === null) why ??= c.why;
     else total += micro(c.usd);
@@ -197,21 +197,6 @@ function listedSessionsFault(runDir, k) {
   return list.every((a) => a.sessions.every((sid) => copied(a, sid))) ? null : 'private/attempts.json lista sessão sem transcrição copiada';
 }
 
-// The transcripts folder of attempt k must hold one .jsonl per listed session plus one per session outside the summaries
-// (extraSessions): a copy that failed only warned in run-batch, and its spending would be missing from the total.
-// private/attempts.json does not list a denied run: its entry in aggregate.json carries the count (sessionCount).
-function missingTranscriptsFault(runDir, entry, copied) {
-  const extra = entry.extraSessions ?? 0;
-  if (!Number.isInteger(extra) || extra < 0) return 'extraSessions não é uma contagem';
-  const denied = entry.status === 'denied';
-  if (denied && !(Number.isInteger(entry.sessionCount) && entry.sessionCount > 0)) return 'sessionCount ausente ou não é um inteiro positivo na execução negada';
-  const list = readJson(join(runDir, 'private', 'attempts.json'))?.attempts;
-  const own = Array.isArray(list) ? list.find((a) => a?.n === entry.n)?.sessions : null;
-  const listed = denied ? entry.sessionCount : Array.isArray(own) ? new Set(own).size : 0;
-  const expected = listed + extra;
-  return copied < expected ? `transcrições: ${copied} .jsonl, menos que ${expected} (sessões listadas e extraSessions)` : null;
-}
-
 // Labels that show a step done again: -retry<n>, a 2nd to 5th load, or a reread.
 const isRepeat = (label) => /-retry\d+$|load[2-5]$|reread/.test(label);
 
@@ -259,15 +244,12 @@ function evaluateRun(runDir, item, { commit, prices, stop }) {
   if (!sums.ok) stop(`SHA256SUMS não confere: ${sums.why}; ${describeCost(cost)}`);
   const fault = listedSessionsFault(runDir, k);
   if (fault) stop(fault);
-  const short = missingTranscriptsFault(runDir, entry, cost.sessions);
-  if (short) stop(short);
   if (cost.usd === null) stop(describeCost(cost));
 
   if (item.status === 'valid') {
     item.class = entry.integrated === true ? 'valida' : 'valida-sem-integracao';
     if (entry.integrated !== true) stop('válida no arnês sem E5 integrado');
-    // costUsd does not see the sessions outside the summaries (extraSessions); their transcripts do
-    if (isCost(entry.costUsd)) item.costUsd = entry.extraSessions > 0 && cost.usd !== null ? Math.max(entry.costUsd, cost.usd) : entry.costUsd;
+    if (isCost(entry.costUsd)) item.costUsd = entry.costUsd;
     else stop(`costUsd ausente ou não numérico; ${describeCost(cost)}`);
     if (cost.sessions === 0) stop('válida sem sessão nas transcrições');
     if (cost.usd !== null && micro(cost.usd) > micro(LIMITS.perRunUsd)) stop(`custo das transcrições ${money(cost.usd)} acima de US$ ${LIMITS.perRunUsd.toFixed(2)}`);
@@ -287,10 +269,10 @@ function evaluateRun(runDir, item, { commit, prices, stop }) {
 
 // ---- The batch ----
 
-export function gate({ out, commit, autorizacao, entregavel, decisions }) {
+export function gate({ out, commit, autorizacao, decisions }) {
   const stops = [];
   try {
-    const auth = checkAuthorization({ decisionsText: readFileSync(decisions, 'utf8'), id: autorizacao, commit, entregavel });
+    const auth = checkAuthorization({ decisionsText: readFileSync(decisions, 'utf8'), id: autorizacao, commit });
     if (!auth.ok) stops.push(`autorização: ${auth.why}`);
   } catch (e) {
     stops.push(`autorização: arquivo de decisões ilegível (${codeOf(e)})`);
@@ -299,12 +281,7 @@ export function gate({ out, commit, autorizacao, entregavel, decisions }) {
   let prices;
   try {
     prices = loadPrices(join(here, 'prices.json'));
-    const all = subfolders(out).sort();
-    folders = all.filter((n) => n.startsWith(FOLDER_PREFIX));
-    // a run outside the prefix would spend without entering the total
-    for (const name of all.filter((n) => !n.startsWith(FOLDER_PREFIX) && existsSync(join(out, n, 'aggregate.json')))) {
-      stops.push(`${name}: subpasta sem o prefixo ${FOLDER_PREFIX} com aggregate.json`);
-    }
+    folders = subfolders(out).filter((n) => n.startsWith(FOLDER_PREFIX)).sort();
   } catch (e) {
     stops.push(`pasta do lote ou tabela de preços ilegível (${codeOf(e)})`);
   }
@@ -366,7 +343,7 @@ export function gate({ out, commit, autorizacao, entregavel, decisions }) {
 
 // ---- Command line ----
 
-const OPTIONS = { '--out': 'out', '--commit': 'commit', '--autorizacao': 'autorizacao', '--entregavel': 'entregavel', '--decisions': 'decisions' };
+const OPTIONS = { '--out': 'out', '--commit': 'commit', '--autorizacao': 'autorizacao', '--decisions': 'decisions' };
 const EXIT = { 'pode-seguir': 0, fechar: 3, parar: 4 };
 
 function parseArgs(argv) {
@@ -377,7 +354,7 @@ function parseArgs(argv) {
     o[key] = argv[i + 1];
   }
   if (Object.keys(o).length !== Object.keys(OPTIONS).length) return null;
-  if (!/^[0-9a-fA-F]{40}$/.test(o.commit) || !/^DEC-\d{3,}$/.test(o.autorizacao) || !/^E\d+$/.test(o.entregavel)) return null;
+  if (!/^[0-9a-fA-F]{40}$/.test(o.commit) || !/^DEC-\d{3,}$/.test(o.autorizacao)) return null;
   try {
     return statSync(o.out).isDirectory() ? o : null;
   } catch {

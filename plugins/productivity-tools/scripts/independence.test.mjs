@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -300,69 +300,17 @@ test('E13: no file of the plugin mentions superpowers', () => {
   assert.deepEqual(hits, []);
 });
 
-// E103: so a secao `## Antigravity` do README, com duas linhas de texto, ainda cita o porte removido.
-test('E103: no non-test file of the plugin mentions agy, antigravity or run_workflow outside the README note', () => {
-  const readme = read('README.md').split('\n');
-  const start = readme.indexOf('## Antigravity');
-  const next = readme.findIndex((l, i) => i > start && l.startsWith('## '));
-  const end = next < 0 ? readme.length : next;
-  const hits = [];
-  for (const rel of filesUnder('.')) {
-    const path = rel.replace(/^\.\//, '');
-    if (path.endsWith('.test.mjs')) continue;
-    read(path).split('\n').forEach((l, i) => {
-      if (path === 'README.md' && start >= 0 && i >= start && i < end) return;
-      if (/agy|antigravity|run_workflow/i.test(l)) hits.push(`${path}:${i + 1}`);
-    });
-  }
-  assert.deepEqual(hits, []);
-  assert.ok(start >= 0, 'README sem a secao ## Antigravity');
-  assert.equal(readme.slice(start + 1, end).filter((l) => l.trim() !== '').length, 2);
-});
-
-// E109: a secao de modo Agent so cita agentes deste plugin.
-test('E109: the Agent mode section of operator.md cites only this plugin\'s agents', () => {
-  const lines = read('skills/roadmap-release/references/operator.md').split('\n');
-  const start = lines.indexOf('## Agent mode and the integration queue');
-  assert.ok(start >= 0, 'operator.md sem a secao de modo Agent');
-  const next = lines.findIndex((l, i) => i > start && l.startsWith('## '));
-  const section = lines.slice(start, next < 0 ? lines.length : next);
-
-  assert.ok(section.includes('### Levels'), 'falta a subsecao ### Levels');
-  for (const level of ['Light', 'Standard', 'Heavy', 'Release']) {
-    assert.ok(section.some((l) => l.startsWith(`| ${level} |`)), `falta a linha do nivel ${level}`);
-  }
-
-  const spans = section.flatMap((l) => [...l.matchAll(/`([^`]*)`/g)].map((m) => m[1]));
-  const refs = spans.flatMap((s) => [...s.matchAll(/(?<![\w<>:-])([a-z][a-z0-9-]*):([a-z][a-z0-9-]*)(?![\w<>:-])/g)]);
-  assert.ok(refs.length > 0, 'nenhuma referencia <namespace>:<nome> na secao');
-  assert.deepEqual(refs.filter((m) => m[1] !== 'productivity-tools').map((m) => m[0]), []);
-  assert.deepEqual(refs.map((m) => m[2]).filter((n) => !existsSync(join(PLUGIN, 'agents', `${n}.md`))), []);
-
-  assert.deepEqual(section.filter((l) => /superpowers|npm install|\bnpx |pip install/i.test(l)), []);
-  assert.ok(!section.join('\n').replaceAll('never `general-purpose`', '').includes('general-purpose'),
-    'general-purpose citado fora da proibicao');
-
-  const levels = section.indexOf('### Levels');
-  const rules = section.indexOf('### Rules for every level');
-  const pipeline = section.indexOf('### Two-card pipeline');
-  assert.ok(rules > levels, 'falta ### Rules for every level depois de ### Levels');
-  assert.ok(pipeline > rules, 'falta ### Two-card pipeline depois de ### Rules for every level');
-  for (const agent of ['spec-author', 'plan-author', 'implementer', 'task-reviewer', 'final-reviewer']) {
-    assert.ok(refs.some((m) => m[2] === agent), `falta o agente productivity-tools:${agent}`);
-  }
-  assert.ok(section.join('\n').includes('never `general-purpose`'), 'falta a proibicao de general-purpose');
-  assert.ok(section.join('\n').includes('CAPTURE:'), 'falta a linha CAPTURE:');
-});
-
-// T11: lint limpo.
+// T11: descoberta no agy e lint limpo.
 const REPO = join(PLUGIN, '..', '..');
 
-// E103: o porte agy saiu do repositorio. Pasta .agents/ ausente conta como vazia.
-test('E103: no file name under plugins/ or .agents/ contains agy', () => {
-  const agents = existsSync(join(REPO, '.agents')) ? filesUnder('../../.agents') : [];
-  const hits = [...filesUnder('..'), ...agents].filter((f) => /agy/i.test(basename(f)));
-  assert.deepEqual(hits, []);
+test('T11: .agents/skills.json registers the skills dir for agy discovery', () => {
+  const cfg = JSON.parse(readFileSync(join(REPO, '.agents', 'skills.json'), 'utf8'));
+  assert.ok(Array.isArray(cfg.entries));
+  assert.ok(cfg.entries.some((e) => e.path === 'plugins/productivity-tools/skills'));
+  const dirs = readdirSync(join(PLUGIN, 'skills'), { withFileTypes: true }).filter((d) => d.isDirectory());
+  assert.equal(dirs.length, 11);
+  for (const d of dirs) assert.ok(existsSync(join(PLUGIN, 'skills', d.name, 'SKILL.md')), d.name);
+  assert.equal(existsSync(join(PLUGIN, '.antigravity-plugin', 'plugin.json')), false);
 });
 
 test('T11: lintPlugin reports 0 FAIL, 0 WARN and unique script names', async () => {

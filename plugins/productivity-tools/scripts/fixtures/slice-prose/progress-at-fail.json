@@ -170,10 +170,10 @@
       "agentId": null,
       "preLaunchReview": null,
       "authorized": null,
-      "handoff": "roadmap-release.js now checks the test-first pair by the signed capture.mjs JSON lines. testFirstGap(task, impl, resumed, cap) with cap.noncePrefix counts a pair only when both lines pass checkCapture (own nonce, prefix, digest), the red one comes first and the cmdDigest is the same; without cap the old rule is unchanged. buildImplPrompt adds the \"CAPTURE: node \"<path>\" run --nonce <prefix><k> --task <E>-T<n> -- <command>\" line only when ctx.capture exists. The implementation ctxFor passes",
+      "handoff": "roadmap-release.js now checks the test-first pair by the signed capture.mjs JSON lines. testFirstGap(task, impl, resumed, cap) with cap.noncePrefix counts a pair only when both lines pass checkCapture (own nonce, prefix, digest), the red one comes first and the cmdDigest is the same; without cap the old rule is unchanged (agy). buildImplPrompt adds the \"CAPTURE: node \"<path>\" run --nonce <prefix><k> --task <E>-T<n> -- <command>\" line only when ctx.capture exists. The implementation ctxFor passes",
       "sha": "c1044b266fde93b4dfb2b0b5b16c44e8c21375f6",
       "replacedBy": null,
-      "note": "roadmap-release.js now checks the test-first pair by the signed capture.mjs JSON lines. testFirstGap(task, impl, resumed, cap) with cap.noncePrefix counts a pair only when both lines pass checkCapture (own nonce, prefix, digest), the red one comes first and the cmdDigest is the same; without cap the old rule is unchanged.\nbuildImplPrompt adds the \"CAPTURE: node \"<path>\" run --nonce <prefix><",
+      "note": "roadmap-release.js now checks the test-first pair by the signed capture.mjs JSON lines. testFirstGap(task, impl, resumed, cap) with cap.noncePrefix counts a pair only when both lines pass checkCapture (own nonce, prefix, digest), the red one comes first and the cmdDigest is the same; without cap the old rule is unchanged (agy).\nbuildImplPrompt adds the \"CAPTURE: node \"<path>\" run --nonce <prefix><",
       "outputs": null,
       "brief": "briefs/T3.md",
       "gated": true

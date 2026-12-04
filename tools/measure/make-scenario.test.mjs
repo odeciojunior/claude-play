@@ -1274,43 +1274,6 @@ test('makeScenario coordinator writes the fixture chosen by coordinatorFixture (
   }
 });
 
-test('makeScenario recusa targetBranch fora da parada-retomada', async () => {
-  const t = tmp('sb');
-  try {
-    await assert.rejects(() => makeScenario(t.dir, 'completo', { targetBranch: 'x' }), /targetBranch/);
-    assert.equal(existsSync(t.dir), false);
-  } finally {
-    t.done();
-  }
-});
-
-test('--target-branch vazio é recusado pelo makeScenario e é erro de uso no CLI', async () => {
-  const t = tmp('sb');
-  try {
-    const u = spawnSync(process.execPath, [script, t.dir, '--variant', 'parada-retomada', '--target-branch', ''], { encoding: 'utf8' });
-    assert.equal(u.status, 2, u.stderr);
-    assert.match(u.stderr, /^usage: .*--target-branch <branch>/);
-    await assert.rejects(() => makeScenario(t.dir, 'parada-retomada', { targetBranch: '' }), /targetBranch/);
-    assert.equal(existsSync(t.dir), false);
-  } finally {
-    t.done();
-  }
-});
-
-test('o CLI aceita --target-branch na parada-retomada e o cita no uso', () => {
-  const t = tmp('sb');
-  try {
-    const r = spawnSync(process.execPath, [script, t.dir, '--variant', 'parada-retomada', '--target-branch', 'release/sandbox'], { encoding: 'utf8' });
-    assert.equal(r.status, 0, r.stderr);
-    for (const p of JSON.parse(r.stdout).prompts) assert.ok(p.endsWith(' {"targetBranch":"release/sandbox"}'), p);
-    const u = spawnSync(process.execPath, [script], { encoding: 'utf8' });
-    assert.equal(u.status, 2);
-    assert.match(u.stderr, /--target-branch <branch>/);
-  } finally {
-    t.done();
-  }
-});
-
 test('B1: CR, CG seeds are anchored on the files the spec names', async () => {
   const mod = await fixSentinel();
   const FILES = { CR1: 'tests/e5-word-count.test.mjs', CG1: 'src/index.mjs', CR3: 'src/truncate.mjs', CG2: 'src/word-count.mjs' };

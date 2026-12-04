@@ -5,7 +5,6 @@
 //          [--stage spec-review|plan-review|task-review [--arm <nome>] [--arms-dir <dir>] [--review-model haiku|sonnet|opus (required with task-review)]]
 //          [--rounds loop|single] (loop: the product review loop, spec-review/plan-review with --arm atual; default single)
 //          [--plugin-dir <dir>] (passed to every claude -p; the aggregate records that folder's version and commit)
-//          [--target-branch <branch>] (parada-retomada only: both prompts ask the release for that target branch)
 // With --stage the batch runs only that review stage on a seeded artifact (review-only.js harness).
 // Exit codes: 0 all attempts ran, 1 a denied or failed attempt, 2 usage error.
 // aggregate.json never holds session ids, personal paths or agent descriptions; those stay in private/.
@@ -31,24 +30,12 @@ const FAMILIES = ['haiku', 'sonnet', 'opus', 'fable', 'other'];
 // Real executor. On abort the whole process tree is ended (taskkill on Windows, process group elsewhere).
 // claude -p stops background tasks (the release Workflow) 10 minutes after its last turn; a measured run must wait for them.
 export const CLAUDE_ENV = { CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0' };
-// claude inherits no CLAUDE* or ANTHROPIC* variable (any case): only what the harness sets here reaches it.
-export function execEnv(cmd, base = process.env, { configDir, platform = process.platform } = {}) {
-  if (cmd !== 'claude') return base;
-  const env = Object.fromEntries(Object.entries(base).filter(([key]) => !/^(claude|anthropic)/i.test(key)));
-  if (configDir) env.CLAUDE_CONFIG_DIR = resolve(configDir);
-  if (platform === 'win32' && base.CLAUDE_CODE_GIT_BASH_PATH !== undefined) env.CLAUDE_CODE_GIT_BASH_PATH = base.CLAUDE_CODE_GIT_BASH_PATH;
-  return { ...env, ...CLAUDE_ENV };
-}
+export const execEnv = (cmd, base = process.env) => (cmd === 'claude' ? { ...base, ...CLAUDE_ENV } : base);
 
-export function defaultExec(cmd, args, { cwd, signal, configDir } = {}) {
+export function defaultExec(cmd, args, { cwd, signal } = {}) {
   return new Promise((resolvePromise, reject) => {
-    // without a configDir claude would fall back to the user's real configuration
-    if (cmd === 'claude' && !configDir) {
-      reject(new Error('defaultExec: claude needs a configDir'));
-      return;
-    }
     const win = process.platform === 'win32';
-    const child = spawn(cmd, args, { cwd, env: execEnv(cmd, process.env, { configDir }), detached: !win, stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(cmd, args, { cwd, env: execEnv(cmd), detached: !win, stdio: ['ignore', 'pipe', 'inherit'] });
     let stdout = '';
     child.stdout.on('data', (d) => (stdout += d));
     const kill = () => {
@@ -2430,20 +2417,11 @@ function requireModel(o) {
   if (!o.model) throw new UsageError('--model is required: every attempt runs claude -p, and the batch must pin the model (#21)');
 }
 
-// duration_ms of the extractor is a sum over sessions: the stopped phase is the whole attempt minus the resume. A null
-// measure leaves null whatever depends on it.
-function phaseDurations(whole, resume) {
-  const back = resume?.duration_ms ?? null;
-  const all = whole.duration_ms ?? null;
-  return { parada: { durationMs: all === null || back === null ? null : all - back }, retomada: { durationMs: back } };
-}
-
 export async function runBatch(opts, { exec = defaultExec, now = () => new Date(), ratify = ratifyE5Contract, pending = pendingE5, scenarioFn = makeScenario, listProcs = exec === defaultExec ? defaultListProcs : () => [], sentinelIntervalMs = 2000 } = {}) {
   requireModel(opts);
   const { variant, runs } = opts;
   const seeded = /semead[oa]|nativo/.test(variant);
   if (opts.fromRun && !seeded) throw new UsageError(`--from-run only applies to seeded variants (got "${variant}")`);
-  requireTargetVariant(opts);
   const h = prepareHarness(opts);
   const pluginDir = opts.pluginDir ? resolve(opts.pluginDir) : null; // claude -p runs in the sandbox: it needs the absolute path
   if (pluginDir) opts = { ...opts, pluginDir };
@@ -2492,7 +2470,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
   mkdirSync(priv, { recursive: true });
   const superpowers = readSuperpowers(opts.configDir);
   const seedSource = seeded ? seedSourceOf(opts.fromRun, { set: artifactOf(variant)?.set }) : undefined;
-  const cli = (await exec('claude', ['--version'], { configDir: opts.configDir })).stdout.trim();
+  const cli = (await exec('claude', ['--version'], {})).stdout.trim();
 
   const attempts = [];
   const privateAttempts = [];
@@ -2512,7 +2490,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       stoppedBy = 'preflight-processo-matador';
       break;
     }
-    const scenario = await scenarioFn(join(resolve(opts.work), `${variant}-${k}`), variant, { fromRun: opts.fromRun, coordinatorFixture: opts.coordinatorFixture, targetBranch: opts.targetBranch });
+    const scenario = await scenarioFn(join(resolve(opts.work), `${variant}-${k}`), variant, { fromRun: opts.fromRun, coordinatorFixture: opts.coordinatorFixture });
     const sessions = [];
     const cliCosts = [];
     let denied = false;
@@ -2524,19 +2502,13 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
     let resumeStarted = false;
     let pendingAtResume;
     let pendingAfterResume;
-    let phases = null; // parada-retomada: duration of each phase, once the resume was measured
     let sessionModels = null; // #21: family per phase, set after the prompts of an attempt that has sessions and was not denied
     let modelDivergence = false;
-    const newIds = new Set(); // transcripts that appeared in the config dir while a phase ran
-    let extraSessions = 0; // those the summaries of the phases do not name
     const ratifyOff = opts.ratify === 'off' && stop !== null && !h;
     const extra = () => ({
       ...(ratifyOff ? { ratify: 'off', ratified: [], ...(pendingAtResume !== undefined ? { pendingAtResume } : {}), ...(pendingAfterResume !== undefined ? { pendingAfterResume } : {}) } : ratified ? { ratified } : {}),
       ...(sessionModels ? { sessionModels, modelDivergence } : {}),
-      ...(phases ? { phases } : {}),
     });
-    const extraCount = () => (extraSessions > 0 ? { extraSessions } : {});
-    const published = () => ({ ...extra(), ...extraCount() }); // aggregate.json only: private/attempts.json keeps its shape
     let launchOpts = opts;
     if (h) {
       gitOut(scenario.dir, 'checkout', '-q', 'feat/E5'); // makeScenario leaves the root on main; the harness reviews and fixes on feat/E5
@@ -2577,7 +2549,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       const watch = stop !== null && i === 0;
       let r;
       let aborted = false;
-      const known = sessionIds(opts.configDir);
+      const known = watch ? sessionIds(opts.configDir) : null;
       const sentinel = createProcessSentinel({ listProcs, intervalMs: sentinelIntervalMs, logFile: sentinelLog, redact: redactPaths, now });
       sentinel.start();
       try {
@@ -2600,12 +2572,12 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
             }
           }, opts.pollMs ?? 5000);
           try {
-            r = await exec('claude', args, { cwd: scenario.dir, signal: ac.signal, configDir: opts.configDir });
+            r = await exec('claude', args, { cwd: scenario.dir, signal: ac.signal });
           } finally {
             clearInterval(timer);
           }
         } else {
-          r = await exec('claude', args, { cwd: scenario.dir, configDir: opts.configDir });
+          r = await exec('claude', args, { cwd: scenario.dir });
         }
       } finally {
         sentinel.stop();
@@ -2613,9 +2585,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       const j = parseClaudeJson(r.stdout);
       if (typeof j?.total_cost_usd === 'number') cliCosts.push(j.total_cost_usd);
       if (j?.session_id) sessions.push(j.session_id);
-      const appeared = [...sessionIds(opts.configDir)].filter((id) => !known.has(id));
-      for (const id of appeared) newIds.add(id);
-      if (!j?.session_id && aborted) for (const id of appeared) if (!sessions.includes(id)) sessions.push(id);
+      else if (aborted) for (const id of sessionIds(opts.configDir)) if (!known.has(id) && !sessions.includes(id)) sessions.push(id);
       if (j && Array.isArray(j.permission_denials) && j.permission_denials.length > 0) {
         denied = true;
         break;
@@ -2639,12 +2609,9 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       }
     }
     // before any exit of this attempt (denied, failed or invalid)
-    const extras = [...newIds].filter((id) => !sessions.includes(id));
-    extraSessions = extras.length;
-    copyTranscripts(opts.configDir, [...sessions, ...extras], join(priv, 'transcripts', String(k)), k);
+    copyTranscripts(opts.configDir, sessions, join(priv, 'transcripts', String(k)), k);
     if (denied) {
-      // private/attempts.json does not list a denied attempt: the count (no ids) tells the gate how many transcripts to expect
-      attempts.push({ n: k, status: 'denied', sessionCount: new Set(sessions).size, ...extraCount() });
+      attempts.push({ n: k, status: 'denied' });
       if (opts.stopOnDenial) break;
       continue;
     }
@@ -2660,7 +2627,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       }
     }
     if (failed || sessions.length === 0) {
-      attempts.push({ n: k, ...published(), status: 'invalid', reason: failReason });
+      attempts.push({ n: k, ...extra(), status: 'invalid', reason: failReason });
       privateAttempts.push({ n: k, sessions, ...extra() });
       writeFileSync(join(priv, 'attempts.json'), JSON.stringify({ attempts: privateAttempts }, null, 2) + '\n');
       continue;
@@ -2696,7 +2663,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
         }
       }
       if (!v.valid) {
-        attempts.push({ n: k, ...published(), status: 'invalid', reason: v.reason });
+        attempts.push({ n: k, ...extra(), status: 'invalid', reason: v.reason });
         if (v.reason === 'formato-do-diario') {
           const n = attempts.filter((a) => a.reason === 'formato-do-diario').length;
           console.error(`journal format: ${n} attempt(s) invalid`);
@@ -2720,14 +2687,14 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       { cwd: here },
     );
     if (ex.code !== 0) {
-      attempts.push({ n: k, ...published(), status: 'invalid', reason: 'extrator-falhou' });
+      attempts.push({ n: k, ...extra(), status: 'invalid', reason: 'extrator-falhou' });
       continue;
     }
     const run = JSON.parse(readFileSync(join(metricsDir, 'metrics.json'), 'utf8')).runs[0];
     if (!h) {
       const rv = releaseRunValidity(variant, run);
       if (!rv.valid) {
-        attempts.push({ n: k, ...published(), status: 'invalid', reason: rv.reason });
+        attempts.push({ n: k, ...extra(), status: 'invalid', reason: rv.reason });
         continue;
       }
       if (stop !== null) {
@@ -2736,18 +2703,18 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
         if (ratifyOff && !e5Integrated(scenario.dir)) {
           pendingAfterResume = pending(scenario.dir, plugin.installPath);
           if (pendingAfterResume === null) {
-            attempts.push({ n: k, ...published(), status: 'invalid', reason: 'pendencias-ilegiveis' });
+            attempts.push({ n: k, ...extra(), status: 'invalid', reason: 'pendencias-ilegiveis' });
             continue;
           }
           if (pendingAfterResume.length > 0) {
-            attempts.push({ n: k, ...published(), status: 'invalid', reason: 'parou-por-decisao' });
+            attempts.push({ n: k, ...extra(), status: 'invalid', reason: 'parou-por-decisao' });
             stoppedBy = 'parou-por-decisao';
             break;
           }
         }
         // D3 (E17): the resume session alone must have launched an agent; the whole-attempt total can come from the first session.
         if (sessions.length <= resumeFrom) {
-          attempts.push({ n: k, ...published(), status: 'invalid', reason: resumeRunValidity(undefined).reason });
+          attempts.push({ n: k, ...extra(), status: 'invalid', reason: resumeRunValidity(undefined).reason });
           continue;
         }
         const resumeFile = join(priv, `attempts-${k}-resume.json`);
@@ -2759,14 +2726,12 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
           { cwd: here },
         );
         if (rex.code !== 0) {
-          attempts.push({ n: k, ...published(), status: 'invalid', reason: 'extrator-falhou' });
+          attempts.push({ n: k, ...extra(), status: 'invalid', reason: 'extrator-falhou' });
           continue;
         }
-        const resumeRun = JSON.parse(readFileSync(join(resumeDir, 'metrics.json'), 'utf8')).runs[0];
-        phases = phaseDurations(run, resumeRun);
-        const rrv = resumeRunValidity(resumeRun);
+        const rrv = resumeRunValidity(sessions.length > resumeFrom ? JSON.parse(readFileSync(join(resumeDir, 'metrics.json'), 'utf8')).runs[0] : undefined);
         if (!rrv.valid) {
-          attempts.push({ n: k, ...published(), status: 'invalid', reason: rrv.reason });
+          attempts.push({ n: k, ...extra(), status: 'invalid', reason: rrv.reason });
           continue;
         }
       }
@@ -2785,7 +2750,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       outcomes = await attemptOutcomes(variant, scenario, journal, stageOf, reachable);
     }
     const cliCostUsd = sumCliCost(cliCosts);
-    const attempt = { n: k, ...published(), status: 'valid', counters: { ...toAttemptCounters(run), session: { cliCostUsd } }, outcomes, rolesByLabel: rolesByLabel(run, cliCostUsd), piece3: piece3Of(run) };
+    const attempt = { n: k, ...extra(), status: 'valid', counters: { ...toAttemptCounters(run), session: { cliCostUsd } }, outcomes, rolesByLabel: rolesByLabel(run, cliCostUsd), piece3: piece3Of(run) };
     // T5 (#23): the cost of the attempt that the caps read (costUsd); counters.cost stays the cost of the roles only
     attempt.costUsd = attemptCostUsd(attempt);
     if (h && journal) attempt.review = h.arm === 'perguntas' ? questionCount(journal.entries, `${firstLabel(h)}1`) : reviewCounts(journal.entries, `${firstLabel(h)}1`);
@@ -2866,12 +2831,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
 }
 
 const USAGE =
-  'usage: node tools/measure/run-batch.mjs --variant <v> --runs <n> --work <dir> --out <dir> --config-dir <dir> --permission-mode <modo> --model <m> [--allow <regra>]... [--add-dir <dir>]... [--max-budget-usd <x>] [--stage <spec-review|plan-review|task-review|final-review> [--arm <nome|atual|restrita|unica|adversarial>] [--arms-dir <dir>] [--review-model <haiku|sonnet|opus>: required with task-review] [--rounds loop|single]] [--plugin-dir <dir>] [--from-run <pasta>] [--ratify between|off] [--coordinator-fixture native|legacy] [--target-branch <branch> (parada-retomada only)] [--stop-on-denial]';
-
-function requireTargetVariant({ targetBranch, variant }) {
-  if (targetBranch === '') throw new UsageError('--target-branch needs a branch name (got an empty value)');
-  if (targetBranch !== undefined && variant !== 'parada-retomada') throw new UsageError(`--target-branch only applies to parada-retomada (got "${variant}")`);
-}
+  'usage: node tools/measure/run-batch.mjs --variant <v> --runs <n> --work <dir> --out <dir> --config-dir <dir> --permission-mode <modo> --model <m> [--allow <regra>]... [--add-dir <dir>]... [--max-budget-usd <x>] [--stage <spec-review|plan-review|task-review|final-review> [--arm <nome|atual|restrita|unica|adversarial>] [--arms-dir <dir>] [--review-model <haiku|sonnet|opus>: required with task-review] [--rounds loop|single]] [--plugin-dir <dir>] [--from-run <pasta>] [--ratify between|off] [--coordinator-fixture native|legacy] [--stop-on-denial]';
 
 export function parseCli(argv) {
   const o = { allow: [], addDir: [] };
@@ -2880,7 +2840,7 @@ export function parseCli(argv) {
     '--permission-mode': 'permissionMode', '--allow': 'allow', '--add-dir': 'addDir', '--model': 'model',
     '--max-budget-usd': 'maxBudgetUsd', '--stage': 'stage', '--arm': 'arm', '--arms-dir': 'armsDir', '--from-run': 'fromRun',
     '--review-model': 'reviewModel', '--plugin-dir': 'pluginDir', '--rounds': 'rounds',
-    '--ratify': 'ratify', '--coordinator-fixture': 'coordinatorFixture', '--target-branch': 'targetBranch',
+    '--ratify': 'ratify', '--coordinator-fixture': 'coordinatorFixture',
   };
   for (let i = 0; i < argv.length; i += 2) {
     if (argv[i] === '--stop-on-denial') {
@@ -2896,7 +2856,6 @@ export function parseCli(argv) {
   const runs = Number(o.runs);
   if (!o.variant || !o.work || !o.out || !o.configDir || !o.permissionMode || !Number.isInteger(runs) || runs < 1) return null;
   requireModel(o);
-  requireTargetVariant(o);
   o.ratify ??= 'between';
   o.coordinatorFixture ??= 'native';
   if (o.ratify !== 'between' && o.ratify !== 'off') throw new UsageError(`--ratify must be between or off (got "${o.ratify}")`);

@@ -6,7 +6,7 @@ import { join, dirname, resolve, isAbsolute, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { redactPaths, runBatch, parseCli, pendingE5, buildQuestionsScript, toAttemptCounters, sumCliCost, rolesByLabel, readJournal, checkValidity, releaseRunValidity, coordinatorGateVazio, resumeRunValidity, ratifyE5Contract, execEnv, defaultExec, e5Integrated, readPlugin, readPanel, panelMatches, PANEL_VARIANTS, EXPECTED_PANEL, detectExternalKiller, checkProcessPreflight, createProcessSentinel } from './run-batch.mjs';
+import { redactPaths, runBatch, parseCli, pendingE5, buildQuestionsScript, toAttemptCounters, sumCliCost, rolesByLabel, readJournal, checkValidity, releaseRunValidity, coordinatorGateVazio, resumeRunValidity, ratifyE5Contract, execEnv, e5Integrated, readPlugin, readPanel, panelMatches, PANEL_VARIANTS, EXPECTED_PANEL, detectExternalKiller, checkProcessPreflight, createProcessSentinel } from './run-batch.mjs';
 import { E5_PATHS, NATIVE_PATHS, seedSourceOf, makeScenario } from './make-scenario.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -953,75 +953,6 @@ test('execEnv: claude espera as tarefas em segundo plano; outros comandos ficam 
   assert.deepEqual(execEnv('claude', base), { PATH: 'x', CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0' });
   assert.equal(execEnv('git', base), base);
   assert.equal(base.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS, undefined);
-});
-
-// fabricated values only
-const inheritedEnv = () => ({
-  PATH: 'x',
-  CLAUDECODE: '1',
-  CLAUDE_CODE_SUBAGENT_MODEL: 'haiku',
-  CLAUDE_EFFORT: 'high',
-  CLAUDE_CONFIG_DIR: join(tmpdir(), 'outra-config'),
-  ANTHROPIC_API_KEY: 'fab-api-key',
-  ANTHROPIC_AUTH_TOKEN: 'fab-auth-token',
-  anthropic_base_url: 'https://example.invalid',
-});
-const cleanEnv = (configDir) => ({ PATH: 'x', CLAUDE_CONFIG_DIR: resolve(configDir), CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0' });
-
-test('execEnv: nenhuma variável CLAUDE* ou ANTHROPIC* herdada chega ao claude e CLAUDE_CONFIG_DIR vem do argumento', () => {
-  const base = inheritedEnv();
-  assert.deepEqual(execEnv('claude', base, { configDir: 'cfg-do-lote', platform: 'linux' }), cleanEnv('cfg-do-lote'));
-  assert.deepEqual(base, inheritedEnv());
-});
-
-test('execEnv: CLAUDE_CODE_GIT_BASH_PATH herdado só passa no Windows', () => {
-  const base = { ...inheritedEnv(), CLAUDE_CODE_GIT_BASH_PATH: 'bash-fab' };
-  assert.deepEqual(execEnv('claude', base, { configDir: 'cfg', platform: 'win32' }), { ...cleanEnv('cfg'), CLAUDE_CODE_GIT_BASH_PATH: 'bash-fab' });
-  assert.deepEqual(execEnv('claude', base, { configDir: 'cfg', platform: 'linux' }), cleanEnv('cfg'));
-});
-
-test('runBatch: o claude -p das fases parada e retomada recebe a configDir que gera o ambiente limpo', async () => {
-  const s = setup();
-  try {
-    const fake = makeFake(s.configDir, { stopResume: true });
-    const claudeOpts = [];
-    const exec = (cmd, args, opts = {}) => {
-      if (cmd === 'claude') claudeOpts.push({ args, opts });
-      return fake.exec(cmd, args, opts);
-    };
-    await runBatch(baseOpts(s, { variant: 'parada-retomada', runs: 1, pollMs: 1 }), { exec, now: () => new Date('2026-12-04T12:00:00Z'), ratify: () => ({ ok: true, ratified: [] }), listProcs: () => [] });
-    const phases = claudeOpts.filter((c) => c.args[0] === '-p');
-    assert.equal(phases.length, 2);
-    for (const { opts } of claudeOpts) assert.deepEqual(execEnv('claude', inheritedEnv(), { configDir: opts.configDir, platform: 'linux' }), cleanEnv(s.configDir));
-    assert.ok(claudeOpts.every((c) => c.opts.configDir === s.configDir));
-  } finally {
-    s.done();
-  }
-});
-
-test('defaultExec: claude sem configDir é recusado sem lançar processo', async () => {
-  await assert.rejects(defaultExec('claude', ['--version'], {}), /configDir/);
-});
-
-// A fake claude is the only program on PATH: it prints the environment it received. POSIX only (shebang script).
-test('defaultExec: o ambiente que chega ao processo claude não herda CLAUDE* nem ANTHROPIC*', { skip: process.platform === 'win32' }, async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'fake-claude-'));
-  const saved = { ...process.env };
-  const own = (env) => Object.fromEntries(Object.entries(env).filter(([key]) => /^(claude|anthropic)/i.test(key)));
-  try {
-    writeFileSync(join(dir, 'claude'), `#!${process.execPath}\nprocess.stdout.write(JSON.stringify(process.env));\n`, { mode: 0o755 });
-    // the real variables of this session leave first, so that only fabricated values can show in a failure
-    for (const key of Object.keys(own(process.env))) delete process.env[key];
-    Object.assign(process.env, inheritedEnv(), { PATH: dir });
-    const configDir = join(dir, 'cfg');
-    const r = await defaultExec('claude', ['--version'], { cwd: dir, configDir });
-    assert.equal(r.code, 0);
-    assert.deepEqual(own(JSON.parse(r.stdout)), own(cleanEnv(configDir)));
-  } finally {
-    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
-    Object.assign(process.env, saved);
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test('e5Integrated: verdadeiro só com o merge de E5 na primeira linha de release/sandbox', () => {
@@ -3688,16 +3619,9 @@ test('E51 C2: a resume without session_id leaves retomada null and does not coun
 
 test('E51 a denied attempt records neither sessionModels nor modelDivergence', async () => {
   const { r, a, stderr } = await modelRun({ extra: { variant: 'completo' }, fake: { denyOn: 1, modelOf: () => SONNET } });
-  assert.deepEqual(a, { n: 1, status: 'denied', sessionCount: 1 });
+  assert.deepEqual(a, { n: 1, status: 'denied' });
   assert.deepEqual(r.aggregate.modelDivergence, []);
   assert.doesNotMatch(stderr, DIVERGENCE);
-});
-
-test('a denied resume publishes the count of the sessions of both phases, without ids', async () => {
-  const { r, a, priv } = await modelRun({ fake: { stopResume: true, denyOn: 2 } });
-  assert.deepEqual(a, { n: 1, status: 'denied', sessionCount: 2 });
-  assert.ok(!UUID.test(JSON.stringify(r.aggregate)), 'UUID pattern in aggregate');
-  assert.deepEqual(priv, []); // private/attempts.json keeps its shape: a denied attempt is not listed
 });
 
 // ---- E51 T3 (#22): transcripts in private/ and SHA256SUMS ----
@@ -3783,28 +3707,6 @@ test('E51 C2: an attempt that fails before the resume has the transcripts of the
   });
 });
 
-test('sessão nova fora do resumo é copiada para private/transcripts/<k>/ e o aggregate registra só a contagem', async () => {
-  const extraId = '00000000-0000-4000-8000-000000000999';
-  await transcriptRun({ fake: { extraOn1: true } }, ({ s, r }) => {
-    const [a] = r.aggregate.attempts;
-    assert.equal(a.status, 'valid');
-    assert.equal(a.extraSessions, 1);
-    assertTranscript(s, r.dir, 1, sid(1));
-    assertTranscript(s, r.dir, 1, extraId);
-    const text = readFileSync(join(r.dir, 'aggregate.json'), 'utf8');
-    assert.ok(!UUID.test(text), 'UUID pattern in aggregate');
-    const [priv] = JSON.parse(readFileSync(join(r.dir, 'private', 'attempts.json'), 'utf8')).attempts;
-    assert.deepEqual(priv.sessions, [sid(1)]);
-    assert.equal('extraSessions' in priv, false);
-    assert.ok(assertSums(r.dir).includes(`private/transcripts/1/${extraId}.jsonl`));
-  });
-  await transcriptRun({ fake: { extraOn1: true, denyOn: 1 } }, ({ s, r }) => {
-    assert.deepEqual(r.aggregate.attempts[0], { n: 1, status: 'denied', sessionCount: 1, extraSessions: 1 });
-    assertTranscript(s, r.dir, 1, extraId);
-  });
-  await transcriptRun({}, ({ r }) => assert.equal('extraSessions' in r.aggregate.attempts[0], false));
-});
-
 test('E51 C3: a session without its .jsonl warns, keeps the status and SHA256SUMS covers what exists', async () => {
   const fake = (s) => ({ afterRun: () => rmSync(join(s.configDir, 'projects', 'fab-sandbox', `${sid(1)}.jsonl`)) });
   await transcriptRun({ fake }, ({ r, stderr }) => {
@@ -3863,106 +3765,6 @@ test('E11 parseCli accepts --coordinator-fixture native|legacy and runBatch hand
   } finally {
     s.done();
   }
-});
-
-// ---- E104: --target-branch on the parada-retomada prompts ----
-async function paradaPrompts(extra) {
-  const s = setup();
-  try {
-    const fake = makeFake(s.configDir, { stopResume: true });
-    await runBatch(baseOpts(s, { variant: 'parada-retomada', runs: 1, pollMs: 1, ...extra }), { exec: fake.exec, now: NOW, ratify: okRatify });
-    return fake.calls.filter((c) => c.cmd === 'claude' && c.args[0] === '-p').map((c) => c.args[1]);
-  } finally {
-    s.done();
-  }
-}
-const RELEASE_CMD = '/productivity-tools:roadmap-release';
-
-test('--target-branch acrescenta o alvo aos dois prompts da parada-retomada', async () => {
-  assert.deepEqual(await paradaPrompts({ targetBranch: 'release/sandbox' }), [
-    `${RELEASE_CMD} run E5 {"targetBranch":"release/sandbox"}`,
-    `${RELEASE_CMD} resume E5 {"targetBranch":"release/sandbox"}`,
-  ]);
-});
-
-test('sem --target-branch os prompts ficam como hoje', async () => {
-  assert.deepEqual(await paradaPrompts({}), [`${RELEASE_CMD} run E5`, `${RELEASE_CMD} resume E5`]);
-});
-
-test('parseCli lê --target-branch e a opção fora da parada-retomada é erro de uso', async () => {
-  const parada = CLI_BASE.map((a) => (a === 'completo' ? 'parada-retomada' : a));
-  assert.equal(parseCli([...parada, '--target-branch', 'release/sandbox']).targetBranch, 'release/sandbox');
-  assert.equal(parseCli(parada).targetBranch, undefined);
-  const refusal = (e) => e instanceof UsageError && /--target-branch/.test(e.message);
-  assert.throws(() => parseCli([...CLI_BASE, '--target-branch', 'release/sandbox']), refusal);
-  const s = setup();
-  try {
-    const fake = makeFake(s.configDir);
-    await assert.rejects(runBatch(baseOpts(s, { targetBranch: 'release/sandbox' }), { exec: fake.exec, now: NOW }), refusal);
-    assert.equal(fake.calls.length, 0);
-    assert.equal(existsSync(s.out), false);
-    assert.equal(existsSync(s.work), false);
-  } finally {
-    s.done();
-  }
-});
-
-test('--target-branch vazio é erro de uso no parseCli e no runBatch', async () => {
-  const parada = CLI_BASE.map((a) => (a === 'completo' ? 'parada-retomada' : a));
-  const refusal = (e) => e instanceof UsageError && /--target-branch/.test(e.message);
-  assert.throws(() => parseCli([...parada, '--target-branch', '']), refusal);
-  const s = setup();
-  try {
-    const fake = makeFake(s.configDir);
-    await assert.rejects(runBatch(baseOpts(s, { variant: 'parada-retomada', targetBranch: '' }), { exec: fake.exec, now: NOW }), refusal);
-    assert.equal(fake.calls.length, 0);
-    assert.equal(existsSync(s.out), false);
-  } finally {
-    s.done();
-  }
-});
-
-// ---- E104: duration per phase ----
-// afterRun only runs on the resume (call 2): the first call waits for the abort and returns before it.
-async function durationRun({ extra = {}, fake: fakeOptions = {} }, check) {
-  await transcriptRun({ extra: { variant: 'parada-retomada', pollMs: 1, ...extra }, fake: fakeOptions }, ({ r }) => {
-    const metrics = (...rel) => JSON.parse(readFileSync(join(r.dir, 'private', 'metrics', '1', ...rel, 'metrics.json'), 'utf8')).runs[0];
-    check({ a: r.aggregate.attempts[0], whole: () => metrics().duration_ms, resume: () => metrics('resume').duration_ms });
-  });
-}
-// the fabricated transcripts carry no timestamp: the stopped session lasts 2 s and the resume 5 s
-const timed = (s, spans = [[1, 2], [2, 5]]) => ({
-  stopResume: true,
-  afterRun: () => {
-    for (const [n, seconds] of spans) {
-      const lines = [0, seconds].map((at) => JSON.stringify({ type: 'user', timestamp: `2030-01-01T00:00:0${at}.000Z`, message: { role: 'user', content: 'fab' } }) + '\n');
-      appendFileSync(join(s.configDir, 'projects', 'fab-sandbox', `${sid(n)}.jsonl`), lines.join(''));
-    }
-  },
-});
-
-test('parada-retomada registra phases.parada.durationMs e phases.retomada.durationMs', async () => {
-  await durationRun({ fake: timed }, ({ a, whole, resume }) => {
-    assert.equal(a.status, 'valid');
-    const { parada, retomada } = a.phases;
-    for (const ms of [parada.durationMs, retomada.durationMs]) assert.ok(Number.isFinite(ms) && ms >= 0, String(ms));
-    assert.equal(parada.durationMs + retomada.durationMs, whole());
-    assert.equal(retomada.durationMs, resume());
-    assert.deepEqual([parada.durationMs, retomada.durationMs], [2000, 5000]);
-  });
-  await durationRun({ fake: { stopResume: true, noAgentsOn: 2 } }, ({ a, resume }) => {
-    assert.equal(a.reason, 'retomada-sem-agentes');
-    assert.equal(a.phases.retomada.durationMs, resume());
-  });
-  await transcriptRun({}, ({ r }) => assert.equal('phases' in r.aggregate.attempts[0], false));
-});
-
-test('parada-retomada sem timestamps na retomada deixa nulas as durações que dependem dela', async () => {
-  await durationRun({ fake: (s) => timed(s, [[1, 2]]) }, ({ a, whole, resume }) => {
-    assert.equal(whole(), 2000); // the whole attempt is measured from the stopped session alone
-    assert.equal(resume(), null);
-    assert.deepEqual(a.phases, { parada: { durationMs: null }, retomada: { durationMs: null } });
-  });
 });
 
 test('E11 with --ratify off the ratify function is not called between sessions and pendingAtResume is recorded', async () => {

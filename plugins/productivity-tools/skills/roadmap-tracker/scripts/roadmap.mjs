@@ -55,7 +55,7 @@ Read commands (write nothing):
   brief                       cold-start summary of the folder
   next-id <DEC|BLQ|REQ|SRC|E> next unused identifier of that kind
   pending-decisions           executor decisions still pending, with scope and dependents
-  verify-commit <sha>         whether the commit exists, is on the integration branch, and the refs that contain it
+  verify-commit <sha>         whether the commit exists and is on the integration branch
 
 Write commands:
   log --deliverable <E<n>|-> --what <text> --evidence <ref> [--date]
@@ -740,13 +740,6 @@ function independentTips(dir, shas) {
   return r.stdout.split(/\s+/).filter((s) => /^[0-9a-f]{40}$/.test(s));
 }
 
-// Branches, remote branches and tags that contain `sha`; null when git cannot answer.
-function refsContaining(dir, sha) {
-  const r = spawnSync('git', ['-C', dir, 'for-each-ref', '--contains', sha, '--format=%(refname:short)', 'refs/heads', 'refs/remotes', 'refs/tags'], { encoding: 'utf8' });
-  if (r.error || r.status !== 0) return null;
-  return r.stdout.split(/\r?\n/).filter(Boolean);
-}
-
 // check-ignore exits 0 for ignored and 1 for not ignored; anything else is a failure.
 function gitIgnores(topDir, rel) {
   const r = spawnSync('git', ['-C', topDir, 'check-ignore', '-q', '--', rel], { encoding: 'utf8' });
@@ -997,14 +990,13 @@ const COMMANDS = {
     const { git } = ctx;
     if (!git || git.unavailable) {
       const reason = !git ? 'folder is not inside a git repository' : `git unavailable: ${git.reason}`;
-      ctx.result = { exists: null, integrated: null, containing: null, reason };
+      ctx.result = { exists: null, integrated: null, reason };
       return;
     }
     if (!/^[0-9a-fA-F]{4,64}$/.test(sha)) throw usage(`"${sha}" is not a commit sha`);
     const exists = git.commitExists(sha);
     const refs = integrationRefs(git, ctx.roadmap.config);
-    const containing = exists ? refsContaining(ctx.folder, sha) : [];
-    ctx.result = { exists, integrated: exists && refs.some((ref) => git.isAncestor(sha, ref)), refs, containing };
+    ctx.result = { exists, integrated: exists && refs.some((ref) => git.isAncestor(sha, ref)), refs };
   },
 
   log(ctx) {
@@ -1802,9 +1794,6 @@ export function formatText(output) {
   for (const f of output.changed) lines.push(`changed ${f}`);
   for (const e of output.errors) lines.push(`ERROR ${e.code}: ${e.message}`);
   for (const w of output.warnings) lines.push(`WARN ${w.code}: ${w.message}`);
-  const { id, ids, existing } = output.result || {};
-  if (id) lines.push(`id ${id}${existing === true ? ' (existing)' : ''}`);
-  if (ids && ids.length > 1) lines.push(`ids ${ids.join(', ')}`);
   lines.push(`roadmap ${output.command}: changed ${output.changed.length} file(s), ${output.errors.length} error(s), ${output.warnings.length} warning(s)`);
   return lines.join('\n');
 }

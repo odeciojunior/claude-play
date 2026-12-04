@@ -198,12 +198,20 @@ test('E94: operator.md says the closing marks are read by the start of the subje
   assert.ok(s.includes('starts with'), 'Known limits says starts with');
 });
 
-test('E103: the workflow rule has no delivery checklist or agy mention and cites both size budgets', () => {
+test('E94: the delivery checklist of roadmap-release.js checks the parity with the .py workflow', () => {
   const rule = read(path.join(SKILL, '..', '..', '..', '..', '.claude', 'rules', 'workflows-and-lib.md'));
-  assert.ok(!rule.includes('Delivery checklist: roadmap-release.js'), 'the delivery checklist left the rule');
-  assert.doesNotMatch(rule, /agy|antigravity/i);
-  assert.ok(rule.includes('286,500'), 'the rule cites the roadmap-release.js budget');
-  assert.ok(rule.includes('91,000'), 'the rule cites the coordinator.js budget');
+  const s = section(rule, '## Delivery checklist: roadmap-release.js');
+  assert.ok(s.includes('roadmap-release-agy.py'), 'the checklist cites roadmap-release-agy.py');
+  assert.ok(s.includes('Open gaps'), 'the checklist cites Open gaps');
+  assert.ok(s.includes('node tools/gate/linux-run.mjs'), 'the checklist cites the gate command');
+  assert.doesNotMatch(s, /\bG\d+\b/, 'the checklist cites no gate ID of one roadmap');
+});
+
+test('E94: the README keeps open only the parity checklist gap of the plan coordinator', () => {
+  const readme = read(path.join(SKILL, '..', '..', 'README.md'));
+  assert.ok(!readme.includes('parity between the `.js` and `.py` workflows'), 'the gap of both workflows left the README');
+  const gaps = readme.split('\n').filter((l) => l.includes('no delivery checklist item checks the parity'));
+  assert.deepEqual(gaps, ['  - no delivery checklist item checks the parity between `coordinator.js` and `coordinator-agy.py`;'], 'only the coordinator gap stays open');
 });
 
 test('E94: operator.md denies the mark to any subject that does not start with one', () => {
@@ -221,113 +229,4 @@ test('E74: SKILL.md says how to run from the development tree', () => {
   assert.ok(line, 'SKILL.md cites --plugin-dir');
   assert.match(line, /claude --plugin-dir <repo>\/plugins\/productivity-tools/);
   assert.match(line, /instead of the cached one/);
-});
-
-test('E113 AC2: step 6 of SKILL.md diagnoses a stop with explain and reads no transcript in the session', () => {
-  const step = skillMd.slice(skillMd.indexOf('\n6. **Report.**'));
-  const line = step.split('\n').find((l) => l.includes('verify-run.mjs" explain'));
-  assert.ok(line, 'step 6 has the diagnosis item');
-  assert.ok(line.includes('`node "<dir>/scripts/verify-run.mjs" explain`'));
-  assert.match(line, /not `done`, or the run died without a result/);
-  assert.match(line, /This session reads no transcript, journal or file under `subagents\/`/);
-  assert.match(line, /from a clean session/);
-  assert.ok(line.includes('`reportPath`'));
-});
-
-test('E113 AC2: operator.md has the Diagnosing a stop section after Resuming a run, listed in Contents', () => {
-  const contents = section(operatorMd, '## Contents');
-  assert.match(contents, /- Resuming a run\n- Diagnosing a stop\n- Without the interface/);
-  assert.match(operatorMd, /\n## Resuming a run\n(?:(?!\n## )[\s\S])*\n## Diagnosing a stop\n/);
-  const s = section(operatorMd, '## Diagnosing a stop');
-  assert.ok(s.includes('node "<dir>/scripts/verify-run.mjs" explain'));
-  for (const flag of ['--root', '--cwd', '--session', '--run']) assert.ok(s.includes(flag), flag);
-  for (const field of ['run', 'phase', 'cause', 'open', 'longest', 'timeouts', 'digest']) assert.ok(s.includes(`\`${field}\``), field);
-  for (const kind of ['result', 'ended', 'no-end', 'agent-mode']) assert.ok(s.includes(`\`${kind}\``), kind);
-  assert.match(s, /exits? 2/);
-  assert.match(s, /clean session/);
-  assert.match(s, /Agent mode[^\n]*without `--run`/);
-});
-
-test('E113 F1: operator.md names the explain folders apart from the skill folder and cites sid and truncated', () => {
-  const s = section(operatorMd, '## Diagnosing a stop');
-  assert.ok(s.includes('explain [--root <transcripts>] [--cwd <folder>] [--session <sid>] [--run <wf_id>]'));
-  assert.ok(s.includes('`sid`'));
-  assert.ok(s.includes('`truncated`'));
-});
-
-test('E113 F1: config.md lists explain among the uses of the verify-run rule', () => {
-  const configMd = read(path.join(SKILL, 'references', 'config.md'));
-  const line = configMd.split('\n').find((l) => l.includes('Bash(node *verify-run.mjs" *)'));
-  assert.ok(line, 'config.md cites the rule');
-  assert.match(line, /explain/);
-});
-
-test('E118: the resume after a diagnosis waits for the authorization answer, and no agent gives it', () => {
-  const step = skillMd.slice(skillMd.indexOf('\n6. **Report.**'));
-  const line = step.split('\n').find((l) => l.startsWith('   9. **Diagnosing a stop.**'));
-  assert.ok(line, 'step 6 has the diagnosis item');
-  assert.ok(line.includes('from a clean session only when question (4) is not pending or its answer is in the resume args; source: the committed report (`reportPath`), or item 6 when it is null; `explain` is diagnosis, never a source of args.'));
-  assert.ok(line.length <= 600, `diagnosis item has ${line.length} characters`);
-  assert.ok(!skillMd.includes('explain` output as its source'));
-  const s = section(operatorMd, '## Diagnosing a stop');
-  assert.ok(s.includes('The session that watched the run does not read transcripts, journals or files under `subagents/`. Resume from a clean session only when no authorization question (SKILL.md step 6, item 1) is pending, or once the person\'s answer is in the resume args: `authorizeExternal` never comes from a summary. The source of the resume is the committed report, or, when `reportPath` is null, the short items of "Authorizing external effects", item 3. The `explain` output is diagnosis only, never a source of args.'));
-  assert.ok(!operatorMd.includes('explain` output as its source'));
-  const delegated = operatorMd.split('\n').find((l) => l.startsWith('- Decisions delegated to an agent'));
-  assert.ok(delegated, 'operator.md has the delegated decisions rule');
-  assert.ok(delegated.endsWith(' An agent or delegate never answers an authorization of an external effect: only the person does (see "Authorizing external effects").'));
-});
-
-const BARE_YES = 'except for items from the `preflight --authorize-external` list, where a bare yes frees nothing: the person must name each item (deliverable plus task number or criterion when titles repeat).';
-const NO_RESUME_WITH = 'For items from that list there is no `resumeWith`: launch a new run (fresh preflight, step 4) with `mode: "run"` and the `deliverables` of the `plan-only`, whose `authorizeExternal` is `<current JSON list>` plus only the exact items the person named (with `@fingerprint`; `gate:<name>` as is).';
-
-test('E112 AC2: SKILL.md and operator.md say a bare yes frees nothing of the authorization list', () => {
-  const rule = skillMd.split('\n').find((l) => l.startsWith('- `authorizeExternal` grows only by the person\'s answer.'));
-  assert.ok(rule, 'SKILL.md has the authorizeExternal rule');
-  assert.ok(rule.includes(`listed by name, ${BARE_YES}`), 'SKILL.md rule');
-  const second = section(operatorMd, '## Authorizing external effects').split('\n').find((l) => l.startsWith('2. '));
-  assert.ok(second.includes(`listed by name, ${BARE_YES}`), 'operator.md item 2');
-});
-
-test('E112 AC2: step 6 item 4 of SKILL.md launches a new run for the items of the list, without resumeWith', () => {
-  const step = skillMd.slice(skillMd.indexOf('\n6. **Report.**'));
-  const line = step.split('\n').find((l) => l.startsWith('   4. **On a yes.**'));
-  assert.ok(line, 'step 6 has the On a yes item');
-  assert.ok(line.includes(NO_RESUME_WITH));
-});
-
-test('E112: the question of the list says a bare yes frees nothing, and nothing is launched when no item is named', () => {
-  const step = skillMd.slice(skillMd.indexOf('\n6. **Report.**'));
-  const line = step.split('\n').find((l) => l.includes('**Its arguments and use.**'));
-  assert.ok(line, 'step 6 says how the list is used');
-  assert.ok(line.includes('The question says that a bare yes frees nothing of the list.'));
-  assert.ok(line.includes('When the person names none of its items, launch nothing for the list and say so in the report.'));
-});
-
-test('E112: the authorizeExternal rule of SKILL.md copies only the items the person named', () => {
-  const rule = skillMd.split('\n').find((l) => l.startsWith('- `authorizeExternal` grows only by the person\'s answer.'));
-  assert.ok(rule.includes('For each item of that list the person named, you copy the exact item, with its `@fingerprint`'));
-  assert.doesNotMatch(rule, /by the title of the task or the criterion/);
-});
-
-test('E112: operator.md says what the run after the list carries, and that committed tasks are listed', () => {
-  const s = section(operatorMd, '## Authorizing external effects');
-  const list = s.slice(s.indexOf('### The list before the run'));
-  assert.ok(list.includes('These items have no `resumeWith`: launch a new run with a fresh preflight (SKILL.md step 4), with `mode: "run"`, the `deliverables` of the `plan-only` and an `authorizeExternal` that is `<current JSON list>` plus only the exact items and gates they named now. When they named none, launch nothing for the list and say so in the report.'));
-  assert.ok(list.includes('A task that already has commits on its branch is listed too, and naming it does not settle what the run does with it: the newest mark decides (table in "Known limits"). When it is `E<n> T<m> awaiting person: confirmed not run`, the run launches the effect again once the item is named. When it is an open launch or a doubt (`launching`, `started`, or `awaiting person (effect unknown)` other than `ran and failed`), the run stops and asks whatever was named; after `ran and failed` it asks for its own `#<sha>` item. Otherwise the run counts the task as done and does not run it, and naming it accepts its commits as they are. A revert does not make it run: the reverted task still counts as done. In the question, say that such a task is already committed and give these outcomes; if its effect must not stand, or must still run, do not name it and let the run ask, with what it found on the branch.'));
-  assert.ok(!list.includes('revert those commits first'));
-});
-
-test('E112: step 6 item 6 of SKILL.md never takes the items of the list in their bare form', () => {
-  const step = skillMd.slice(skillMd.indexOf('\n6. **Report.**'));
-  const line = step.split('\n').find((l) => l.startsWith('   6. **No source.**'));
-  assert.ok(line, 'step 6 has the No source item');
-  assert.ok(line.includes('If the names are lost too, resume without new items. This does not apply to items of the `preflight --authorize-external` list: run that command again and copy the exact items the person named; never their bare form. Details: operator.md item 3.'));
-});
-
-test('E112: config.md names the environment field and the authorization list option', () => {
-  const configMd = read(path.join(SKILL, 'references', 'config.md'));
-  const line = configMd.split('\n').find((l) => l.startsWith('`node scripts/preflight.mjs <roadmap-folder>'));
-  assert.ok(line, 'config.md describes the preflight output');
-  assert.ok(line.includes('plus `missingDirs`, `missingDirsHint`, `environment` (the probes of `flock`, `jq` and, on Windows, `core.fileMode` and process creation; a gate that runs a broken tool gives an `environment:` error), `trackerCli`,'));
-  assert.ok(line.endsWith('With `--authorize-external \'<current JSON list>\' --deliverable <E>[,<E>...]` it runs no permission preflight and prints only the list of authorizations, which authorizes nothing (operator.md, "The list before the run").'));
 });
