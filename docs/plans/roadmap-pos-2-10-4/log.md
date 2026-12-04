@@ -3,6 +3,15 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E119 | coberta pelo nao fazer agora e pela DEC-015 | `DEC-015` |
+| 2026-12-04 | E119 | Ressalva para o E121: run-batch recusa plugin sem release-specplan.js em todo estagio que confere bracos | `418259f2` |
+| 2026-12-04 | E119 | Integrado na release; pai 246506 e filho 74735 caracteres LF; nada rodou no Workflow real | `433c679e` |
+| 2026-12-04 | E119 | T5 vermelho 40 de 389 sem erro de importacao; T6 1 falha (AC4); T7 3 falhas (E25 AC3) | `DEC-036` |
+| 2026-12-04 | E119 | T4 prova em assercao 0003/0004: 10 de 14 falham por assercao ou ENOENT do filho; verde exit 0 | `E119:T4:red-reconstructed-split-size` |
+| 2026-12-04 | E119 | T4 dupla 0001/0002 (a que o gate le): em 4 arquivos falha de importacao do produto da tarefa, prova so a ausencia | `E119:T4:red-reconstructed` |
+| 2026-12-04 | E119 | T2 e T3: o vermelho mostra so a ausencia do modulo criado, o mesmo que o plano espera | `DEC-036` |
+| 2026-12-04 | E119 | Pares reconstruidos depois: os briefs dos implementadores sairam sem a linha CAPTURE | `DEC-036` |
+| 2026-12-04 | E119 | Revisao por tarefa e do card (opus) sem bloqueante; G2-G7 no contêiner: 3430 testes, 0 falhas | `59f10ebe` |
 | 2026-12-04 | E119 | Level: Heavy (workflow dividido e lib embutida, 8 tarefas) | `11ec15e4` |
 | 2026-12-04 | E118 | Issues #16 e #32 fechadas com comentario; nota declara a remocao do agy | `DEC-035` |
 | 2026-12-04 | E103, E104, E107, E108, E109, E110, E111, E112, E113, E114, E115, E116, E117, E118 | pacote productivity-tools 2.11.0 (tag productivity-tools--v2.11.0) publicado em marketplace claude-play | `DEC-035` |

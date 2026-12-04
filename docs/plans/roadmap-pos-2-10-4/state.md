@@ -1,8 +1,8 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. E119: implementar o plano na branch feat/pos-2-10-4-E119 e integrar na release/pos-2.10.4
-2. Depois do E119: E120 e a publicacao 2.12.0 (E121), com push so do dono
+1. E120: spec, plano e implementacao (leituras em paralelo no pai e no filho)
+2. Depois do E120: candidata 2.12.0 (E121); publicacao so com o dono
 3. Dono: BLQ-2 (login em pessoa) destrava o E105
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
@@ -24,7 +24,7 @@ Estratégia v1.3 -- 2026-12-04
 | E116 | publicado | `e5692a94`, `abfa3992`, `6a47c629`, `82c1935a8e69` | - |
 | E117 | publicado | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580`, `82c1935a8e69` | - |
 | E118 | publicado | `29e6c7ec`, `82c1935a`, `5bcf6cb5` | - |
-| E119 | executando | `18193f28`, `11ec15e4` | implementar na branch feat/pos-2-10-4-E119, modo Agent |
+| E119 | na-branch | `18193f28`, `11ec15e4`, `433c679e` | na release/pos-2.10.4; publica na 2.12.0 (E121) |
 | E120 | nao-iniciado | - | - |
 | E121 | nao-iniciado | - | - |
 | E122 | nao-iniciado | - | - |
@@ -43,7 +43,6 @@ Estratégia v1.3 -- 2026-12-04
 | BLQ-2 | H1: login da configuracao descartavel da sonda do prefixo, so o dono (a copia de token autorizada pelo DEC-032 nao se estende a este card) | E105 | 2026-12-04 | o dono fizer o login em pessoa na configuracao descartavel; restores E105 to executando; restaura E105 para executando |
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
-- (dono) Push, tag e publicação de cada versão e das voltas pedem autorização em pessoa (DEC-015, DEC-021)
 - (dono) I3 e I6 mudam o gate canônico: só com o dono (DEC-015)
 - (dono) N24, esforço do revisor no nível Leve e adoção do N19 mexem na tabela de roteamento (DEC-018)
 - (executor) Cenário fixo depois da 2.12.0 (até US$ 12) e lote da 2.13.0 (até US$ 18) pedem DEC de gasto (SRC-02)
@@ -63,6 +62,7 @@ Estratégia v1.3 -- 2026-12-04
 - (executor) E110: medir na primeira execucao real da 2.11.0 se o redirecionamento de stdin ainda casa com as regras de permissao em acceptEdits
 - (dono) Historico publico: 51b2047 (origin/main) e docs antigos citam projeto privado e caminhos locais; reescrever ou limpar so com o dono. Relatorio de 2026-11-30 segue fora do git
 - (executor) Restos de texto: '--page stays for the agy bridge' em flow.test.mjs; ask_question em spec-writer e plan-writer; passo 6 do SKILL.md mostra resumeWith com fingerprint e retomada sem resumeWith nao tem pergunta
+- (dono) E119: incluir release-specplan.js no embed --check do G5 (gate canonico, revisao de estrategia)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
