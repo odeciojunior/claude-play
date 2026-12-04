@@ -16,9 +16,9 @@ Estratégia v1.1 -- 2026-12-04
 | E108 | na-branch | `98432f11`, `9de5e6d5`, `5a77a9b7` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E109 | na-branch | `71fde01f`, `6d052f45`, `2d5f232c` | publicar no E118 |
 | E110 | na-branch | `98432f11`, `9de5e6d5`, `ef79c784` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
-| E111 | spec | `9ee299f4` | plano/1; integração E115, E111, E109, E113, E112 |
+| E111 | executando | `9ee299f4`, `e75f9634` | implementar, revisar e integrar |
 | E112 | nao-iniciado | - | - |
-| E113 | spec | `9ee299f4` | plano/1; integração E115, E111, E109, E113, E112 |
+| E113 | executando | `9ee299f4`, `e75f9634` | implementar, revisar e integrar |
 | E114 | na-branch | `98432f11`, `9de5e6d5`, `d01dcf40` | na release/pos-2.10.4; aviso de entregas em andamento entra na nota da 2.11.0 (E118) |
 | E115 | executando | `9ee299f4`, `9818e2b9` | implementar, revisar e integrar (primeiro da fila) |
 | E116 | nao-iniciado | - | - |
@@ -68,6 +68,8 @@ Estratégia v1.1 -- 2026-12-04
 | feat/pos-2-10-4-E114 | viva | E114 em execução |
 | feat/pos-2-10-4-E109 | viva | E109 em execução |
 | feat/pos-2-10-4-E115 | viva | E115 em execução |
+| feat/pos-2-10-4-E111 | viva | E111 em execução |
+| feat/pos-2-10-4-E113 | viva | E113 em execução |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)

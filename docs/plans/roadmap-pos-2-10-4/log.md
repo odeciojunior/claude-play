@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E113 | Plano do E113 aprovado pelo delegado opus com ajustes aplicados | `e75f9634` |
+| 2026-12-04 | E111 | Plano do E111 aprovado pelo delegado opus com ajustes aplicados | `e75f9634` |
 | 2026-12-04 | E109 | E109 integrado; revisão final sem bloqueio; AC2 passou no teste de comportamento e reteste; a linha Heavy diverge da letra do desenho (as duas lentes substituem lens: all) | `2d5f232c` |
 | 2026-12-04 | E109 | strategy v1.1: nível do E109 no card | `docs/plans/2026-12-04-roadmap-pos-2-10-4.md` |
 | 2026-12-04 | E115 | Plano do E115 aprovado pelo delegado opus com ajustes aplicados | `9818e2b9` |
