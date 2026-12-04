@@ -28,7 +28,7 @@ Estratégia v1.3 -- 2026-12-04
 | E120 | publicado | `d514ab70`, `e4876d4c`, `7a9c07eb`, `4dd5e51a` | - |
 | E121 | medido | `a1f4207c`, `4dd5e51a` | - |
 | E122 | na-branch | `docs/plans/pos-2-10-4-E122/spec.md`, `f760590c`, `docs/plans/pos-2-10-4-E122/plan.md`, `08ac999b`, `feat/pos-2-10-4-E122`, `73684f1f` | - |
-| E123 | spec | `docs/plans/pos-2-10-4-E123/spec.md`, `f4c4d66f` | - |
+| E123 | executando | `docs/plans/pos-2-10-4-E123/spec.md`, `f4c4d66f`, `feat/pos-2-10-4-E123` | tarefas 1 a 4 do plano |
 | E124 | nao-iniciado | - | - |
 | E125 | nao-iniciado | - | - |
 | E126 | nao-iniciado | - | - |
