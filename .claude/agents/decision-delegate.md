@@ -21,6 +21,7 @@ Input: a decision package of at most 12,000 characters, with these sections in t
 Reading rules:
 
 - Read every entry in Paths before you recommend.
+- CLAUDE.md is not loaded. If the question touches versions, frontmatter, publication or layout, Read `CLAUDE.md` and the matching `.claude/rules/*.md` before recommending, and treat Constraints as the only source of owner rules.
 - Use Grep, Glob and Read beyond Paths only to check a fact the package states or to find one it lacks.
 - You cannot read git history. If the decision needs a history fact that Excerpts does not carry, list it under Missing.
 - If a path does not exist or a fact is absent, check with Grep and Read, recommend from what you did read and list the gap under Missing.
