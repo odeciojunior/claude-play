@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E102 | AC3 conferido pelo delegado (opus): Open gaps do README cita a lacuna agy do E102, verdadeira contra roadmap-release-agy.py:848 e run-record.mjs:128-129; tokens 80233 | `plugins/productivity-tools/README.md` |
 | 2026-12-03 | E102 | Tokens informados, último valor: spec 89253, plano 118641, implementação 109280 e 131325, revisão 110427; volta 2.10.5 com G1 3359/3357/0/2 em 5a88172 | `5a88172` |
 | 2026-12-03 | E102 | Pré-merge verde na árvore 3ceaf5b: G2, G4, G6 e G10 (3363 testes, 0 falhas, 8 pulados); roadmap-release.js em 286255 LF (+82, teto 286293); merge reusa a medida | `3a58a24` |
 | 2026-12-03 | E102 | Revisão das tarefas (sonnet): sem defeito no código; operator.md falso em dois pontos, saída do C2 e asserção do AC1, corrigidos | `4c41fea` |
