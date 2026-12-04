@@ -5893,6 +5893,129 @@ test('E122: a failure after the success record ran does not approve again; a nul
   assert.equal(JSON.parse(decodeURIComponent(finalApproveOf(logPrompt(y, 'E1:review-log-failed'))[2])).at, REVIEWED);
 });
 
+// ---- E123 T2: a stop caused only by external evidence rows records the failure with its headSha.
+const OK_EXT = { ac: 'AC2', kind: 'smoke', command: 'curl https://prod.example/health', external: true, externalDedupe: 'GET /health first' };
+const LOCAL = { ac: 'AC3', kind: 'test', command: 'npm test -- a', external: false };
+const STALE_ROWS = [extRow, OK_EXT, LOCAL];
+const SEED = ['npm run seed', 'npm run warm'];
+const ran = (row, exit) => ({ ac: row.ac, command: row.command, exit, log: `LOG-${row.ac}` });
+const RED = [ran(extRow, 1), ran(OK_EXT, 0), ran(LOCAL, 0)];
+const GREEN = [ran(extRow, 0), ran(OK_EXT, 0), ran(LOCAL, 0)];
+const evidence = (results, label = /^E1:evidence/, head = 'a2') => (l) => (label.test(l) ? { headSha: FULL(head), clean: true, beforeOk: true, results } : undefined);
+const fixBlocked = (why = 'no access', label = 'E1:gates-fix1') => (l) => (l === label ? { status: 'BLOCKED', summary: why, checks: [] } : undefined);
+const staleRun = ({ over = [], results = RED, rows = STALE_ROWS, why, args = {} } = {}) => exec({
+  cards: [card('E1', { acceptance: rows.map((p) => ({ id: p.ac, text: 'works' })) })], deliverables: ['E1'], config: { beforeEvidence: SEED },
+  args: { authorizeExternal: ['E1:AC1', 'E1:AC2'], ...args },
+  over: both(...over, planRows(rows), evidence(results), fixBlocked(why), syncOnly),
+});
+// only the sync of withSync: the spec and plan are written in this run, so planRows reaches the plan
+const syncOnly = (l) => (l === 'E1:sync' ? withSync(null, FULL('abc1234'))(l) : undefined);
+const STALE_MARK = 'run-record.mjs" stale';
+const staleCalls = (x) => x.calls.filter((c) => c.prompt.includes(STALE_MARK)).map((c) => c.label);
+const stalePayload = (prompt) => JSON.parse(decodeURIComponent(/run-record\.mjs" stale "\/wt\/E1" docs\/plans\/x-E1\/ E1 '([^']*)'/.exec(prompt)[1]));
+const noStale = (x, why) => {
+  assert.equal(x.r.results[0].merged, false, why);
+  assert.ok(x.labels.includes('E1:review-log-failed'), `${why}: ${x.r.results[0].error}`);
+  assert.deepEqual(staleCalls(x), [], why);
+};
+
+test('E123 AC1 grava: only external rows failed and the gates fix is BLOCKED: the failure log records them with the measured head', async () => {
+  const x = await staleRun();
+  assert.equal(x.r.results[0].failKind, 'conteudo');
+  assert.equal(x.r.results[0].error, 'gates fix BLOCKED: no access');
+  const p = logPrompt(x, 'E1:review-log-failed');
+  assert.ok(p.includes(`Run first: node "${RR_PATH}" stale "/wt/E1" docs/plans/x-E1/ E1 '`), p.slice(0, 600));
+  assert.match(p, /' \(ignore a failure\)\.\n\nWrite docs\/plans\/x-E1\/reviews\.md/);
+  const pay = stalePayload(p);
+  const pure = loadReleasePure();
+  assert.deepEqual(pay, {
+    headSha: FULL('a2'), rows: [{ ac: 'AC1', command: deploy, exit: 1 }], br: 'feat/E1', target: 'integracao/x', targetTip: FULL('abc1234'),
+    roadmapDir: 'docs/plans/roadmap-x/', beforeKey: pure.fnv1a(JSON.stringify(pure.canon(SEED))), fp: fpOf(safeTasks), why: 'no access', trailer: pay.trailer,
+  });
+  assert.ok(pay.trailer);
+  assert.deepEqual(staleCalls(x), ['E1:review-log-failed']);
+  assert.equal(x.labels.filter((l) => l === 'E1:review-log-failed').length, 1);
+  assert.ok(!x.labels.some((l) => /stale/.test(l)));
+});
+
+test('E123 AC1 com approve: the final approval runs first and the stale record after it, as a separate command', async () => {
+  const x = await staleRun({ over: [reviewedAt(REVIEWED)] });
+  const p = logPrompt(x, 'E1:review-log-failed');
+  assert.ok(p.includes(`Run first: node "${RR_PATH}" approve "/wt/E1" docs/plans/x-E1/ E1 final `), p.slice(0, 600));
+  assert.ok(p.includes(`' (ignore a failure), then, as a separate command: node "${RR_PATH}" stale "/wt/E1" `), p.slice(0, 1200));
+  assert.match(p, /E1 '[^']*' \(ignore a failure\)\.\n\nWrite docs/);
+  assert.equal(stalePayload(p).headSha, FULL('a2'));
+});
+
+test('E123: the later blocked-record log does not record the stale evidence again', async () => {
+  const long = `motivo ${'palavra '.repeat(120)}`.trim();
+  const x = await staleRun({ why: long });
+  assert.ok(x.labels.includes('E1:review-log-blocked-record'), x.labels.join(' '));
+  assert.deepEqual(staleCalls(x), ['E1:review-log-failed']);
+  assert.equal(stalePayload(logPrompt(x, 'E1:review-log-failed')).why, long.slice(0, 600));
+});
+
+test('E123 AC2 não grava: a row that is not external also failed', async () => {
+  noStale(await staleRun({ results: [ran(extRow, 1), ran(OK_EXT, 0), ran(LOCAL, 1)] }), 'local row red');
+});
+
+test('E123 AC2 não grava: a row has no result', async () => {
+  noStale(await staleRun({ results: [ran(extRow, 1), ran(LOCAL, 0)] }), 'row not run');
+});
+
+test('E123 AC2 não grava: the gates are red and the fix is BLOCKED', async () => {
+  const x = await staleRun({ over: [lintRedNoFix] });
+  assert.ok(!x.labels.includes('E1:evidence1'));
+  noStale(x, 'red gates');
+});
+
+test('E123 AC2 não grava: red gates of the next round do not inherit the external evidence of the earlier one', async () => {
+  const rounds = (l) => (l === 'E1:gates-fix1' ? { status: 'DONE', summary: 'f', checks: [] }
+    : l === 'E1:gates-fix1-review' ? { issues: [], headSha: FULL('d9'), clean: true, commitsInRange: 1 }
+      : l === 'E1:gates2-2' ? gm('d9', { exit: 1, failedNames: ['new'] }) : /^E1:gates2-/.test(l) ? gm('d9') : fixBlocked('no access', 'E1:gates-fix2')(l));
+  const x = await staleRun({ over: [rounds] });
+  assert.ok(x.labels.includes('E1:evidence1') && x.labels.includes('E1:gates-fix2'), x.labels.join(' '));
+  noStale(x, 'second round red');
+});
+
+test('E123 AC2 não grava: the rounds run out without a BLOCKED fix', async () => {
+  const x = await staleRun({ args: { maxFixRounds: 0 } });
+  assert.ok(x.labels.includes('E1:evidence1') && !x.labels.includes('E1:gates-fix1'));
+  noStale(x, 'no rounds left');
+});
+
+test('E123 AC2 não grava: the gates of the late re-sync fail on external evidence and the fix is BLOCKED', async () => {
+  const x = await staleRun({ over: [evidence(GREEN, /^E1:evidence1/), evidence(RED, /^E1:evidence2/, 'a3'), fixBlocked('no access', 'E1:regates-fix1')] });
+  assert.match(x.r.results[0].error, /gates after the re-sync: gates fix BLOCKED/);
+  noStale(x, 're-sync');
+});
+
+test('E123 AC2 não grava: the evidence measure is invalid (infra)', async () => {
+  const x = await staleRun({ over: [(l) => (/^E1:evidence/.test(l) ? { headSha: FULL('a2'), clean: false, beforeOk: true, results: RED } : undefined)] });
+  assert.equal(x.r.results[0].failKind, 'infra');
+  noStale(x, 'infra');
+});
+
+test('E123 CMD_CAP: a long why is dropped to fit, and a command that still does not fit gives null', () => {
+  const pure = loadReleasePure();
+  const cmd = (payload) => pure.staleRecordCmd('/p/rr.mjs', '/wt/E1', 'docs/plans/x-E1/', 'E1', payload);
+  const decoded = (s) => JSON.parse(decodeURIComponent(s.slice(s.indexOf(" '") + 2, -1)));
+  const base = { headSha: FULL('a2'), rows: [{ ac: 'AC1', command: 'x', exit: 1 }], why: 'short' };
+  assert.ok(cmd(base).startsWith(`node "/p/rr.mjs" stale "/wt/E1" docs/plans/x-E1/ E1 '`));
+  assert.deepEqual(decoded(cmd(base)), base);
+  const cut = cmd({ ...base, why: 'w'.repeat(7000) });
+  assert.ok(cut.length <= 6000, String(cut.length));
+  assert.deepEqual(decoded(cut), { ...base, why: '' });
+  assert.equal(cmd({ ...base, rows: [{ ac: 'AC1', command: 'c'.repeat(7000), exit: 1 }] }), null);
+});
+
+test('E123 CMD_CAP: a stale record that does not fit is left out with one concern', async () => {
+  const huge = { ...extRow, command: `${deploy} ${'x'.repeat(7000)}` };
+  const x = await staleRun({ rows: [huge], results: [ran(huge, 1)] });
+  noStale(x, 'above the cap');
+  assert.equal(x.r.results[0].concerns.filter((c) => c === 'run record: stale evidence left out, the command is above CMD_CAP; the next run reviews again').length, 1);
+});
+
 // ---- E122 T5: the copy of run-record key is checked by its digest and, when it does not match, the read alone runs again.
 const KEY_OF = { recorded: FINAL_REC, spec: SB, plan: B1, tree: 't1', version: REC_VER };
 // one character changed, still JSON: the digest no longer matches
