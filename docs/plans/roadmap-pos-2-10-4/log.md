@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E119 | Plano de 8 tarefas na branch; revisor opus aprovou com 3 bloqueantes e 5 menores, aplicados | `11ec15e4` |
 | 2026-12-04 | E119 | DEC-034: plano do E119 liberado na branch, sem implementar nem integrar | `DEC-034` |
 | 2026-12-04 | E119 | Spec aprovada pelo delegado com 3 ajustes; ganho medido 41360 caracteres LF, acima dos 15000 da DEC-008 | `18193f28` |
 | 2026-12-04 | E118 | Volta 2.11.1 local com conteudo da 2.10.4: G2-G7 no Linux e G8 no Windows (3363 testes, 0 falhas) | `021e212b` |

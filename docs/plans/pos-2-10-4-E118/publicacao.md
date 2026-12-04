@@ -78,5 +78,5 @@ O que muda para quem volta está em "Como voltar (volta 2.11.1)" na nota. Depois
 ## Depois de publicar
 
 - Registrar no roadmap a publicação, o cache conferido e as issues fechadas (`roadmap-tracker`).
-- Integrar a spec do E119 (branch `feat/pos-2-10-4-E119`, `18193f28`), que só pode seguir depois da 2.11.0 (DEC-022).
+- Integrar a spec e o plano do E119 (branch `feat/pos-2-10-4-E119`, spec `18193f28`, plano `11ec15e4`) e implementar; nada disso antes da 2.11.0 publicada (DEC-022, DEC-034).
 - Na primeira execução real da 2.11.0, medir se o comando com `< /dev/null` ainda casa com as regras de permissão em `acceptEdits`.
