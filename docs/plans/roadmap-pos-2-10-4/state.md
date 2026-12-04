@@ -34,7 +34,7 @@ Estratégia v1.3 -- 2026-12-04
 | E126 | nao-iniciado | - | - |
 | E127 | na-branch | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882`, `feat/pos-2-10-4-E127`, `3d9e2d27` | - |
 | E128 | nao-iniciado | - | - |
-| E129 | plano | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d`, `docs/plans/pos-2-10-4-E129/plan.md`, `299707e2` | implementar depois do E127 integrado (card Pesado roda sozinho) |
+| E129 | executando | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d`, `docs/plans/pos-2-10-4-E129/plan.md`, `299707e2`, `feat/pos-2-10-4-E129` | tarefas 1 a 3 do plano |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -68,6 +68,7 @@ Estratégia v1.3 -- 2026-12-04
 | release/pos-2.10.4 | viva | release branch |
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 | volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
+| feat/pos-2-10-4-E129 | viva | E129 em execucao |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
