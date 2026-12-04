@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runCapture, resolveWin32, shimCommand, spawnPlan, notFoundError } from './capture.mjs';
+import { runCapture, runCommand, resolveWin32, shimCommand, spawnPlan, notFoundError } from './capture.mjs';
 import { gitBash } from './git-bash.mjs';
 import { MAX_COPY_BYTES, SLICE_BYTES, utf8Length, commandDigest, checkCapture, checkSlice, joinSlices, canon, fnv1a } from '../lib/plan-digest.mjs';
 
@@ -1740,8 +1740,8 @@ async function withJobs(fn) {
 const pidFileOf = (repo, name) => path.join(repo, '.git', `${name}.pid`);
 const slowCommand = (repo, name, ms) => ['node', '-e', `require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, ${ms})`, pidFileOf(repo, name)];
 
-const jobCli = (args) => runCli(args, { env: detachEnv(), timeout: 20000 });
-const runJob = (repo, task, flags, argv) => jobCli(['run', '--nonce', 'E111', '--task', task, '--cwd', fwd(repo), ...flags, '--', ...argv]);
+const jobCli = (args, env = detachEnv()) => runCli(args, { env, timeout: 20000 });
+const runJob = (repo, task, flags, argv, env) => jobCli(['run', '--nonce', 'E111', '--task', task, '--cwd', fwd(repo), ...flags, '--', ...argv], env);
 const waitJob = (repo, task, id, ...flags) => jobCli(['wait', '--nonce', 'E111', '--task', task, '--id', id, '--cwd', fwd(repo), ...flags]);
 const lineFiles = (repo, task) => fs.readdirSync(taskDirOf(repo, task)).filter((n) => n.endsWith('-line.json'));
 
@@ -1923,8 +1923,8 @@ async function until(check, deadline, what) {
 const soon = () => Date.now() + 10000;
 
 // Starts a job with --wait-max 1 and waits until the worker recorded the command and the command wrote its pid.
-async function startSlow(repo, name, totalMax, argv = slowCommand(repo, name, 60000)) {
-  const { id } = refusedEnvelope(runJob(repo, 'E111-T1', ['--wait-max', '1', '--total-max', String(totalMax)], argv), 3);
+async function startSlow(repo, name, totalMax, argv = slowCommand(repo, name, 60000), env = undefined) {
+  const { id } = refusedEnvelope(runJob(repo, 'E111-T1', ['--wait-max', '1', '--total-max', String(totalMax)], argv, env), 3);
   const dir = jobDirOf(repo, 'E111-T1', id);
   const job = await until(() => (jobOf(dir)?.command ? jobOf(dir) : null), soon(), 'command recorded');
   const pid = await until(() => readPid(pidFileOf(repo, name)), soon(), 'pid file');
@@ -2143,5 +2143,110 @@ test('E111 C6: a pid that does not confirm the identity is never signalled and t
     assert.equal(fs.existsSync(dir), false);
     await sleep(200);
     assert.equal(isGone(leader), false);
+  });
+});
+
+// A preload for the detached processes that records, in <repo>/.git/signals.log, every signal the worker sends (probes with
+// signal 0 left out).
+function signalSpy(repo) {
+  const preload = path.join(repo, '.git', 'spy.cjs');
+  const log = path.join(repo, '.git', 'signals.log');
+  fs.writeFileSync(preload, `const fs = require('fs');
+const real = process.kill;
+const note = (entry) => { if (process.argv.includes('__worker')) fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(entry) + '\\n'); };
+process.kill = function (pid, signal) { if (signal !== 0) note([pid, signal]); return real.call(this, pid, signal); };
+note('spying');
+`);
+  const env = detachEnv();
+  env.NODE_OPTIONS = [env.NODE_OPTIONS, `--require ${JSON.stringify(preload)}`].filter(Boolean).join(' ');
+  const sent = () => {
+    const [first, ...rest] = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.equal(first, 'spying');
+    return rest;
+  };
+  return { env, sent };
+}
+
+// A command that writes its pid, starts a child with the given spawn options and script on the same pipes, and goes on with `then`.
+function parentCommand(repo, name, child, options, then = '') {
+  const script = `const [own, other, ...rest] = process.argv.slice(1);
+    require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(child)}, other, ...rest], ${JSON.stringify(options)}).unref();
+    require('fs').writeFileSync(own, String(process.pid)); ${then}`;
+  return ['node', '-e', script, pidFileOf(repo, name), pidFileOf(repo, `${name}-child`)];
+}
+
+const OWN_SESSION = { detached: true, stdio: 'inherit' };
+
+test('E111 AC2: after the leader was reaped, the deadline records the state and ends without signalling', { skip: NO_DETACH }, async () => {
+  await withJobs(async ({ repo }) => {
+    const holds = "require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 30000)";
+    const spy = signalSpy(repo);
+    const { id, dir, job, pid } = await startSlow(repo, 'quitter', 3, parentCommand(repo, 'quitter', holds, OWN_SESSION), spy.env);
+    await until(() => statOf(pid) === null, job.deadlineAt, 'leader reaped before the deadline');
+    const holder = await until(() => readPid(pidFileOf(repo, 'quitter-child')), soon(), 'holder pid');
+    await until(() => isGone(job.worker.pid), job.deadlineAt + 10000, 'worker gone');
+    assert.deepEqual(spy.sent(), []);
+    assert.deepEqual([jobOf(dir).state, jobOf(dir).reason], ['killed', 'deadline']);
+    assert.equal(isGone(holder), false);
+    endedBy(waitJob(repo, 'E111-T1', id, '--wait-max', '5'), DEADLINE);
+    assert.equal(fs.existsSync(path.join(dir, 'result.json')), false);
+  });
+});
+
+test('E111 AC2: the SIGKILL still pending is dropped once the leader was reaped', { skip: NO_DETACH }, async () => {
+  await withJobs(async ({ repo }) => {
+    // The child stays in the group of the command and ignores SIGTERM; the leader dies of it.
+    const stubborn = "process.on('SIGTERM', () => {}); require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 30000)";
+    const spy = signalSpy(repo);
+    const argv = parentCommand(repo, 'termed', stubborn, { stdio: 'inherit' }, 'setTimeout(() => {}, 60000)');
+    const { dir, job, pid } = await startSlow(repo, 'termed', 3, argv, spy.env);
+    const member = await until(() => readPid(pidFileOf(repo, 'termed-child')), job.deadlineAt, 'child ready before the deadline');
+    assert.equal(statOf(member).pgrp, pid);
+    await until(() => isGone(job.worker.pid), job.deadlineAt + 10000, 'worker gone');
+    assert.deepEqual(spy.sent(), [[-pid, 'SIGTERM']]);
+    assert.deepEqual([isGone(pid), isGone(member)], [true, false]);
+    assert.deepEqual([jobOf(dir).state, jobOf(dir).reason], ['killed', 'deadline']);
+  });
+});
+
+test('E111 AC2: output over the limit after the leader was reaped records the state and signals nothing', { skip: NO_DETACH }, async () => {
+  await withJobs(async ({ repo }) => {
+    const go = path.join(repo, '.git', 'go');
+    // The child writes past the limit only when told to, after the leader is gone.
+    const writes = "const fs = require('fs'); const [own, go] = process.argv.slice(1); fs.writeFileSync(own, String(process.pid)); setInterval(() => { if (fs.existsSync(go)) process.stdout.write('x'.repeat(100)); }, 20); setTimeout(() => process.exit(), 30000)";
+    const [, ...args] = [...parentCommand(repo, 'short', writes, OWN_SESSION), go];
+    const sent = [];
+    const real = process.kill;
+    process.kill = function (pid, signal) { if (signal !== 0) sent.push([pid, signal]); return real.call(this, pid, signal); };
+    try {
+      let leader;
+      let gaveUp = null;
+      let resolved = false;
+      runCommand({ file: process.execPath, args }, {
+        cwd: repo, env: cleanEnv(), deadlineAt: Date.now() + 15000, maxBuffer: 10,
+        onSpawn: (who) => { leader = who; }, onGiveUp: (patch) => { gaveUp = patch; },
+      }).then(() => { resolved = true; });
+      await until(() => statOf(leader) === null, soon(), 'leader reaped');
+      await until(() => readPid(pidFileOf(repo, 'short-child')), soon(), 'writer pid');
+      fs.writeFileSync(go, '');
+      await until(() => gaveUp || resolved, soon(), 'output over the limit');
+      assert.deepEqual(sent, []);
+      assert.deepEqual(gaveUp, { state: 'lost', reason: 'output limit' });
+      assert.equal(resolved, false);
+    } finally {
+      process.kill = real;
+    }
+  });
+});
+
+test('E111 C6: with a live worker that cannot be confirmed, the command is not signalled either', { skip: NO_DETACH }, async () => {
+  await withJobs(async (ctx) => {
+    // Alive and with the recorded start, but not the leader of its group.
+    const worker = identityOf(await decoyMember(ctx, 'unconfirmed'));
+    const command = identityOf(decoyLeader(ctx, 'bystander'));
+    const dir = handJob(ctx, '0000000000f3', { worker, command });
+    endedBy(waitJob(ctx.repo, 'E111-T1', '0000000000f3', '--wait-max', '5'), LOST);
+    await sleep(200);
+    assert.deepEqual([isGone(worker.pid), isGone(command.pid), jobOf(dir).state], [false, false, undefined]);
   });
 });

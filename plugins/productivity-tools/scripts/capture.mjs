@@ -11,11 +11,13 @@
 //        comando. Senao: {tool,command:'run',nonce,task,id,running:true,waitedMs,error} sem digest, nunca gravado como <seq>-line.json,
 //        e exit 3. --total-max (1 a 86400, padrao 3600) e o prazo total do trabalho. No win32, com PT_CAPTURE_DETACH=0 ou sem
 //        /proc/self/stat legivel, --wait-max e aceito e ignorado: o run bloqueia como sem ele.
-//        Prazo total: vencido, o trabalhador envia SIGTERM ao grupo do comando (SIGKILL 5 s depois) e nao assina linha. Se o
+//        Prazo total: vencido, o trabalhador envia SIGTERM ao grupo do comando (SIGKILL 5 s depois) e nao assina linha. Colhido o
+//        lider do comando, o trabalhador nao sinaliza mais o grupo (o pid esta livre): no prazo grava o state e sai, mesmo com um
+//        descendente segurando os pipes; estourado o limite de saida depois disso, grava lost. Se o
 //        trabalhador se perdeu (sumiu, zumbi ou outro inicio) ou o prazo passou ha 10 s, quem espera encerra os grupos gravados em
-//        job.json, so com a identidade conferida em /proc (existe, lidera o grupo, mesmo inicio). Estados: running (envelope acima),
-//        killed (encerrado) e lost (identidade nao confirmada: nada e sinalizado ao processo); killed e lost saem 4 com
-//        {tool,command,nonce,task,id,error} sem digest.
+//        job.json, so com a identidade conferida em /proc (existe, lidera o grupo, mesmo inicio); com um trabalhador vivo que nao
+//        confere, nem o comando e sinalizado. Estados: running (envelope acima), killed (encerrado) e lost (identidade nao
+//        confirmada: nada e sinalizado ao processo); killed e lost saem 4 com {tool,command,nonce,task,id,error} sem digest.
 //      node capture.mjs wait --id <id> --nonce <n> --task <t> [--cwd <dir>] [--wait-max <s>]
 //        Continua a espera de um trabalho (--wait-max de 1 a 280, padrao 240). Terminado: imprime a linha gravada, depois de conferir
 //        digest, nonce, task e cmdDigest, e sai com o exit do comando (repetir imprime de novo). Ainda rodando: o envelope acima, com
@@ -730,7 +732,9 @@ function reapJob(jobDir, { now = Date.now, force = false, procRoot = '/proc' } =
   if (job.state) return job.state;
   const wasLost = workerLost(job, now, procRoot);
   let workerEnded = wasLost;
-  if (!wasLost && job.worker && killConfirmed(job.worker, procRoot)) {
+  if (!wasLost && job.worker) {
+    // Trabalhador vivo sem identidade confirmada: nada e sinalizado, nem o comando.
+    if (!killConfirmed(job.worker, procRoot)) return 'lost';
     const limit = Date.now() + GONE_MS;
     while (!(workerEnded = workerLost(job, now, procRoot))) {
       if (Date.now() >= limit) return 'running';
@@ -824,8 +828,13 @@ function runWait(argv, platform, { now, procRoot }) {
 
 const groupAlive = (pid) => { try { globalThis.process.kill(-pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; } };
 
-// Prazo vencido no proprio trabalhador: SIGTERM no grupo do comando e, KILL_MS depois, SIGKILL no que restar.
-function expireCommand(pid, ended) {
+// Prazo vencido no proprio trabalhador: SIGTERM no grupo do comando e, KILL_MS depois, SIGKILL no que restar. Colhido o
+// lider (reaped), o pid dele esta livre e pode nomear o grupo de outro: nenhum sinal mais, nem o SIGKILL pendente.
+function expireCommand(pid, reaped, ended) {
+  if (reaped()) {
+    ended();
+    return;
+  }
   if (globalThis.process.platform === 'win32') {
     spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true });
     ended();
@@ -834,7 +843,7 @@ function expireCommand(pid, ended) {
   signalGroup(pid, 'SIGTERM');
   const killAt = Date.now() + KILL_MS;
   const check = () => {
-    if (!groupAlive(pid)) ended();
+    if (reaped() || !groupAlive(pid)) ended();
     else if (Date.now() < killAt) setTimeout(check, 100);
     else {
       signalGroup(pid, 'SIGKILL');
@@ -845,8 +854,9 @@ function expireCommand(pid, ended) {
 }
 
 // O comando do trabalhador, em grupo proprio, com o resultado no formato do spawnSync do caminho bloqueante e o mesmo
-// limite por fluxo. Vencido deadlineAt antes do close, encerra o grupo e chama onExpired, sem resolver.
-function runCommand({ file, args, windowsVerbatimArguments }, { cwd, env, deadlineAt, onSpawn, onExpired }) {
+// limite por fluxo. Vencido deadlineAt antes do close, encerra o grupo e chama onGiveUp com o state a gravar, sem resolver;
+// o mesmo quando o limite estoura depois de o lider ter sido colhido.
+export function runCommand({ file, args, windowsVerbatimArguments }, { cwd, env, deadlineAt, onSpawn, onGiveUp, maxBuffer = MAX_BUFFER }) {
   return new Promise((resolve, reject) => {
     let child;
     try {
@@ -856,29 +866,44 @@ function runCommand({ file, args, windowsVerbatimArguments }, { cwd, env, deadli
       return;
     }
     let error;
+    let timer;
+    let reaped = false; // o lider ja foi colhido: nenhum sinal por grupo sai mais
+    let abandoned = false; // prazo vencido ou saida cortada sem o lider: a promessa nao resolve
+    const closePipes = () => {
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    };
+    const giveUp = (patch) => {
+      clearTimeout(timer);
+      closePipes();
+      onGiveUp(patch);
+    };
     const [out, err] = [child.stdout, child.stderr].map((stream) => {
       const chunks = [];
       let size = 0;
       stream?.on('data', (chunk) => {
-        if (size > MAX_BUFFER) return;
+        if (size > maxBuffer) return;
         chunks.push(chunk);
         size += chunk.length;
-        if (size > MAX_BUFFER) {
+        if (size <= maxBuffer) return;
+        if (!reaped) {
           signalGroup(child.pid, 'SIGTERM');
-          child.stdout.destroy();
-          child.stderr.destroy();
+          closePipes();
+        } else if (!abandoned) {
+          abandoned = true;
+          giveUp({ state: 'lost', reason: 'output limit' });
         }
       });
       return chunks;
     });
-    let timer;
-    let expired = false;
     const done = (status) => {
-      if (expired) return;
+      if (abandoned) return;
       clearTimeout(timer); // depois do close o trabalhador nao envia mais sinal
       resolve({ error, status: error ? null : status, stdout: Buffer.concat(out), stderr: Buffer.concat(err) });
     };
     child.on('error', (e) => { error = e; if (child.pid === undefined) done(null); });
+    // 'close' espera os pipes, que um descendente pode segurar; 'exit' diz que o lider foi colhido.
+    child.on('exit', () => { reaped = true; });
     child.on('close', done);
     if (child.pid === undefined) return;
     try {
@@ -889,8 +914,8 @@ function runCommand({ file, args, windowsVerbatimArguments }, { cwd, env, deadli
       return;
     }
     timer = setTimeout(() => {
-      expired = true;
-      expireCommand(child.pid, onExpired);
+      abandoned = true;
+      expireCommand(child.pid, () => reaped, () => giveUp({ state: 'killed', reason: 'deadline' }));
     }, Math.max(0, deadlineAt - Date.now()));
   });
 }
@@ -927,8 +952,8 @@ async function runWorker(jobDir) {
         globalThis.process.exit(0);
       },
       // Sai mesmo que um descendente fora do grupo ainda segure os pipes.
-      onExpired: () => {
-        try { record({ state: 'killed', reason: 'deadline' }); } finally { globalThis.process.exit(0); }
+      onGiveUp: (patch) => {
+        try { record(patch); } finally { globalThis.process.exit(0); }
       },
     });
     const durationMs = Math.max(0, Math.round(Date.now() - startedAt));
