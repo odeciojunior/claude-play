@@ -989,10 +989,10 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
 const LIST_PURE = ['planFingerprint', 'tasksFromPlan', 'externalHold', 'normalizePlanAc', 'evidenceHolds', 'evidenceGaps'];
 const PLAN_BLOB = /^[0-9a-f]{40,64}$/;
 
-// The functions of the release workflow itself, from the copy of the plugin this script belongs to: the same fingerprint, no copy to drift.
+// The functions of the release workflows themselves (parent and child of spec and plan), from the copy of the plugin this script belongs to: the same fingerprint, no copy to drift.
 async function loadWorkflowPure() {
-  const { loadPure } = await import('../workflow/load-pure.mjs');
-  return loadPure();
+  const { loadReleasePure } = await import('../workflow/load-pure.mjs');
+  return loadReleasePure();
 }
 
 async function requirePure(load) {

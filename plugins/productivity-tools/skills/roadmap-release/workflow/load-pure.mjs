@@ -3,6 +3,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DEFAULT_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'roadmap-release.js');
+export const CHILD_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'release-specplan.js');
+
+// The pure functions of the release as a whole: the child's (spec and plan) and the parent's, which wins on a shared name.
+export const loadReleasePure = () => ({ ...loadPure(CHILD_SCRIPT), ...loadPure() });
 
 // Returns every top-level function declared between the `// <pure>` and
 // `// </pure>` marker lines of the workflow script.

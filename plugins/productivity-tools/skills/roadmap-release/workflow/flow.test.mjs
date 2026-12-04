@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadPure } from './load-pure.mjs';
+import { loadReleasePure } from './load-pure.mjs';
 import { commitTrailerOf } from '../scripts/preflight.mjs';
 import { canon, fnv1a, sliceEnvelopes, MAX_COPY_BYTES, utf8Length, commandDigest } from '../../../lib/plan-digest.mjs';
 import { truthDivergences, buildRead } from '../scripts/verify-run.mjs';
@@ -1101,7 +1101,7 @@ test('the plan prompt asks for external and externalDedupe and the plan review b
 });
 
 // ---- external-effect authorization (Task 4)
-const PU = loadPure();
+const PU = loadReleasePure();
 const tk = (n, external, extra = {}) => ({ n, title: 't' + n, tier: 'sonnet', external, ...(external ? { externalDedupe: 'checks outbox.log first' } : {}), ...extra });
 const planWith = (tasks) => ({ planPath: 'docs/p.md', planBlob: B1, roadmapHeader: true, ac: [{ ac: 'AC1', kind: 'test', command: 'npm test -- a', external: false }], tasks });
 const fpOf = (tasks) => PU.planFingerprint(tasks, B1);
@@ -3958,6 +3958,16 @@ test('E25 AC3: plugin.json registers the release workflow file', () => {
   assert.equal(p.version, '2.11.0');
 });
 
+test('E119 T4: plugin.json registers the child of spec and plan, which says it is never called directly', () => {
+  assert.ok(pluginJson3().workflows.includes('./skills/roadmap-release/workflow/release-specplan.js'));
+  const meta = readFileSync(join(HERE3, 'release-specplan.js'), 'utf8').replace(/\r\n/g, '\n').match(/^export const meta = \{\n[\s\S]*?\n\}/);
+  assert.ok(meta);
+  const m = new Function(`return ${meta[0].replace('export const meta = ', '')}`)();
+  assert.equal(m.name, 'release-specplan');
+  assert.match(m.description, /never call directly/);
+  assert.deepEqual(m.phases.map((x) => x.title), ['Spec', 'Plan']);
+});
+
 test('E25 AC3: the workflow name is release-workflow and is no skill\'s name', async () => {
   const meta = readFileSync(join(HERE3, 'roadmap-release.js'), 'utf8').match(/export const meta = \{[\s\S]*?\bname:\s*'([^']+)'/);
   assert.ok(meta);
@@ -4027,15 +4037,18 @@ import { route as libRoute } from '../../../lib/routing.mjs';
 import { planDigest as libPlanDigest } from '../../../lib/plan-digest.mjs';
 
 const WF_PATH = join(dirname(fileURLToPath(import.meta.url)), 'roadmap-release.js');
+const CHILD_PATH = join(dirname(fileURLToPath(import.meta.url)), 'release-specplan.js');
+const CHILD_SRC = readFileSync(CHILD_PATH, 'utf8');
 const PLAN_TOOL_FIX = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'scripts', 'fixtures', 'plan-tool');
 
 test('embedded copies of routing and plan-digest are not stale', () => {
   assert.equal(embedFile(WF_PATH, { check: true }).stale, false);
+  assert.equal(embedFile(CHILD_PATH, { check: true }).stale, false);
 });
 
 test('embedded route and planDigest equal the lib ones', () => {
   const table = JSON.parse(readFileSync(join(PLAN_TOOL_FIX, 'routing-table.json'), 'utf8'));
-  const pure = loadPure();
+  const pure = loadReleasePure();
   for (const row of table.rows) {
     const i = row.input;
     const t = {
@@ -4055,7 +4068,7 @@ test('embedded route and planDigest equal the lib ones', () => {
 });
 
 test('artifactPaths follows DEC-026', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   assert.deepEqual(pure.artifactPaths('evolucao-skills', 'E8'), {
     dir: 'docs/plans/evolucao-skills-E8/',
     spec: 'docs/plans/evolucao-skills-E8/spec.md',
@@ -4067,7 +4080,7 @@ test('artifactPaths follows DEC-026', () => {
 });
 
 test('pluginRootOf strips the tracker suffix or returns null', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   assert.equal(pure.pluginRootOf('/p/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs'), '/p/productivity-tools');
   assert.equal(pure.pluginRootOf('C:\\p\\pt\\skills\\roadmap-tracker\\scripts\\roadmap.mjs'), 'C:/p/pt');
   assert.equal(pure.pluginRootOf('/t/roadmap.mjs'), null);
@@ -4078,7 +4091,7 @@ import { stopsOf } from '../../../scripts/spec-tool.mjs';
 const rl = (o) => ({ id: 'R1', decision: 'Use X.', alternative: 'Y', costIfWrong: 'low', reversible: true, scope: 'local', contradicts: null, ...o });
 
 test('stopOrCarry stops equal spec-tool stopsOf', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const table = [
     { rulings: [rl({ id: 'R1' })], needsPerson: [] },
     { rulings: [rl({ id: 'R1', contradicts: 'DEC-12' })], needsPerson: [] },
@@ -4108,7 +4121,7 @@ test('stopOrCarry stops equal spec-tool stopsOf', () => {
 });
 
 test('stopOrCarry releases an approved costly ruling only for the same text', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const r = rl({ id: 'R2', decision: 'Drop  the\ntable.', costIfWrong: 'high', reversible: false });
   assert.match(pure.approveKey(r), /^R2:[0-9a-f]+$/);
   assert.equal(pure.approveKey(r), pure.approveKey({ ...r, decision: 'Drop the table.' }));
@@ -4122,7 +4135,7 @@ test('stopOrCarry releases an approved costly ruling only for the same text', ()
 });
 
 test('rulingDecisions maps scope and alternative', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   assert.deepEqual(
     pure.rulingDecisions([rl({ decision: 'A.', scope: 'contract', alternative: 'B' }), rl({ decision: 'C.', scope: 'local', alternative: 'D' })]),
     [{ text: 'A.', scope: 'contrato', discarded: 'B', act: 'R1' }, { text: 'C.', scope: 'local', discarded: 'D', act: 'R1' }],
@@ -4130,14 +4143,14 @@ test('rulingDecisions maps scope and alternative', () => {
 });
 
 test('specCardMismatch ignores verify when the card criterion has no tag', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const card = { id: 'E8', acceptance: [{ id: 'AC1', text: 'Plain criterion.' }] };
   const item = verify => ({ id: 'AC1', text: 'Plain criterion.', textWithoutTag: 'Plain criterion.', verify });
   assert.deepEqual(pure.specCardMismatch({ id: 'E8', acceptance: [item({ kind: 'test', blq: null, evidence: 'node x' })] }, 'E8', card), []);
   assert.deepEqual(pure.specCardMismatch({ id: 'E8', acceptance: [item(null)] }, 'E8', card), []);
 });
 test('specCardMismatch compares ids, text and verify', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const card = { id: 'E8', acceptance: [
     { id: 'AC1', text: 'Does  a thing. {verify: test; evidence: node --test x}' },
     { id: 'AC2', text: 'Human thing. {verify: human}' },
@@ -4160,7 +4173,7 @@ test('specCardMismatch compares ids, text and verify', () => {
 });
 
 test('heldBy holds transitive dependents and never the owner', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const cards = [
     { id: 'E1', deps: [] },
     { id: 'E2', deps: ['E1'] },
@@ -4184,7 +4197,7 @@ const emitFixture = () => execFileSync('node', [PLAN_TOOL, 'emit', join(PLAN_TOO
 const fixtureEmit = () => JSON.parse(emitFixture());
 
 test('loadPlanEmit accepts a faithful emit', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const e = fixtureEmit();
   const r = pure.loadPlanEmit(JSON.stringify(e), { E: 'E1', RM: 'docs/plans/roadmap-exemplo/' });
   assert.equal(r.ok, true);
@@ -4201,7 +4214,7 @@ test('loadPlanEmit accepts a faithful emit', () => {
 });
 
 test('loadPlanEmit rejects a wrong digest, id, roadmap, tool or schema', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const e = fixtureEmit();
   const args = { E: 'E1', RM: 'docs/plans/roadmap-exemplo/' };
   const bad = (mut, re) => {
@@ -4220,7 +4233,7 @@ test('loadPlanEmit rejects a wrong digest, id, roadmap, tool or schema', () => {
 });
 
 test('loadPlanEmit rejects a route that differs from the recalculated one', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const e = fixtureEmit();
   e.plan.tasks[1].route = { ...e.plan.tasks[1].route, tier: 'opus', reviewTier: 'opus' };
   e.digest = libPlanDigest({ plan: e.plan, source: e.source });
@@ -4230,7 +4243,7 @@ test('loadPlanEmit rejects a route that differs from the recalculated one', () =
 });
 
 test('tasksFromPlan merges files and copies locks and external', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const { plan } = fixtureEmit();
   const ts = pure.tasksFromPlan(plan);
   assert.equal(ts.length, plan.tasks.length);
@@ -4246,7 +4259,7 @@ test('tasksFromPlan merges files and copies locks and external', () => {
 });
 
 test('evidenceFromPlan keeps the row fields', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const { plan } = fixtureEmit();
   const rows = pure.evidenceFromPlan(plan);
   assert.equal(rows.length, 3);
@@ -4255,7 +4268,7 @@ test('evidenceFromPlan keeps the row fields', () => {
 });
 
 test('DEC-640: the lean emit printed by plan-tool loads, and a change in a frozen task is still detected', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const e = fixtureEmit();
   assert.equal(e.plan.rulings, undefined);
   assert.equal(e.plan.tasks[0].checks, undefined);
@@ -4270,7 +4283,7 @@ test('DEC-640: the lean emit printed by plan-tool loads, and a change in a froze
 });
 
 test('frozenTaskDiffs flags a changed or missing committed task and ignores the others', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const prev = fixtureEmit().plan;
   const next = JSON.parse(JSON.stringify(prev));
   assert.deepEqual(pure.frozenTaskDiffs(prev, next, [1, 2]), []);
@@ -4505,8 +4518,9 @@ test('E78 AC2: human-input tells to record a decision through the roadmap-tracke
 
 test('E78 AC2: no human-input stop asks for a decision in notes alone', () => {
   const src = readFileSync(new URL('./roadmap-release.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(src, /Provide the data \(or the decision\)/);
-  assert.equal(src.split('for a decision, ${OWNER_DEC}').length - 1, 2, 'spec stop and task stop');
+  const child = readFileSync(new URL('./release-specplan.js', import.meta.url), 'utf8');
+  for (const text of [src, child]) assert.doesNotMatch(text, /Provide the data \(or the decision\)/);
+  assert.equal((src + child).split('for a decision, ${OWNER_DEC}').length - 1, 2, 'spec stop and task stop');
 });
 
 test('E78: operator.md says the same for human-input and approve-ruling', () => {
@@ -5374,7 +5388,7 @@ test('AC3: default spec and quality reviews on the task-reviewer agent', async (
 });
 
 test('E23: runKey and skipReview compare every recorded value', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   assert.equal(pure.runKey('not json'), null);
   const cur = { recorded: { schema: 'run/1', spec: { spec: 's1' }, plan: { spec: 's1', plan: 'p1' }, final: { spec: 's1', plan: 'p1', tree: 't1', target: 'T1' } }, spec: 's1', plan: 'p1', tree: 't1' };
   const k = pure.runKey(JSON.stringify(cur));
@@ -5398,7 +5412,7 @@ test('E23: runKey and skipReview compare every recorded value', () => {
 });
 
 test('E23: recordCmd builds the approve command', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const payload = { trailer: "it's", prep: { gatesKey: 'g' } };
   const enc = encodeURIComponent(JSON.stringify(payload)).replace(/'/g, '%27');
   assert.equal(
@@ -5412,7 +5426,7 @@ test('E23: recordCmd builds the approve command', () => {
 });
 
 test('E23: recordedBaseline accepts only a matching valid measure', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const defs = [{ name: 'g1', kind: 'exit' }];
   const baseline = { clean: true, headSha: 'abc1234'.padEnd(40, '0'), gates: [{ name: 'g1', ran: true, exit: 0 }] };
   const out = JSON.stringify({ targetHead: 'abc1234', gatesKey: 'k', baseline });
@@ -5426,7 +5440,7 @@ test('E23: recordedBaseline accepts only a matching valid measure', () => {
 });
 
 test('E36 T4: recordedBaseline accepts a baseline whose tests gates carry outPath and outSha', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const defs = [{ name: 'u', kind: 'tests' }];
   const baseline = { clean: true, headSha: 'abc1234'.padEnd(40, '0'), gates: [{ name: 'u', ran: true, exit: 0, total: 3, skipped: 0, failedNames: [], outPath: '/r/.git/pt-evidence/E1-T1/0001-stdout.txt', outSha: 'a'.repeat(64) }] };
   const out = JSON.stringify({ targetHead: 'abc1234', gatesKey: 'k', baseline });
@@ -5606,7 +5620,7 @@ test('E86 AC2: a note that starts with executor: reuses the committed spec and p
 const PREP_LINE = `Run first: node "${RR_PATH}" prep "/r" '`;
 const prepCmdOf = (prompt) => { const m = /node "[^"]*run-record\.mjs" prep "[^"]*" '[^']*'/.exec(prompt); return m ? m[0] : ''; };
 const prepOf = (prompt) => JSON.parse(decodeURIComponent(prepCmdOf(prompt).split("'")[1]));
-const gatesKeyOf = () => loadPure().fnv1a(JSON.stringify(loadPure().canon(GATES)));
+const gatesKeyOf = () => loadReleasePure().fnv1a(JSON.stringify(loadReleasePure().canon(GATES)));
 
 test('E86 AC3: with the spec and plan reviews skipped, progress records the baseline in force by run-record prep', async () => {
   const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup(RUN_REC) });
@@ -5676,7 +5690,7 @@ test('E23: progress records spec and plan only after a review ran', async () => 
   const pay = payloadOf(p);
   assert.equal(typeof pay.trailer, 'string');
   assert.equal(pay.prep.targetHead, FULL('abc1234'));
-  assert.equal(pay.prep.gatesKey, loadPure().fnv1a(JSON.stringify(loadPure().canon(GATES))));
+  assert.equal(pay.prep.gatesKey, loadReleasePure().fnv1a(JSON.stringify(loadReleasePure().canon(GATES))));
   assert.equal(pay.prep.baseline.headSha, 'abc1234'.padEnd(40, '0'));
   const skipped = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup(RUN_REC) });
   const sp = skipped.calls.find((c) => c.label === 'E1:progress').prompt;
@@ -5692,7 +5706,7 @@ const approveCalls = (calls) => calls.filter((c) => c.prompt.includes(`node "${R
 const approveCmd = (p) => { const a = p.indexOf('node "' + RR_PATH + '" approve'); const q = p.indexOf(" '", a) + 2; return p.slice(a, p.indexOf("'", q) + 1); };
 
 test('E37 T8 (S3-30): recordCmd drops prep above CMD_CAP, calls the callback once, and keeps a small prep', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const big = { trailer: 't', prep: { baseline: 'x'.repeat(9000) } };
   const seen = [];
   const cmd = pure.recordCmd('/p/rr/run-record.mjs', '/w/E1', 'docs/plans/x-E1/', 'E1', 'spec,plan', null, big, (n) => seen.push(n));
@@ -5752,7 +5766,7 @@ test('E23: plan-only records spec and plan in the review log', async () => {
 const recordedPre = (rec) => (l) => (l === 'preflight' ? { ok: true, integrationWorktree: '/wt/_integracao', targetHead: FULL('abc1234'), clean: true, envFacts: 'x', recorded: rec } : undefined);
 
 test('AC3: an unchanged target reuses the recorded gates baseline', async () => {
-  const key = loadPure().fnv1a(JSON.stringify(loadPure().canon(GATES)));
+  const key = loadReleasePure().fnv1a(JSON.stringify(loadReleasePure().canon(GATES)));
   const prep = { targetHead: FULL('abc1234'), gatesKey: key, baseline: gm('abc1234') };
   const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedPre(JSON.stringify(prep)) });
   assert.ok(calls.find((c) => c.label === 'preflight').prompt.includes('run-record.mjs" baseline'));
@@ -5769,7 +5783,7 @@ test('AC3: an unchanged target reuses the recorded gates baseline', async () => 
 });
 
 test('AC3: a recorded baseline wins over a partial baseline returned by the preflight', async () => {
-  const key = loadPure().fnv1a(JSON.stringify(loadPure().canon(GATES)));
+  const key = loadReleasePure().fnv1a(JSON.stringify(loadReleasePure().canon(GATES)));
   const prep = { targetHead: FULL('abc1234'), gatesKey: key, baseline: gm('abc1234') };
   const over = (l) => (l === 'preflight' ? { ok: true, integrationWorktree: '/wt/_integracao', targetHead: FULL('abc1234'), clean: true, envFacts: 'x', recorded: JSON.stringify(prep), baseline: { headSha: 'abc1234', clean: true, gates: [] } } : undefined);
   const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
@@ -6278,7 +6292,7 @@ test('E36 T5: the merge gates floor drops by the verified n only and the next ba
   assert.ok(!ok.labels.includes('E1:merge-fix'));
   const low = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withSpecRemoved(removedOver({ extra: (l, p, o) => (l === 'E1:merge-fix' ? { status: 'DONE', summary: 's', checks: [] } : l === 'E1:merge-fix-review' ? { issues: [], headSha: 'HEAD', clean: true, commitsInRange: 1 } : l === 'E1:merge-gates2-2' ? gm('f7') : mergeAt(7)(l, p, o)) })) });
   assert.ok(low.labels.includes('E1:merge-fix'), 'a total of 7 is below the floor of 8 (10 - 2 verified)');
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const defs = [{ name: 'unit', kind: 'tests' }];
   const next = pure.refreshBaseline({ unit: { name: 'unit', ran: true, exit: 0, total: 10, skipped: 0, failedNames: [] } }, defs, gm('e1', { total: 8 }), []);
   assert.equal(next.unit.total, 8);
@@ -6489,7 +6503,7 @@ test('E47 AC1: deleted test files covered by the signed removed --merge line do 
 });
 
 test('E47 AC1: integrityNetOfDeclared removes only exact entries and keeps every other field', () => {
-  const pure = loadPure();
+  const pure = loadReleasePure();
   const integ = { deletedTests: ['t/a.test.js', 'x/t/a.test.js'], removedAsserts: 2, skipsAdded: 1, prodChanged: 3, assertsAdded: 4 };
   assert.deepEqual(pure.integrityNetOfDeclared(integ, ['t/a.test.js']), { ...integ, deletedTests: ['x/t/a.test.js'] });
   assert.deepEqual(pure.integrityNetOfDeclared(integ, ['a.test.js', './t/a.test.js']), integ);
@@ -7257,7 +7271,7 @@ test('E87 AC3: tarefa interna testFirst com só um check verde segue reprovada, 
 
 test('E87 C2: a religação vem depois de BOUND[E] = fp, só com arquivo de plano na branch e a partir do blob do começo da execução', () => {
   assert.match(SRC, /BOUND\[E\] = fp\r?\n\s*if \(hasPlanFile\) AUTH\.items = rebindCommitted\(AUTH\.items, E, fp, committedTasks, planFingerprint\(0, blob0 \|\| planBlobNow\)\)\r?\n/);
-  assert.match(SRC, /prevPlan = first\.plan\r?\n\s*blob0 = first\.blob\r?\n/);
+  assert.match(CHILD_SRC, /prevPlan = first\.plan\r?\n\s*blob0 = first\.blob\r?\n/);
 });
 
 // A tarefa 1 (externa) já está commitada e foi autorizada no plano de blob B1.

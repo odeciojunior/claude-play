@@ -12,7 +12,7 @@ import {
   MAX_WORKFLOW_LAUNCH_BYTES, workflowFilePath,
   probeEnvironment, environmentFindings, listAuthorizations,
 } from './preflight.mjs';
-import { loadPure } from '../workflow/load-pure.mjs';
+import { loadPure, loadReleasePure } from '../workflow/load-pure.mjs';
 import { readBlocks, parseTable, parseRoadmap, loadRoadmap } from '../../roadmap-tracker/scripts/check-roadmap.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -2451,7 +2451,7 @@ const realGit = (root, args) => { try { return execFileSync('git', args, { cwd: 
 test('E112 R2: a blob that is not a hash gives a warning, no item and no fingerprint, and planFingerprint is not called', async () => {
   const { root, dir } = listRepo();
   let called = 0;
-  const load = () => ({ ...loadPure(), planFingerprint: (...a) => { called += 1; return loadPure().planFingerprint(...a); } });
+  const load = () => ({ ...loadReleasePure(), planFingerprint: (...a) => { called += 1; return loadPure().planFingerprint(...a); } });
   const bad = (r, args) => (args.some((a) => a.endsWith(PLAN_PATH)) ? 'fatal: not a blob\n' : realGit(r, args));
   const check = async (extra) => {
     const out = await list(dir, { load, git: bad, ...extra });
@@ -2478,7 +2478,7 @@ test('E112 R1: a load that throws, or that lacks one of the six functions, rejec
   await assert.rejects(list(dir, { load: () => { throw new Error('markers not found'); } }), /did not load: markers not found/);
   await assert.rejects(list(dir, { load: async () => null }), /does not provide/);
   for (const name of ['planFingerprint', 'tasksFromPlan', 'externalHold', 'normalizePlanAc', 'evidenceHolds', 'evidenceGaps']) {
-    const load = () => ({ ...loadPure(), [name]: undefined });
+    const load = () => ({ ...loadReleasePure(), [name]: undefined });
     await assert.rejects(list(dir, { load }), new RegExp(`does not provide ${name}$`), name);
     // Also with nothing to compute: the check comes before any output.
     await assert.rejects(list(dir, { load, deliverables: ['E2'] }), new RegExp(name), name);

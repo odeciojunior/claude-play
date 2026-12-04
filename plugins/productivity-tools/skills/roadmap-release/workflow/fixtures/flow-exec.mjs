@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadPure } from '../load-pure.mjs';
+import { loadReleasePure } from '../load-pure.mjs';
 import { makeWorkflow } from './workflow-stub.mjs';
 import { canon, fnv1a, sliceEnvelopes, MAX_COPY_BYTES, utf8Length, commandDigest } from '../../../../lib/plan-digest.mjs';
 import { planDigest as libPlanDigest } from '../../../../lib/plan-digest.mjs';
@@ -53,7 +53,7 @@ export function makeJournal() {
 }
 
 // The JSON of `spec-tool emit` for the card of E (acceptance copied from the card the way the tool derives it).
-export const PURE_X = loadPure();
+export const PURE_X = loadReleasePure();
 export const TOOL_PATH = '/p/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs';
 export function specEmitOf(E, { acceptance, rulings = [], needsPerson = [], removedTests }) {
   const items = acceptance.map((a) => {
