@@ -78,7 +78,7 @@ Prefira corrigir adiante numa `2.10.x`. Em último caso há a branch `volta/prod
 ## Limites conhecidos
 
 - **Nada próprio do agy foi portado nem corrigido.** Em especial, no agy um `authorizeExternal` em forma de objeto **quebra o `roadmap-release-agy.py` ao montar a retomada** (E92, DEC-057): lá use só strings. Um item `#<sha>` não tem efeito no agy, e um branch com qualquer das duas marcas novas é lido como lançamento em aberto. A lista completa está na seção "Open gaps" do README do plugin.
-- A medida antecipada ainda não consulta o `run-record baseline` antes de medir: o terceiro critério do E99 saiu do escopo (REQ-113, DEC-049 e DEC-051).
+- A medida antecipada ainda não consulta o `run-record baseline` antes de medir: o terceiro critério do E99 saiu do escopo (REQ-113, DEC-049 e DEC-051). Corrigido na 2.10.4 (E102).
 - Uma tarefa commitada ainda pode ganhar um id em `covers` sem ser acusada; a proibição é só texto do prompt.
 - No `roadmap-release`, um plano em andamento com tarefa commitada recusado por `test-first-no-test` só sai com o `plan.md` corrigido à mão.
 - O consumo do item `#<sha>` vive na memória da execução; repetir o item à mão depois de um lançamento confia na leitura de progresso. Um item `#<sha>` antigo pode ficar nos `resumeArgs`, sem autorizar nada. Um `BLOCKED` numa rodada nova não oferece no texto a saída `ran and failed`.
@@ -109,3 +109,21 @@ Outros limites aceitos:
 ### Como voltar da 2.10.2 (volta 2.10.3)
 
 Há a branch `volta/productivity-tools-2.10.3`, com o conteúdo da 2.10.0 numerado 2.10.3; publicá-la pede autorização explícita do dono. Depois de publicada, atualize com os comandos acima. Ao voltar, o `run.json` torna a levar o `outPath` dos gates do baseline, o `add-decision --act` torna a repetir a DEC nos dois casos corrigidos aqui e o `prune` torna a seguir links.
+
+## 2.10.4
+
+Patch do productivity-tools sobre a 2.10.2 (E102, DEC-070).
+
+- **A medida antecipada usa a base já gravada:** quando o `run-record.mjs baseline` imprime o registro do arquivo de prep do diretório git comum, do mesmo alvo e dos mesmos gates, a medida antecipada do `roadmap-release` não mede; o preflight consulta e confere o registro de novo e o usa. Sem registro que sirva, os gates são medidos como antes.
+- **Base vermelha não é reaproveitada:** o `run-record.mjs baseline` recusa registro com gate vermelho ou não rodado, e a retomada mede de novo, inclusive com `acceptRedBaseline`.
+
+Limites aceitos:
+
+- O registro não diz qual commit foi medido: ele pode apontar para um commit de status ou de documentação posterior à medida. Com a base verde, uma regressão trazida por esses commits aparece como falha do card seguinte.
+- Se o preflight recusar um registro que a medida antecipada aceitou, a execução para com ação de operador. Se a parada se repetir, apague `run-record-prep-<gatesKey>.json` do diretório git comum e a execução volta a medir.
+- No agy não há medida antecipada; o preflight dele chama o mesmo `run-record.mjs` e passa a recusar o registro vermelho (ver "Open gaps" no README do plugin).
+- Sem lote pago (DEC-071).
+
+### Como voltar da 2.10.4 (volta 2.10.5)
+
+Há a branch `volta/productivity-tools-2.10.5`, com o conteúdo da 2.10.2 numerado 2.10.5; publicá-la pede autorização explícita do dono. Depois de publicada, atualize com os comandos acima. Ao voltar, a medida antecipada torna a medir sempre e o `run-record.mjs baseline` torna a aceitar registro vermelho.
