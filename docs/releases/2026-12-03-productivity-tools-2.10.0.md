@@ -114,13 +114,14 @@ Há a branch `volta/productivity-tools-2.10.3`, com o conteúdo da 2.10.0 numera
 
 Patch do productivity-tools sobre a 2.10.2 (E102, DEC-070).
 
-- **A medida antecipada usa a base já gravada:** quando o `run-record.mjs baseline` imprime o registro do arquivo de prep do diretório git comum, do mesmo alvo e dos mesmos gates, a medida antecipada do `roadmap-release` não mede; o preflight consulta e confere o registro de novo e o usa. Sem registro que sirva, os gates são medidos como antes.
-- **Base vermelha não é reaproveitada:** o `run-record.mjs baseline` recusa registro com gate vermelho ou não rodado, e a retomada mede de novo, inclusive com `acceptRedBaseline`.
+- **A medida antecipada usa a base já gravada:** quando o `run-record.mjs baseline` imprime o registro do arquivo de prep do diretório git comum, do mesmo alvo e dos mesmos gates, a medida antecipada do `roadmap-release` não mede; o preflight consulta e confere o registro de novo e o usa. Sem registro que sirva, os gates são medidos como antes. Na prática o reaproveitamento serve à retomada de uma execução interrompida: toda execução que chega ao resultado final commita o relatório no alvo depois do último registro, e a seguinte mede de novo.
+- **Base vermelha não é reaproveitada:** o `run-record.mjs baseline` recusa registro com qualquer gate de saída diferente de 0, inclusive o de testes com falhas conhecidas, ou não rodado, e a retomada mede de novo, inclusive com `acceptRedBaseline`. Um projeto com base assim passa a medir sempre, mesmo nas execuções sem alvo explícito, que na 2.10.2 reaproveitavam o registro.
 
 Limites aceitos:
 
 - O registro não diz qual commit foi medido: ele pode apontar para um commit de status ou de documentação posterior à medida. Com a base verde, uma regressão trazida por esses commits aparece como falha do card seguinte.
-- Se o preflight recusar um registro que a medida antecipada aceitou, a execução para com ação de operador. Se a parada se repetir, apague `run-record-prep-<gatesKey>.json` do diretório git comum e a execução volta a medir.
+- Se o preflight recusar um registro que a medida antecipada aceitou, a execução para com ação de operador (`preflight:other`, "incomplete preflight"). Se a parada se repetir, apague o arquivo `run-record-prep-*.json` do diretório que `git rev-parse --git-common-dir` imprime, e a execução volta a medir.
+- O registro não cobre o ambiente (`install`, `setup`, versões de ferramentas, scripts de fora do repositório): depois de uma mudança dessas, apague o mesmo arquivo antes de retomar.
 - No agy não há medida antecipada; o preflight dele chama o mesmo `run-record.mjs` e passa a recusar o registro vermelho (ver "Open gaps" no README do plugin).
 - Sem lote pago (DEC-071).
 
