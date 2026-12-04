@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E118 | Verificacao confirmou os tres bloqueios; delegado opus decidiu as correcoes e aprovou, com ajustes, as revisoes de spec e plano do E107 e do E113 (DEC-021) | `0cc13724` |
+| 2026-12-04 | - | pendência retirada: (dono) O relatório de métricas de 2026-11-30 fica fora do git; no WSL está excluído em .git/info/exclude | `state.md` |
 | 2026-12-04 | - | pendência retirada: (dono) E111 H1: sonda de destacamento no Git Bash do Windows (no win32 o capture bloqueia como antes) | `state.md` |
 | 2026-12-04 | E118 | Revisao Release em tres leituras opus: E111, E105 e E115 aprovados por tarefa; tres bloqueios (criterio 4, decision-delegate e DEC-019, textos E113 x E112) em verificacao | `29e6c7ec` |
 | 2026-12-04 | E118 | Candidata 29e6c7ec: criterios 1 e 3 verdes; suite no Windows (G8) 3398 testes, 0 falhas, 30 pulados, 294 s | `29e6c7ec` |
