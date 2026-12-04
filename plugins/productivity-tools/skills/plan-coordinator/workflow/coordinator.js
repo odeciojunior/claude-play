@@ -1396,26 +1396,34 @@ const queue = (ev) => {
 
 const readSigned = async (label, first) => {
   let why = ''
-  for (let round = 0; round < 2; round++) {
-    const envs = []
-    for (let k = 0; k === 0 || k < envs[0].slices; k++) {
-      let env = null
-      for (let t = 1; t <= 3 && !env; t++) {
-        const nonce = first && k === 0 ? A.runToken : sliceNonce()
-        const out = await runCmd(`node ${shq(PROGRESS)} read ${shq(STATE_FILE)} --nonce ${shq(nonce)} --slice ${k} --json`,
-          `${label}-slice${k}${t > 1 ? `-retry${t}` : ''}`, { phase: 'Read', json: true, model: t < 3 ? 'haiku' : 'sonnet', effort: t < 3 ? 'low' : 'medium' })
-        const so = stdoutOf(out)
-        if (so === null) { why = 'the read returned no output'; continue }
-        if (!copyFits(so)) { why = 'the output of the read is larger than the copy limit'; continue }
-        const data = parseJson(so)
-        const v = checkSlice(data, { tool: 'progress', command: 'read', nonce, slice: k })
-        if (!v.ok) { why = v.why; continue }
-        if (k === 0 && !(Number.isInteger(data.slices) && data.slices >= 1 && data.slices <= 200)) { why = 'the first slice has no valid slice count'; continue }
-        env = data
-      }
-      if (!env) return { why }
-      envs.push(env)
+  // One slice, up to three attempts: { env } or { why }. The run token, when sent first, is sent again.
+  const readSlice = async (k, n1) => {
+    let why = ''
+    for (let t = 1; t <= 3; t++) {
+      const nonce = t === 1 || n1 === A.runToken ? n1 : sliceNonce()
+      const out = await runCmd(`node ${shq(PROGRESS)} read ${shq(STATE_FILE)} --nonce ${shq(nonce)} --slice ${k} --json`,
+        `${label}-slice${k}${t > 1 ? `-retry${t}` : ''}`, { phase: 'Read', json: true, model: t < 3 ? 'haiku' : 'sonnet', effort: t < 3 ? 'low' : 'medium' })
+      const so = stdoutOf(out)
+      if (so === null) { why = 'the read returned no output'; continue }
+      if (!copyFits(so)) { why = 'the output of the read is larger than the copy limit'; continue }
+      const data = parseJson(so)
+      const v = checkSlice(data, { tool: 'progress', command: 'read', nonce, slice: k })
+      if (!v.ok) { why = v.why; continue }
+      if (k === 0 && !(Number.isInteger(data.slices) && data.slices >= 1 && data.slices <= 200)) { why = 'the first slice has no valid slice count'; continue }
+      return { env: data }
     }
+    return { why }
+  }
+  for (let round = 0; round < 2; round++) {
+    const head = await readSlice(0, first ? A.runToken : sliceNonce())
+    if (!head.env) return head
+    // The nonces are taken here, in order of k: the jobs may start in any order.
+    const jobs = []
+    for (let k = 1; k < head.env.slices; k++) { const n1 = sliceNonce(); jobs.push(() => readSlice(k, n1)) }
+    const rest = jobs.length ? await parallel(jobs) : []
+    const bad = rest.findIndex((r) => !r?.env)
+    if (bad >= 0) return { why: rest[bad]?.why || `slice ${bad + 1}: no answer` }
+    const envs = [head, ...rest].map((r) => r.env)
     const j = joinSlices(envs)
     if (!j.ok) { why = j.why; continue }
     const p = parseJson(j.text)

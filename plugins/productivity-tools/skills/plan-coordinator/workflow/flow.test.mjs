@@ -1661,3 +1661,60 @@ test('E127: --dirty gives the status stage on a git error and exits 2 on a bad l
     assert.match(r.stderr, /--dirty/);
   }
 }));
+
+// ---- E127 AC3: slices 1..n-1 of a signed read are read in one parallel() call
+const sliceIndex = (c) => Number(/ --slice (\d+) /.exec(c.cmd)?.[1] ?? -1);
+// The runner calls of the first signed read: every call before the first one that is not a read.
+const openingReads = (sim) => {
+  const runs = byAgent(sim, RUNNER);
+  const end = runs.findIndex((c) => !/ read /.test(c.cmd));
+  return end < 0 ? runs : runs.slice(0, end);
+};
+const stopAtImpl = { impl: () => ({ status: 'BLOCKED', summary: 'stop here: this test looks at the first read', checks: [] }) };
+
+test('E127 AC3: slice 0 is read alone and slices 1..n-1 of a big state in one parallel() call', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb, stopAtImpl);
+  await sim.go(launchArgs(sb));
+  const [head, ...rest] = openingReads(sim);
+  assert.ok(rest.length >= 2, `several slices: ${rest.length + 1}`);
+  assert.equal(head.o.label, 'read-slice0');
+  assert.equal(head.par, null, 'slice 0 is read outside parallel()');
+  assert.deepEqual(rest.map((c) => c.o.label), rest.map((c, i) => `read-slice${i + 1}`));
+  assert.ok(rest[0].par !== null && rest.every((c) => c.par === rest[0].par), 'slices 1..n-1 share one parallel() call');
+  assert.ok(rest.every((c) => head.seq < c.seq), 'slice 0 comes first');
+}, { plan: widePlan(40) }));
+
+test('E127 AC3: the nonces of slices 1..n-1 are taken in order of k before any of them runs', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb, stopAtImpl);
+  // a runtime that starts the jobs of a parallel() call in reverse order
+  const reversed = (fns) => sim.parallel(fns.slice().reverse()).then((r) => r.reverse());
+  await runWorkflow(launchArgs(sb), sim.agent, reversed, () => {}, () => {}, {});
+  const [, ...rest] = openingReads(sim);
+  assert.ok(rest.length >= 2 && sliceIndex(rest[0]) === rest.length, 'the last slice started first');
+  const seqs = rest.slice().sort((a, b) => sliceIndex(a) - sliceIndex(b)).map((c) => Number(/ --nonce '[0-9a-f]+-(\d+)' /.exec(c.cmd)[1]));
+  assert.deepEqual(seqs, seqs.map((_, i) => seqs[0] + i));
+}, { plan: widePlan(40) }));
+
+test('E127 AC3: with several slices failing, the read gives the reason of the lowest one after all were read', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb, { runner: (rec) => {
+    if (!/ read /.test(rec.cmd)) return undefined;
+    if (sliceIndex(rec) === 1) return { exit: 0, stdout: 'no json here' };
+    return sliceIndex(rec) === 2 ? { exit: 0, stdout: null } : undefined;
+  } });
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'error', JSON.stringify(r));
+  assert.match(JSON.stringify(r), /the slice is not an object/);
+  assert.doesNotMatch(JSON.stringify(r), /returned no output/);
+  const got = labels(byAgent(sim, RUNNER));
+  const total = JSON.parse(execLine(sb, byAgent(sim, RUNNER)[0].cmd).stdout).slices;
+  assert.equal(got.length, total + 4, 'every slice once and two retries of each bad one, in one round');
+  for (const k of [1, 2]) assert.ok(got.includes(`read-slice${k}-retry3`));
+}, { plan: widePlan(40) }));
+
+test('E127 AC3: a slice job that parallel() returns as null fails the read as "no answer"', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb, stopAtImpl);
+  const lossy = (fns) => sim.parallel(fns).then((r) => r.map((x, i) => (i === 1 ? null : x)));
+  const r = await runWorkflow(launchArgs(sb), sim.agent, lossy, () => {}, () => {}, {});
+  assert.equal(r.status, 'error', JSON.stringify(r));
+  assert.match(JSON.stringify(r), /slice 2: no answer/);
+}, { plan: widePlan(40) }));
