@@ -1,6 +1,6 @@
 # Plano E123 -- Evidência externa obsoleta para cedo
 
-Spec: `spec.md` desta pasta. Base: `release/pos-2.10.4` (`d1b7f419`, já com E122, E127 e E129). Execução no worktree `/home/odecio/projects/claude-play-wt/E123`, branch `feat/pos-2-10-4-E123`, modo Agent: um implementador por tarefa com prova vermelha antes e verde depois, revisão por tarefa (card Pesado) e revisão final. Os caminhos abaixo são relativos a `plugins/productivity-tools/`; `workflow/` é `skills/roadmap-release/workflow/`.
+Spec: `spec.md` desta pasta. Base: `release/pos-2.10.4` (`d1b7f419`, já com E122, E127 e E129). Execução no worktree `../claude-play-wt/E123`, branch `feat/pos-2-10-4-E123`, modo Agent: um implementador por tarefa com prova vermelha antes e verde depois, revisão por tarefa (card Pesado) e revisão final. Os caminhos abaixo são relativos a `plugins/productivity-tools/`; `workflow/` é `skills/roadmap-release/workflow/`.
 
 As âncoras da spec são anteriores ao E129. As atuais:
 
