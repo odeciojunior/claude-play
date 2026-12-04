@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E120 | Level: Heavy (workflow, 5 tarefas) | `e4876d4c` |
+| 2026-12-04 | E120 | Plano revisado (opus): aprovado com 4 ajustes menores, aplicados | `e4876d4c` |
 | 2026-12-04 | E120 | Spec aprovada pelo delegado com 3 ajustes; preflight-early segue em serie (R1) | `d514ab70` |
 | 2026-12-04 | E119 | coberta pelo nao fazer agora e pela DEC-015 | `DEC-015` |
 | 2026-12-04 | E119 | Ressalva para o E121: run-batch recusa plugin sem release-specplan.js em todo estagio que confere bracos | `418259f2` |
