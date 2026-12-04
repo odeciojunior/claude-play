@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Preflight for the roadmap-release skill: validates (or derives) release.config.json
-// and checks permission rules. The only thing it writes is the permission declaration (--declare-permissions),
-// in the git common dir (--forget-permissions removes it); it never writes a setting or a file of the repository.
-import { readFileSync, existsSync, readdirSync, statSync, lstatSync, writeFileSync, renameSync, rmSync, unlinkSync } from 'node:fs';
+// and checks permission rules. It writes only two things: the permission declaration (--declare-permissions),
+// in the git common dir (--forget-permissions removes it), and rerere.enabled in the repository config (recheck).
+// It never writes a Claude setting or a file of the working tree.
+import { readFileSync, existsSync, readdirSync, statSync, lstatSync, writeFileSync, renameSync, rmSync, unlinkSync, realpathSync } from 'node:fs';
 import { join, resolve, isAbsolute, relative, sep, dirname, posix, win32 } from 'node:path';
 import { homedir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -1162,10 +1163,71 @@ function discoverCli(argv) {
   return out({ tool: 'release-discovery', nonce: opts.nonce, digest: fnv1a(JSON.stringify(canon({ nonce: opts.nonce, data }))), data }, 0);
 }
 
+// recheck --repo <repo> --worktree <wt> --branch <name> --expect <sha>
+// Says whether a gate measure taken at --expect still holds, in place of the full preflight. ok only when nothing refuses;
+// why names the first refusal. Exit 0 when measured, 1 when the head or the status cannot be read.
+const RECHECK_USAGE = 'node preflight.mjs recheck --repo <repo> --worktree <wt> --branch <name> --expect <sha>';
+function recheckCli(argv) {
+  const opts = {};
+  for (let i = 0; i < argv.length; i += 2) {
+    if (!/^--(repo|worktree|branch|expect)$/.test(argv[i]) || !argv[i + 1]) { opts.bad = true; break; }
+    opts[argv[i].slice(2)] = argv[i + 1];
+  }
+  if (opts.bad || !opts.repo || !opts.worktree || !opts.branch || !opts.expect) {
+    process.exitCode = 2;
+    return console.error(`usage: ${RECHECK_USAGE}`);
+  }
+  // As in declarationPlace: the folders given alone decide what is measured.
+  const env = { ...process.env };
+  for (const key of ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[key];
+  const run = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  // The real paths of what rev-parse answers for dir, or null when git or a path fails.
+  const realPlaces = (dir, ...asked) => {
+    const r = run(dir, 'rev-parse', '--path-format=absolute', ...asked);
+    if (r.status !== 0) return null;
+    try { return r.stdout.replace(/\n$/, '').split('\n').map((p) => realpathSync.native(p)); } catch { return null; }
+  };
+  const isWorktreeTop = () => {
+    const wt = realPlaces(opts.worktree, '--git-common-dir', '--show-toplevel');
+    const repo = realPlaces(opts.repo, '--git-common-dir');
+    return wt !== null && repo !== null && wt[0] === repo[0] && wt[1] === realpathSync.native(opts.worktree);
+  };
+  const out = ({ ok = false, targetHead = '', clean = false, merging = false, why = '' }, code = 0) => {
+    process.exitCode = code;
+    process.stdout.write(`${JSON.stringify({ tool: 'release-preflight', command: 'recheck', ok, targetHead, clean, merging, why })}\n`);
+  };
+  // The first step of the preflight this recheck stands for.
+  const rerere = run(opts.repo, 'config', 'rerere.enabled', 'true').status === 0;
+  const head = run(opts.worktree, 'rev-parse', 'HEAD');
+  if (head.status !== 0) return out({ why: 'git rev-parse HEAD failed' }, 1);
+  const targetHead = head.stdout.trim();
+  const top = isWorktreeTop();
+  // Fails on a detached head, and so during a rebase. The full name, since --short changes when a tag shares it.
+  const ref = run(opts.worktree, 'symbolic-ref', '-q', 'HEAD');
+  // Explicit, so that no configuration hides an untracked file or a dirty submodule.
+  const status = run(opts.worktree, 'status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none');
+  if (status.status !== 0) return out({ targetHead, why: 'git status --porcelain failed' }, 1);
+  const clean = status.stdout === '';
+  // Only the exit 1 of --verify says there is no MERGE_HEAD.
+  const merging = run(opts.worktree, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').status !== 1;
+  const branch = ref.status === 0 ? ref.stdout.trim().replace(/^refs\/heads\//, '') : null;
+  const why = [
+    [!rerere, 'cannot set rerere.enabled'],
+    [!top, `${opts.worktree} is not the top of a worktree of ${opts.repo}`],
+    [targetHead !== opts.expect, `HEAD is ${targetHead}, expected ${opts.expect}`],
+    [branch === null, 'detached HEAD'],
+    [branch !== opts.branch, `branch is ${branch}, expected ${opts.branch}`],
+    [!clean, 'worktree not clean'],
+    [merging, 'merge in progress'],
+  ].find(([refused]) => refused)?.[1] ?? '';
+  return out({ ok: why === '', targetHead, clean, merging, why });
+}
+
 // The options of the list of authorizations: the last three mean nothing without the first.
 const LIST_FLAGS = ['--authorize-external', '--deliverable', '--plan-ref', '--branch-prefix'];
 const USAGE = 'usage: node preflight.mjs <roadmap-folder> [--ref <target-branch>] [--base <base-branch>] [--declare-permissions "<text>"] [--forget-permissions] [--wt-root <path>]\n'
-  + '   or: node preflight.mjs <roadmap-folder> --authorize-external <json list> --deliverable <E>[,<E>...] [--plan-ref <rev>] [--branch-prefix <p>] [--ref <target-branch>]';
+  + '   or: node preflight.mjs <roadmap-folder> --authorize-external <json list> --deliverable <E>[,<E>...] [--plan-ref <rev>] [--branch-prefix <p>] [--ref <target-branch>]\n'
+  + `   or: ${RECHECK_USAGE}`;
 const flagValue = (v) => (v === undefined || v.startsWith('--') ? null : v);
 
 // args = what is left of the command line; flags = the list options given, each with its value or null.
@@ -1187,6 +1249,7 @@ async function authorizationsCli({ args, flags, ref, refMissing, declaring }) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv[2] === 'discover') discoverCli(process.argv.slice(3));
+else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv[2] === 'recheck') recheckCli(process.argv.slice(3));
 else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   // Read before anything is taken out: a flag swallowed as the value of another one still asked for the list.

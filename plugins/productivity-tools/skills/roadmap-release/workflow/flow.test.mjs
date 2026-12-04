@@ -11,7 +11,7 @@ import { commitTrailerOf } from '../scripts/preflight.mjs';
 import { canon, fnv1a, sliceEnvelopes, MAX_COPY_BYTES, utf8Length, commandDigest } from '../../../lib/plan-digest.mjs';
 import { truthDivergences, buildRead } from '../scripts/verify-run.mjs';
 import { gitBash } from '../../../scripts/git-bash.mjs';
-import { SRC, run, B1, B2, SB, GATES, gm, FULL, card, makeJournal, PURE_X, TOOL_PATH, specEmitOf, OLD_DEFAULT_PLAN, scoreFor, planLoadOf, np, specLoadOk, ruling, specWith, seenDecisions, SHQ_VALUE, SHQ_SKIP, shqValue, ratifiedDecisions, cliJson, verifyArg, promptCommands, plain, signedOut, groupStdout, checkStdout, reportOf, sliceStdout, readOf, readStdout, makeRecordMock, discStdout, nonceOf, discSlices, isDisc, CAP_LINE, unshq, captureLine, withCapture, LINE_CMD, exec, planEmitOf } from './fixtures/flow-exec.mjs';
+import { SRC, run, B1, B2, SB, GATES, gm, FULL, card, makeJournal, PURE_X, TOOL_PATH, specEmitOf, OLD_DEFAULT_PLAN, scoreFor, planLoadOf, np, specLoadOk, ruling, specWith, seenDecisions, SHQ_VALUE, SHQ_SKIP, shqValue, ratifiedDecisions, cliJson, verifyArg, promptCommands, plain, signedOut, groupStdout, checkStdout, reportOf, sliceStdout, readOf, readStdout, makeRecordMock, discStdout, nonceOf, discSlices, isDisc, CAP_LINE, unshq, captureLine, withCapture, LINE_CMD, recheckAnswer, loadAnswer, exec, planEmitOf } from './fixtures/flow-exec.mjs';
 
 // E41 B2 T2: the measure prompts hand the agent one capture line per gate, with a safe nonce and the command quoted for the shell.
 test('E41 B2 T2: a gate with a space in the name and a single quote in the command gets a capture line with a safe nonce and a shq command', async () => {
@@ -3536,12 +3536,12 @@ const ANTES = 39;
 test('E10 AC3: the happy path of a one-task deliverable makes ANTES - 1 calls, no git-truth, status write before read', async () => {
   const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   assert.equal(r.results[0].merged, true);
-  // E41 B2: + 1 for `E1:prune-evidence` (capture.mjs prune, once per merged deliverable, after the cleanup) and + 7 for the load commands run
-  // by capture.mjs: E1:spec-load1-emit/-head/-porcelain and E1:plan-load1-emit/-blob/-head/-porcelain (no slice on the happy path).
-  // E37 T5: + 1 for E1:spec-load1-blob (the spec blob measured at the load, B08).
+  // E41 B2: + 1 for `E1:prune-evidence` (capture.mjs prune, once per merged deliverable, after the cleanup).
+  // E125: the five commands of each load (check, emit, blob, head, porcelain) are one call of `<tool> load`, so the loads add nothing.
   // E99 (DEC-049): no E1:merge-reuse here, because the config of exec() declares an install and then the post-merge always measures.
-  assert.equal(labels.length, ANTES - 1 + 1 + 7 + 1);
-  for (const l of ['E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:prune-evidence']) assert.ok(labels.includes(l), l);
+  assert.equal(labels.length, ANTES - 1 + 1);
+  for (const l of ['E1:spec-load1', 'E1:plan-load1', 'E1:prune-evidence']) assert.ok(labels.includes(l), l);
+  assert.deepEqual(labels.filter((l) => /-(emit|blob|head|porcelain)$/.test(l)), []);
   assert.ok(!labels.includes('E1:merge-reuse'));
   assert.ok(!labels.includes('git-truth'));
   const w = labels.indexOf('E1:status-d');
@@ -4729,6 +4729,29 @@ test('a spec load with output that is not the spec/1 envelope is retried, and a 
   assert.ok(labels.includes('E1:plan'));
 });
 
+// E125: the shape check of the load refuses a signed capture line whose tail is not the load of the tool asked.
+const refusedSpecLoad = async (answer) => {
+  const over = (l, p) => (l === 'E1:spec-load1' ? answer(p) : undefined);
+  const { r, labels } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+  assert.ok(labels.includes('E1:spec-load2'), labels.join(' '));
+  assert.ok(labels.indexOf('E1:spec-load2') < labels.indexOf('E1:spec-commit'), labels.join(' '));
+  assert.equal(r.results[0].merged, true);
+};
+const goodSpecLoad = () => specLoadOk('E1', { acceptance: [{ id: 'AC1', text: 'works' }] });
+
+test('E125: a spec load answered with the load of another tool is refused and loaded again', async () => {
+  await refusedSpecLoad((p) => loadAnswer(p, 'E1:plan-load1', goodSpecLoad()));
+});
+
+test('E125: a spec load without porcelain in its output is refused and loaded again', async () => {
+  await refusedSpecLoad((p) => {
+    const { digest, ...line } = JSON.parse(loadAnswer(p, 'E1:spec-load1', goodSpecLoad()).stdout);
+    const { porcelain, ...load } = JSON.parse(line.tail);
+    const tail = JSON.stringify(load);
+    return { exit: 0, stdout: signedOut({ ...line, tail, bytes: Buffer.byteLength(tail), sha256: createHash('sha256').update(tail, 'utf8').digest('hex') }) };
+  });
+});
+
 test('a failed spec check is a critical issue of the review, fixed by the corrector, and the load runs again', async () => {
   let n = 0;
   const bad = (l) => (/:spec-load\d$/.test(l) && n++ === 0 ? { checkExit: 1, checkStdout: '{"errors":[{"code":"schema"}]}', emitExit: 1, emitStdout: '' } : undefined);
@@ -5215,7 +5238,7 @@ test('frozen tasks: the previous plan is loaded with --no-spec, the new plan wit
     over: both(planSetup({ taskCommits: 1, committedTasks: [1], nativeSpec: true, nativePlan: true }), (l) => (l === 'E1:plan-load1' ? planLoadOf(P0, 'E1') : undefined)) });
   const loads = calls.filter((c) => c.label === 'E1:plan-load1')
   assert.ok(loads.length >= 2)
-  const check = (flag) => new RegExp(`plan-tool\\.mjs'? '?check'? ${SHQ_SKIP} '?${flag}'?(?!\\S)`)
+  const check = (flag) => new RegExp(`plan-tool\\.mjs'? '?load'? ${SHQ_SKIP} '?${flag}'?(?!\\S)`)
   assert.match(loads[0].prompt, check('--no-spec'))
   const runLine = /^.*capture\.mjs" run .*$/m.exec(loads[0].prompt)
   assert.ok(runLine, 'the load prompt has its capture run line')
@@ -5639,9 +5662,10 @@ test('E37 T5 (b): the blob of the load equal to the record skips the spec review
   const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: noteArgs, over: both(sameHeadCommit, specBlobIs(SB), recordedSetup(RUN_REC)) });
   assert.ok(!x.labels.includes('E1:spec-review1'), x.labels.join(' '));
   assert.ok(x.r.results[0].concerns.some((c) => /spec review skipped/.test(c)));
-  const blob = x.calls.find((c) => c.label === 'E1:spec-load1-blob');
-  assert.ok(blob && blob.prompt.includes('rev-parse') && blob.prompt.includes('HEAD:docs/plans/x-E1/spec.md'), blob && blob.prompt);
-  assert.ok(x.labels.indexOf('E1:spec-load1-blob') < x.labels.indexOf('E1:spec-load1-head'));
+  // E125: the blob is measured by the load of the tool itself, in the worktree.
+  const load = x.calls.find((c) => c.label === 'E1:spec-load1');
+  assert.ok(load && ['spec-tool.mjs', ' load ', '--worktree'].every((s) => load.prompt.includes(s)), load && load.prompt);
+  assert.match(load.prompt, /spec-tool\.mjs load \S*\/docs\/plans\/x-E1\/spec\.md .*--worktree /);
   // a blob that is not a hash is no blob: the review runs
   const junk = await exec({ cards: [card('E1')], deliverables: ['E1'], args: noteArgs, over: both(sameHeadCommit, specBlobIs('fatal: bad revision'), recordedSetup(RUN_REC)) });
   assert.ok(junk.labels.includes('E1:spec-review1'), junk.labels.join(' '));
@@ -6608,8 +6632,12 @@ test('E37 T7: a discovery refused by the script is one call, and no -retry2', as
   assert.deepEqual(x.labels.filter((l) => /^discovery/.test(l)), ['discovery']);
 });
 
+// A check output above the copy limit that is valid JSON (the load carries check.out as an object): the load comes back in slices.
+const BIG_CHECK = JSON.stringify({ tool: 'spec-tool', errors: [], warnings: Array.from({ length: 100 }, (_, i) => `warning ${i}: ${'w'.repeat(60)}`), summary: { exitCode: 0 } });
+
 test('E37 T7: a load slice refused by capture is one call, and no -retry2', async () => {
-  const big = (l) => (l === 'E1:spec-load1' ? { checkExit: 0, checkStdout: 'x\n'.repeat(MAX_COPY_BYTES), emitExit: 0, emitStdout: '', head: 'a1', clean: true } : undefined);
+  assert.ok(BIG_CHECK.length > MAX_COPY_BYTES);
+  const big = (l) => (l === 'E1:spec-load1' ? { checkExit: 0, checkStdout: BIG_CHECK, emitExit: 0, emitStdout: '', head: 'a1', clean: true } : undefined);
   const s = [];
   const journal = { call: (p, o, live) => { if (/^E1:spec-load1-slice\d+/.test(o.label)) { s.push(o.label); return { exit: 1, stdout: JSON.stringify({ tool: 'capture', error: 'bad slice' }) }; } return live(); } };
   await exec({ cards: [card('E1')], deliverables: ['E1'], over: big, journal });
@@ -7349,7 +7377,7 @@ test('E88 AC2: the report sentence about merge and push follows the roadmap deci
 
 // E49: with an explicit target and args.repo, a run measures the gates (preflight-early) before the discovery.
 // The answer of preflight-early: the fields of the measure at the top level, so withCapture builds the capture lines.
-const earlyOf = (measure, dir = '/wt/_integracao') => ({ skipped: false, integrationWorktree: dir, ...measure });
+const earlyOf = (measure, dir = '/wt/_integracao') => ({ skipped: false, integrationWorktree: dir, envFacts: 'bash 5; node 24', ...measure });
 // Runs E1 with args.repo (the target is the one of exec()); early is the preflight-early answer, or a function of its prompt.
 const earlyRun = ({ early = earlyOf(gm('abc1234')), also, args = {}, cards = [card('E1')], ...rest } = {}) => exec({ cards, deliverables: ['E1'], args: { repo: '/r', ...args },
   over: (l, p, o) => (l === 'preflight-early' ? (typeof early === 'function' ? early(p) : early) : also ? also(l, p, o) : undefined), ...rest });
@@ -7415,7 +7443,7 @@ test('E102 AC1: a recorded baseline of the same commit and gates is used instead
   assert.ok(setup.includes('unit: '), setup.slice(0, 200));
   const pre = callOf(x.calls, 'preflight').prompt;
   assert.ok(pre.includes('run-record.mjs" baseline'));
-  assert.ok(!pre.includes('(skip: the gates were measured before the discovery)'));
+  assert.ok(!x.labels.includes('preflight-recheck'));
 });
 
 test('E102 AC1: the prep the workflow writes is accepted back by the preflight', async () => {
@@ -7455,7 +7483,7 @@ test('E129 AC1: the stop writes the prep the early measure of the resume reads',
   assert.ok(early.includes(query), early);
   const pre = callOf(x.calls, 'preflight').prompt;
   assert.ok(pre.includes('run-record.mjs" baseline'));
-  assert.ok(!pre.includes('(skip: the gates were measured before the discovery)'));
+  assert.ok(!x.labels.includes('preflight-recheck'));
   assert.deepEqual(x.labels.slice(0, 3), ['preflight-early', 'discovery', 'preflight']);
   assert.deepEqual(x.labels.filter((l) => l.startsWith('preflight:reread-g')), []);
   assert.deepEqual(preflightActions(x.r), []);
@@ -7494,9 +7522,12 @@ const resumeOver = async (payload, tip) => {
     answers.push(fits ? { skipped: true } : earlyOf(gm(tip)));
     return answers.at(-1);
   };
-  const pre = (l) => (l === 'preflight' ? { ...recordedPre(JSON.stringify(payload))(l), targetHead: FULL(tip) } : undefined);
+  const pre = (l, p) => {
+    if (l === 'preflight-recheck') return recheckAnswer(p, { tip: FULL(tip) });
+    return l === 'preflight' ? { ...recordedPre(JSON.stringify(payload))(l), targetHead: FULL(tip) } : undefined;
+  };
   const x = await earlyRun({ early, also: both(recordedSetup(RUN_REC), pre) });
-  return { x, answers, early: callOf(x.calls, 'preflight-early').prompt, pre: callOf(x.calls, 'preflight').prompt };
+  return { x, answers, early: callOf(x.calls, 'preflight-early').prompt, pre: callOf(x.calls, 'preflight')?.prompt };
 };
 const stopPrep = async () => prepOf(callOf((await earlyRun({ also: fullHeadReread() })).calls, 'E1:progress').prompt);
 
@@ -7514,15 +7545,15 @@ test('E129 AC2: a prep of the stop that does not fit leaves the resume measuring
     const r = await resumeOver(payload, tip);
     assert.ok(r.early.includes(query), `${name}: ${r.early}`);
     assert.deepEqual(r.answers, [earlyOf(gm(tip))], name);
-    assert.ok(r.pre.includes('(skip: the gates were measured before the discovery)'), name);
-    assert.ok(!r.pre.includes('run-record.mjs" baseline'), name);
+    assert.ok(callOf(r.x.calls, 'preflight-recheck'), name);
+    assert.equal(r.pre, undefined, name);
     assert.deepEqual(preflightActions(r.x.r), [], name);
   }
   // control: the intact payload on its own tip is accepted, so the helper does not refuse everything
   const ok = await resumeOver(prep, 'abc1234');
   assert.ok(ok.early.includes(query), ok.early);
   assert.deepEqual(ok.answers, [{ skipped: true }]);
-  assert.ok(!ok.pre.includes('(skip: the gates were measured before the discovery)'));
+  assert.equal(callOf(ok.x.calls, 'preflight-recheck'), undefined);
   assert.ok(ok.pre.includes('run-record.mjs" baseline'));
 });
 
@@ -7549,24 +7580,23 @@ test('E49 AC1: with a valid early measure the preflight measures nothing and its
   assert.equal(invalidBaseline(x.r), undefined, JSON.stringify(x.r.operatorActions));
   assert.equal(x.r.results[0].merged, true);
   assert.deepEqual(rereads(x.calls), []);
-  const p = callOf(x.calls, 'preflight').prompt;
-  assert.deepEqual(capLines(p), []);
-  assert.ok(!p.includes('run-record.mjs" baseline'));
-  assert.ok(p.includes('(skip: the gates were measured before the discovery)'));
-  assert.doesNotMatch(/^Return ok.*$/m.exec(p)[0], /recorded|baseline/);
-  assert.deepEqual(x.labels.slice(0, 3), ['preflight-early', 'discovery', 'preflight']);
+  assert.ok(!x.labels.includes('preflight'), x.labels.join(' '));
+  assert.deepEqual(x.labels.slice(0, 3), ['preflight-early', 'discovery', 'preflight-recheck']);
   const prep = payloadOf(callOf(x.calls, 'E1:progress').prompt).prep;
   assert.equal(prep.baseline.headSha, FULL('abc1234')); // E86: lastGood, the head reread after the status record
   assert.equal(prep.targetHead, prep.baseline.headSha);
   assert.deepEqual(prep.baseline.gates.map((g) => [g.name, g.exit, g.total]), [['lint', 0, undefined], ['unit', 0, 10]]);
-  assert.ok(!('skipped' in prep.baseline) && !('integrationWorktree' in prep.baseline), JSON.stringify(prep.baseline));
+  assert.ok(!('skipped' in prep.baseline) && !('integrationWorktree' in prep.baseline) && !('envFacts' in prep.baseline), JSON.stringify(prep.baseline));
 });
 
+// E125: the recheck refuses a moved target, and a full preflight that answers with a baseline of another commit still stops.
+const staleFull = (l) => (l === 'preflight' ? preflightOf(gm('fff0001')) : undefined);
+
 test('E49 AC1: a target that moved after the early measure stops after the discovery', async () => {
-  const x = await earlyRun({ early: earlyOf(gm('fff0001')) });
+  const x = await earlyRun({ early: earlyOf(gm('fff0001')), also: staleFull });
   assert.equal(x.r.status, 'needs-operator');
   assert.match(invalidBaseline(x.r).what, /measured at commit/);
-  assert.ok(x.labels.includes('discovery') && x.labels.includes('preflight'), x.labels.join(' '));
+  assert.ok(x.labels.includes('discovery') && x.labels.includes('preflight-recheck') && x.labels.includes('preflight'), x.labels.join(' '));
 });
 
 test('E49 AC1: a target given only by config.releaseBranch is measured early', async () => {
@@ -7577,7 +7607,7 @@ test('E49 AC1: a target given only by config.releaseBranch is measured early', a
 
 test('E49 AC1: a red early baseline does not stop before the discovery', async () => {
   const x = await earlyRun({ early: earlyOf(redLint()) });
-  assert.ok(x.labels.includes('discovery') && x.labels.includes('preflight'), x.labels.join(' '));
+  assert.ok(x.labels.includes('discovery') && x.labels.includes('preflight-recheck') && !x.labels.includes('preflight'), x.labels.join(' '));
   assert.ok(x.r.operatorActions.some((o) => o.kind === 'preflight:red-baseline'), JSON.stringify(x.r.operatorActions));
   assert.equal(invalidBaseline(x.r), undefined);
 });
@@ -7653,7 +7683,7 @@ test('E88 C5: with another target the early stop gives only the conditional noti
 });
 
 test('E88 C5: the stop after the discovery has no checkout notice', async () => {
-  const x = await earlyRun({ early: earlyOf(gm('fff0001')) });
+  const x = await earlyRun({ early: earlyOf(gm('fff0001')), also: staleFull });
   assert.equal(invalidBaseline(x.r).doNow, 'Check the integration worktree and the gate commands, then run again');
 });
 
@@ -8181,9 +8211,7 @@ test('E91 AC8: a review log that was not written is an operator action, besides 
 // ---- E119 T1: parity of the happy path and of the resume, recorded over the whole parent before spec and plan leave it (REQ-065, REQ-066)
 const E119_HAPPY = [
   ['discovery', 'haiku', 'low'], ['preflight', 'sonnet', 'medium'], ['E1:setup', 'haiku', 'low'], ['E1:spec', null, null], ['E1:spec-load1', 'haiku', 'low'],
-  ['E1:spec-load1-emit', 'haiku', 'low'], ['E1:spec-load1-blob', 'haiku', 'low'], ['E1:spec-load1-head', 'haiku', 'low'], ['E1:spec-load1-porcelain', 'haiku', 'low'],
-  ['E1:spec-commit', 'haiku', 'low'], ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'], ['E1:plan-load1-emit', 'haiku', 'low'],
-  ['E1:plan-load1-blob', 'haiku', 'low'], ['E1:plan-load1-head', 'haiku', 'low'], ['E1:plan-load1-porcelain', 'haiku', 'low'], ['E1:plan-commit', 'haiku', 'low'],
+  ['E1:spec-commit', 'haiku', 'low'], ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'], ['E1:plan-commit', 'haiku', 'low'],
   ['E1:plan-review1', 'opus', 'medium'], ['E1:status-d', 'haiku', 'low'], ['E1:status-d-read', 'haiku', 'low'], ['E1:progress', 'haiku', 'low'], ['E1:t1:impl', 'sonnet', 'medium'],
   ['E1:t1:spec1', 'opus', 'medium'], ['E1:t1:quality1', 'opus', 'medium'], ['E1:sync', 'sonnet', 'medium'], ['E1:test-integrity', 'haiku', 'low'], ['E1:final-1-r1', 'opus', 'high'],
   ['E1:gates1-1', 'sonnet', 'medium'], ['E1:gates1-2', 'sonnet', 'medium'], ['E1:evidence1', 'sonnet', 'medium'], ['E1:review-log', 'sonnet', 'medium'], ['E1:pre-merge', 'haiku', 'low'],
@@ -8209,8 +8237,7 @@ const e119Resume = async (killAt, arrange) => {
 };
 
 const E119_A_CACHED = [
-  'discovery', 'preflight', 'E1:setup', 'E1:spec-load1', 'E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-review1', 'E1:plan-load1',
-  'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:progress', 'E1:resume-review-log',
+  'discovery', 'preflight', 'E1:setup', 'E1:spec-load1', 'E1:spec-review1', 'E1:plan-load1', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:progress', 'E1:resume-review-log',
 ];
 const E119_A_LIVE = [
   'E1:t1:impl', 'E1:t1:spec1', 'E1:t1:quality1', 'E1:sync', 'E1:test-integrity', 'E1:final-1-r1', 'E1:gates1-1', 'E1:gates1-2', 'E1:evidence1', 'E1:review-log', 'E1:pre-merge', 'E1:resync',
@@ -8250,10 +8277,8 @@ const E119_B_ACTIONS = [
     resumeWith: null },
 ];
 const E119_B_CACHED = [
-  'discovery', 'preflight', 'E1:setup', 'E1:spec', 'E1:spec-load1', 'E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-commit',
-  'E1:spec-review1', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit',
-  'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head',
-  'E1:plan-load1-porcelain',
+  'discovery', 'preflight', 'E1:setup', 'E1:spec', 'E1:spec-load1', 'E1:spec-commit',
+  'E1:spec-review1', 'E1:plan-load1', 'E1:plan', 'E1:plan-load1', 'E1:plan', 'E1:plan-load1',
 ];
 const E119_B_LIVE = [
   'E1:plan-commit', 'E1:review-log-failed', 'E1:status-blocked', 'E1:status-blocked-read', 'report',
@@ -8287,7 +8312,7 @@ const e120Arrange = () => ({
   deliverables: ['E1'],
   over: (l, p) => {
     if (isStatusRead(l)) return { exit: 0, stdout: readStdout(p, E120_READ()) };
-    if (l === 'E1:spec-load1') return { ...specLoadOk('E1', { acceptance: [{ id: 'AC1', text: 'works' }] }), checkStdout: 'x\n'.repeat(MAX_COPY_BYTES) };
+    if (l === 'E1:spec-load1') return { ...specLoadOk('E1', { acceptance: [{ id: 'AC1', text: 'works' }] }), checkStdout: BIG_CHECK };
     return undefined;
   },
 });
@@ -8298,9 +8323,8 @@ const E120_HAPPY = [
   ['discovery', 'haiku', 'low'], ['discovery-slice1', 'haiku', 'low'], ['discovery-slice2', 'haiku', 'low'], ['discovery-slice3', 'haiku', 'low'], ['discovery-slice4', 'haiku', 'low'],
   ['discovery-slice5', 'haiku', 'low'], ['preflight', 'sonnet', 'medium'], ['E1:setup', 'haiku', 'low'], ['E1:spec', null, null], ['E1:spec-load1', 'haiku', 'low'],
   ['E1:spec-load1-slice0', 'haiku', 'low'], ['E1:spec-load1-slice1', 'haiku', 'low'], ['E1:spec-load1-slice2', 'haiku', 'low'], ['E1:spec-load1-slice3', 'haiku', 'low'],
-  ['E1:spec-load1-emit', 'haiku', 'low'], ['E1:spec-load1-blob', 'haiku', 'low'], ['E1:spec-load1-head', 'haiku', 'low'], ['E1:spec-load1-porcelain', 'haiku', 'low'], ['E1:spec-commit', 'haiku', 'low'],
-  ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'], ['E1:plan-load1-emit', 'haiku', 'low'], ['E1:plan-load1-blob', 'haiku', 'low'],
-  ['E1:plan-load1-head', 'haiku', 'low'], ['E1:plan-load1-porcelain', 'haiku', 'low'], ['E1:plan-commit', 'haiku', 'low'], ['E1:plan-review1', 'opus', 'medium'], ['E1:status-d', 'haiku', 'low'],
+  ['E1:spec-commit', 'haiku', 'low'], ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'],
+  ['E1:plan-commit', 'haiku', 'low'], ['E1:plan-review1', 'opus', 'medium'], ['E1:status-d', 'haiku', 'low'],
   ['E1:status-d-read', 'haiku', 'low'], ['E1:status-d-read-slice1', 'haiku', 'low'], ['E1:status-d-read-slice2', 'haiku', 'low'], ['E1:progress', 'haiku', 'low'], ['E1:t1:impl', 'sonnet', 'medium'],
   ['E1:t1:spec1', 'opus', 'medium'], ['E1:t1:quality1', 'opus', 'medium'], ['E1:sync', 'sonnet', 'medium'], ['E1:test-integrity', 'haiku', 'low'], ['E1:final-1-r1', 'opus', 'high'],
   ['E1:gates1-1', 'sonnet', 'medium'], ['E1:gates1-2', 'sonnet', 'medium'], ['E1:evidence1', 'sonnet', 'medium'], ['E1:review-log', 'sonnet', 'medium'], ['E1:pre-merge', 'haiku', 'low'],
@@ -8309,7 +8333,9 @@ const E120_HAPPY = [
   ['E1:docs-read1', 'haiku', 'low'], ['E1:cleanup', 'haiku', 'low'], ['E1:prune-evidence', 'haiku', 'low'], ['report', 'sonnet', 'medium'],
 ];
 // sha256 of the prompts of the calls of the three sliced reads, in call order: it fixes their commands and nonces. A change of those commands records it again.
-const E120_PROMPTS = '38d36dfabe18bc5c26d445a11a4042a5395e3d60cfd5b55cb70e6fc035db1bda';
+// E125 recorded it, and the spec-load1 labels of E120_HAPPY and E120_CACHED, again: each load attempt is one `<tool> load` command, and the slices are
+// now of the one load JSON (check and emit together), which has another size than the old check output.
+const E120_PROMPTS = 'cd350d521f976d0e0a5c305f6e2b68f553b05861fac72aef391c40875b3cb30c';
 
 test('E120 T1: paridade das leituras de varias fatias', async () => {
   const { r, calls, labels } = await exec(e120Arrange());
@@ -8323,9 +8349,8 @@ test('E120 T1: paridade das leituras de varias fatias', async () => {
 
 const E120_CACHED = [
   'discovery', 'discovery-slice1', 'discovery-slice2', 'discovery-slice3', 'discovery-slice4', 'discovery-slice5', 'preflight', 'E1:setup',
-  'E1:spec', 'E1:spec-load1', 'E1:spec-load1-slice0', 'E1:spec-load1-slice1', 'E1:spec-load1-slice2', 'E1:spec-load1-slice3', 'E1:spec-load1-emit', 'E1:spec-load1-blob',
-  'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-commit', 'E1:spec-review1', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob',
-  'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan-commit', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:status-d-read-slice1', 'E1:status-d-read-slice2',
+  'E1:spec', 'E1:spec-load1', 'E1:spec-load1-slice0', 'E1:spec-load1-slice1', 'E1:spec-load1-slice2', 'E1:spec-load1-slice3',
+  'E1:spec-commit', 'E1:spec-review1', 'E1:plan', 'E1:plan-load1', 'E1:plan-commit', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:status-d-read-slice1', 'E1:status-d-read-slice2',
   'E1:progress',
 ];
 const E120_LIVE = [
@@ -8355,6 +8380,169 @@ test('E120 T2: o executor simulado conta latencias em serie', async () => {
   assert.deepEqual(x.ticks.filter((t) => /^discovery/.test(t.label)).map((t) => t.label), ['discovery']);
   const plain = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   assert.ok(!('ticks' in plain), 'without the option nothing changes');
+});
+
+// ---- E125: one call per load attempt (the five commands of the old load are `<tool> load`)
+const E125_MAX_TICKS = 48;
+
+test('E125 AC1: o caminho feliz de 5 tarefas faz 51 chamadas e corta as latências', async () => {
+  const five = { ...OLD_DEFAULT_PLAN, tasks: [1, 2, 3, 4, 5].map((n) => ({ n, title: `t${n}`, tier: 'sonnet', external: false })) };
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'E1:plan' ? five : undefined), latency: true });
+  assert.equal(x.r.results[0].merged, true);
+  assert.equal(x.r.results[0].tasks, 5);
+  assert.equal(x.calls.length, 51, x.labels.join(' '));
+  assert.deepEqual(x.labels.filter((l) => /-(emit|blob|head|porcelain)/.test(l)), []);
+  const ticks = new Set(x.ticks.map((t) => t.tick)).size;
+  assert.ok(ticks <= E125_MAX_TICKS, `${ticks} latencies in series`);
+});
+
+// ---- E125: an accepted early measure is rechecked by script in place of the preflight
+const ENV_FACTS_TEXT = 'envFacts (short, factual): available shells, presence and version of the tools the gates need, measured peculiarities (e.g. CRLF, scripts that require bash).';
+const rechecks = (x) => x.calls.filter((c) => c.label.startsWith('preflight-recheck'));
+const onRecheck = (answer) => (l, p) => (l.startsWith('preflight-recheck') ? answer(p) : undefined);
+// The [nonce without the run tag, task] of each capture line of the preflight prompt.
+const preflightCaptures = (x) => capLines(callOf(x.calls, 'preflight').prompt).map((l) => [l[1].replace(/^[^:]+:/, ''), l[2]]);
+const capturesOf = (label) => GATES.map((g, i) => [`${label}:g${i}`, `${label}-gates`]);
+const measuredInFull = (x, name) => {
+  assert.deepEqual(preflightCaptures(x), capturesOf('preflight-full'), name);
+  assert.equal(x.r.results[0].merged, true, `${name}: ${JSON.stringify(x.r.operatorActions)}`);
+};
+
+test('E125 AC3: medida antecipada aceita com envFacts troca o preflight por preflight-recheck', async () => {
+  const x = await earlyRun();
+  assert.equal(x.r.results[0].merged, true, JSON.stringify(x.r.operatorActions));
+  assert.deepEqual(x.labels.slice(0, 3), ['preflight-early', 'discovery', 'preflight-recheck']);
+  assert.ok(!x.labels.includes('preflight'), x.labels.join(' '));
+  assert.deepEqual(rechecks(x).map((c) => c.label), ['preflight-recheck']);
+  assert.deepEqual(rereads(x.calls), []);
+  const early = callOf(x.calls, 'preflight-early');
+  assert.ok(early.prompt.includes(`\n4. ${ENV_FACTS_TEXT}\nReturn skipped=false, integrationWorktree, headSha, clean, gates, envFacts.\n`), early.prompt);
+  assert.deepEqual(early.opts.schema.properties.envFacts, { type: 'string' });
+  const c = rechecks(x)[0];
+  assert.deepEqual({ agentType: c.opts.agentType, phase: c.opts.phase, model: c.opts.model, effort: c.opts.effort }, { agentType: 'productivity-tools:script-runner', phase: 'Preflight', model: 'haiku', effort: 'low' });
+  assert.deepEqual(c.opts.schema.required, ['exit', 'stdout']);
+  // the whole command, with --expect at the head of the early measure; nothing between it and the one-command rule
+  const cmd = `node "/p/productivity-tools/scripts/capture.mjs" run --nonce ${fnv1a('pf-test')}:recheck1 --task preflight-recheck --cwd /wt/_integracao -- node /p/productivity-tools/skills/roadmap-release/scripts/preflight.mjs recheck --repo /r --worktree /wt/_integracao --branch integracao/x --expect ${FULL('abc1234')}`;
+  assert.ok(c.prompt.includes(`:\n${cmd}\nOne command per call;`), c.prompt);
+  const impl = callOf(x.calls, 'E1:t1:impl').prompt;
+  assert.ok(impl.includes('ENVIRONMENT MEASURED IN THE PREFLIGHT: bash 5; node 24\n'), impl);
+  const plain = await exec({ cards: [card('E1')], deliverables: ['E1'] });
+  assert.ok(callOf(plain.calls, 'preflight').prompt.includes(`\n5. ${ENV_FACTS_TEXT}\n`));
+});
+
+test('E125 AC3: recheck com outra cabeça descarta a medida antecipada e o preflight mede com nonces preflight-full', async () => {
+  // the early measure is of fff0001 and the simulated target is at abc1234, so the default recheck refuses it
+  const x = await earlyRun({ early: earlyOf(gm('fff0001', { total: 99 })) });
+  // a line that checks out ends the tries, although it says ok false
+  assert.deepEqual(x.labels.slice(0, 4), ['preflight-early', 'discovery', 'preflight-recheck', 'preflight']);
+  assert.deepEqual(rechecks(x).map((c) => c.label), ['preflight-recheck']);
+  measuredInFull(x, 'another head');
+  assert.ok(callOf(x.calls, 'preflight').prompt.includes('run-record.mjs" baseline'));
+  assert.ok(x.labels.includes('E1:setup'), x.labels.join(' '));
+  assert.ok(callOf(x.calls, 'E1:t1:impl').prompt.includes('ENVIRONMENT MEASURED IN THE PREFLIGHT: x\n'));
+  assert.equal(payloadOf(callOf(x.calls, 'E1:progress').prompt).prep.baseline.gates[1].total, 10);
+});
+
+test('E125 AC3 R6: medida antecipada sem envFacts roda o preflight', async () => {
+  const cases = [
+    ['absent', { ...gm('abc1234'), envFacts: undefined }],
+    ['empty', { ...gm('abc1234'), envFacts: '' }],
+    ['blank', { ...gm('abc1234'), envFacts: ' \n ' }],
+    ['not a string', { ...gm('abc1234'), envFacts: 7 }],
+    // refused as a whole: its gates are neither read back nor a stop
+    ['unreadable and without envFacts', { ...unreadable(gm('abc1234')), envFacts: '' }],
+  ];
+  for (const [name, measure] of cases) {
+    const x = await earlyRun({ early: earlyOf(measure) });
+    assert.deepEqual(rechecks(x), [], name);
+    assert.deepEqual(rereads(x.calls), [], name);
+    measuredInFull(x, name);
+  }
+});
+
+test('E125 C3: uma resposta antecipada fora da worktree própria não é conferida e o preflight mede com nonces preflight-full', async () => {
+  // the person's own checkout would pass the recheck, so the workflow never sends it there
+  const x = await earlyRun({ early: earlyOf(gm('abc1234'), '/r') });
+  assert.deepEqual(rechecks(x), []);
+  measuredInFull(x, 'outside the own worktree');
+  // without an answer of skipped false nothing changes: the nonces of the preflight stay
+  for (const [i, early] of [{ skipped: true }, null, {}].entries()) {
+    const y = await earlyRun({ early });
+    assert.deepEqual(rechecks(y), [], `case ${i}`);
+    assert.deepEqual(preflightCaptures(y), capturesOf('preflight'), `case ${i}`);
+  }
+});
+
+test('E125 C3: depois de recheck recusado, a linha de captura da medida antecipada copiada pelo preflight é recusada', async () => {
+  const cases = [
+    ['recheck refused', {}, ['preflight-recheck']],
+    ['no envFacts', { envFacts: '' }, []],
+  ];
+  for (const [name, over, checked] of cases) {
+    let copied;
+    const x = await earlyRun({
+      early: (p) => { const v = withCapture(p, earlyOf({ ...gm('abc1234'), ...over }), GATES); copied = v.gates; return v; },
+      also: (l, p) => {
+        if (l === 'preflight-recheck') return recheckAnswer(p, { tip: FULL('fff0001') });
+        return l === 'preflight' ? preflightOf({ ...gm('abc1234'), gates: copied }) : undefined;
+      },
+    });
+    assert.deepEqual(rechecks(x).map((c) => c.label), checked, name);
+    assert.equal(x.r.status, 'needs-operator', name);
+    assert.match(invalidBaseline(x.r).what, /the nonce of the output is not the one of this run, expected [^\s:]+:preflight-full:g0, got [^\s:]+:preflight:g0/, name);
+    assert.ok(!x.labels.some((l) => /^E1:/.test(l)), `${name}: ${x.labels.join(' ')}`);
+    const back = rereads(x.calls);
+    assert.deepEqual(back.map((c) => c.label), ['preflight:reread-g0', 'preflight:reread-g1'], name);
+    for (const [i, c] of back.entries()) {
+      assert.match(LINE_CMD.exec(c.prompt)[1], new RegExp(`:preflight-full:g${i}$`), name);
+      assert.equal(LINE_CMD.exec(c.prompt)[2], 'preflight-full-gates', name);
+    }
+  }
+});
+
+test('E125 C3: só uma cópia que não confere repete o preflight-recheck, e três cópias ruins levam ao preflight', async () => {
+  const flipped = (p) => {
+    const o = JSON.parse(recheckAnswer(p, { tip: FULL('fff0001') }).stdout);
+    return { exit: 0, stdout: JSON.stringify({ ...o, tail: o.tail.replace('"ok":false', '"ok":true') }) };
+  };
+  const cases = [
+    ['the line of the script without capture', (p) => ({ exit: 0, stdout: JSON.parse(recheckAnswer(p).stdout).tail })],
+    ['a line changed after it was signed', flipped],
+    ['the nonce of another call', (p) => recheckAnswer(p, { line: { nonce: `${fnv1a('pf-test')}:recheck0` } })],
+    ['the digest of another command', (p) => recheckAnswer(p, { line: { cmdDigest: 'ffffffff' } })],
+    ['no answer', () => null],
+  ];
+  const labels = ['preflight-recheck', 'preflight-recheck-retry2', 'preflight-recheck-retry3'];
+  for (const [name, answer] of cases) {
+    const x = await earlyRun({ also: onRecheck(answer) });
+    assert.deepEqual(rechecks(x).map((c) => c.label), labels, name);
+    assert.deepEqual(rechecks(x).map((c) => `${c.opts.agentType} ${c.opts.model}/${c.opts.effort}`), ['haiku/low', 'haiku/low', 'sonnet/medium'].map((m) => `productivity-tools:script-runner ${m}`), name);
+    assert.deepEqual(rechecks(x).map((c) => / --nonce \S+:(\S+) /.exec(c.prompt)[1]), ['recheck1', 'recheck2', 'recheck3'], name);
+    measuredInFull(x, name);
+  }
+  // a bad copy followed by a good one: accepted on the second try, without a preflight
+  const x = await earlyRun({ also: (l) => (l === 'preflight-recheck' ? { exit: 0, stdout: 'nothing' } : undefined) });
+  assert.deepEqual(rechecks(x).map((c) => c.label), labels.slice(0, 2));
+  assert.ok(!x.labels.includes('preflight'), x.labels.join(' '));
+  assert.equal(x.r.results[0].merged, true);
+});
+
+test('E125 C3: uma linha que confere encerra as tentativas, e só o ok true do recheck aceita a medida', async () => {
+  const cases = [
+    ['ok false', { over: { ok: false, why: 'worktree not clean' } }],
+    ['ok as text', { over: { ok: 'true' } }],
+    ['another tool', { over: { tool: 'release-discovery' } }],
+    ['another command', { over: { command: 'discover' } }],
+    ['a tail that is not JSON', { line: { tail: 'boom' } }],
+    ['a null tail', { line: { tail: 'null' } }],
+    ['a usage error', { line: { exit: 2, tail: '' } }],
+    ['a failed measure', { over: { ok: false, why: 'git rev-parse HEAD failed' }, line: { exit: 1 } }],
+  ];
+  for (const [name, how] of cases) {
+    const x = await earlyRun({ also: onRecheck((p) => recheckAnswer(p, how)) });
+    assert.deepEqual(rechecks(x).map((c) => c.label), ['preflight-recheck'], name);
+    measuredInFull(x, name);
+  }
 });
 
 // ---- E120 T3: slice 0 alone gives the count, slices 1..n-1 go out together (parent and child)

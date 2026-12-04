@@ -822,32 +822,31 @@ ${ONE_CMD} ${NO_ASK}`,
 - A ruling against a registered decision or a canonical gate keeps contradicts filled. Only an owner instruction citing a DEC recorded by the roadmap-tracker resolves it; that DEC may exist only on ${TARGET} (git -C "${wt}" show ${TARGET}:${RM}decisions.md). Then cite it in the prose as the basis and drop the ruling of that choice, even one with an id. No ruling records a decision as the owner's, and no needsPerson item asks to ratify it.
 - ${R_WT}
 - ${R_NOCOMMIT}`
-  // Loads by capture.mjs: one signed line per command; a cut line (tailCut > 0) is read back by capture.mjs slice, same --cwd. Returns the load result or { loadWhy }.
+  // Loads by capture.mjs: one signed line per attempt, of `<tool> load`; a cut line (tailCut > 0) is read back by capture.mjs slice, same --cwd. Returns the load result or { loadWhy }.
   const CAP = `node "${pluginRoot}/scripts/capture.mjs"`
   const capOf = (n, task) => `\nCAPTURE: ${CAP} run --nonce ${RUN_TAG}:${E}:${n}:<k> --task ${task} --cwd ${shq(wt)} --brief -- <command>`
-  const gitIn = (...a) => ['git', '-C', wt, ...a]
   let loadSeq = 0
-  const loadVia = async (E, base, k, cmds) => {
-    const m = k < 3 ? 'haiku' : 'sonnet', ph = base[0] === 's' ? 'Spec' : 'Plan', got = {}, nonceOf = () => `${RUN_TAG}:${E}:load${++loadSeq}`
-    for (const [i, [name, ...argv]] of cmds.entries()) {
-      const label = `${E}:${base}${k}${i ? '-' + name : ''}`, nonce = nonceOf()
-      const r = await agent(runPrompt(`${CAP} run --nonce ${nonce} --task ${E}-load --cwd ${shq(wt)} -- ${argv.map(shq).join(' ')}`, `${NO_ASK}\n`), { agentType: 'productivity-tools:script-runner', label, phase: ph, schema: S_RUN, model: m, effort: effortFor(m) })
-      const raw = String(r && r.stdout != null ? r.stdout : ''), v = checkCapture(raw, { nonce, cmdDigest: commandDigest({ argv }) })
-      const o = v.ok ? JSON.parse(raw) : {}
-      if (!v.ok || !Number.isInteger(o.tailCut)) return { loadWhy: `${label}: ${v.why || 'tailCut is not a number'}` }
-      got[name] = { ...o, text: o.tail }
-      if (o.tailCut > 0) {
-        const s = await readSlices({ label, phase: ph, tool: 'capture', command: 'slice', tries: 5, nonceOf, sn: (p, j) => `${p}-slice${j}`, cmdOf: (n, j) => `${CAP} slice --nonce ${n} --cwd ${shq(wt)} --path ${shq(o.path)} --sha ${o.sha256.slice(0, 12)} --slice ${j}` })
-        if (s.text === undefined || s.envs[0].total.sha256 !== o.sha256) return { loadWhy: `${label}: ${s.why || 'the slices do not match the sha256'}` }
-        got[name].text = s.text
-      }
+  const loadVia = async (E, base, k, argv, tool) => {
+    const m = k < 3 ? 'haiku' : 'sonnet', ph = base[0] === 's' ? 'Spec' : 'Plan', nonceOf = () => `${RUN_TAG}:${E}:load${++loadSeq}`
+    const label = `${E}:${base}${k}`, nonce = nonceOf()
+    const r = await agent(runPrompt(`${CAP} run --nonce ${nonce} --task ${E}-load --cwd ${shq(wt)} -- ${argv.map(shq).join(' ')}`, `${NO_ASK}\n`), { agentType: 'productivity-tools:script-runner', label, phase: ph, schema: S_RUN, model: m, effort: effortFor(m) })
+    const raw = String(r && r.stdout != null ? r.stdout : ''), v = checkCapture(raw, { nonce, cmdDigest: commandDigest({ argv }) })
+    const o = v.ok ? JSON.parse(raw) : {}
+    if (!v.ok || !Number.isInteger(o.tailCut)) return { loadWhy: `${label}: ${v.why || 'tailCut is not a number'}` }
+    let text = o.tail
+    if (o.tailCut > 0) {
+      const s = await readSlices({ label, phase: ph, tool: 'capture', command: 'slice', tries: 5, nonceOf, sn: (p, j) => `${p}-slice${j}`, cmdOf: (n, j) => `${CAP} slice --nonce ${n} --cwd ${shq(wt)} --path ${shq(o.path)} --sha ${o.sha256.slice(0, 12)} --slice ${j}` })
+      if (s.text === undefined || s.envs[0].total.sha256 !== o.sha256) return { loadWhy: `${label}: ${s.why || 'the slices do not match the sha256'}` }
+      text = s.text
     }
-    const top = n => (got[n] && got[n].exit === 0 && !got[n].tailCut ? got[n].text.trim() : '')
-    return { checkExit: got.check.exit, checkStdout: got.check.text, emitExit: got.emit.exit, emitStdout: got.emit.text, blob: top('blob'), head: top('head'), clean: got.porcelain.exit === 0 && got.porcelain.bytes === 0 }
+    let t = null
+    try { t = JSON.parse(text) } catch {}
+    if (!t || t.tool !== tool || t.command !== 'load' || !t.check || !t.emit || !t.porcelain || ![t.check.exit, t.emit.exit, t.porcelain.exit, t.porcelain.bytes].every(Number.isInteger)) return { loadWhy: `${label}: the output is not a ${tool} load` }
+    const json = x => (x == null ? '' : JSON.stringify(x)), trimmed = x => String(x || '').trim()
+    return { checkExit: t.check.exit, checkStdout: json(t.check.out), emitExit: t.emit.exit, emitStdout: json(t.emit.out), blob: trimmed(t.blob), head: trimmed(t.head), clean: t.porcelain.exit === 0 && t.porcelain.bytes === 0 }
   }
-  const loadCmds = (tool, abs, ...x) => [['check', 'node', tool, 'check', abs, ...x, '--json'], ['emit', 'node', tool, 'emit', abs, ...x]]
-  const gitCmds = [['head', ...gitIn('rev-parse', 'HEAD')], ['porcelain', ...gitIn('status', '--porcelain')]]
-  const specLoadOnce = k => loadVia(E, 'spec-load', k, [...loadCmds(specTool, specAbs, '--roadmap', rmAbs), ['blob', ...gitIn('rev-parse', `HEAD:${AP.spec}`)], ...gitCmds])
+  const loadArgv = (tool, abs, ...x) => ['node', tool, 'load', abs, ...x, '--worktree', wt]
+  const specLoadOnce = k => loadVia(E, 'spec-load', k, loadArgv(specTool, specAbs, '--roadmap', rmAbs), 'spec-tool')
   // Attempts 1-2 haiku, 3-5 sonnet; a failed check is not a failed load.
   const load3 = async (once, check) => {
     let why = ''
@@ -973,7 +972,7 @@ ${NO_ASK}`,
 - Say whether a task needs a browser and what counts as acceptable evidence when a step cannot be exercised in this environment.
 - Task commits start with "${E} T<n>:".
 - ${R_NOCOMMIT}`
-  const planLoadOnce = (k, useSpec = true) => loadVia(E, 'plan-load', k, [...loadCmds(planTool, planAbs, ...(useSpec ? ['--spec', specAbs] : ['--no-spec'])), ['blob', ...gitIn('rev-parse', `HEAD:${AP.plan}`)], ...gitCmds])
+  const planLoadOnce = (k, useSpec = true) => loadVia(E, 'plan-load', k, loadArgv(planTool, planAbs, ...(useSpec ? ['--spec', specAbs] : ['--no-spec'])), 'plan-tool')
   // The digest is recalculated here from the emit.
   // useSpec false: the frozen plan is read with --no-spec.
   const loadPlan = (useSpec = true) => load3(k => planLoadOnce(k, useSpec), t => ({ ...checkPlanLoad(t, { E, RM }), head: t && t.head }))
