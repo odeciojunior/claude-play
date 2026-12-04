@@ -27,7 +27,7 @@ Estratégia v1.3 -- 2026-12-04
 | E119 | publicado | `18193f28`, `11ec15e4`, `433c679e`, `4dd5e51a` | - |
 | E120 | publicado | `d514ab70`, `e4876d4c`, `7a9c07eb`, `4dd5e51a` | - |
 | E121 | medido | `a1f4207c`, `4dd5e51a` | - |
-| E122 | nao-iniciado | - | - |
+| E122 | spec | `docs/plans/pos-2-10-4-E122/spec.md`, `f760590c` | - |
 | E123 | nao-iniciado | - | - |
 | E124 | nao-iniciado | - | - |
 | E125 | nao-iniciado | - | - |

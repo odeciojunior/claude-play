@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E122 | Spec aprovada pelo delegado opus com 3 ajustes (teto ja decidido, guarda do campo at, base do checker nula) | `f760590c` |
 | 2026-12-04 | E129 | Spec aprovada pelo delegado opus com 3 ajustes; plano depois da integracao do E122 (mesma linha) | `7e8de91d` |
 | 2026-12-04 | E120 | confirmado pela DEC-037 | `DEC-037` |
 | 2026-12-04 | E127 | teto decidido | `DEC-044` |
