@@ -10,6 +10,8 @@ import { extractPure, checkLoopWorkflow, buildLoopScript, buildTaskLoopScript, b
 const here = dirname(fileURLToPath(import.meta.url));
 const WORKFLOW = join(here, '..', '..', 'plugins', 'productivity-tools', 'skills', 'roadmap-release', 'workflow', 'roadmap-release.js');
 const WF = readFileSync(WORKFLOW, 'utf8');
+// E119: the spec and plan review loops live in the child workflow
+const CHILD = readFileSync(join(dirname(WORKFLOW), 'release-specplan.js'), 'utf8');
 // fixture congelada: roadmap-release.js em ccac3c5, antes de E29; só o braço unica a lê
 const WF_SINGLE = readFileSync(join(here, 'fixtures', 'workflow-com-single', 'roadmap-release.js'), 'utf8');
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -22,11 +24,13 @@ function pureOf(text) {
   return lines.slice(a + 1, b).join('\n');
 }
 const PURE = pureOf(WF);
+const CHILD_PURE = pureOf(CHILD);
+const loopPure = (stage) => checkLoopWorkflow(WF, stage, { childText: CHILD });
 const REPEAT = 'If an item of the previous round is still unresolved, report it again with the exact same file and description as listed';
 
 const MEASURE = '\nMeasure: headSha, clean, commitsInRange.';
 const script = (stage, extra = {}) =>
-  buildLoopScript({ stage, pure: checkLoopWorkflow(WF, stage), reviewBody: 'Review the artifact. Roadmap folder ${RM}.', measure: MEASURE, fixPrompt: 'Fix it.\n{{issues}}\nCommit.', ...extra });
+  buildLoopScript({ stage, pure: loopPure(stage), reviewBody: 'Review the artifact. Roadmap folder ${RM}.', measure: MEASURE, fixPrompt: 'Fix it.\n{{issues}}\nCommit.', ...extra });
 
 // Runs the generated script with a simulated agent: reviews answer from `reviews` (one per review call), fixes return a summary.
 async function run(text, reviews) {
@@ -49,8 +53,8 @@ const minor = { severity: 'minor', category: 'defeito', description: '[fab] typo
 test('A1: the loop script carries the pure block byte for byte, compiles and stays under 200,000 characters with the real arms', () => {
   const arm = (f) => readArm(join(here, 'arms', f)).text;
   for (const [stage, rev, fix] of [['spec-review', 'spec-review-atual.md', 'spec-fix-atual.md'], ['plan-review', 'plan-review-atual.md', 'plan-fix-atual.md']]) {
-    const text = buildLoopScript({ stage, pure: checkLoopWorkflow(WF, stage), reviewBody: arm(rev), measure: MEASURE, fixPrompt: arm(fix) });
-    assert.ok(text.includes('\n' + PURE + '\n'), stage);
+    const text = buildLoopScript({ stage, pure: loopPure(stage), reviewBody: arm(rev), measure: MEASURE, fixPrompt: arm(fix) });
+    assert.ok(text.includes('\n' + CHILD_PURE + '\n'), stage);
     assert.ok(text.startsWith('export const meta = {'), stage);
     assert.ok(text.length <= 200000, `${stage}: ${text.length}`);
     assert.doesNotMatch(text, /^import /m);
@@ -139,47 +143,62 @@ test('A1: a null review after the retry ends the loop as infra', async () => {
 });
 
 test('A1: refusals: no runReviewLoop, no intArg(A.maxFixRounds, 2, 0), stage literal only outside the stage slice', () => {
-  assert.throws(() => checkLoopWorkflow(WF.replace('async function runReviewLoop(', 'async function runReviewLoopX('), 'spec-review'), (e) => e instanceof UsageError && /runReviewLoop/.test(e.message));
-  assert.throws(() => checkLoopWorkflow(WF.replace('// <pure>', '// pure'), 'spec-review'), (e) => e instanceof UsageError && /pure/.test(e.message));
-  assert.throws(() => checkLoopWorkflow(WF.replace('intArg(A.maxFixRounds, 2, 0)', 'intArg(A.maxFixRounds, 3, 0)'), 'plan-review'), (e) => e instanceof UsageError && /maxFixRounds/.test(e.message));
-  // the plan literal stays in the delta and final stages: only the plan stage slice counts
-  const at = WF.indexOf("reviewLoop('plan',");
-  const next = WF.indexOf('reviewLoop(', at + 1);
-  const slice = WF.slice(at, next);
+  const check = (childText, stage, parent = WF) => checkLoopWorkflow(parent, stage, { childText });
+  assert.throws(() => check(CHILD.replace('async function runReviewLoop(', 'async function runReviewLoopX('), 'spec-review'), (e) => e instanceof UsageError && /runReviewLoop/.test(e.message));
+  assert.throws(() => check(CHILD.replace('// <pure>', '// pure'), 'spec-review'), (e) => e instanceof UsageError && /pure/.test(e.message));
+  assert.throws(() => check(CHILD, 'plan-review', WF.replace('intArg(A.maxFixRounds, 2, 0)', 'intArg(A.maxFixRounds, 3, 0)')), (e) => e instanceof UsageError && /maxFixRounds/.test(e.message));
+  // the plan literal stays in the delta and final stages of the parent: only the plan stage slice of the child counts
+  const sliceOf = (call) => {
+    const at = CHILD.indexOf(call);
+    assert.ok(at >= 0, call);
+    const next = CHILD.indexOf('reviewLoop(', at + call.length);
+    return { at, end: next < 0 ? CHILD.length : next };
+  };
+  const drift = (call, from, to) => {
+    const { at, end } = sliceOf(call);
+    assert.ok(CHILD.slice(at, end).includes(from), `${call} ${from}`);
+    return CHILD.slice(0, at) + CHILD.slice(at, end).replace(from, to) + CHILD.slice(end);
+  };
   const lit = "{ tier: 'sonnet', reviewModel: 'opus' })";
-  assert.ok(slice.includes(lit));
-  const drifted = WF.slice(0, at) + slice.replace(lit, "{ tier: 'haiku', reviewModel: 'opus' })") + WF.slice(next);
-  assert.ok(drifted.includes(lit), 'the literal is still elsewhere in the workflow');
-  assert.throws(() => checkLoopWorkflow(drifted, 'plan-review'), (e) => e instanceof UsageError && /plan/.test(e.message));
-  assert.doesNotThrow(() => checkLoopWorkflow(drifted, 'spec-review'));
-  const sAt = WF.indexOf("reviewLoop('spec',");
-  const sNext = WF.indexOf('reviewLoop(', sAt + 1);
-  const sDrift = WF.slice(0, sAt) + WF.slice(sAt, sNext).replace("{ tier: 'opus', reviewModel: 'opus' })", "{ tier: 'sonnet', reviewModel: 'opus' })") + WF.slice(sNext);
-  assert.throws(() => checkLoopWorkflow(sDrift, 'spec-review'), UsageError);
+  const drifted = drift("reviewLoop('plan',", lit, "{ tier: 'haiku', reviewModel: 'opus' })");
+  assert.ok((drifted + WF).includes(lit), 'the literal is still elsewhere in the release');
+  assert.throws(() => check(drifted, 'plan-review'), (e) => e instanceof UsageError && /plan/.test(e.message));
+  assert.doesNotThrow(() => check(drifted, 'spec-review'));
+  assert.throws(() => check(drift("reviewLoop('spec',", "{ tier: 'opus', reviewModel: 'opus' })", "{ tier: 'sonnet', reviewModel: 'opus' })"), 'spec-review'), UsageError);
   assert.doesNotThrow(() => checkLoopWorkflow(WF, 'final-review')); // the final stage has its loop since B3, as task-review since B2
   assert.throws(() => checkLoopWorkflow(WF, 'not-a-stage'), UsageError);
+});
+
+test('E119: the spec and plan loops are read from the child workflow, and its absence is a usage error', () => {
+  for (const stage of ['spec-review', 'plan-review']) {
+    assert.equal(checkLoopWorkflow(WF, stage, { childText: CHILD }), CHILD_PURE, stage);
+    assert.throws(() => checkLoopWorkflow(WF, stage), (e) => e instanceof UsageError && /release-specplan\.js/.test(e.message), stage);
+  }
+  assert.equal(checkLoopWorkflow(WF, 'task-review'), PURE);
 });
 
 test('A1 review: a reviewer or fixer model/effort change inside the stage slice is drift too', () => {
   const inSlice = (stage, from, to) => {
     const call = stage === 'spec-review' ? "reviewLoop('spec'," : "reviewLoop('plan',";
-    const at = WF.indexOf(call);
-    const next = WF.indexOf('reviewLoop(', at + 1);
-    const slice = WF.slice(at, next);
-    assert.ok(slice.includes(from), `${stage}: ${from}`);
-    return WF.slice(0, at) + slice.replace(from, to) + WF.slice(next);
+    const at = CHILD.indexOf(call);
+    const next = CHILD.indexOf('reviewLoop(', at + call.length);
+    const end = next < 0 ? CHILD.length : next;
+    const slice = CHILD.slice(at, end);
+    assert.ok(at >= 0 && slice.includes(from), `${stage}: ${from}`);
+    return CHILD.slice(0, at) + slice.replace(from, to) + CHILD.slice(end);
   };
   const REVIEW = "model: 'opus', effort: 'medium' }";
   const FIX = 'model: tier, effort: effortFor(tier) }';
   for (const stage of ['spec-review', 'plan-review']) {
-    assert.throws(() => checkLoopWorkflow(inSlice(stage, REVIEW, "model: 'opus', effort: 'high' }"), stage), (e) => e instanceof UsageError && /reviewer/.test(e.message), stage);
-    assert.throws(() => checkLoopWorkflow(inSlice(stage, REVIEW, "model: 'sonnet', effort: 'medium' }"), stage), UsageError, stage);
-    assert.throws(() => checkLoopWorkflow(inSlice(stage, FIX, "model: 'opus', effort: 'high' }"), stage), (e) => e instanceof UsageError && /fixer/.test(e.message), stage);
+    const check = (childText) => checkLoopWorkflow(WF, stage, { childText });
+    assert.throws(() => check(inSlice(stage, REVIEW, "model: 'opus', effort: 'high' }")), (e) => e instanceof UsageError && /reviewer/.test(e.message), stage);
+    assert.throws(() => check(inSlice(stage, REVIEW, "model: 'sonnet', effort: 'medium' }")), UsageError, stage);
+    assert.throws(() => check(inSlice(stage, FIX, "model: 'opus', effort: 'high' }")), (e) => e instanceof UsageError && /fixer/.test(e.message), stage);
   }
 });
 
 test('A1: a generated script over 200,000 characters is refused', () => {
-  const pure = checkLoopWorkflow(WF, 'spec-review') + '\n// ' + 'x'.repeat(200000);
+  const pure = loopPure('spec-review') + '\n// ' + 'x'.repeat(200000);
   assert.throws(() => buildLoopScript({ stage: 'spec-review', pure, reviewBody: 'R', measure: MEASURE, fixPrompt: 'F {{issues}}' }), (e) => e instanceof UsageError && /200,?000/.test(e.message));
 });
 
