@@ -3990,17 +3990,16 @@ test('E25 AC3: the skill launches by that name', () => {
   const step4 = step4of();
   assert.ok(step4.includes('`name` set to `productivity-tools:release-workflow`'));
   assert.ok(!/Call the `Workflow` tool with `scriptPath`/.test(step4));
-  const mentions = step4.split('\n').filter((l) => l.includes('scriptPath'));
-  assert.ok(mentions.length >= 1);
-  for (const l of mentions) {
-    assert.ok(/not found|unknown/.test(l) || /--add-dir/.test(l), 'scriptPath only in the fallback paragraph');
-  }
-  assert.ok(/not found|unknown/.test(step4) && step4.includes('--add-dir'));
+  // E119 R5: no reserve launch by path, which would not reach the spec and plan child by name
+  assert.doesNotMatch(step4, /with `scriptPath` set to|<dir>\/workflow\/roadmap-release\.js|fallback/i);
+  assert.match(step4, /Do not launch the script by its path/);
   assert.ok(body.split('\n')[3].includes('productivity-tools:release-workflow'), 'opening line names the workflow');
 });
 
 test('E25 AC3: the fallback is only for an unknown name and a permission denial shows the rule', () => {
   const step4 = step4of();
+  // E119 R5: an unknown name is reported as is and ends the launch, naming the required version
+  assert.match(step4, /name is unknown or not found[\s\S]{0,300}report the literal error, say that this skill requires the Claude Code version in its `compatibility`, and stop, with no further attempt\./);
   assert.ok(/permission/i.test(step4));
   assert.ok(step4.includes('Workflow(productivity-tools:release-workflow)'));
   assert.ok(/do not try the path|does not try the path|never try the path|not try the path/i.test(step4));
@@ -4010,7 +4009,8 @@ test('E25 AC3: compatibility declares the minimum version', () => {
   const { front } = skillParts3();
   const m = front.match(/^compatibility:\s*"([^"]*)"$/m);
   assert.ok(m, 'compatibility present');
-  assert.ok(m[1].includes('2.1.322'));
+  assert.ok(m[1].includes('2.1.332'));
+  assert.doesNotMatch(m[1], /2\.1\.322|script path/);
   assert.ok(m[1].length < 500);
 });
 
