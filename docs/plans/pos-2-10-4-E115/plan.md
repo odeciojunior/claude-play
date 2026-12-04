@@ -1,6 +1,6 @@
-# Plano E115 -- Totais e nomes do vitest no test-extract
+# Plano E115 -- Totais e execução verde do vitest no test-extract
 
-O `test-extract.mjs` passa a ler os nomes dos testes que falharam no vitest e só entrega a lista quando ela é confiável (spec, R1). A saída de `node --test` não muda. São três tarefas em sequência: fixar o comportamento do node antes de mexer, implementar o vitest com teste primeiro e corrigir os achados da revisão final (spec, R1, R5, R6).
+O `test-extract.mjs` entrega `failedNames: []` numa execução verde e única do vitest e `null` com falha ou exit diferente de 0 (spec, R1; DEC-033). A saída de `node --test` não muda. São quatro tarefas em sequência: fixar o comportamento do node antes de mexer, implementar o vitest com teste primeiro, corrigir os achados da revisão final (spec, R5, R6) e reduzir a lista do vitest ao verde (DEC-033). As tarefas 2 e 3 já foram executadas e ficam como registro: no que falam da leitura dos nomes que falharam, a tarefa 4 as substitui.
 
 ## Execução
 
@@ -229,13 +229,62 @@ Commit: `fix(productivity-tools): E115 nomes do vitest so com uma execucao e rem
 
 Conferir com `git diff --name-only release/pos-2.10.4...HEAD` que só mudaram `plugins/productivity-tools/scripts/test-extract.mjs`, `plugins/productivity-tools/scripts/test-extract.test.mjs`, `plugins/productivity-tools/scripts/capture.mjs`, `plugins/productivity-tools/scripts/capture.test.mjs`, `plugins/productivity-tools/skills/roadmap-release/references/config.md` e os arquivos de `docs/plans/pos-2-10-4-E115/`.
 
+### Tarefa 4: Reduzir a lista do vitest ao verde (DEC-033)
+
+Arquivos: `plugins/productivity-tools/scripts/test-extract.mjs`, `plugins/productivity-tools/scripts/test-extract.test.mjs`, `plugins/productivity-tools/scripts/capture.test.mjs`, o comentário de `plugins/productivity-tools/scripts/capture.mjs:541` e `plugins/productivity-tools/skills/roadmap-release/references/config.md`. `roadmap-release.js`, `coordinator.js` e `lib/` não mudam.
+
+**Passo 1, testes vermelhos.** Em `test-extract.test.mjs`, reescrever o trecho que vai de `const VT_AC1_EXTRACT = ` até a linha anterior a `test('E115 C11:`. As fixtures `VT_AC1` e `VT_AC1_SGR` ficam, e o comentário de seção acima delas passa a falar da lista vazia só no verde.
+
+- `VT_AC1_EXTRACT` passa a ter `failedNames: null`. Entram os helpers `VT_GREEN` (resumo `3 passed (3)`), `vtGreen(total)` (extrato verde sem `failedNames`) e `VT_RED` (`Failed Tests 1` com `Tests  1 failed | 2 passed (3)`).
+- "E115 AC1" (cobre C4): a fixture com duas falhas, sem cor e com SGR, com exit 1, dá `failedNames: null` e totais 5/3/2/0; `VITEST_PASS`, `VITEST_PASS_SGR` e `VT_GREEN`, com exit 0, dão `failedNames: []`.
+- "E115 C1" (cobre C1, C3 e C9): `VT_RED` com exit 1, 0 e `null`, dois erros do mesmo teste e `Failed Tests 2` com as duas linhas `FAIL`: sempre `null`.
+- "E115 C2" e "E115 R1" não mudam.
+- "E115 C6": `VT_GREEN` dá `[]`; com o cabeçalho `Unhandled Errors`, a linha `Errors  1 error` ou os dois, exit 0, dá `null`.
+- "E115 C7": duas execuções verdes, ou só outra linha `Tests`, só outra `Test Files` ou só outro `RUN v` antes de `VT_GREEN`, exit 0, dão `null`.
+- "E115 C8": resumo verde do node (spec e tap) antes de `VT_GREEN`, exit 0, dá `null`.
+- "E115 C12": exit 1 com partida do vitest que falha num workspace, config que não carrega, jest que falha antes, depois ou no meio, e limiar de cobertura, junto de `VT_RED` ou `VT_GREEN`: `null`, com os totais da linha `Tests` do vitest.
+- Somem "E115 C2b", "E115 C3", "E115 C9" e "E115 limites da secao", que só existem nesta branch e ficam cobertos por "E115 C1" e "E115 C12".
+
+Em `capture.test.mjs`, no teste C10: o título passa a ser `E115 C10: vitest vermelho da null com a secao Failed Tests em stderr ou em stdout, e verde da lista vazia` e o caso `junto` passa a esperar `null`.
+
+Falham antes da implementação: AC1, C1, C12 e o C10. C2, R1, C6, C7 e C8 passam antes e depois, porque fixam condições que a tarefa 3 já pôs no código.
+
+**Passo 2, implementação.** Em `test-extract.mjs`:
+
+- Apagar `VITEST_FAILED_TESTS`, `VITEST_SECTION`, `VITEST_FAIL` e o comentário delas.
+- Trocar `vitestNames` e o comentário dela por:
+
+```js
+// Lista vazia so quando a saida e de uma unica execucao verde do vitest: exit 0, nenhum teste falhou, nenhuma falha que a linha Tests nao conta
+// e nenhum resumo do node. Com exit diferente de 0 ou teste que falhou devolve null: o texto nao prova que os nomes lidos explicam o exit.
+function vitestNames(lines, counts, exit) {
+  if (exit !== 0 || counts.fail !== 0) return null;
+  if (lines.some((l) => VITEST_UNCOUNTED.test(l) || VITEST_ERRORS.test(l))) return null;
+  const count = (re) => lines.filter((l) => re.test(l)).length;
+  if (count(VITEST_TESTS) > 1 || count(VITEST_FILES) > 1 || count(VITEST_RUN) > 1) return null;
+  if (nodeBlocks(lines).length > 0) return null;
+  return [];
+}
+```
+
+- Linha 4 do cabeçalho: `// Puro: o exit vem de quem chama. No vitest failedNames e [] numa execucao verde e unica, e null em qualquer outro caso: os nomes que falharam nao sao lidos (vitestNames).`
+- Comentário de `VITEST_UNCOUNTED`: `// Falhas que a linha Tests nao conta: com uma delas na saida nao ha lista.`
+
+Em `capture.mjs:541`, só o comentário: `// No vitest failedNames e [] (execucao verde e unica) ou null: sem lista nao ha o que cortar.`
+
+Em `config.md`, trocar a frase que começa em "For a vitest `tests` gate, end `cmd` with `2>&1`" por: `` For a vitest `tests` gate the extract supplies the figures only for a green run (exit 0, no failed test, a single vitest run in the output); a red vitest gate always uses the agent's figures. ``
+
+O `removed` (spec, R6) e o teste C11 ficam como estão. Rodar os checks e ver passar.
+
+Commit: `fix(productivity-tools): E115 vitest so entrega lista vazia no verde`.
+
 ## Bloco de dados
 
 ```json data
 {
   "schema": "plan/1",
   "id": "E115",
-  "title": "Totais e nomes do vitest no test-extract",
+  "title": "Totais e execução verde do vitest no test-extract",
   "spec": "spec.md",
   "roadmap": "docs/plans/roadmap-pos-2-10-4/",
   "constraints": [
@@ -330,6 +379,39 @@ Conferir com `git diff --name-only release/pos-2.10.4...HEAD` que só mudaram `p
         { "cmd": "node --test plugins/productivity-tools/scripts/encoding.test.mjs plugins/productivity-tools/scripts/independence.test.mjs", "expect": "exit 0" },
         { "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/workflow/docs.test.mjs", "expect": "exit 0" }
       ]
+    },
+    {
+      "n": 4,
+      "title": "Reduzir a lista do vitest ao verde (DEC-033)",
+      "deps": [3],
+      "files": {
+        "create": [],
+        "modify": [
+          "plugins/productivity-tools/scripts/test-extract.mjs",
+          "plugins/productivity-tools/scripts/capture.mjs",
+          "plugins/productivity-tools/skills/roadmap-release/references/config.md"
+        ],
+        "test": [
+          "plugins/productivity-tools/scripts/test-extract.test.mjs",
+          "plugins/productivity-tools/scripts/capture.test.mjs"
+        ]
+      },
+      "writes": [],
+      "produces": [],
+      "consumes": [{ "task": 2, "sig": "vitestNames(lines, counts, exit) -> string[] | null" }],
+      "covers": ["AC1", "C1", "C3", "C4", "C6", "C7", "C8", "C9", "C10", "C12"],
+      "testFirst": true,
+      "locks": [],
+      "external": false,
+      "externalDedupe": null,
+      "noCommit": false,
+      "score": { "ambiguity": 0, "reasoning": 1, "blast": 1, "verifiability": 1 },
+      "checks": [
+        { "cmd": "node --test plugins/productivity-tools/scripts/test-extract.test.mjs", "expect": "exit 0" },
+        { "cmd": "node --test plugins/productivity-tools/scripts/capture.test.mjs", "expect": "exit 0" },
+        { "cmd": "node --test plugins/productivity-tools/scripts/encoding.test.mjs plugins/productivity-tools/scripts/independence.test.mjs", "expect": "exit 0" },
+        { "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/workflow/docs.test.mjs", "expect": "exit 0" }
+      ]
     }
   ],
   "evidence": [
@@ -365,7 +447,7 @@ Conferir com `git diff --name-only release/pos-2.10.4...HEAD` que só mudaram `p
     {
       "id": "R2",
       "question": "Como a vitestNames acha a linha de resumo sem mudar o runnerSummary?",
-      "decision": "A função procura ela mesma a última linha que casa VITEST_TESTS; o runnerSummary continua devolvendo só formato e contagens.",
+      "decision": "Depois da tarefa 4 (DEC-033) ela não precisa localizar a linha de resumo: usa as contagens que recebe e só conta linhas; o runnerSummary continua devolvendo só formato e contagens.",
       "basis": "A spec pede a assinatura vitestNames(lines, counts, exit) e lista runnerSummary entre o que não é tocado (AC2).",
       "alternative": "Fazer o runnerSummary devolver também o índice da linha de resumo.",
       "costIfWrong": "low",
@@ -375,7 +457,7 @@ Conferir com `git diff --name-only release/pos-2.10.4...HEAD` que só mudaram `p
     },
     {
       "id": "R3",
-      "question": "A condição de R1 da spec sobre exit diferente de 0 com fail 0 ganha teste próprio?",
+      "question": "A condição de exit de R1 da spec, no caso de fail 0, ganha teste próprio?",
       "decision": "Sim, o teste E115 R1 usa um resumo verde sem cabeçalhos de erro: exit 1 dá null e a mesma saída com exit 0 dá lista vazia.",
       "basis": "Em C2 o cabeçalho Failed Suites já força null, então a condição de exit ficaria sem prova isolada.",
       "alternative": "Confiar na cobertura de C2.",
