@@ -77,8 +77,8 @@ Primeiro o teste em `workflow/docs.test.mjs` (`E124: operator.md reviews the pla
 
 - Parágrafo "No agent of this plugin reviews plans..." (`operator.md:188`): a revisão de plano é uma revisão somente leitura do plano contra a spec e o card, pela ferramenta Agent com `subagent_type` `productivity-tools:workflow-reviewer`, com `model: opus` e `effort: medium` na chamada (o agente não fixa nenhum). O prompt nomeia os arquivos que ela confere: a spec, o card, o `decisions.md` do roadmap e o arquivo de regras do projeto, para os comandos de teste (o agente não carrega o `CLAUDE.md`).
 - Primeiro item de "Rules for every level" (`operator.md:204`): tirar a frase da exceção; fica "Each role runs on its plugin agent through the Agent tool, never `general-purpose`."
-- Seção `## Launch and discovery` (`operator.md:81`): uma linha: depois de instalar ou atualizar o plugin, rodar `/reload-plugins` ou reiniciar a sessão antes de lançar o workflow ou os agentes; sem isso a primeira chamada tipada com um agente novo falha.
-- Seção `## Diagnosing a stop` (`operator.md:99`): uma frase: "null preflight agent" (ação `preflight:other`, `roadmap-release.js:1926`) ou "the do-not check returned nothing" (erro da discovery, `:1770`) logo depois de uma atualização do plugin pede `/reload-plugins` ou reinício da sessão antes de rodar de novo.
+- Seção `## Launch and discovery` (`operator.md:81`): uma linha: depois de instalar ou atualizar o plugin, rodar `/reload-plugins` ou reiniciar a sessão antes de lançar o workflow ou os agentes; ()=>b===undefined?'':'\u0000'
+()=>b===undefined?'':'\u0000'
 
 `scripts/independence.test.mjs` já exige que cada `productivity-tools:<nome>` da seção exista em `agents/`.
 
