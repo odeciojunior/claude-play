@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E121 | Level: Release (candidata 2.12.0) | `a1f4207c` |
 | 2026-12-04 | E120 | Integrado na release; pai 246928 e filho 75181 caracteres LF; nada rodou no Workflow real | `7a9c07eb` |
 | 2026-12-04 | E120 | Limite: spec diz sem medir que sonnet tem limite de taxa proprio; o cenario fixo do E121 e a guarda | `12ff53f3` |
 | 2026-12-04 | E120 | Limite: sem orcamento de tokens, a discovery em paralelo sai como slice k: no answer e esconde a causa | `12ff53f3` |

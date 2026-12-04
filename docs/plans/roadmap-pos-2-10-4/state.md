@@ -26,7 +26,7 @@ Estratégia v1.3 -- 2026-12-04
 | E118 | publicado | `29e6c7ec`, `82c1935a`, `5bcf6cb5` | - |
 | E119 | na-branch | `18193f28`, `11ec15e4`, `433c679e` | na release/pos-2.10.4; publica na 2.12.0 (E121) |
 | E120 | na-branch | `d514ab70`, `e4876d4c`, `7a9c07eb` | na release/pos-2.10.4; publica na 2.12.0 (E121) |
-| E121 | nao-iniciado | - | - |
+| E121 | executando | `a1f4207c` | revisao e gates da candidata 2.12.0; publicacao e gasto so com o dono |
 | E122 | nao-iniciado | - | - |
 | E123 | nao-iniciado | - | - |
 | E124 | nao-iniciado | - | - |
