@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E127 | Plano de 6 tarefas aprovado pelo opus com 9 ajustes; spec corrigida (ondas do critério 2 e limite codificado de 3.000 no commitBody) | `7e88b882` |
+| 2026-12-04 | E127 | Spec aprovada pelo delegado opus com 3 ajustes (teste de morte no lote, apply com ok false, teste de comportamento do SKILL.md) | `28a21135` |
 | 2026-12-04 | E122 | Nível: Pesado (reaproveita aprovação de revisão final gravada em estado) | `08ac999b` |
 | 2026-12-04 | E122 | Plano aprovado pelo revisor opus com 9 ajustes aplicados; teto do card em 251.000 LF no roadmap-release.js | `08ac999b` |
 | 2026-12-04 | E123 | Spec aprovada pelo delegado opus com 6 ajustes; sem os dois primeiros a parada cedo quase nunca dispararia; C4 removido por redundante | `f4c4d66f` |
