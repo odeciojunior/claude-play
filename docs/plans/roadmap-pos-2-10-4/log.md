@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E124 | spec aprovada pelo delegado do dono (opus) com 7 ajustes: ressalva de leitura do CLAUDE.md, linhas de seguranca nos agentes novos, escrita do workflow-step, caso C4, citacao do roteamento, prompt da revisao de plano e teste estatico | `fcb63dc5` |
 | 2026-12-04 | E123 | residuo do E123 juntado ao do E127 numa pendencia so (limite de pendencias) | `d1da3638` |
 | 2026-12-04 | E127 | residuo do E127 juntado ao do E123 numa pendencia so (limite de pendencias) | `3d9e2d27` |
 | 2026-12-04 | E123 | 4 tarefas com revisão por tarefa, 1 teste de comportamento do SKILL.md e revisão final opus sem bloqueio; DEC-048 (relatório no alvo não invalida) e DEC-049 (guarda só com nota ausente, só em run); G2-G7 3567 testes, 0 falhas; roadmap-release.js 252.016; publica na 2.13.0 | `d1da3638` |
