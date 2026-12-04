@@ -10,7 +10,7 @@ Estratégia v1.1 -- 2026-12-04
 |---|---|---|---|
 | E103 | na-branch | `docs/plans/pos-2-10-4-E103/spec.md`, `feat/pos-2-10-4-E103`, `e3e07de6` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E104 | na-branch | `docs/plans/pos-2-10-4-E104/spec.md`, `feat/pos-2-10-4-E104`, `6a9ff9da`, `9f6c499e` | publicar no E118 |
-| E105 | nao-iniciado | - | - |
+| E105 | spec | `43b2aa34` | plano/1; sessoes pagas esperam o login (so o dono) |
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
 | E107 | spec | `d1973930` | plano/1 |
 | E108 | na-branch | `98432f11`, `9de5e6d5`, `5a77a9b7` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
