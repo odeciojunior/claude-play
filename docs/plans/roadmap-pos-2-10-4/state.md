@@ -15,13 +15,13 @@ Estratégia v1.0 -- 2026-12-04
 | E105 | nao-iniciado | - | - |
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
 | E107 | nao-iniciado | - | - |
-| E108 | nao-iniciado | - | - |
+| E108 | spec | `98432f11` | plano/1 e revisão; ordem de integração E108, E114, E110, depois E109 |
 | E109 | nao-iniciado | - | - |
-| E110 | nao-iniciado | - | - |
+| E110 | spec | `98432f11` | plano/1 e revisão; ordem de integração E108, E114, E110, depois E109 |
 | E111 | nao-iniciado | - | - |
 | E112 | nao-iniciado | - | - |
 | E113 | nao-iniciado | - | - |
-| E114 | nao-iniciado | - | - |
+| E114 | spec | `98432f11` | plano/1 e revisão; ordem de integração E108, E114, E110, depois E109 |
 | E115 | nao-iniciado | - | - |
 | E116 | nao-iniciado | - | - |
 | E117 | na-branch | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
