@@ -240,7 +240,10 @@ test('E110 AC2: implementer roda o teste direcionado no vermelho-verde e a suite
 const STDIN_RULE = '- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`, or wrap a compound command as `{ ...; } < /dev/null`), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. A throwaway script or helper file that is not one of the task\'s files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.';
 
 test('E110 AC3: os agentes com Bash trazem a regra de stdin', () => {
-  for (const n of ['implementer.md', 'task-reviewer.md', 'final-reviewer.md']) {
+  for (const n of ['implementer.md', 'task-reviewer.md', 'final-reviewer.md', 'script-runner.md', 'test-integrity.md', 'spec-author.md']) {
     assert.equal(read(n).split(STDIN_RULE).length - 1, 1, n);
+  }
+  for (const n of ['script-runner.md', 'test-integrity.md']) {
+    assert.ok(read(n).includes('except the stdin redirect of the rule below'), n);
   }
 });

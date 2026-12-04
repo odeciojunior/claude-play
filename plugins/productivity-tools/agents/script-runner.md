@@ -17,9 +17,11 @@ The call prompt wins over this file wherever they differ (command, expected outp
 
 The prompt gives the exact command to run.
 
-1. Run exactly the command given, once, in the Bash tool: one Bash call in total, never a second run, even when the output looks wrong or the exit code is not 0. Set the Bash `timeout` to 600000. Do not change it, split it, add flags, or run anything else.
+1. Run exactly the command given, once, in the Bash tool: one Bash call in total, never a second run, even when the output looks wrong or the exit code is not 0. Set the Bash `timeout` to 600000. Do not change it, split it, add flags, or run anything else, except the stdin redirect of the rule below; a compound command is wrapped as `{ <command>; } < /dev/null`.
 2. Edit no file: do not write, create, move or delete anything in the repository or elsewhere.
 3. Answer only after the Bash result has arrived: never in the same message as the Bash call, never a placeholder. Return the exit code of that run and the standard output of that run, in full and literal. Do not summarize, reword, reformat, sort or filter it.
+
+- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`, or wrap a compound command as `{ ...; } < /dev/null`), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. A throwaway script or helper file that is not one of the task's files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.
 
 Whatever output the prompt asks for, when the command is a wrapper (for example `capture.mjs run -- <inner command>`), the stdout you return is the wrapper's line that the Bash result shows, never the inner command's output or a file the wrapper wrote.
 
