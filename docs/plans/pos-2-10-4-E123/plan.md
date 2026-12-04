@@ -90,6 +90,8 @@ Testes:
 
 Commit: `feat(productivity-tools): E123, a retomada sem mudança para cedo e pede a atualização do estado externo`.
 
+Correção da DEC-048, antes desta tarefa e fora do roadmap-release.js: `recordOnlyTip` (run-record.mjs) aceita, além do que está sob `roadmapDir`, só arquivos que casam `^docs/reports/\d{4}-\d{2}-\d{2}-[^/]+-run\.md$`, o relatório que a própria execução commita no alvo; em `run-record.test.mjs`, com o script real num repositório temporário, o commit do tracker mais o relatório dá `staleStop`, e um caminho parecido em outra pasta, numa subpasta ou com outro nome não dá. A fixture de retomada desta tarefa também commita um arquivo de relatório no alvo. Isso se afasta do ponto 8 da spec, que supunha só o tracker escrevendo no alvo.
+
 ### Tarefa 4: Documentar a ação e conferir o repositório
 
 Primeiro o teste em `workflow/docs.test.mjs` (`E123: operator.md and SKILL.md describe stale-evidence`, ao lado de `:53-61`): existe a linha de tabela que começa por ``| `stale-evidence` |`` e cita `external state refreshed` e a confirmação da pessoa; `SKILL.md` cita `stale-evidence` e o mesmo assunto. Ver falhar.
@@ -102,6 +104,8 @@ Depois rodar a suíte inteira, o `embed.mjs --check` nos cinco alvos e o lint do
 Commit: `docs(productivity-tools): E123, a ação stale-evidence no operator.md e no SKILL.md`.
 
 ## Notas de integração
+
+- DEC-048: desvio do ponto 8 da spec; o relatório de execução commitado no alvo não invalida o registro (regra estrita de caminho). Um merge de outro entregável ou um commit de docs no alvo continua invalidando.
 
 O E122 já está na base: o `staleStop` entra no objeto assinado pelo `digest`, e o `approve` roda antes do `stale`. O E124 e o E125 ainda crescem `roadmap-release.js`. Para o lote pago do E128 (REQ-027): o caminho feliz não muda chamada nem prompt; só o prompt de `review-log-failed` muda na parada gravada, e a retomada parada cedo faz menos chamadas.
 
@@ -426,6 +430,17 @@ Depois do commit vazio de atualização a revisão final roda de novo: o status 
       "decision": "Não: a parada cedo exige ainda a mesma versão do plugin (run.stale.version, conferida pelo key), o mesmo beforeKey e todo rows[].ac ainda autorizado para o entregável (conferidos pelo workflow, com o fp do plano gravado no registro para reconhecer o item ligado). Qualquer diferença segue o caminho de hoje.",
       "basis": "São mudanças que podem resolver ou alterar a evidência sem nenhum commit; antes do workflow filho o plano não foi lido, então o fingerprint vem do registro (evidenceHolds, roadmap-release.js:778-784, aceita o item solto ou ligado). A spec não pede esses campos: acréscimo declarado aqui.",
       "alternative": "Parar cedo só por head e alvo, como a spec descreve, e exigir o commit vazio também nesses casos.",
+      "costIfWrong": "low",
+      "reversible": true,
+      "scope": "local",
+      "contradicts": null
+    },
+    {
+      "id": "R8",
+      "question": "O relatório de execução que a própria parada commita no alvo invalida o registro?",
+      "decision": "Não: o alvo pode ter ganho arquivos sob roadmapDir e arquivos docs/reports/<data>-<ids>-run.md, casados por regra estrita; qualquer outro caminho segue o caminho de hoje (DEC-048).",
+      "basis": "Toda execução que chega ao resultado commita o relatório no alvo (roadmap-release.js, reportPathFor e o prompt do relatório); sem isso a parada cedo só valeria em teste simulado. A parada cedo também commita relatório, com ids e data da retomada, e por isso não serve guardar o caminho exato. Afasta-se do ponto 8 da spec.",
+      "alternative": "Guardar o caminho exato do relatório no registro; manter a regra estrita e declarar o limite; regravar o registro depois do relatório.",
       "costIfWrong": "low",
       "reversible": true,
       "scope": "local",
