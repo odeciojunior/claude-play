@@ -3,6 +3,26 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E107 | AC1 verde apos o ajuste do R4: contexto do primeiro pedido do decision-delegate caiu para 5610 tokens (teto 16000); antes 17092 e 17224 | `88065945` |
+| 2026-12-04 | E107 | Ajuste do R4 integrado (omitClaudeMd e linha que manda ler o CLAUDE.md quando a questao pede), revisao opus sem bloqueio; AC1 a medir de novo na proxima decisao delegada | `bddc4807` |
+| 2026-12-04 | E107 | AC1 medido pelo coletor: contexto do primeiro pedido 17092 tokens, acima de 16000 (vermelho); segue o ajuste do ruling R4, omitClaudeMd | `5569f413` |
+| 2026-12-04 | E116 | Spec aprovada pelo delegado com 1 ajuste aplicado (caso c do AC2) | `e5692a94` |
+| 2026-12-04 | E112 | Plano aprovado pelo revisor opus com 4 ajustes aplicados; execucao em worktree propria | `29d00c8c` |
+| 2026-12-04 | E115 | Integrado reduzido (DEC-033): revisao final opus sem bloqueio; residuo aceito, gate verde com outro runner na mesma captura conta so o vitest | `28a56a75` |
+| 2026-12-04 | E107 | Integrado; revisao final opus cobrindo as duas tarefas aprovou sem bloqueio (a revisao por tarefa do nivel Pesado foi feita na mesma chamada); AC1 pendente da proxima decisao delegada | `0a1fe607` |
+| 2026-12-04 | E113 | Integrado; revisao final opus aprovou na terceira rodada (resultado cortado e limpeza de caminhos corrigidos); AC2 aprovado por teste de comportamento com juiz opus; residuos aceitos: apostrofo encerra o caminho, nome final com espaco mostra a cauda | `74657891` |
+| 2026-12-04 | E105 | Plano aprovado pelo revisor opus com ajustes aplicados; tarefa 6 so pelo orquestrador depois do login do dono | `9aab9ccc` |
+| 2026-12-04 | E107 | Plano aprovado pelo revisor opus com ajustes aplicados; execucao em worktree propria | `6f046b83` |
+| 2026-12-04 | E111 | Sonda de destacamento passou: run com wait-max 1 saiu 3, trabalhador e comando vivos apos a chamada, wait posterior saiu 0 com a linha assinada; H1 no Git Bash do Windows segue pendente | `5f88f6f8` |
+| 2026-12-04 | E115 | Nível: Pesado (test-extract.mjs, script de evidência) | `a6f1e475` |
+| 2026-12-04 | E113 | Nível: Pesado (4 tarefas ou mais, SKILL.md e operator.md) | `70b334b2` |
+| 2026-12-04 | E112 | Nível: Pesado (autorizações e efeitos externos) | `9a959e40` |
+| 2026-12-04 | E111 | Nível: Pesado (capture.mjs, script de evidência) | `c9855b59` |
+| 2026-12-04 | E107 | Nível: Pesado (definição de agente, caminho sensível) | `d1973930` |
+| 2026-12-04 | E105 | Nível: Pesado (efeito externo X1) | `43b2aa34` |
+| 2026-12-04 | E112 | Spec aprovada pelo delegado opus com 9 ajustes aplicados | `9a959e40` |
+| 2026-12-04 | - | strategy v1.3: absorbs DEC-033; E115 reduzido, REQ-064 fora de escopo | `docs/plans/2026-12-04-roadmap-pos-2-10-4.md` |
+| 2026-12-04 | E115 | DEC-033 recorded: vitest só no verde no test-extract | `decisions.md` |
 | 2026-12-04 | E129 | strategy v1.2: card novo E129 (Should, nao bloqueante), E124 depende dele; aprovada pelo delegado do dono (revisor opus do documento do E104); absorve nenhuma DEC | `docs/plans/2026-12-04-roadmap-pos-2-10-4.md` |
 | 2026-12-04 | - | REQ-080 added: a medida antecipada da retomada reaproveita o prep que a parada gravou | `requirements.md` |
 | 2026-12-04 | - | SRC-06 added: relatório da linha de base da 2.10.4 (E104) | `docs/reports/2026-12-04-E104-linha-de-base-2-10-4.md` |

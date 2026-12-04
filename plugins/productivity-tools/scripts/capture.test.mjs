@@ -2275,3 +2275,31 @@ test('E111 C6: with a live worker that cannot be confirmed, the command is not s
     assert.deepEqual([isGone(worker.pid), isGone(command.pid), jobOf(dir).state], [false, false, undefined]);
   });
 });
+
+test('E115 C10: vitest vermelho da null com a secao Failed Tests em stderr ou em stdout, e verde da lista vazia', () => {
+  withRepo((repo) => {
+    const section = ['', '⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯', '', ' FAIL  src/soma.test.ts > soma > falha um', 'AssertionError: expected 2 to be 3', '', '⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯', ''].join('\n');
+    const summary = (tests) => ['', ' Test Files  1 failed (1)', `      Tests  ${tests}`, '   Start at  10:00:00', '   Duration  200ms', ''].join('\n');
+    const cases = [
+      ['dividido', 'process.stderr.write', '1 failed | 2 passed (3)', 1, null],
+      ['junto', 'process.stdout.write', '1 failed | 2 passed (3)', 1, null],
+      ['verde', null, '3 passed (3)', 0, []],
+    ];
+    for (const [label, sink, tests, exit, names] of cases) {
+      const script = path.join(repo, `vitest-${label}.js`);
+      const body = [
+        `process.stdout.write(${JSON.stringify(' RUN  v4.1.12 /proj\n')});`,
+        sink ? `${sink}(${JSON.stringify(section)});` : '',
+        `process.stdout.write(${JSON.stringify(summary(tests))});`,
+        `process.exitCode = ${exit};`,
+        '',
+      ].join('\n');
+      fs.writeFileSync(script, body);
+      const r = runCli(['run', '--nonce', `E115-${label}`, '--task', 'E115-T3', '--cwd', fwd(repo), '--tests', '--brief', '--', 'node', script]);
+      assert.equal(r.code, exit, r.stderr);
+      const o = JSON.parse(r.stdout);
+      assert.deepEqual(o.extract.failedNames, names, label);
+      if (label === 'dividido') assert.ok(o.stderrBytes > 0);
+    }
+  });
+});

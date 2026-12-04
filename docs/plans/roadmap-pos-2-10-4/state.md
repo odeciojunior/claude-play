@@ -1,27 +1,28 @@
-Estratégia v1.2 -- 2026-12-04
+Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. E104: terminar o lote pago (DEC-025, DEC-031, DEC-032), apagar a cópia de login e escrever o relatório. Runs: executor. Approves: dono delegado. Depends on: E104 Parte 1.
-2. E115, E111 e E113: implementar, revisar e integrar nessa ordem; depois E112 e E116. Runs: executor. Approves: dono delegado. Depends on: E103, E109, E110.
-3. Spec do E119 (DEC-008) e E105 (sonda, DEC-026) e E107 (agente de decisões). Runs: executor. Approves: dono delegado. Depends on: E103.
+1. Integrar E105 (depois das duas revisoes) e bloquear no login do dono
+2. Corrigir e integrar E111; depois spec/plano/execucao do E116
+3. Executar e integrar E112
+4. Com E105, E111, E112 e E116 resolvidos: preparar a candidata do E118 (publicacao so com o dono)
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
 | E103 | na-branch | `docs/plans/pos-2-10-4-E103/spec.md`, `feat/pos-2-10-4-E103`, `e3e07de6` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E104 | na-branch | `docs/plans/pos-2-10-4-E104/spec.md`, `feat/pos-2-10-4-E104`, `6a9ff9da`, `9f6c499e` | publicar no E118 |
-| E105 | spec | `43b2aa34` | plano/1; sessoes pagas esperam o login (so o dono) |
+| E105 | executando | `43b2aa34`, `9aab9ccc` | tarefas 1 a 5, revisao, integrar e bloquear no login |
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
-| E107 | spec | `d1973930` | plano/1 |
+| E107 | na-branch | `d1973930`, `6f046b83`, `0a1fe607`, `88065945` | publicacao no E118 |
 | E108 | na-branch | `98432f11`, `9de5e6d5`, `5a77a9b7` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E109 | na-branch | `71fde01f`, `6d052f45`, `2d5f232c` | publicar no E118 |
 | E110 | na-branch | `98432f11`, `9de5e6d5`, `ef79c784` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E111 | executando | `9ee299f4`, `e75f9634` | implementar, revisar e integrar |
-| E112 | nao-iniciado | - | - |
-| E113 | executando | `9ee299f4`, `e75f9634` | implementar, revisar e integrar |
+| E112 | executando | `9a959e40`, `29d00c8c` | tarefas 1 a 5, revisao e integrar |
+| E113 | na-branch | `9ee299f4`, `e75f9634`, `74657891` | publicacao no E118 |
 | E114 | na-branch | `98432f11`, `9de5e6d5`, `d01dcf40` | na release/pos-2.10.4; aviso de entregas em andamento entra na nota da 2.11.0 (E118) |
-| E115 | executando | `9ee299f4`, `9818e2b9` | implementar, revisar e integrar (primeiro da fila) |
-| E116 | nao-iniciado | - | - |
+| E115 | na-branch | `9ee299f4`, `9818e2b9`, `28a56a75` | publicacao no E118 |
+| E116 | spec | `e5692a94` | plano/1; execucao depois do E111 |
 | E117 | na-branch | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E118 | nao-iniciado | - | - |
 | E119 | nao-iniciado | - | - |
@@ -73,6 +74,9 @@ Estratégia v1.2 -- 2026-12-04
 | feat/pos-2-10-4-E115 | viva | E115 em execução |
 | feat/pos-2-10-4-E111 | viva | E111 em execução |
 | feat/pos-2-10-4-E113 | viva | E113 em execução |
+| feat/pos-2-10-4-E107 | viva | E107 em execucao |
+| feat/pos-2-10-4-E105 | viva | E105 em execucao, tarefas offline |
+| feat/pos-2-10-4-E112 | viva | E112 em execucao |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)

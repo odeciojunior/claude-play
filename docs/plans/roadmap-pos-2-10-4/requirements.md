@@ -66,7 +66,7 @@
 | REQ-061 | No modo Agent cada papel usa o agente do plugin | functional | SRC-02 | E109 | coberto |
 | REQ-062 | No modo Agent os gates são rodados pelo orquestrador | functional | SRC-02 | E109 | coberto |
 | REQ-063 | O preflight lista, antes do lançamento, as autorizações externas que faltam, sem autorizar nada sozinho | functional | SRC-02, DEC-019 | E112 | coberto |
-| REQ-064 | test-extract lê os nomes de testes do vitest | functional | SRC-02 | E115 | coberto |
+| REQ-064 | test-extract lê os nomes de testes do vitest | functional | SRC-02, DEC-033 | - | fora-de-escopo: DEC-033, vitest só no verde; a execução com falha segue no número do agente |
 | REQ-065 | A divisão mantém as mesmas chamadas contadas no caminho feliz | constraint | SRC-02 | E119 | coberto |
 | REQ-066 | A divisão mantém a retomada equivalente | constraint | SRC-02 | E119 | coberto |
 | REQ-067 | O paralelismo das leituras não acrescenta, remove, condiciona nem troca o modelo de chamada | constraint | SRC-02, DEC-017 | E120 | coberto |
