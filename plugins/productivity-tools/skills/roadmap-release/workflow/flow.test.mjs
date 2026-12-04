@@ -7120,6 +7120,115 @@ test('E102 C2: a record refused by the preflight after a skipped early measure s
   assert.ok(!x.labels.some((l) => /^E1:/.test(l)), x.labels.join(' '));
 });
 
+// E129: the stop also writes the prep file of the git common dir, which is the one the early measure of the resume reads.
+const PREP_CALL = 'run-record.mjs" prep';
+
+test('E129 AC1: the stop writes the prep the early measure of the resume reads', async () => {
+  const stop = await earlyRun({ also: fullHeadReread() });
+  const p = callOf(stop.calls, 'E1:progress').prompt;
+  const prepCmd = prepCmdOf(p);
+  assert.ok(prepCmd.startsWith(`node "${RR_PATH}" prep "/r" '`), p.slice(0, 300));
+  const at = p.indexOf(approvePrefix('spec,plan'));
+  const end = p.indexOf("'", at + approvePrefix('spec,plan').length) + 1;
+  assert.ok(at >= 0, p.slice(0, 300));
+  assert.ok(p.slice(end).startsWith(` (ignore a failure), then, as a separate command: ${prepCmd} (ignore a failure).`), p.slice(end, end + 200));
+  const prep = prepOf(p);
+  assert.equal(prep.gatesKey, gatesKeyOf());
+  assert.equal(prep.targetHead, FULL('abc1234'));
+  assert.equal(prep.baseline.headSha, FULL('abc1234'));
+  const query = `run-record.mjs" baseline "/r" ${PURE_X.shq('integracao/x')} ${prep.gatesKey}`;
+  const x = await earlyRun({ early: (q) => (q.includes(query) ? { skipped: true } : earlyOf(gm('abc1234'))), also: both(recordedSetup(RUN_REC), recordedPre(JSON.stringify(prep))) });
+  const early = callOf(x.calls, 'preflight-early').prompt;
+  assert.ok(early.includes(query), early);
+  const pre = callOf(x.calls, 'preflight').prompt;
+  assert.ok(pre.includes('run-record.mjs" baseline'));
+  assert.ok(!pre.includes('(skip: the gates were measured before the discovery)'));
+  assert.deepEqual(x.labels.slice(0, 3), ['preflight-early', 'discovery', 'preflight']);
+  assert.deepEqual(x.labels.filter((l) => l.startsWith('preflight:reread-g')), []);
+  assert.deepEqual(preflightActions(x.r), []);
+  const resumed = callOf(x.calls, 'E1:progress').prompt;
+  assert.ok(resumed.startsWith(`Run first: node "${RR_PATH}" prep "/r"`), resumed.slice(0, 200));
+  assert.ok(!resumed.includes('approve'));
+});
+
+test('E129 C4: a resume that redoes only the plan runs the approve and then the prep', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup({ schema: 'run/1', spec: { spec: SB } }) });
+  const p = callOf(x.calls, 'E1:progress').prompt;
+  const at = p.indexOf(approvePrefix('spec,plan'));
+  assert.ok(at >= 0, p.slice(0, 300));
+  assert.ok(p.indexOf(PREP_CALL) > at, p.slice(0, 300));
+});
+
+test('E129 C2: a prep command above CMD_CAP is left out of the progress call, with one concern', async () => {
+  const redGates = (l) => (/^E1:gates1-\d$/.test(l) ? { ...bigRed(), headSha: FULL('a2') } : undefined);
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(bigPre, both(redGates, withSync(null, 'def5678'))) });
+  const p = callOf(x.calls, 'E1:progress').prompt;
+  assert.ok(p.includes(approvePrefix('spec,plan')), p.slice(0, 300));
+  assert.ok(!p.includes(PREP_CALL));
+  const line = /run record: prep file left out, the prep command had (\d+) characters, above CMD_CAP; the next run measures the baseline again/;
+  const cuts = x.r.results[0].concerns.filter((c) => line.test(c));
+  assert.equal(cuts.length, 1, JSON.stringify(x.r.results[0].concerns));
+  assert.ok(Number(line.exec(cuts[0])[1]) > 6000, cuts[0]);
+});
+
+// Answers preflight-early as `baseline` without branch:dir pairs would over the prep file: skipped only for the queried gatesKey, the
+// simulated tip of the target and a green base. The real refusals are proven against the script in run-record.test.mjs (E129 AC2).
+const resumeOver = async (payload, tip) => {
+  const answers = [];
+  const early = (q) => {
+    const asked = /run-record\.mjs" baseline "\/r" \S+ (\S+) prints JSON/.exec(q);
+    const fits = !!asked && asked[1] === payload.gatesKey && payload.targetHead === FULL(tip) && payload.baseline.gates.every((g) => g.exit === 0);
+    answers.push(fits ? { skipped: true } : earlyOf(gm(tip)));
+    return answers.at(-1);
+  };
+  const pre = (l) => (l === 'preflight' ? { ...recordedPre(JSON.stringify(payload))(l), targetHead: FULL(tip) } : undefined);
+  const x = await earlyRun({ early, also: both(recordedSetup(RUN_REC), pre) });
+  return { x, answers, early: callOf(x.calls, 'preflight-early').prompt, pre: callOf(x.calls, 'preflight').prompt };
+};
+const stopPrep = async () => prepOf(callOf((await earlyRun({ also: fullHeadReread() })).calls, 'E1:progress').prompt);
+
+test('E129 AC2: a prep of the stop that does not fit leaves the resume measuring before the discovery', async () => {
+  const prep = await stopPrep();
+  const query = `run-record.mjs" baseline "/r" ${PURE_X.shq('integracao/x')} ${gatesKeyOf()} prints JSON`;
+  const red = structuredClone(prep);
+  red.baseline.gates[0].exit = 1;
+  const cases = [
+    ['another gatesKey', { ...prep, gatesKey: 'zzz' }, 'abc1234'],
+    ['the target moved', prep, 'fff0001'],
+    ['a red gate', red, 'abc1234'],
+  ];
+  for (const [name, payload, tip] of cases) {
+    const r = await resumeOver(payload, tip);
+    assert.ok(r.early.includes(query), `${name}: ${r.early}`);
+    assert.deepEqual(r.answers, [earlyOf(gm(tip))], name);
+    assert.ok(r.pre.includes('(skip: the gates were measured before the discovery)'), name);
+    assert.ok(!r.pre.includes('run-record.mjs" baseline'), name);
+    assert.deepEqual(preflightActions(r.x.r), [], name);
+  }
+  // control: the intact payload on its own tip is accepted, so the helper does not refuse everything
+  const ok = await resumeOver(prep, 'abc1234');
+  assert.ok(ok.early.includes(query), ok.early);
+  assert.deepEqual(ok.answers, [{ skipped: true }]);
+  assert.ok(!ok.pre.includes('(skip: the gates were measured before the discovery)'));
+  assert.ok(ok.pre.includes('run-record.mjs" baseline'));
+});
+
+test('E129 C1: plan-only and an unauthorized foreign checkout write no prep and run no progress call', async () => {
+  const cases = [
+    ['plan-only', { args: { repo: '/r', mode: 'plan-only' } }],
+    ['foreign checkout with a baseline', { args: { repo: '/r' }, over: foreignPre }],
+    ['foreign checkout without a baseline', { args: { repo: '/r' }, over: foreignNoBase }],
+  ];
+  for (const [name, how] of cases) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], ...how });
+    // each case is the scenario it names: plan-only ran and recorded spec and plan; the foreign checkout is held for authorization
+    if (name === 'plan-only') assert.ok(callOf(x.calls, 'E1:review-log-plan').prompt.includes(approvePrefix('spec,plan')), name);
+    else assert.ok(x.r.operatorActions.some((o) => o.item === 'checkout:integracao/x'), `${name}: ${JSON.stringify(x.r.operatorActions)}`);
+    assert.deepEqual(x.calls.filter((c) => c.prompt.includes(PREP_CALL)).map((c) => c.label), [], name);
+    assert.ok(!x.labels.includes('E1:progress'), `${name}: ${x.labels.join(' ')}`);
+  }
+});
+
 test('E49 AC1: with a valid early measure the preflight measures nothing and its record and baseline are ignored', async () => {
   const back = { ...preflightOf({ ...unreadable(gm('fff9999')), clean: false }), recorded: 'rejected' };
   const reread40 = fullHeadReread();
