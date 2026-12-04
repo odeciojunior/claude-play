@@ -119,6 +119,33 @@ The red and green evidence of each test-first task lives in the `capture.mjs` ta
 
 A removed test or assert passes `check` only when declared in `removedTests` of the spec or the plan and confirmed by `test-extract.mjs removed` against the output of a test gate. A gate whose output lists only failures cannot show that a removed test no longer runs; the confirmation then rests on the name being gone from the file.
 
+### Levels
+
+| Level | When | Ceremony |
+|---|---|---|
+| Light | Only docs and text, or up to 2 tasks | `productivity-tools:spec-author`, then `productivity-tools:plan-author`; short plan review; one `productivity-tools:implementer`; whole-card review by `productivity-tools:final-reviewer` (`Mode: review, lens: all`); gates |
+| Standard | 3 tasks | `productivity-tools:spec-author`; `productivity-tools:plan-author` with `model: sonnet` in the call; plan review; one `productivity-tools:implementer`; whole-card review by `productivity-tools:final-reviewer` (`Mode: review, lens: all`); up to 1 fix round; gates |
+| Heavy | Sensitive path, external effect, deletion of data or evidence, or 4 tasks or more | Standard, plus `productivity-tools:task-reviewer` per task and `productivity-tools:final-reviewer` with high effort (`Mode: review, lens: all`); with an external effect, that review is two calls instead, `lens: correctness` and `lens: security` |
+| Release | Every release candidate; not a card level | `productivity-tools:final-reviewer` on opus with high effort, `Mode: review, lens: all` over the whole candidate, then `Mode: verify` on the blocking findings; the full test gate on the candidate |
+
+In every level, `productivity-tools:spec-author` runs with the agent default (opus, medium effort) and no agent reviews the spec. `productivity-tools:implementer` takes the model and effort of the task's route in the plan, and `productivity-tools:task-reviewer` runs on opus. In Light, `productivity-tools:plan-author` also runs on opus with medium effort, after `productivity-tools:spec-author`, never alongside it.
+
+The whole-card review runs on opus with high effort in every level. Lowering it in Light needs a measurement and the person's decision.
+
+No agent of this plugin reviews plans. The plan review is a read-only review of the plan against the spec and the card, on opus with medium effort.
+
+Classify in this order and stop at the first rule that matches:
+
+1. A sensitive path, an external effect, deletion of data or evidence, or 4 tasks or more: Heavy.
+2. Only docs and text: Light.
+3. Up to 2 tasks: Light. 3 tasks: Standard.
+
+Decide on the spec, counting the card's pieces (or the spec's scope blocks, when it divides them) as tasks, and check again after the plan against its task count. During a card the level only goes up (more tasks, or a new sensitive path), never down.
+
+Sensitive paths are these categories, with files of this plugin as examples: workflow scripts (`roadmap-release.js`, `coordinator.js` and every file split from them), agent definitions (`agents/*.md`), `SKILL.md` and `operator.md`, guard and evidence scripts (`capture.mjs`, `pre-merge.mjs`, `plan-tool.mjs`), embedded libs, authorization, external effects, deletion or `prune`, and state records.
+
+The orchestrator writes `Level: <level> (<reason>)`, translated into the roadmap's language, in the card body when it classifies, and updates it when the level goes up. When the card sits in a versioned strategy that changes only by approved revision, the orchestrator records the level as a roadmap log line through the `roadmap.mjs` CLI of the roadmap-tracker, and the line enters the card in the next approved revision; outside such a revision it never edits the strategy.
+
 ## Known limits
 
 A resume never uses the Workflow cache: the `runToken` of each preflight sits in the first agent call, so even with `resumeFromRunId` every stage runs again. Because the execution report is committed on the target after the last prep write, the resume after a final result measures the gates; the reuse below needs a target that did not move. Each stop for a person therefore costs, on the resume, the discovery, the preflight (reusing the recorded gate baseline when the target and gates are unchanged and no gate in it is red, or re-measuring every gate otherwise), the setup and the reading of the spec and the plan, before the work goes on where it stopped. With an explicit target (`args.targetBranch`, or `releaseBranch` in `release.config.json`) and `repo`, a `run` measures the gates before the discovery, unless the prep file in the git common dir (`run-record-prep-<gatesKey>.json`) matches the target head and the gates and no gate in it is red: then the early measure is skipped and the preflight reuses that record. A record found only in the `run.json` of a branch does not skip it: such a resume measures every gate again, and so does one whose prep is red, which is refused. If a record accepted by the early step is refused by the preflight and the stop repeats on the rerun, delete the `run-record-prep-*.json` file in the directory `git rev-parse --git-common-dir` prints, and the run measures again. A `releaseBranch` set only in `roadmap.config.json` does not turn on the early measure on the first run: it arrives through the discovery, which runs after the point where that measure is taken. To measure before the discovery, pass `targetBranch` in args or set `releaseBranch` in `release.config.json`. When the final result still has deliverables to resume, its `resumeArgs` carry `targetBranch` (the target already resolved), so a `run` resumed with those `resumeArgs` and `repo` turns on the early measure even when the first run did not, and measures every gate again unless that prep file fits. The `resumeArgs` of the `unfinished-merge` stop and the `resumeWith` of the operator actions are built from the args the run received and carry `targetBranch` only if it was already in them. The same holds for the `resumeArgs` of the other stops before the final result: an invalid early measure, a `dry-run` or an empty selection, a token budget below the minimum, a preflight failure, and an invalid or red baseline. Nothing is measured early, and the run works as described above, when the target branch does not exist, its worktree is not the run's own `_integracao`, a git or setup command fails, a merge is in progress, the tree is dirty or the token budget is below the minimum. When the target is the `integrationBranch` without `allowIntegrationBranch`, the error of a run with the early measure on names the `<wtRoot>/_integracao` path and the `git worktree remove` command for it; the workflow does not remove it.
