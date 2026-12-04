@@ -22,7 +22,7 @@ Estratégia v1.3 -- 2026-12-04
 | E115 | na-branch | `9ee299f4`, `9818e2b9`, `28a56a75` | publicacao no E118 |
 | E116 | na-branch | `e5692a94`, `abfa3992`, `6a47c629` | publicacao no E118 |
 | E117 | na-branch | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
-| E118 | nao-iniciado | - | - |
+| E118 | executando | `29e6c7ec` | corrigir os bloqueios da revisao Release; publicacao so com o dono |
 | E119 | nao-iniciado | - | - |
 | E120 | nao-iniciado | - | - |
 | E121 | nao-iniciado | - | - |
@@ -61,6 +61,8 @@ Estratégia v1.3 -- 2026-12-04
 - (dono) E105 (BLQ-2): fazer o login em pessoa na configuracao descartavel para a sonda do prefixo; roteiro em tools/measure/sonda-e105-prefixo.md
 - (executor) E119: o conselho de reverter commits (roadmap-release.js, doNow de tarefa commitada e plan-frozen-tasks, operator.md) nao faz a tarefa voltar a rodar; corrigir com o texto do workflow
 - (executor) E112 residuos: a lista de autorizacoes nao diz se a tarefa ja tem commits; resposta so por titulo repetido entre entregaveis nao tem regra
+- (executor) E111: duas corridas raras no capture.mjs (trabalhador lento regrava job.json sem o estado do reapJob; prune entre o spawn e o registro do comando deixa orfao)
+- (executor) E110: medir na primeira execucao real da 2.11.0 se o redirecionamento de stdin ainda casa com as regras de permissao em acceptEdits
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
