@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Gate of a paid measurement batch (parada-retomada runs, one at a time): reads the authorization decision and the run
 // folders and says whether the next run may start. Read only: it launches no process, uses no network and changes no file.
-// Usage: node tools/measure/lote-gate.mjs --out <batch folder> --commit <candidate sha> --autorizacao <DEC-NNN> --decisions <decisions.md>
+// Usage: node tools/measure/lote-gate.mjs --out <batch folder> --commit <candidate sha> --autorizacao <DEC-NNN> --entregavel <Ennn> --decisions <decisions.md>
 // Exit codes: 0 pode-seguir, 2 usage error, 3 fechar, 4 parar.
 // The output is one JSON line without session ids or absolute paths.
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
@@ -12,18 +12,17 @@ import { extract, loadPrices } from './session-metrics.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-// Constants of DEC-017 (roadmap pos-2.6.0, E53): cap of the batch, cap of one run, reserve the next run must fit in,
-// goal of valid runs and the number of invalid runs that closes the batch. A change goes back to the delegate (DEC-004, DEC-021).
+// Constants of DEC-025 (roadmap pos-2.10.4): cap of the batch, cap of one run, reserve the next run must fit in,
+// goal of valid runs and the number of invalid runs that closes the batch. A change goes back to the delegate.
 export const LIMITS = { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 };
 
 // Largest --max-budget-usd of one claude -p; an attempt of parada-retomada has two, so half of what is left also bounds it.
 const SESSION_BUDGET_USD = 3;
-const DELIVERABLE = 'E53';
 const ORIGINS = ['dono', 'dono (delegado, opus)'];
 const FOLDER_PREFIX = 'parada-retomada-';
 const PHASES = ['parada', 'retomada'];
 const STRUCTURAL = ['haiku', 'sonnet', 'opus', 'weighted'];
-const USAGE = 'usage: node tools/measure/lote-gate.mjs --out <batch folder> --commit <40 hex> --autorizacao <DEC-NNN> --decisions <decisions.md>';
+const USAGE = 'usage: node tools/measure/lote-gate.mjs --out <batch folder> --commit <40 hex> --autorizacao <DEC-NNN> --entregavel <Ennn> --decisions <decisions.md>';
 
 // Money is compared and summed in whole millionths of a dollar.
 const micro = (usd) => Math.round(usd * 1e6);
@@ -67,14 +66,14 @@ function decisionRows(text) {
     .map((cells) => Object.fromEntries(columns.map(([name, i]) => [name, cells[i] ?? ''])));
 }
 
-export function checkAuthorization({ decisionsText, id, commit }) {
+export function checkAuthorization({ decisionsText, id, commit, entregavel }) {
   const no = (why) => ({ ok: false, why });
   const rows = decisionRows(decisionsText);
   if (!rows) return no('tabela de decisões ausente ou sem as colunas esperadas');
   const found = rows.filter((r) => r.ID === id);
   if (found.length !== 1) return no(`${id}: ${found.length} linhas na tabela, esperada exatamente uma`);
   const [row] = found;
-  if (row.Entregável !== DELIVERABLE) return no(`${id}: entregável diferente de ${DELIVERABLE}`);
+  if (row.Entregável !== entregavel) return no(`${id}: entregável diferente de ${entregavel}`);
   if (row.Status !== 'vigente') return no(`${id}: status diferente de vigente`);
   if (!ORIGINS.includes(row.Origem)) return no(`${id}: origem diferente de ${ORIGINS.join(' ou ')}`);
   const sha = String(commit).toLowerCase();
@@ -269,10 +268,10 @@ function evaluateRun(runDir, item, { commit, prices, stop }) {
 
 // ---- The batch ----
 
-export function gate({ out, commit, autorizacao, decisions }) {
+export function gate({ out, commit, autorizacao, entregavel, decisions }) {
   const stops = [];
   try {
-    const auth = checkAuthorization({ decisionsText: readFileSync(decisions, 'utf8'), id: autorizacao, commit });
+    const auth = checkAuthorization({ decisionsText: readFileSync(decisions, 'utf8'), id: autorizacao, commit, entregavel });
     if (!auth.ok) stops.push(`autorização: ${auth.why}`);
   } catch (e) {
     stops.push(`autorização: arquivo de decisões ilegível (${codeOf(e)})`);
@@ -343,7 +342,7 @@ export function gate({ out, commit, autorizacao, decisions }) {
 
 // ---- Command line ----
 
-const OPTIONS = { '--out': 'out', '--commit': 'commit', '--autorizacao': 'autorizacao', '--decisions': 'decisions' };
+const OPTIONS = { '--out': 'out', '--commit': 'commit', '--autorizacao': 'autorizacao', '--entregavel': 'entregavel', '--decisions': 'decisions' };
 const EXIT = { 'pode-seguir': 0, fechar: 3, parar: 4 };
 
 function parseArgs(argv) {
@@ -354,7 +353,7 @@ function parseArgs(argv) {
     o[key] = argv[i + 1];
   }
   if (Object.keys(o).length !== Object.keys(OPTIONS).length) return null;
-  if (!/^[0-9a-fA-F]{40}$/.test(o.commit) || !/^DEC-\d{3,}$/.test(o.autorizacao)) return null;
+  if (!/^[0-9a-fA-F]{40}$/.test(o.commit) || !/^DEC-\d{3,}$/.test(o.autorizacao) || !/^E\d+$/.test(o.entregavel)) return null;
   try {
     return statSync(o.out).isDirectory() ? o : null;
   } catch {

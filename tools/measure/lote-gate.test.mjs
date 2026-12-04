@@ -25,8 +25,8 @@ function tmp(t) {
   return base;
 }
 
-const row = ({ id = 'DEC-100', deliverable = 'E53', decision = SENTENCE, origin = 'dono', status = 'vigente' } = {}) =>
-  `| ${id} | 2026-11-26 | ${deliverable} | ${decision} | outra \\| coisa | - | - | ${origin} | ${status} |`;
+const row = ({ id = 'DEC-100', entregavel = 'E53', decision = SENTENCE, origin = 'dono', status = 'vigente' } = {}) =>
+  `| ${id} | 2026-11-26 | ${entregavel} | ${decision} | outra \\| coisa | - | - | ${origin} | ${status} |`;
 
 const decisionsText = (...rows) =>
   ['# Decisões', '', '<!-- roadmap:decisions -->', HEADER, '|---|---|---|---|---|---|---|---|---|', ...(rows.length ? rows : [row()]), '<!-- /roadmap:decisions -->', ''].join('\n');
@@ -38,7 +38,7 @@ function lot(t, text = decisionsText()) {
   mkdirSync(out);
   const decisions = join(base, 'decisions.md');
   writeFileSync(decisions, text);
-  const opts = { out, commit: COMMIT, autorizacao: 'DEC-100', decisions };
+  const opts = { out, commit: COMMIT, autorizacao: 'DEC-100', entregavel: 'E53', decisions };
   return { base, out, decisions, opts, run: () => gate(opts) };
 }
 
@@ -117,18 +117,28 @@ test('authorization is accepted from the two origins and with the cap at the end
     row({ decision: `Commit ${COMMIT} autorizado com teto de US$ 18.` }),
     row({ decision: `Teto US$ 18 \\| commit ${COMMIT.slice(0, 12)}` }),
   ]) {
-    assert.deepEqual(checkAuthorization({ decisionsText: decisionsText(row({ id: 'DEC-099' }), r), id: 'DEC-100', commit: COMMIT }), { ok: true, why: 'ok' }, r);
+    assert.deepEqual(checkAuthorization({ decisionsText: decisionsText(row({ id: 'DEC-099' }), r), id: 'DEC-100', commit: COMMIT, entregavel: 'E53' }), { ok: true, why: 'ok' }, r);
   }
 });
 
 test('authorization columns are found by the header, whatever their order', () => {
-  const text = ['<!-- roadmap:decisions -->', '| Status | Origem | Decisão | Entregável | ID |', '|---|---|---|---|---|', `| vigente | dono | ${SENTENCE} | E53 | DEC-100 |`, '<!-- /roadmap:decisions -->'].join('\r\n');
-  assert.equal(checkAuthorization({ decisionsText: text, id: 'DEC-100', commit: COMMIT }).ok, true);
+  const table = (entregavel) => ['<!-- roadmap:decisions -->', '| Status | Origem | Decisão | Entregável | ID |', '|---|---|---|---|---|', `| vigente | dono | ${SENTENCE} | ${entregavel} | DEC-100 |`, '<!-- /roadmap:decisions -->'].join('\r\n');
+  assert.equal(checkAuthorization({ decisionsText: table('E53'), id: 'DEC-100', commit: COMMIT, entregavel: 'E53' }).ok, true);
+});
+
+test('authorization: uma DEC do E53 é recusada quando o lote pede E104', (t) => {
+  const a = checkAuthorization({ decisionsText: decisionsText(), id: 'DEC-100', commit: COMMIT, entregavel: 'E104' });
+  assert.deepEqual(a, { ok: false, why: 'DEC-100: entregável diferente de E104' });
+  const r = gate({ ...lot(t).opts, entregavel: 'E104' });
+  assert.equal(r.verdict, 'parar');
+  assert.match(r.reason, /entregável diferente de E104/);
+  const own = lot(t, decisionsText(row({ entregavel: 'E104' })));
+  assert.equal(gate({ ...own.opts, entregavel: 'E104' }).verdict, 'pode-seguir');
 });
 
 const REFUSALS = {
   'missing id': decisionsText(row({ id: 'DEC-101' })),
-  'other deliverable': decisionsText(row({ deliverable: 'E52' })),
+  'other deliverable': decisionsText(row({ entregavel: 'E52' })),
   pendente: decisionsText(row({ status: 'pendente' })),
   'delegated to Fable': decisionsText(row({ origin: 'dono (delegado, Fable)' })),
   'without the SHA': decisionsText(row({ decision: 'Lote autorizado, teto US$ 18,00.' })),
@@ -146,7 +156,7 @@ const REFUSALS = {
 
 for (const [name, text] of Object.entries(REFUSALS)) {
   test(`authorization refused (${name}): parar before the first run`, (t) => {
-    const a = checkAuthorization({ decisionsText: text, id: 'DEC-100', commit: COMMIT });
+    const a = checkAuthorization({ decisionsText: text, id: 'DEC-100', commit: COMMIT, entregavel: 'E53' });
     assert.equal(a.ok, false);
     assert.ok(a.why.length > 0);
     const r = lot(t, text).run();
@@ -553,7 +563,7 @@ function runMain(t, argv) {
   }
 }
 
-const argvOf = (o) => ['--out', o.out, '--commit', o.commit, '--autorizacao', o.autorizacao, '--decisions', o.decisions];
+const argvOf = (o) => ['--out', o.out, '--commit', o.commit, '--autorizacao', o.autorizacao, '--decisions', o.decisions, '--entregavel', o.entregavel];
 
 test('main: a wrong call prints the usage on stderr and returns 2', (t) => {
   const l = lot(t);
@@ -574,6 +584,18 @@ test('main: a wrong call prints the usage on stderr and returns 2', (t) => {
     assert.equal(r.code, 2, argv.join(' '));
     assert.deepEqual(r.out, []);
     assert.match(r.err.join('\n'), /usage:/);
+  }
+});
+
+test('main: sem --entregavel ou com valor fora de ^E\\d+$ sai com código 2', (t) => {
+  const l = lot(t);
+  const ok = argvOf(l.opts);
+  assert.equal(runMain(t, ok).code, 0);
+  for (const argv of [ok.slice(0, -2), ok.slice(0, -1), ...['E', 'e53', '53', 'E53a', 'xE53', ''].map((entregavel) => argvOf({ ...l.opts, entregavel }))]) {
+    const r = runMain(t, argv);
+    assert.equal(r.code, 2, argv.join(' '));
+    assert.deepEqual(r.out, []);
+    assert.match(r.err.join('\n'), /usage:.*--entregavel/);
   }
 });
 
