@@ -1,6 +1,6 @@
 # Plano E115 -- Totais e nomes do vitest no test-extract
 
-O `test-extract.mjs` passa a ler os nomes dos testes que falharam no vitest e só entrega a lista quando ela é confiável (spec, R1). A saída de `node --test` não muda. São duas tarefas em sequência: fixar o comportamento do node antes de mexer e implementar o vitest com teste primeiro.
+O `test-extract.mjs` passa a ler os nomes dos testes que falharam no vitest e só entrega a lista quando ela é confiável (spec, R1). A saída de `node --test` não muda. São três tarefas em sequência: fixar o comportamento do node antes de mexer, implementar o vitest com teste primeiro e corrigir os achados da revisão final (spec, R1, R5, R6).
 
 ## Execução
 
@@ -97,7 +97,137 @@ Rodar os checks e ver passar.
 
 Commit: `feat(productivity-tools): E115 test-extract le os nomes que falharam no vitest`.
 
-Conferir com `git diff --name-only release/pos-2.10.4...HEAD` que só mudaram `plugins/productivity-tools/scripts/test-extract.mjs`, `plugins/productivity-tools/scripts/test-extract.test.mjs` e `plugins/productivity-tools/scripts/capture.mjs`.
+### Tarefa 3: Corrigir os achados da revisão final
+
+Arquivos: `plugins/productivity-tools/scripts/test-extract.mjs`, `plugins/productivity-tools/scripts/test-extract.test.mjs`, `plugins/productivity-tools/scripts/capture.test.mjs` e `plugins/productivity-tools/skills/roadmap-release/references/config.md`. `capture.mjs`, `roadmap-release.js`, `coordinator.js` e `lib/` não mudam.
+
+**Passo 1, testes vermelhos.** No fim de `test-extract.test.mjs`, depois do teste "E115 limites da secao", acrescentar os quatro testes abaixo, com os helpers que já existem no arquivo (`vtOutput`, `vtSection`, `vtCounts`, `VT_UM`, `VT_ONE`, `removedRepo`, `SPEC_ENTRIES`, `PLAN_ENTRIES`):
+
+```js
+test('E115 C7: duas execucoes do vitest na mesma captura dao null', () => {
+  const runA = vtOutput({ sections: vtSection('Failed Tests 1', 'src/a.test.ts > nova falha'), tests: '1 failed | 9 passed (10)' });
+  const runB = vtOutput({ sections: vtSection('Failed Tests 1', VT_UM), tests: VT_ONE });
+  assert.deepEqual(extractTests(runB, 1).failedNames, [VT_UM]);
+  assert.deepEqual(extractTests([runA, runB].join('\n'), 1), { ...vtCounts(3, 2, 1), failedNames: null });
+  const greenA = vtOutput({ tests: '10 passed (10)' });
+  assert.deepEqual(extractTests([greenA, runB].join('\n'), 1), { ...vtCounts(3, 2, 1), failedNames: null });
+  const crashed = [' RUN  v4.1.12 /proj', '', 'Error: configuracao invalida'].join('\n');
+  assert.deepEqual(extractTests([crashed, runB].join('\n'), 1), { ...vtCounts(3, 2, 1), failedNames: null });
+});
+
+test('E115 C8: resumo do node --test antes do vitest da null', () => {
+  const runB = vtOutput({ sections: vtSection('Failed Tests 1', VT_UM), tests: VT_ONE });
+  const spec = ['✖ nova falha do node (1ms)', 'ℹ tests 3', 'ℹ suites 0', 'ℹ pass 2', 'ℹ fail 1', 'ℹ skipped 0'];
+  const tap = ['TAP version 13', 'not ok 1 - nova falha do node', '1..1', '# tests 1', '# pass 0', '# fail 1'];
+  for (const [label, node] of [['spec', spec], ['tap', tap]]) {
+    assert.deepEqual(extractTests([...node, runB].join('\n'), 1), { ...vtCounts(3, 2, 1), failedNames: null }, label);
+  }
+});
+
+test('E115 C9: contagem do cabecalho Failed Tests diferente de fail da null', () => {
+  const output = (title) => vtOutput({ sections: vtSection(title, VT_UM), tests: VT_ONE });
+  assert.deepEqual(extractTests(output('Failed Tests 1'), 1).failedNames, [VT_UM]);
+  assert.deepEqual(extractTests(output('Failed Tests 2'), 1), { ...vtCounts(3, 2, 1), failedNames: null });
+});
+
+test('E115 C11: removed com saida do vitest marca cada par como nao verificado', () => {
+  const green = vtOutput({ tests: '2 passed (2)' });
+  const r = removedRepo(SPEC_ENTRIES, PLAN_ENTRIES, { output: green });
+  try {
+    const { code, json, stdout } = r.call(['--single-tests-gate']);
+    assert.equal(code, 0, stdout);
+    assert.equal(json.verified, 0);
+    const why = Object.fromEntries(json.unverified.map((u) => [u.name, u.reason]));
+    const notListed = 'a saída gravada não lista os testes que rodam (só node --test lista)';
+    for (const name of ['single removed', 'g1', 'g2', 'g3', 'com "aspas" e \\ barra', 'crlf one', 'moved']) assert.equal(why[name], notListed, name);
+    assert.match(why.stays, /continua no arquivo em HEAD/);
+    assert.match(why.dup, /2 vezes/);
+  } finally {
+    fs.rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+```
+
+No fim de `capture.test.mjs`, acrescentar o teste abaixo (cobre C10; usa `withRepo`, `runCli` e `fwd`, que o arquivo já tem; nenhum comando de shell):
+
+```js
+test('E115 C10: o vitest escreve a secao Failed Tests em stderr e o resumo em stdout', () => {
+  withRepo((repo) => {
+    const section = ['', '⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯', '', ' FAIL  src/soma.test.ts > soma > falha um', 'AssertionError: expected 2 to be 3', '', '⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯', ''].join('\n');
+    const summary = (tests) => ['', ' Test Files  1 failed (1)', `      Tests  ${tests}`, '   Start at  10:00:00', '   Duration  200ms', ''].join('\n');
+    const cases = [
+      ['dividido', 'process.stderr.write', '1 failed | 2 passed (3)', 1, null],
+      ['junto', 'process.stdout.write', '1 failed | 2 passed (3)', 1, ['src/soma.test.ts > soma > falha um']],
+      ['verde', null, '3 passed (3)', 0, []],
+    ];
+    for (const [label, sink, tests, exit, names] of cases) {
+      const script = path.join(repo, `vitest-${label}.js`);
+      const body = [
+        `process.stdout.write(${JSON.stringify(' RUN  v4.1.12 /proj\n')});`,
+        sink ? `${sink}(${JSON.stringify(section)});` : '',
+        `process.stdout.write(${JSON.stringify(summary(tests))});`,
+        `process.exitCode = ${exit};`,
+        '',
+      ].join('\n');
+      fs.writeFileSync(script, body);
+      const r = runCli(['run', '--nonce', `E115-${label}`, '--task', 'E115-T3', '--cwd', fwd(repo), '--tests', '--brief', '--', 'node', script]);
+      assert.equal(r.code, exit, r.stderr);
+      const o = JSON.parse(r.stdout);
+      assert.deepEqual(o.extract.failedNames, names, label);
+      if (label === 'dividido') assert.ok(o.stderrBytes > 0);
+    }
+  });
+});
+```
+
+Rodar `node --test plugins/productivity-tools/scripts/test-extract.test.mjs` e ver falhar exatamente C7, C8, C9 e C11. O C10 de `capture.test.mjs` já passa antes da mudança (ele fixa a divisão dos fluxos, R5).
+
+**Passo 2, implementação.** Em `test-extract.mjs`, só estas mudanças:
+
+1. Na constante `VITEST_FAILED_TESTS`, capturar a contagem: `/^\s*⎯+\s*Failed Tests\s+(\d+)\s*⎯+\s*$/`.
+2. Logo depois de `VITEST_ERRORS`, acrescentar:
+
+```js
+// Cabecalho de uma execucao do vitest (RUN ou DEV seguido da versao).
+const VITEST_RUN = /^\s*(?:RUN|DEV)\s+v\d/;
+```
+
+3. Em `vitestNames`, trocar o comentário de cima por `// Nomes da unica secao Failed Tests antes do resumo, ou null quando a lista nao e confiavel: nomes unicos em numero diferente de fail` e `// ou da contagem do cabecalho, falha que fail nao conta, exit diferente de 0 com fail 0, mais de uma execucao do vitest ou resumo do node na saida.` e, depois da linha `if (lines.some((l) => VITEST_UNCOUNTED.test(l) || VITEST_ERRORS.test(l))) return null;`, acrescentar:
+
+```js
+  const count = (re) => lines.filter((l) => re.test(l)).length;
+  if (count(VITEST_TESTS) > 1 || count(VITEST_FILES) > 1 || count(VITEST_RUN) > 1 || count(VITEST_FAILED_TESTS) > 1) return null;
+  if (nodeBlocks(lines).length > 0) return null;
+```
+
+e, depois da linha `const start = ...`, acrescentar:
+
+```js
+  if (start >= 0 && Number(VITEST_FAILED_TESTS.exec(lines[start])[1]) !== counts.fail) return null;
+```
+
+4. Em `removedCommand`, trocar `const running = new Set(allTestNames(outBuf.toString('utf8')).map(nameKey));` por:
+
+```js
+  const outText = outBuf.toString('utf8');
+  // So o node --test lista os testes que rodaram (allTestNames); em outra saida a checagem abaixo nao vale (spec, R6).
+  const listsRunning = ['node-tap', 'node-spec'].includes(runnerSummary(stripAnsi(outText).split(/\r?\n/))?.format);
+  const running = new Set(allTestNames(outText).map(nameKey));
+```
+
+e, logo antes da linha `if (running.has(nameKey(p.name))) { bad('o teste ainda roda na saída da branch'); continue; }`, acrescentar:
+
+```js
+    if (!listsRunning) { bad('a saída gravada não lista os testes que rodam (só node --test lista)'); continue; }
+```
+
+Em `config.md`, no fim do item que começa com `` - `kind` is `exit` ``, depois de `` `{ name, ran, exit, total, skipped, failedNames }`). ``, acrescentar na mesma linha: `` For a vitest `tests` gate, end `cmd` with `2>&1`: vitest 4 writes the failed-test names to stderr and the summary to stdout, and the extract reads stdout only, so without it a red vitest gate falls back to the agent's figures (a green one still uses the script's). ``
+
+Nenhum teste existente muda de valor esperado. Rodar os checks e ver passar.
+
+Commit: `fix(productivity-tools): E115 nomes do vitest so com uma execucao e removed sem lista do vitest`.
+
+Conferir com `git diff --name-only release/pos-2.10.4...HEAD` que só mudaram `plugins/productivity-tools/scripts/test-extract.mjs`, `plugins/productivity-tools/scripts/test-extract.test.mjs`, `plugins/productivity-tools/scripts/capture.mjs`, `plugins/productivity-tools/scripts/capture.test.mjs`, `plugins/productivity-tools/skills/roadmap-release/references/config.md` e os arquivos de `docs/plans/pos-2-10-4-E115/`.
 
 ## Bloco de dados
 
@@ -167,6 +297,38 @@ Conferir com `git diff --name-only release/pos-2.10.4...HEAD` que só mudaram `p
         { "cmd": "node --test plugins/productivity-tools/scripts/test-extract.test.mjs", "expect": "exit 0" },
         { "cmd": "node --test plugins/productivity-tools/scripts/capture.test.mjs", "expect": "exit 0" },
         { "cmd": "node --test plugins/productivity-tools/scripts/encoding.test.mjs plugins/productivity-tools/scripts/independence.test.mjs", "expect": "exit 0" }
+      ]
+    },
+    {
+      "n": 3,
+      "title": "Corrigir os achados da revisão final",
+      "deps": [2],
+      "files": {
+        "create": [],
+        "modify": [
+          "plugins/productivity-tools/scripts/test-extract.mjs",
+          "plugins/productivity-tools/skills/roadmap-release/references/config.md"
+        ],
+        "test": [
+          "plugins/productivity-tools/scripts/test-extract.test.mjs",
+          "plugins/productivity-tools/scripts/capture.test.mjs"
+        ]
+      },
+      "writes": [],
+      "produces": [],
+      "consumes": [{ "task": 2, "sig": "vitestNames(lines, counts, exit) -> string[] | null" }],
+      "covers": ["C7", "C8", "C9", "C10", "C11"],
+      "testFirst": true,
+      "locks": [],
+      "external": false,
+      "externalDedupe": null,
+      "noCommit": false,
+      "score": { "ambiguity": 0, "reasoning": 1, "blast": 1, "verifiability": 1 },
+      "checks": [
+        { "cmd": "node --test plugins/productivity-tools/scripts/test-extract.test.mjs", "expect": "exit 0" },
+        { "cmd": "node --test plugins/productivity-tools/scripts/capture.test.mjs", "expect": "exit 0" },
+        { "cmd": "node --test plugins/productivity-tools/scripts/encoding.test.mjs plugins/productivity-tools/scripts/independence.test.mjs", "expect": "exit 0" },
+        { "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/workflow/docs.test.mjs", "expect": "exit 0" }
       ]
     }
   ],
