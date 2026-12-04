@@ -244,6 +244,21 @@ test('model divergence: one phase outside opus is a caveat, both are parar, a nu
   }
 });
 
+test('válida com extraSessions soma o maior entre costUsd e o custo das transcrições', (t) => {
+  for (const [attempt, costUsd] of [
+    [{ costUsd: 1, extraSessions: 1 }, 2],
+    [{ costUsd: 3, extraSessions: 1 }, 3],
+    [{ costUsd: 1 }, 1],
+  ]) {
+    const l = lot(t);
+    writeRun(l.out, { attempt, sessions: [{ id: 'listada', usd: 1.5 }, { id: 'extra', usd: 0.5 }], listed: ['listada'] });
+    const r = l.run();
+    assert.equal(r.executions[0].costUsd, costUsd, JSON.stringify(attempt));
+    assert.equal(r.accumulatedUsd, costUsd, JSON.stringify(attempt));
+    assert.equal(r.verdict, 'pode-seguir', r.reason);
+  }
+});
+
 // ---- SHA256SUMS and incomplete folders ----
 
 const breaks = {

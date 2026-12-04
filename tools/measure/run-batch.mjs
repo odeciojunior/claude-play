@@ -2516,11 +2516,15 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
     let pendingAfterResume;
     let sessionModels = null; // #21: family per phase, set after the prompts of an attempt that has sessions and was not denied
     let modelDivergence = false;
+    const newIds = new Set(); // transcripts that appeared in the config dir while a phase ran
+    let extraSessions = 0; // those the summaries of the phases do not name
     const ratifyOff = opts.ratify === 'off' && stop !== null && !h;
     const extra = () => ({
       ...(ratifyOff ? { ratify: 'off', ratified: [], ...(pendingAtResume !== undefined ? { pendingAtResume } : {}), ...(pendingAfterResume !== undefined ? { pendingAfterResume } : {}) } : ratified ? { ratified } : {}),
       ...(sessionModels ? { sessionModels, modelDivergence } : {}),
     });
+    const extraCount = () => (extraSessions > 0 ? { extraSessions } : {});
+    const published = () => ({ ...extra(), ...extraCount() }); // aggregate.json only: private/attempts.json keeps its shape
     let launchOpts = opts;
     if (h) {
       gitOut(scenario.dir, 'checkout', '-q', 'feat/E5'); // makeScenario leaves the root on main; the harness reviews and fixes on feat/E5
@@ -2561,7 +2565,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       const watch = stop !== null && i === 0;
       let r;
       let aborted = false;
-      const known = watch ? sessionIds(opts.configDir) : null;
+      const known = sessionIds(opts.configDir);
       const sentinel = createProcessSentinel({ listProcs, intervalMs: sentinelIntervalMs, logFile: sentinelLog, redact: redactPaths, now });
       sentinel.start();
       try {
@@ -2597,8 +2601,10 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       const j = parseClaudeJson(r.stdout);
       if (typeof j?.total_cost_usd === 'number') cliCosts.push(j.total_cost_usd);
       if (j?.session_id) sessions.push(j.session_id);
-      else if (aborted) for (const id of sessionIds(opts.configDir)) if (!known.has(id) && !sessions.includes(id)) sessions.push(id);
-      if (j && Array.isArray(j.permission_denials) && j.permission_denials.length > 0) {
+      const appeared = [...sessionIds(opts.configDir)].filter((id) => !known.has(id));
+      for (const id of appeared) newIds.add(id);
+      if (!j?.session_id && aborted) for (const id of appeared) if (!sessions.includes(id)) sessions.push(id);
+      if (j &&Array.isArray(j.permission_denials) && j.permission_denials.length > 0) {
         denied = true;
         break;
       }
@@ -2621,9 +2627,11 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       }
     }
     // before any exit of this attempt (denied, failed or invalid)
-    copyTranscripts(opts.configDir, sessions, join(priv, 'transcripts', String(k)), k);
+    const extras = [...newIds].filter((id) => !sessions.includes(id));
+    extraSessions = extras.length;
+    copyTranscripts(opts.configDir, [...sessions, ...extras], join(priv, 'transcripts', String(k)), k);
     if (denied) {
-      attempts.push({ n: k, status: 'denied' });
+      attempts.push({ n: k, status: 'denied', ...extraCount() });
       if (opts.stopOnDenial) break;
       continue;
     }
@@ -2639,7 +2647,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       }
     }
     if (failed || sessions.length === 0) {
-      attempts.push({ n: k, ...extra(), status: 'invalid', reason: failReason });
+      attempts.push({ n: k, ...published(), status: 'invalid', reason: failReason });
       privateAttempts.push({ n: k, sessions, ...extra() });
       writeFileSync(join(priv, 'attempts.json'), JSON.stringify({ attempts: privateAttempts }, null, 2) + '\n');
       continue;
@@ -2675,7 +2683,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
         }
       }
       if (!v.valid) {
-        attempts.push({ n: k, ...extra(), status: 'invalid', reason: v.reason });
+        attempts.push({ n: k, ...published(), status: 'invalid', reason: v.reason });
         if (v.reason === 'formato-do-diario') {
           const n = attempts.filter((a) => a.reason === 'formato-do-diario').length;
           console.error(`journal format: ${n} attempt(s) invalid`);
@@ -2699,14 +2707,14 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       { cwd: here },
     );
     if (ex.code !== 0) {
-      attempts.push({ n: k, ...extra(), status: 'invalid', reason: 'extrator-falhou' });
+      attempts.push({ n: k, ...published(), status: 'invalid', reason: 'extrator-falhou' });
       continue;
     }
     const run = JSON.parse(readFileSync(join(metricsDir, 'metrics.json'), 'utf8')).runs[0];
     if (!h) {
       const rv = releaseRunValidity(variant, run);
       if (!rv.valid) {
-        attempts.push({ n: k, ...extra(), status: 'invalid', reason: rv.reason });
+        attempts.push({ n: k, ...published(), status: 'invalid', reason: rv.reason });
         continue;
       }
       if (stop !== null) {
@@ -2715,18 +2723,18 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
         if (ratifyOff && !e5Integrated(scenario.dir)) {
           pendingAfterResume = pending(scenario.dir, plugin.installPath);
           if (pendingAfterResume === null) {
-            attempts.push({ n: k, ...extra(), status: 'invalid', reason: 'pendencias-ilegiveis' });
+            attempts.push({ n: k, ...published(), status: 'invalid', reason: 'pendencias-ilegiveis' });
             continue;
           }
           if (pendingAfterResume.length > 0) {
-            attempts.push({ n: k, ...extra(), status: 'invalid', reason: 'parou-por-decisao' });
+            attempts.push({ n: k, ...published(), status: 'invalid', reason: 'parou-por-decisao' });
             stoppedBy = 'parou-por-decisao';
             break;
           }
         }
         // D3 (E17): the resume session alone must have launched an agent; the whole-attempt total can come from the first session.
         if (sessions.length <= resumeFrom) {
-          attempts.push({ n: k, ...extra(), status: 'invalid', reason: resumeRunValidity(undefined).reason });
+          attempts.push({ n: k, ...published(), status: 'invalid', reason: resumeRunValidity(undefined).reason });
           continue;
         }
         const resumeFile = join(priv, `attempts-${k}-resume.json`);
@@ -2738,12 +2746,12 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
           { cwd: here },
         );
         if (rex.code !== 0) {
-          attempts.push({ n: k, ...extra(), status: 'invalid', reason: 'extrator-falhou' });
+          attempts.push({ n: k, ...published(), status: 'invalid', reason: 'extrator-falhou' });
           continue;
         }
         const rrv = resumeRunValidity(sessions.length > resumeFrom ? JSON.parse(readFileSync(join(resumeDir, 'metrics.json'), 'utf8')).runs[0] : undefined);
         if (!rrv.valid) {
-          attempts.push({ n: k, ...extra(), status: 'invalid', reason: rrv.reason });
+          attempts.push({ n: k, ...published(), status: 'invalid', reason: rrv.reason });
           continue;
         }
       }
@@ -2762,7 +2770,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       outcomes = await attemptOutcomes(variant, scenario, journal, stageOf, reachable);
     }
     const cliCostUsd = sumCliCost(cliCosts);
-    const attempt = { n: k, ...extra(), status: 'valid', counters: { ...toAttemptCounters(run), session: { cliCostUsd } }, outcomes, rolesByLabel: rolesByLabel(run, cliCostUsd), piece3: piece3Of(run) };
+    const attempt = { n: k, ...published(), status: 'valid', counters: { ...toAttemptCounters(run), session: { cliCostUsd } }, outcomes, rolesByLabel: rolesByLabel(run, cliCostUsd), piece3: piece3Of(run) };
     // T5 (#23): the cost of the attempt that the caps read (costUsd); counters.cost stays the cost of the roles only
     attempt.costUsd = attemptCostUsd(attempt);
     if (h && journal) attempt.review = h.arm === 'perguntas' ? questionCount(journal.entries, `${firstLabel(h)}1`) : reviewCounts(journal.entries, `${firstLabel(h)}1`);

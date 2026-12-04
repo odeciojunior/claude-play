@@ -3755,6 +3755,28 @@ test('E51 C2: an attempt that fails before the resume has the transcripts of the
   });
 });
 
+test('sessão nova fora do resumo é copiada para private/transcripts/<k>/ e o aggregate registra só a contagem', async () => {
+  const extraId = '00000000-0000-4000-8000-000000000999';
+  await transcriptRun({ fake: { extraOn1: true } }, ({ s, r }) => {
+    const [a] = r.aggregate.attempts;
+    assert.equal(a.status, 'valid');
+    assert.equal(a.extraSessions, 1);
+    assertTranscript(s, r.dir, 1, sid(1));
+    assertTranscript(s, r.dir, 1, extraId);
+    const text = readFileSync(join(r.dir, 'aggregate.json'), 'utf8');
+    assert.ok(!UUID.test(text), 'UUID pattern in aggregate');
+    const [priv] = JSON.parse(readFileSync(join(r.dir, 'private', 'attempts.json'), 'utf8')).attempts;
+    assert.deepEqual(priv.sessions, [sid(1)]);
+    assert.equal('extraSessions' in priv, false);
+    assert.ok(assertSums(r.dir).includes(`private/transcripts/1/${extraId}.jsonl`));
+  });
+  await transcriptRun({ fake: { extraOn1: true, denyOn: 1 } }, ({ s, r }) => {
+    assert.deepEqual(r.aggregate.attempts[0], { n: 1, status: 'denied', extraSessions: 1 });
+    assertTranscript(s, r.dir, 1, extraId);
+  });
+  await transcriptRun({}, ({ r }) => assert.equal('extraSessions' in r.aggregate.attempts[0], false));
+});
+
 test('E51 C3: a session without its .jsonl warns, keeps the status and SHA256SUMS covers what exists', async () => {
   const fake = (s) => ({ afterRun: () => rmSync(join(s.configDir, 'projects', 'fab-sandbox', `${sid(1)}.jsonl`)) });
   await transcriptRun({ fake }, ({ r, stderr }) => {

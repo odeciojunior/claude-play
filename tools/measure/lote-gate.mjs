@@ -249,7 +249,8 @@ function evaluateRun(runDir, item, { commit, prices, stop }) {
   if (item.status === 'valid') {
     item.class = entry.integrated === true ? 'valida' : 'valida-sem-integracao';
     if (entry.integrated !== true) stop('válida no arnês sem E5 integrado');
-    if (isCost(entry.costUsd)) item.costUsd = entry.costUsd;
+    // costUsd does not see the sessions outside the summaries (extraSessions); their transcripts do
+    if (isCost(entry.costUsd)) item.costUsd = entry.extraSessions > 0 && cost.usd !== null ? Math.max(entry.costUsd, cost.usd) : entry.costUsd;
     else stop(`costUsd ausente ou não numérico; ${describeCost(cost)}`);
     if (cost.sessions === 0) stop('válida sem sessão nas transcrições');
     if (cost.usd !== null && micro(cost.usd) > micro(LIMITS.perRunUsd)) stop(`custo das transcrições ${money(cost.usd)} acima de US$ ${LIMITS.perRunUsd.toFixed(2)}`);
