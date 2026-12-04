@@ -338,4 +338,6 @@ test('E112 AC3: operator.md recommends includeGitInstructions false in the launc
   assert.match(s, /`includeGitInstructions: false`/);
   assert.match(s, /not measured for agents started by the Workflow runtime/);
   assert.match(s, /The skill never changes settings/);
+  assert.match(s, /83\.8% after a commit against 100% with the setting/);
+  assert.match(s, /`\.claude\/settings\.local\.json`/);
 });
