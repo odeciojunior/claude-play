@@ -221,7 +221,7 @@ const asList = v => (v == null || v === '' ? [] : Array.isArray(v) ? v : [v])
 function skipReview(stage, k, tip) {
   const r = k && k.recorded && k.recorded[stage]
   const ok = (a, b) => typeof a === 'string' && a !== '' && a === b
-  return !!r && ok(r.spec, k.spec) && (stage === 'spec' || ok(r.plan, k.plan)) && (stage !== 'final' || (ok(r.tree, k.tree) && ok(r.target, tip)))
+  return !!r && ok(r.spec, k.spec) && (stage === 'spec' || ok(r.plan, k.plan)) && (stage !== 'final' || (ok(r.tree, k.tree) && ok(r.target, tip) && ok(r.version, k.version)))
 }
 // </embed>
 function cleanSlug(s, id) {
@@ -969,8 +969,22 @@ function parseCli(s) {
 }
 // CLI verb of a command `node "<cli>" <verb> ...`; the cli path may contain spaces.
 function cliVerb(c) { const m = /^node "[^"]*" (\S+)/.exec(String(c == null ? "" : c)); return m ? m[1] : "" }
+// { errors, errorCodes } of the checker in a read-back; null without a read-back or a numeric errors.
+function checkerOf(read) {
+  const c = parseCli(read && read.brief)?.result?.checker
+  return c && typeof c.errors === 'number' ? { errors: c.errors, errorCodes: Array.isArray(c.errorCodes) ? c.errorCodes : [] } : null
+}
+// Failure of a checker against the baseline, or '': only a higher count or a code outside it is new (a cut code list: the count and the visible codes); no baseline: any error.
+function checkerFailure(checker, base) {
+  if (!(checker.errors > 0)) return ''
+  const head = `checker reports ${checker.errors} error(s)`
+  if (!base) return head
+  const fresh = (checker.errorCodes || []).filter(c => !base.errorCodes.includes(c))
+  if (!fresh.length && checker.errors <= base.errors) return ''
+  return `${head}, baseline ${base.errors}${fresh.length ? `; new code(s): ${fresh.join(', ')}` : ''}`
+}
 // Verdict of a record from the raw outputs only: never reads statusWritten, details or any sentence of the agent.
-function recordVerdict({ expected, results, read, E, word, piece, blockedStatus }) {
+function recordVerdict({ expected, results, read, E, word, piece, blockedStatus, checkerBase }) {
   const failures = []
   const decisionIds = []
   const res = results || {}
@@ -1023,7 +1037,7 @@ function recordVerdict({ expected, results, read, E, word, piece, blockedStatus 
   const checker = brief && brief.result && brief.result.checker
   if (!brief) failures.push('reread brief --json is missing or is not JSON of the CLI')
   else if (!checker || typeof checker.errors !== 'number') failures.push('reread brief --json has no numeric result.checker.errors')
-  else if (checker.errors > 0) failures.push(`checker reports ${checker.errors} error(s)`)
+  else if (checkerFailure(checker, checkerBase)) failures.push(checkerFailure(checker, checkerBase))
   const changedIds = decisionIds.filter(d => d.changed).map(d => d.id)
   const pend = parseCli(rd.pendingDecisions)
   const list = pend && pend.result && Array.isArray(pend.result.decisions) ? pend.result.decisions.map(d => d && d.id) : null
@@ -1061,6 +1075,14 @@ function artifactPaths(roadmapSlug, E) {
 }
 function runKey(s) {
   try { const k = JSON.parse(s); return k && typeof k === 'object' ? k : null } catch { return null }
+}
+// The signed output of run-record key: the key without its digest, or why the copy cannot be trusted.
+function signedKey(s) {
+  if (!String(s || '').trim()) return { key: null, why: 'empty' }
+  const k = runKey(s)
+  if (!k) return { key: null, why: 'not-json' }
+  const { digest, ...key } = k
+  return digest === fnv1a(JSON.stringify(canon(key))) ? { key, why: '' } : { key: null, why: 'digest-mismatch' }
 }
 // Git Bash cuts bash -c at 8186 chars (wrapper ~500)
 const CMD_CAP = 6000
@@ -1976,6 +1998,7 @@ const lastWord = new Map(disc.cards.map(c => {
   return [c.id, sg ? sg.status : '']
 }))
 const CHECKERS = {}  // E -> result.checker of the last brief --json read by the docs stage
+let CHECK_BASE = null  // checker of the first valid record read-back of this invocation, never updated: the tracker refuses a new error per write
 const numbered = list => list.map((c, i) => (i + 1) + '. ' + c).join('\n')
 // Records one status of deliverable E through the tracker CLI; the verdict is computed over raw outputs only.
 // extra = { rulings?: spec rulings (the only source of recorded decisions), pending?, inflight?: { add|remove, note }, reason?, source? }.
@@ -2028,8 +2051,9 @@ const recordStatus = (E, status, refs, extra) => mergeLock(async () => {
   }
   const read = await readBack(E, `${E}:status-${status}-read`, 'Plan', INTWT, absFolder, piece)
   CHECKERS[E] = parseCli(read?.brief)?.result?.checker || CHECKERS[E]
+  CHECK_BASE = CHECK_BASE || checkerOf(read)
   if (!results || !read) { holdUnconfirmed(E, x, []); return { ok: false, failures: [!results ? 'null record agent' : 'null re-read agent'], head: null, cuts: rc.cuts } }
-  const v = recordVerdict({ expected: rc.commands, results, read, E, word: status, piece, blockedStatus: STATUSES.blocked })
+  const v = recordVerdict({ expected: rc.commands, results, read, E, word: status, piece, blockedStatus: STATUSES.blocked, checkerBase: CHECK_BASE })
   const failures = rc.commands.length ? v.failures : v.failures.filter(f => f !== 'the record agent ran no command')
   const ok = failures.length === 0
   if (ok) {
@@ -2069,17 +2093,19 @@ Never write or quote a credential, token or key from the owner instruction in an
   let spec = null, plan = null
   let specRef = null, planRef = null  // null while recovering an interrupted merge
   let setupOk = false  // the worktree exists, so the log can be written
+  let finalOk = null  // { at, tip } of an approved final review not recorded yet: a failure records it
+  let recovered = false  // finishing an interrupted merge
   // Outside the spec and plan stages, an approved spec or plan is never edited for a finding.
   const noSpecEdit = () => `Never edit the spec${specRef ? ' ' + specRef : ''} or the plan${planRef ? ' ' + planRef : ''} to satisfy a finding: they are approved, so if an item can only be met by changing them, do not apply it and explain in concerns.`
   const fmtRisk = x => `${x.stage}: [${x.severity}/${x.category}] ${x.description}`
   const acceptRisks = (stage, issues) => out.acceptedRisks.push(...issues.map(i => ({ stage, severity: i.severity, category: i.category, description: i.description, file: i.file })))
-  const persistReviews = async (tag, stages, tip, from) => {
+  const persistReviews = async (tag, stages, tip, from, at) => {
     if (!setupOk || (!stages && !out.reviews.length && !out.externalRun.length && !out.recordCuts.length && !(out.tasks || []).length)) return
     const cutsTxt = out.recordCuts.length ? ', plus a section "Textos cortados no registro": one entry per item of recordCuts (origin = source, where it went in, the full text), keeping the earlier entries' : ''
     const ranTxt = out.externalRun.length ? ', plus a section "External effects run": one line per entry of externalRun (item, title or command, status or exit, reviewed), keeping the earlier lines' : ''
     const w = await agent(`${Cs()}
 
-${stages ? `Run first: ${recAt(stages, tip)} (ignore a failure).\n\n` : ''}Write ${AP.reviews} on the branch ${br}, in the language of the roadmap, with the review log (if that file already exists, keep all it holds and add this run; never remove or rewrite an earlier record): per stage or task, the rounds (round number, reviewer model, tier of the fix that preceded it), the critical/important issues with category and description, the count of minor ones, unresolved items and accepted risks, plus concerns, gates and the human inputs (what, blq, workaround, blocking)${ranTxt}${cutsTxt}. Transcribe faithfully; do not summarize blocking issues. Data: ${JSON.stringify({ reviews: out.reviews, acceptedRisks: out.acceptedRisks, concerns: out.concerns, gates: out.gates, tasks: out.tasks, humanInputs: human, failure: out.error || null, ...(out.externalRun.length ? { externalRun: out.externalRun } : {}), ...(out.recordCuts.length ? { recordCuts: out.recordCuts } : {}) })}
+${stages ? `Run first: ${recAt(stages, tip, at)} (ignore a failure).\n\n` : ''}Write ${AP.reviews} on the branch ${br}, in the language of the roadmap, with the review log (if that file already exists, keep all it holds and add this run; never remove or rewrite an earlier record): per stage or task, the rounds (round number, reviewer model, tier of the fix that preceded it), the critical/important issues with category and description, the count of minor ones, unresolved items and accepted risks, plus concerns, gates and the human inputs (what, blq, workaround, blocking)${ranTxt}${cutsTxt}. Transcribe faithfully; do not summarize blocking issues. Data: ${JSON.stringify({ reviews: out.reviews, acceptedRisks: out.acceptedRisks, concerns: out.concerns, gates: out.gates, tasks: out.tasks, humanInputs: human, failure: out.error || null, ...(out.externalRun.length ? { externalRun: out.externalRun } : {}), ...(out.recordCuts.length ? { recordCuts: out.recordCuts } : {}) })}
 Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from ? ` Return head (git rev-parse HEAD) and files (git diff --name-only ${from}..HEAD).` : ''}`,
       { label: `${E}:review-log${tag ? '-' + tag : ''}`, phase: 'Plan', model: 'sonnet', effort: 'medium', ...(from && { schema: S_LOGHEAD }) })
     if (w == null) out.concerns.push(`review log${tag ? ' (' + tag + ')' : ''} not written: null agent`), op('docs', E, 'review log not written', `Write it on ${br}`, null)
@@ -2090,7 +2116,7 @@ Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from 
   Object.defineProperty(out, 'persistLog', { value: persistReviews })
   const fail = async (kind, msg) => {
     out.error = msg; out.failKind = kind; out.branch = br; out.worktree = wt
-    await persistReviews('failed')
+    await persistReviews('failed', finalOk && 'final', finalOk?.tip, undefined, finalOk?.at)
     return out
   }
   // Human acts and accepted risks of an earlier run live only in the persisted files; resume reads them here.
@@ -2227,6 +2253,10 @@ Review (read-only) the post-merge fix: git -C "${INTWT}" diff ${preFix}..HEAD. B
     // Human items marked as already run stay with the agent's judgment: it runs the assembled add-pending only for the ones that keep an open need.
     const docsMaybe = recordCommands({ cli: A.trackerCli, folder: absFolder, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedBy: null, evidence: [], decisions: [], skipStatus: true,
       pending: human.filter(ranHuman).map(h => h.what), lang: LANG, cellChars: CELL_CHARS, source: reviewsTxt(), blockedStatus: STATUSES.blocked }).commands
+    if (recovered && !CHECK_BASE) {  // a recovered merge may reach the docs with no record read-back yet: measure before they write
+      const before = checkerOf(await readBack(E, `${E}:docs-base-read`, 'Docs', INTWT, absFolder, docPiece))
+      CHECK_BASE = CHECK_BASE || before  // another record may have set it during the read
+    }
     let docs = null, meas = null, verdict = null, docsMeasure = null
     let cmds = docsFirst
     for (let k = 0; k < 2; k++) {
@@ -2252,7 +2282,7 @@ ${BASH_ONLY}`,
       meas = rd && mm ? { ...rd, measureOk: mm.measureOk, measureDetails: mm.measureDetails } : null
       if (docs && meas) {
         const maybeSet = new Set(docsMaybe)
-        verdict = recordVerdict({ expected: cmds, results: { error: docs.error, runs: (docs.runs || []).filter(r => !(r && maybeSet.has(r.command) && !cmds.includes(r.command))) }, read: { status: meas.status, brief: meas.brief, pendingDecisions: meas.pendingDecisions, head: meas.head, porcelain: '', exits: meas.exits }, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedStatus: STATUSES.blocked })
+        verdict = recordVerdict({ expected: cmds, results: { error: docs.error, runs: (docs.runs || []).filter(r => !(r && maybeSet.has(r.command) && !cmds.includes(r.command))) }, read: { status: meas.status, brief: meas.brief, pendingDecisions: meas.pendingDecisions, head: meas.head, porcelain: '', exits: meas.exits }, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedStatus: STATUSES.blocked, checkerBase: CHECK_BASE })
         if (!cmds.length) verdict.failures = verdict.failures.filter(f => f !== 'the record agent ran no command')
         verdict.ok = verdict.failures.length === 0
         const bc = parseCli(meas.brief)
@@ -2355,6 +2385,7 @@ Review (read-only) the commits that sit on ${TARGET} after the merge ${mergeSha}
           return markBroken(`the merge ${card.mergeSha} weakened the tests: ${hardAlerts.join('; ')}${declNote}`, 'conteudo', `These alerts come from the merge itself, so a later fix does not clear them on a re-run. Check each one, then either undo it: git -C "${INTWT}" revert -m 1 ${card.mergeSha}, delete the branch ${br} and the worktree ${wt}, and run again (the deliverable restarts from scratch); or, only if you decide to accept the merge as it is, add acceptIntegrityAlerts:${JSON.stringify(ack)} yourself to the args and run again with deliverables:["${E}"] (the resume args below leave it out on purpose, so they re-measure and stay broken)`)
         }
       }
+      recovered = true
       return postMerge(card.mergeSha, 0, markBroken, null)  // commits may exist after the merge
     }))
   }
@@ -2367,7 +2398,16 @@ Review (read-only) the commits that sit on ${TARGET} after the merge ${mergeSha}
   }
 
   // ---------- Setup
-  const recAt = (stages, tip) => recordCmd(RR, wt, AP.dir, E, stages, tip, { trailer: TRAILER, ...(MODE !== 'plan-only' && pre.baseline ? { prep: prepNow() } : {}) }, n => { if (!out.concerns.some(c => c.startsWith('run record: prep left out'))) out.concerns.push(`run record: prep left out of run.json, the approve command had ${n} characters, above CMD_CAP; the next run measures the baseline again`) })
+  // The key copied by the setup or the sync is checked; one that does not match is read again, up to twice, by the read alone.
+  const readKey = async (copy, name, phase) => {
+    let r = signedKey(copy)
+    for (let t = 1; t <= 2 && !r.key; t++) {
+      const m = t < 2 ? 'haiku' : 'sonnet', o = await agent(runPrompt(`node "${RR}" key "${wt}" ${AP.dir}`), { agentType: 'productivity-tools:script-runner', label: `${E}:${name}-key-r${t}`, phase, schema: S_RUN, model: m, effort: effortFor(m) })
+      r = signedKey(o?.exit === 0 ? o.stdout : '')
+    }
+    return r
+  }
+  const recAt = (stages, tip, at) => recordCmd(RR, wt, AP.dir, E, stages, tip, { trailer: TRAILER, ...(at && { at }), ...(MODE !== 'plan-only' && pre.baseline ? { prep: prepNow() } : {}) }, n => { if (!out.concerns.some(c => c.startsWith('run record: prep left out'))) out.concerns.push(`run record: prep left out of run.json, the approve command had ${n} characters, above CMD_CAP; the next run measures the baseline again`) })
   const setup = await setupLock(() => agent(`${C()}
 
 SETUP of deliverable ${E} (mechanical; do not change tracked files).
@@ -2380,7 +2420,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     { label: `${E}:setup`, phase: 'Setup', schema: S_SETUP, model: 'haiku', effort: 'low' }))
   if (!setup || !setup.ok || !setup.baseCommit) return fail('infra', `setup failed: ${setup ? setup.error : 'null agent'}`)
   setupOk = true
-  const K0 = runKey(setup.record)
+  const { key: K0, why: keyWhy } = await readKey(setup.record, 'record', 'Setup')
   const skipRev = (stage, ok, k = K0, tip) => ok && skipReview(stage, k, tip) &&!!out.concerns.push(`${stage} review skipped: ${AP.run} matches`)
   if (setup.clean === false && !(await sanitize('setup'))) return fail('infra', `worktree ${wt} is still dirty after the automatic cleanup`)
   out.setup = { worktree: setup.worktree || wt, branch: setup.branch || br, baseCommit: setup.baseCommit, head: setup.head, reused: !!setup.reused }
@@ -2403,7 +2443,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
   try {
     sp = await workflow('productivity-tools:release-specplan', {
       childOf: 'release-workflow', A, E, card, cardAc, cardRef, noteE: noteE || null, execNote, blqIds: [...blqIds], nativeSpec: setup.nativeSpec, nativePlan: setup.nativePlan, committedTasks: setup.committedTasks,
-      wt, br, WT, RM, AP, pluginRoot, TARGET, NO_ASK, ONE_CMD, BASH_RUN, OWNER_DEC, DECIDE, TRAILER, briefC: C(), briefCn: Cn(), briefCs: Cs(), RUN_TAG, LANG, TASK_LOCKS, MAXFIX, K0,
+      wt, br, WT, RM, AP, pluginRoot, TARGET, NO_ASK, ONE_CMD, BASH_RUN, OWNER_DEC, DECIDE, TRAILER, briefC: C(), briefCn: Cn(), briefCs: Cs(), RUN_TAG, LANG, TASK_LOCKS, MAXFIX, K0, keyWhy,
     })
   } catch (e) { return fail('infra', `spec and plan: ${(e && e.message) || e}`) }
   if (!sp) return fail('infra', 'spec and plan: null child workflow')
@@ -2674,7 +2714,7 @@ Return ok (false if a conflict stayed unresolved; then git merge --abort), head,
     if (!rc.ok) return fail(rc.kind, rc.why)
   }
 
-  const skipFin = skipRev('final', true, runKey(sync.record), sync.targetTip), TI = TEST_INTEGRITY && !skipFin, IP = `"${WT}/_tmp/${E}-integrity.cjs"`
+  const skipFin = skipRev('final', true, (await readKey(sync.record, 'sync', 'Final review')).key, sync.targetTip), TI = TEST_INTEGRITY && !skipFin, IP = `"${WT}/_tmp/${E}-integrity.cjs"`
   const integ = TI ? await agent(`Program: ${IP}\nCommand: cd "${wt}" && node ${IP} "${TARGET}"\n${TEST_INTEGRITY}\n`,
     { agentType: 'productivity-tools:test-integrity', label: `${E}:test-integrity`, phase: 'Final review', schema: S_INTEG, model: 'haiku', effort: 'low' }) : null
   if (TI && (!integ || integ.removedAsserts < 0)) out.concerns.push('test integrity not measured')
@@ -2707,6 +2747,8 @@ ${fmt(iss)}`, { label: `${E}:final-fix${k}`, phase: 'Final review', model: tier,
     r => reviewTruth(r, 1, `${TARGET}..HEAD`),
     { tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/DEC-\d/.test(noteE) })
   if (!finalLoop.ok) return fail(finalLoop.kind, finalLoop.msg)
+  const reviewed = !skipFin && fullRef(finalLoop.r?.headSha)
+  if (reviewed?.length === 40) finalOk = { at: reviewed, tip: sync.targetTip }
 
   // ---------- Gates on the branch (+ reviewed fix); every criterion is proved by a command that ran.
   // The value compared with the plan file is the value dispatched.
@@ -2810,6 +2852,7 @@ Review (read-only) the gates fix: git -C "${wt}" diff ${preFix}..HEAD. Blocks (d
   const bg = await branchGates('', null)
   if (!bg.ok) return fail(bg.kind, bg.msg)
   const lg = await persistReviews('', !skipFin && 'final', sync.targetTip, bg.head)
+  if (lg) finalOk = null
   const stray = lg && lg.head && lg.files.filter(f => !f.startsWith(AP.dir)).join(', ')
   if (stray) return fail('conteudo', `review log commit changed files outside ${AP.dir}: ${stray}`)
   let validatedHead = lg && lg.head || bg.head

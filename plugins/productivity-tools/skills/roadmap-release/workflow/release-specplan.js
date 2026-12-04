@@ -183,7 +183,7 @@ const asList = v => (v == null || v === '' ? [] : Array.isArray(v) ? v : [v])
 function skipReview(stage, k, tip) {
   const r = k && k.recorded && k.recorded[stage]
   const ok = (a, b) => typeof a === 'string' && a !== '' && a === b
-  return !!r && ok(r.spec, k.spec) && (stage === 'spec' || ok(r.plan, k.plan)) && (stage !== 'final' || (ok(r.tree, k.tree) && ok(r.target, tip)))
+  return !!r && ok(r.spec, k.spec) && (stage === 'spec' || ok(r.plan, k.plan)) && (stage !== 'final' || (ok(r.tree, k.tree) && ok(r.target, tip) && ok(r.version, k.version)))
 }
 // </embed>
 // <embed src="../../../lib/routing.mjs" exports="strip">
@@ -699,11 +699,21 @@ function checkSpecLoad(t, E, card) {
   if (diff.length) return { ok: false, why: `the emitted spec differs from the card: ${diff.join('; ')}` }
   return { ok: true, data: o.data }
 }
+// Why the review of a stage ('spec' or 'plan') was not skipped: the first reason that applies. rec is the record of the stage in the key, or null.
+// spec-not-reused is what is left over; in the plan it is the case of a spec review that was not skipped (specSkip).
+function notReusedWhy({ stage, keyWhy, rec, blob, reused, checkFailed, gaps, specSkip }) {
+  if (keyWhy) return keyWhy
+  if (!rec) return 'no-record'
+  if (!blob || blob !== rec[stage]) return 'blob-differs'
+  if (!reused) return 'rewritten'
+  if (checkFailed) return 'check-failed'
+  return gaps ? 'plan-gaps' : 'spec-not-reused'
+}
 // </pure>
 
 if (!args || args.childOf !== 'release-workflow') return { status: 'error', error: 'release-specplan holds the spec and plan stages of the release workflow and never runs on its own: launch productivity-tools:release-workflow through the roadmap-release skill' }
 
-const { A, E, card, cardAc, cardRef, noteE, execNote, blqIds, wt, br, WT, RM, AP, pluginRoot, TARGET, NO_ASK, ONE_CMD, BASH_RUN, OWNER_DEC, DECIDE, TRAILER, RUN_TAG, LANG, TASK_LOCKS, MAXFIX, K0 } = args
+const { A, E, card, cardAc, cardRef, noteE, execNote, blqIds, wt, br, WT, RM, AP, pluginRoot, TARGET, NO_ASK, ONE_CMD, BASH_RUN, OWNER_DEC, DECIDE, TRAILER, RUN_TAG, LANG, TASK_LOCKS, MAXFIX, K0, keyWhy } = args
 const setup = { nativeSpec: args.nativeSpec, nativePlan: args.nativePlan, committedTasks: args.committedTasks }
 const C = () => args.briefC, Cn = () => args.briefCn, Cs = () => args.briefCs  // the briefings as the parent built them at the call
 
@@ -877,6 +887,8 @@ ${Cn()}`,
   let loadErr = ''
   const specLoadIssues = () => (specLoad.checkFailed ? [{ severity: 'critical', category: 'defeito', description: specLoad.why }] : [])
   const specSkip = skipRev('spec', specReused && !!specLoad.blob && specLoad.blob === ((K0 && K0.recorded && K0.recorded.spec) || {}).spec && !specLoad.checkFailed)
+  const noteNotReused = (stage, blob, reused, gaps) => out.concerns.push(`${stage} review not reused: ${notReusedWhy({ stage, keyWhy, rec: (K0 && K0.recorded && K0.recorded[stage]) || null, blob, reused, checkFailed: specLoad.checkFailed, gaps, specSkip })}`)
+  if (!specSkip) noteNotReused('spec', specLoad.blob, specReused, false)
   const specLoop = specSkip ? { ok: true } : await reviewLoop('spec',
     (round, prev) => agent(`${C()}
 
@@ -1055,6 +1067,7 @@ ${Cn()}`,
   const declared = () => [...((specLoad.data || {}).removedTests || []), ...((planLoad && planLoad.plan.removedTests) || [])]
   const RM_CLAUSE = () => declared().length ? `\nremovedTests declared (${JSON.stringify(declared())}): check each entry against the diff; a test declared removed that was renamed, moved or still covers live behavior is a defeito.` : ''
   const planSkip = skipRev('plan', specSkip && plan.reused && plan.planBlob === ((K0 && K0.recorded && K0.recorded.plan) || {}).plan && !planGaps().length)
+  if (!planSkip) noteNotReused('plan', plan.planBlob, plan.reused, planGaps().length > 0)
   const planLoop = planSkip ? { ok: true } : await reviewLoop('plan',
     (round, prev) => agent(`${C()}
 

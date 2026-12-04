@@ -1,7 +1,13 @@
 #!/usr/bin/env node
 // E23: registro da execucao (run.json) na branch do entregavel.
-//   approve <wt> <dir> <E> <stages> <tip|-> <payload>  grava e commita so run.json (fusao)
-//   key <wt> <dir>                                      imprime { recorded, spec, plan, tree }
+//   approve <wt> <dir> <E> <stages> <tip|-> <payload>  grava e commita so run.json (fusao); final
+//                                                      leva a versao do plugin e, com payload.at (SHA
+//                                                      completo, ancestral de HEAD), a arvore desse
+//                                                      commit em vez da de HEAD; at invalido sai 2
+//                                                      sem gravar nada
+//   key <wt> <dir>                                      imprime { recorded, spec, plan, tree, version,
+//                                                      digest }; digest e o FNV do JSON canonico do
+//                                                      resto, para conferir a copia feita por agente
 //   prep <repo> <payload>                              grava o prep no diretorio git comum, sem commit
 //   baseline <repo> <target> <gatesKey> [<branch:dir>...] imprime o prep que confere (o do arquivo
 //                                                      gravado por prep, senao o dos run.json dos pares
@@ -14,6 +20,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { canon, fnv1a } from '../lib/plan-digest.mjs';
 
 const USAGE = 'usage: run-record.mjs approve <wt> <dir> <E> <stages> <tip|-> <payload> | key <wt> <dir> | prep <repo> <payload> | baseline <repo> <target> <gatesKey> [<branch:dir>...]';
 const STAGES = ['spec', 'plan', 'final'];
@@ -44,15 +51,18 @@ function readRecorded(wt, ref, dir) {
   } catch { return null; }
 }
 
-// sha256 de git ls-tree -r HEAD sem as linhas de <dir>run.json e <dir>reviews.md.
-function treeKey(wt, dir) {
+// sha256 de git ls-tree -r <ref> sem as linhas de <dir>run.json e <dir>reviews.md.
+function treeKey(wt, dir, ref = 'HEAD') {
   const skip = new Set([`${dir}run.json`, `${dir}reviews.md`]);
-  const lines = git(wt, 'ls-tree', '-r', 'HEAD').split('\n').filter((l) => {
+  const lines = git(wt, 'ls-tree', '-r', ref).split('\n').filter((l) => {
     const p = l.split('\t')[1];
     return l !== '' && !skip.has(p);
   });
   return createHash('sha256').update(lines.join('\n')).digest('hex');
 }
+
+// Versao do plugin dono deste script, ou seja, a que esta executando.
+const pluginVersion = () => JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
 
 function key(wt, dir) {
   return {
@@ -60,7 +70,19 @@ function key(wt, dir) {
     spec: gitOrNull(wt, 'rev-parse', `HEAD:${dir}spec.md`),
     plan: gitOrNull(wt, 'rev-parse', `HEAD:${dir}plan.md`),
     tree: treeKey(wt, dir),
+    version: pluginVersion(),
   };
+}
+
+// A saida do comando key e copiada por um agente: o digest cobre o objeto impresso inteiro.
+const signed = (o) => ({ ...o, digest: fnv1a(JSON.stringify(canon(o))) });
+
+// Arvore do commit revisado; sai antes de qualquer escrita quando at nao serve.
+function treeAt(wt, dir, at) {
+  if (typeof at !== 'string' || !/^[0-9a-f]{40}$/i.test(at)) fail(2, 'invalid at: expected a full commit sha');
+  if (gitOrNull(wt, 'rev-parse', '--verify', '--quiet', `${at}^{commit}`) === null) fail(2, 'invalid at: not a commit');
+  if (gitOrNull(wt, 'merge-base', '--is-ancestor', at, 'HEAD') === null) fail(2, 'invalid at: not an ancestor of HEAD');
+  return treeKey(wt, dir, at);
 }
 
 function decodePayload(rawPayload) {
@@ -100,10 +122,11 @@ function approve(wt, dir, E, stages, tip, rawPayload) {
   if (!list.length || list.some((s) => !STAGES.includes(s))) fail(2, USAGE);
   const payload = decodePayload(rawPayload);
   const k = key(wt, dir);
+  const tree = payload.at === undefined ? k.tree : treeAt(wt, dir, payload.at);
   const run = k.recorded ?? { schema: 'run/1' };
   if (list.includes('spec')) run.spec = { spec: k.spec };
   if (list.includes('plan')) run.plan = { spec: k.spec, plan: k.plan };
-  if (list.includes('final')) run.final = { spec: k.spec, plan: k.plan, tree: k.tree, target: tip === '-' ? null : tip };
+  if (list.includes('final')) run.final = { spec: k.spec, plan: k.plan, tree, target: tip === '-' ? null : tip, version: k.version };
   if (payload.prep) run.prep = payload.prep;
   // log e outPath dos gates sao caminhos locais: ficam no prep do diretorio git comum, nunca no run.json commitado.
   const gates = run.prep?.baseline?.gates;
@@ -147,7 +170,7 @@ function baseline(repo, target, gatesKey, specs) {
 
 const [cmd, ...a] = process.argv.slice(2);
 if (cmd === 'approve' && a.length === 6) approve(a[0], withSlash(a[1]), a[2], a[3], a[4], a[5]);
-else if (cmd === 'key' && a.length === 2) process.stdout.write(`${JSON.stringify(key(a[0], withSlash(a[1])))}\n`);
+else if (cmd === 'key' && a.length === 2) process.stdout.write(`${JSON.stringify(signed(key(a[0], withSlash(a[1]))))}\n`);
 else if (cmd === 'prep' && a.length === 2) prep(a[0], a[1]);
 else if (cmd === 'baseline' && a.length >= 3) baseline(a[0], a[1], a[2], a.slice(3));
 else fail(2, USAGE);
