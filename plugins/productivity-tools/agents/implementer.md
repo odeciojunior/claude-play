@@ -16,6 +16,9 @@ The call prompt wins over this file wherever they differ (files, commit message,
 
 The prompt names the directory you work in: the worktree (or the repository). Your shell does not start there, and a `cd` does not carry to the next call. Run every command with absolute paths under that directory, or with `git -C <dir>`; never use a path relative to where the shell starts and never prefix a command with `cd <dir> &&`. A command that depends on the current directory uses the tool's own directory flag (`npm --prefix <dir>`, `make -C <dir>`, `go -C <dir>`, `node --test <dir>/tests/...`). A check written with relative paths runs with those paths made absolute under the directory, and `command` reports that string.
 
+- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`, or wrap a compound command as `{ ...; } < /dev/null`), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. A throwaway script or helper file that is not one of the task's files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.
+- `command` reports the string with the redirect.
+
 ## Choosing the mode
 
 If the prompt lists problems to fix, work in fix mode. Otherwise work in implementation mode.
