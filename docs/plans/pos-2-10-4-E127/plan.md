@@ -35,7 +35,7 @@ Arquivos: `PC/workflow/coordinator.js` e `PC/workflow/flow.test.mjs`.
 
 Orçamento: extrair de `flushChunk` a conferência (`checkSigned` -> `ok`/digest -> releitura) num ajudante usado pelos dois (`flushChunk` e o lote), sem mudar rótulos. Se o tamanho do `coordinator.js` passar de 93.500 ao fim da tarefa 2, parar com BLOCKED antes da tarefa 3.
 
-`commitSteps` (`:1622-1644`) passa a mandar `commit:w<S.run.wave>` (R3), com `writes`, `json`, fase `Commit`, haiku low. O comando leva a carga da tarefa 1 com `expect = stateDigest(DISK)`, `events` = fila, `at = NOW`, `body = A.commitBody` ou string vazia; a codificação é a de `eventsPayload` (`:1244-1248`), reaproveitada num ajudante comum.
+`commitSteps` (`:1622-1644`) passa a mandar `commit:w<S.run.wave>` (R3), com `writes`, `json`, fase `Commit`, haiku low. O comando leva a carga da tarefa 1 com `expect = stateDigest(DISK)`, `events: []` (a fila é gravada antes, DEC-045), `at = NOW`, `body = A.commitBody` ou string vazia; a codificação é a de `eventsPayload` (`:1244-1248`), reaproveitada num ajudante comum.
 
 Divisão (R4 da spec, R4 deste plano): com eventos na fila, `flush` antes (rótulo `apply:commit-w<onda>`) e lote sem eventos prévios (DEC-045). Se o lote não cabe em `CMD_CAP`, ou a saída estimada `1200 + soma(100 + utf8Length(prefixo))` passa de `MAX_COPY_BYTES`, lotes consecutivos `commit:w<onda>-<k>` (k a partir de 1), só a partição dos passos é calculada antes do primeiro envio; `expect`, `at` e `events` de cada lote saem de `DISK`, `NOW` e da fila no momento do envio, depois da conferência do lote anterior; nenhum lote leva eventos prévios. Um passo que sozinho não cabe é enviado e recusado pelo `runCmd` (`:1349-1354`).
 
