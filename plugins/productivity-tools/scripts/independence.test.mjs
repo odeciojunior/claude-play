@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -300,17 +300,34 @@ test('E13: no file of the plugin mentions superpowers', () => {
   assert.deepEqual(hits, []);
 });
 
-// T11: descoberta no agy e lint limpo.
+// E103: so a secao `## Antigravity` do README, com duas linhas de texto, ainda cita o porte removido.
+test('E103: no non-test file of the plugin mentions agy, antigravity or run_workflow outside the README note', () => {
+  const readme = read('README.md').split('\n');
+  const start = readme.indexOf('## Antigravity');
+  const next = readme.findIndex((l, i) => i > start && l.startsWith('## '));
+  const end = next < 0 ? readme.length : next;
+  const hits = [];
+  for (const rel of filesUnder('.')) {
+    const path = rel.replace(/^\.\//, '');
+    if (path.endsWith('.test.mjs')) continue;
+    read(path).split('\n').forEach((l, i) => {
+      if (path === 'README.md' && start >= 0 && i >= start && i < end) return;
+      if (/agy|antigravity|run_workflow/i.test(l)) hits.push(`${path}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(hits, []);
+  assert.ok(start >= 0, 'README sem a secao ## Antigravity');
+  assert.equal(readme.slice(start + 1, end).filter((l) => l.trim() !== '').length, 2);
+});
+
+// T11: lint limpo.
 const REPO = join(PLUGIN, '..', '..');
 
-test('T11: .agents/skills.json registers the skills dir for agy discovery', () => {
-  const cfg = JSON.parse(readFileSync(join(REPO, '.agents', 'skills.json'), 'utf8'));
-  assert.ok(Array.isArray(cfg.entries));
-  assert.ok(cfg.entries.some((e) => e.path === 'plugins/productivity-tools/skills'));
-  const dirs = readdirSync(join(PLUGIN, 'skills'), { withFileTypes: true }).filter((d) => d.isDirectory());
-  assert.equal(dirs.length, 11);
-  for (const d of dirs) assert.ok(existsSync(join(PLUGIN, 'skills', d.name, 'SKILL.md')), d.name);
-  assert.equal(existsSync(join(PLUGIN, '.antigravity-plugin', 'plugin.json')), false);
+// E103: o porte agy saiu do repositorio. Pasta .agents/ ausente conta como vazia.
+test('E103: no file name under plugins/ or .agents/ contains agy', () => {
+  const agents = existsSync(join(REPO, '.agents')) ? filesUnder('../../.agents') : [];
+  const hits = [...filesUnder('..'), ...agents].filter((f) => /agy/i.test(basename(f)));
+  assert.deepEqual(hits, []);
 });
 
 test('T11: lintPlugin reports 0 FAIL, 0 WARN and unique script names', async () => {

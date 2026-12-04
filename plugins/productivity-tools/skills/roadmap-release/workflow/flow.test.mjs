@@ -5632,8 +5632,6 @@ test('E86 AC3: the docs stage carries no prep command; the baseline refreshed af
   assert.equal(next.targetHead, next.baseline.headSha);
   assert.equal(next.gatesKey, gatesKeyOf());
   assert.deepEqual(next.baseline.gates.map((g) => [g.name, g.exit, g.total]), [['lint', 0, undefined], ['unit', 0, 12]]);
-  const readme = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'README.md'), 'utf8');
-  assert.ok(readme.includes('in agy, a delivery note that starts with `executor:` still turns off the reuse of spec and plan, the prep is neither written by `run-record.mjs prep` nor built from the baseline in force (the `.js` builds it from that baseline in `run-record approve` and writes it by `prep` only in the progress prompt when both reviews are skipped, so nothing records it after the last merge of a run), and the baseline shown to the agent has no capture log path (E86); this half of the pair was not ported (DEC-004).'));
 });
 
 test('E86: the post-merge gate logs go to a capture task that the prune of the deliverable does not match', async () => {
