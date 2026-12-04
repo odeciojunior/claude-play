@@ -328,8 +328,9 @@ test('E124 AC2: workflow-step runs only the given steps and depends on no CLAUDE
     '- Write only the files the prompt names or the files the given steps produce (the conflict resolution of a merge you were told to run, the files under the docs instructions, temporary files in the folder the prompt gives).',
     '- Reading rule: do not open `CLAUDE.md`, `AGENTS.md` or a file the PROJECT block points to, except when the prompt tells you to fix a spec or a plan or to edit project docs (the `spec-fix`, `plan-fix` and `docs<k>` calls), or when a numbered step of the prompt names the file. A pointer alone, or the generic clause "decisions cited in the PROJECT block, or the file it points to", does not count.',
     '- A command your answer reports (runs[].command, results[].command) is the text the prompt gave, without the redirect.',
-    'A file-level copy or removal a step asks for is allowed without opening the file.',
-    'A file you may not copy must not be deleted: when a step would delete it, leave it in place and say so in your answer.',
+    '- On a `capture.mjs run` line, the redirect goes after the whole call, never inside the quotes of `--bash`: the capture already gives the command no input, and changing that text changes the digest the workflow checks.',
+    'A file-level copy or removal a step asks for is allowed without opening the file, a credential or .env file included.',
+    'When a step copies a file before deleting it and the copy is refused or fails, do not delete it: leave it in place and say so in your answer.',
   ]);
 });
 
@@ -345,6 +346,8 @@ test('E124 AC2: workflow-reviewer only reads and depends on no CLAUDE.md rule', 
     'Without a named folder, send it to `.pt-review/` at the root of the repository being read, creating that folder with a `.gitignore` containing `*` if missing.',
     'Read that file with `Read` by `offset`/`limit`.',
     'The only writes the read-only rule allows are that file and a throwaway script or helper file of the stdin rule, each in `.pt-review/` (with its `.gitignore`) or outside the working tree.',
+    ', or through the Agent tool in Agent mode with that name as `subagent_type`.',
   ]);
   assert.ok(parts('workflow-reviewer.md').front.some((l) => l.startsWith('description:') && l.includes('Not for per-task or final-branch reviews')));
+  assert.ok(parts('workflow-reviewer.md').front.some((l) => l.startsWith('description:') && l.includes('Use when a workflow stage, or the plan review of Agent mode, dispatches one of these reviews.')));
 });
