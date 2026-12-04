@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E121 | Roteiro de publicacao escrito; publicacao, gasto e login aguardam o dono em pessoa | `be0d2b45` |
+| 2026-12-04 | E121 | Volta 2.12.1: G2-G7 3399 testes, 0 falhas; G8 Windows 3399, 3369 passam, 0 falhas | `603c92e2` |
+| 2026-12-04 | E121 | Candidata: G2-G7 3437 testes, 0 falhas; G8 Windows 3437, 3407 passam, 0 falhas, 30 pulados | `4dd5e51a` |
+| 2026-12-04 | E121 | Revisao de publicacao: 2 achados na nota, confirmados e corrigidos; codigo sem bloqueante | `4dd5e51a` |
 | 2026-12-04 | E121 | Level: Release (candidata 2.12.0) | `a1f4207c` |
 | 2026-12-04 | E120 | Integrado na release; pai 246928 e filho 75181 caracteres LF; nada rodou no Workflow real | `7a9c07eb` |
 | 2026-12-04 | E120 | Limite: spec diz sem medir que sonnet tem limite de taxa proprio; o cenario fixo do E121 e a guarda | `12ff53f3` |

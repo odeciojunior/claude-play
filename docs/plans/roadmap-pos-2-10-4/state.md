@@ -1,8 +1,8 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. E121: preparar a candidata 2.12.0 (versoes, nota, volta, gates com Windows)
-2. E121: publicacao e gasto do cenario fixo so com o dono
+1. Dono: autorizar a publicacao da 2.12.0 (roteiro em pos-2-10-4-E121/publicacao.md)
+2. Dono: gasto (ate US$ 12) e login do cenario fixo
 3. Dono: BLQ-2 (login em pessoa) destrava o E105
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
@@ -85,6 +85,7 @@ Estratégia v1.3 -- 2026-12-04
 | feat/pos-2-10-4-E119 | viva | so a spec, sem integrar antes da 2.11.0 |
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 | feat/pos-2-10-4-E120 | viva | spec em escrita |
+| volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
