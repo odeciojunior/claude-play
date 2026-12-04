@@ -1650,8 +1650,9 @@ const sweepCommitted = async () => {
   for (let k = 0; k < parts.length; k++) {
     const d = await runCmd(sweepCmd(parts[k]), `sweep:git-status${parts.length > 1 ? `-${k + 1}` : ''}`, { phase: 'Commit', json: true })
     const data = d?.exit === 0 ? copiedJson(stdoutOf(d)) : null
-    // Only a clean answer sends a step back.
-    if (data?.ok === true && Array.isArray(data.dirty)) for (const s of parts[k]) if (data.dirty.includes(s.n)) again.add(s.n)
+    // Without a clean answer the whole part goes back: the commit pass finds a committed step by its subject.
+    const dirty = data?.ok === true && Array.isArray(data.dirty) ? data.dirty : null
+    for (const s of parts[k]) if (!dirty || dirty.includes(s.n)) again.add(s.n)
   }
 }
 

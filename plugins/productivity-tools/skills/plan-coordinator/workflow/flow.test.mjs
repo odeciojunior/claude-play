@@ -1510,17 +1510,21 @@ test('E127 R4: the real line of a batch stays within the estimate that decides t
   }
 }));
 
-// ---- E127: the resume sweep is one git status over the files of every committed step
+// ---- E127: the resume sweep is one runner call, with one git status per committed step inside it
 const sweepCalls = (sim) => byAgent(sim, RUNNER).filter((c) => c.o.label.startsWith('sweep:'));
 const stepGitStatus = (sim) => labels(byAgent(sim, RUNNER)).filter((l) => /^T\d+:git-status$/.test(l));
 const dirtyArgs = (sb, load) => ['--root', sb.dir, '--dirty', encodeURIComponent(JSON.stringify(load))];
 const dirtyOf = (sb, load) => runCommitStep(dirtyArgs(sb, load));
-// The run dies in T3 (wave 2), with T1 and T2 committed; then one file of T1 changes.
-const deadWithDirtyT1 = async (sb) => {
+// The run dies in T3 (wave 2), with T1 and T2 committed.
+const deadAfterT2 = async (sb) => {
   await assert.rejects(makeSim(sb, { impl: (n) => (n === 3 ? dieAfterWriting(sb, 3) : undefined) }).go(launchArgs(sb)), /killed/);
   const st = readState(sb);
   assert.ok(st.steps[0].sha && st.steps[1].sha, 'T1 and T2 are committed before the kill');
-  put(sb, st.steps[0].files[0], '// fixed after the commit\n');
+};
+// The same, then one file of T1 changes.
+const deadWithDirtyT1 = async (sb) => {
+  await deadAfterT2(sb);
+  put(sb, readState(sb).steps[0].files[0], '// fixed after the commit\n');
 };
 
 test('E127 AC2: a resume makes one sweep:git-status call and commits again only the step that owns the changed file', () => withSandbox(async (sb) => {
@@ -1535,7 +1539,7 @@ test('E127 AC2: a resume makes one sweep:git-status call and commits again only 
   assert.deepEqual([1, 2, 3].map((n) => commitsOf(sb, n)), [2, 1, 1]);
 }));
 
-test('E127: an unreadable sweep output commits nothing again', async () => {
+test('E127: an unreadable sweep output sends every step of the part to the commit pass, which makes no new commit', async () => {
   const bad = [
     { exit: 0, stdout: 'garbage' },
     { exit: 0, stdout: null },
@@ -1545,18 +1549,36 @@ test('E127: an unreadable sweep output commits nothing again', async () => {
   ];
   for (const answer of bad) {
     await withSandbox(async (sb) => {
-      await deadWithDirtyT1(sb);
+      await deadAfterT2(sb);
+      const shas = readState(sb).steps.slice(0, 2).map((s) => s.sha);
       const sim = makeSim(sb, { runner: (rec) => (rec.o.label === 'sweep:git-status' ? answer : undefined) });
       const r = await sim.go(launchArgs(sb));
       assert.equal(r.status, 'done', JSON.stringify(r));
       assert.equal(sweepCalls(sim).length, 1);
+      assert.deepEqual(commitCalls(sim).flatMap((c) => decodeLoad(c.cmd).steps.map((s) => s.n)), [1, 2, 3], JSON.stringify(answer));
       assert.deepEqual([1, 2, 3].map((n) => commitsOf(sb, n)), [1, 1, 1], JSON.stringify(answer));
+      assert.deepEqual(readState(sb).steps.slice(0, 2).map((s) => s.sha), shas, JSON.stringify(answer));
     });
   }
 });
 
-// Eight steps whose paths are so long that their files do not fit one command.
-const longPaths = () => widePlan(8).replace(/"src\/m(\d+)\.mjs"/g, `"src/${['d', 'e', 'f', 'g'].map((c) => c.repeat(220)).join('/')}/m$1.mjs"`);
+test('E127: a git failure behind an unreadable sweep stops the run at the commit of the first step', () => withSandbox(async (sb) => {
+  await deadAfterT2(sb);
+  const sim = makeSim(sb, {
+    runner: (rec) => {
+      if (rec.o.label !== 'sweep:git-status') return undefined;
+      writeFileSync(join(sb.dir, '.git', 'index'), 'not an index');
+      return { exit: 1, stdout: '{"ok":false,"stage":"status","error":"index file corrupt"}' };
+    },
+  });
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'error', JSON.stringify(r));
+  assert.equal(r.step, 1);
+  assert.match(r.error, /commit of step T1 failed at stage status/);
+}));
+
+// Eight steps with several files each, which together do not fit one command; every path stays short enough for Windows.
+const manyFiles = () => widePlan(8).replace(/"src\/m(\d+)\.mjs"/g, (_, n) => Array.from({ length: 10 }, (__, k) => `"src/${'d'.repeat(80)}/m${n}-${k}.mjs"`).join(', '));
 
 test('E127: a sweep above the command cap is split into consecutive calls', () => withSandbox(async (sb) => {
   const first = makeSim(sb);
@@ -1574,7 +1596,25 @@ test('E127: a sweep above the command cap is split into consecutive calls', () =
   const sent = calls.flatMap((c) => JSON.parse(decodeURIComponent(/--dirty '([^']*)'/.exec(c.cmd)[1])).map((s) => s.n));
   assert.deepEqual(sent, [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.deepEqual([1, 8].map((n) => commitsOf(sb, n)), [1, 2]);
-}, { plan: longPaths() }));
+  const files = readState(sb).steps.flatMap((s) => s.files);
+  assert.ok(files.length > 8 && files.every((f) => f.length <= 100), 'several short paths per step');
+}, { plan: manyFiles() }));
+
+test('E127: --dirty lets git match the paths: ./, a folder with or without the slash, // and an absolute path inside the root', () => withSandbox((sb) => {
+  put(sb, 'src/a.mjs', 'a\n');
+  put(sb, 'src/dir/b.mjs', 'b\n');
+  put(sb, 'src/clean.mjs', 'c\n');
+  commitAll(sb, ['src/a.mjs', 'src/dir/b.mjs', 'src/clean.mjs'], 'base');
+  put(sb, 'src/a.mjs', 'changed\n');
+  put(sb, 'src/dir/b.mjs', 'changed\n');
+  // The root as git spells it, so that the absolute path is inside it also where the temporary folder has an alias.
+  const root = sh(sb.dir, 'git', ['rev-parse', '--show-toplevel']).trim();
+  for (const form of ['./src/a.mjs', 'src/dir', 'src/dir/', 'src//a.mjs', `${root}/src/a.mjs`]) {
+    const r = runCommitStep(dirtyArgs({ dir: root }, [{ n: 1, files: [form] }, { n: 2, files: ['./src/clean.mjs'] }]));
+    assert.equal(r.exit, 0, r.stderr);
+    assert.deepEqual(r.out, { ok: true, dirty: [1] }, form);
+  }
+}));
 
 test('E127 R6: --dirty marks every step that lists a changed file, in order and once, also inside an untracked folder', () => withSandbox((sb) => {
   put(sb, 'src/new/shared.mjs', 'x\n');

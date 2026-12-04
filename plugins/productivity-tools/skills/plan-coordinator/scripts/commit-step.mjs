@@ -8,8 +8,8 @@
 // The steps are committed in ascending order of n up to the first failure; then progress.mjs applies the events received plus one commit event per committed step.
 // Prints {"ok","commits":[{"n","sha","subject","committed"}],"failed":{"n","stage","error"}|null,"apply"}; subject is cut to the prefix of the step,
 // apply is the signed line of progress.mjs (null: nothing to apply, no JSON from it, or the line would pass the copy limit). Exit 0 when ok, 1 when not.
-// Usage (sweep): node commit-step.mjs --root <dir> --dirty <load>, <load> the URI-encoded JSON of [{ n, files }]. One git status over all the files;
-// prints {"ok":true,"dirty":[n...]}, the steps that list a changed path (both paths of a rename), or {"ok":false,"stage":"status","error"} with exit 1.
+// Usage (sweep): node commit-step.mjs --root <dir> --dirty <load>, <load> the URI-encoded JSON of [{ n, files }]. One git status per step, over its files;
+// prints {"ok":true,"dirty":[n...]}, the steps whose status is not empty, or {"ok":false,"stage":"status","error"} with exit 1.
 // Exit 2, in every mode: wrong usage, no git command runs.
 import { spawnSync } from 'node:child_process';
 import { canon, fnv1a, utf8Length, MAX_COPY_BYTES } from '../../../lib/plan-digest.mjs';
@@ -155,23 +155,11 @@ function runBatch(batch) {
   print(line, ok ? 0 : 1);
 }
 
-// The paths of `git status --porcelain -z`: "XY path" entries; a rename or copy is followed by its source path, bare.
-function changedPaths(text) {
-  const fields = text.split('\0');
-  const paths = new Set();
-  for (let i = 0; i < fields.length; i++) {
-    if (fields[i] === '') continue;
-    paths.add(fields[i].slice(3));
-    if (/[RC]/.test(fields[i].slice(0, 2))) paths.add(fields[++i]);
-  }
-  return paths;
-}
+// Changes in the files of one step; git matches the listed paths, whatever their form (./a, dir/, a//b, absolute).
+const changed = (root, files) => gitIn(root, 'status', ['status', '--porcelain', '--', ...files], LITERAL).trim() !== '';
 
 function runSweep({ root, steps }) {
-  // Every untracked file by name: a folder summed up in one entry would match no listed file.
-  const args = ['status', '--porcelain', '-z', '--untracked-files=all', '--', ...new Set(steps.flatMap((s) => s.files))];
-  const changed = changedPaths(gitIn(root, 'status', args, LITERAL));
-  const dirty = steps.filter((s) => s.files.some((f) => changed.has(f))).map((s) => s.n);
+  const dirty = steps.filter((s) => changed(root, s.files)).map((s) => s.n);
   print({ ok: true, dirty: [...new Set(dirty)].sort((a, b) => a - b) }, 0);
 }
 
