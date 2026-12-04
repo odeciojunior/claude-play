@@ -3,6 +3,16 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E121 | cenario fixo da 2.12.0 feito; resta o lote da 2.13.0 | `docs/reports/2026-12-04-E121-cenario-fixo-2-12-0.md` |
+| 2026-12-04 | E121 | pacote publicacao 2.12.0 (E121) publicado em marketplace claude-play | `docs/reports/2026-12-04-E121-cenario-fixo-2-12-0.md` |
+| 2026-12-04 | E121 | E121 integrada(s) em main via release/pos-2.10.4 | `4dd5e51aa700` |
+| 2026-12-04 | E125 | Insumo do E121: no cenario fixo so a discovery sobrepos fatias; leitura com 2 fatias nao ganha com paralelismo | `docs/reports/2026-12-04-E121-cenario-fixo-2-12-0.md` |
+| 2026-12-04 | E121 | AC3 passa (revisor opus) depois de 11 ajustes; E121 nao tem spec propria, criterios do card conferidos direto | `docs/reports/2026-12-04-E121-cenario-fixo-2-12-0.md` |
+| 2026-12-04 | E121 | AC2 passa com ressalva (revisor opus): custo +1,2% na media e +3,8% na mediana da base; +6,6% contra so as limpas; retomada mais lenta | `docs/reports/2026-12-04-E121-cenario-fixo-2-12-0.md` |
+| 2026-12-04 | E121 | AC1: publicacao autorizada pelo dono em pessoa, volta verificada e suite no Windows verde nos dois SHAs | `DEC-038` |
+| 2026-12-04 | E121 | Cenario fixo na 2.12.0: 2 execucoes validas, US$ 8,266691 de 12, trava fechou o lote, sem sobras; copia do token apagada | `docs/reports/2026-12-04-E121-cenario-fixo-2-12-0.md` |
+| 2026-12-04 | E112 | Criterio 3 cumprido: operator.md recomenda includeGitInstructions false; revisor opus aprovou com 3 ajustes; G2-G7 3450 testes, 0 falhas; publica na 2.13.0 | `4222a1df` |
+| 2026-12-04 | E112 | DEC-043: criterio 3 passou a valer com o E105 e nao estava atendido na 2.11.0, que o deu como nao aplicavel; cumprimento tardio na release | `DEC-043` |
 | 2026-12-04 | E105 | pacote tools do E105 na tag productivity-tools--v2.11.0 publicado em repositorio claude-play | `docs/reports/2026-12-04-sonda-prefixo-cache.md` |
 | 2026-12-04 | E105 | E105 integrada(s) em main via release/pos-2.10.4 | `4dd5e51aa700` |
 | 2026-12-04 | E105 | Copias do token apagadas ao fim do E121 e do E105 | `DEC-040` |

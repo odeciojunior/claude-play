@@ -1,9 +1,9 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. E121: preparar a configuracao descartavel, roteiro sem custo e cenario fixo na 2.12.0
-2. E105: sonda do prefixo com a mesma copia de token (teto US$ 1, DEC-026)
-3. Ao fim dos dois: apagar a copia do token (DEC-040)
+1. 2.13.0: E122 (retomadas sem repeticao) e E123 (evidencia externa obsoleta para cedo)
+2. E129 antes do E124 (a medida antecipada da retomada nao acha o prep da parada)
+3. Publicar a 2.13.0 e o lote pago (E128) so com o dono em pessoa
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -26,7 +26,7 @@ Estratégia v1.3 -- 2026-12-04
 | E118 | publicado | `29e6c7ec`, `82c1935a`, `5bcf6cb5` | - |
 | E119 | publicado | `18193f28`, `11ec15e4`, `433c679e`, `4dd5e51a` | - |
 | E120 | publicado | `d514ab70`, `e4876d4c`, `7a9c07eb`, `4dd5e51a` | - |
-| E121 | executando | `a1f4207c`, `4dd5e51a` | roteiro sem custo e cenario fixo na 2.12.0 (DEC-039, DEC-040) |
+| E121 | medido | `a1f4207c`, `4dd5e51a` | - |
 | E122 | nao-iniciado | - | - |
 | E123 | nao-iniciado | - | - |
 | E124 | nao-iniciado | - | - |
@@ -44,7 +44,6 @@ Estratégia v1.3 -- 2026-12-04
 <!-- roadmap:pending -->
 - (dono) I3 e I6 mudam o gate canônico: só com o dono (DEC-015)
 - (dono) N24, esforço do revisor no nível Leve e adoção do N19 mexem na tabela de roteamento (DEC-018)
-- (executor) Cenário fixo depois da 2.12.0 (até US$ 12) e lote da 2.13.0 (até US$ 18) pedem DEC de gasto (SRC-02)
 - (executor) Decidir o teto do coordinator.js antes de card da 2.13.0 que o cresça (DEC-010)
 - (executor) DEC do delegado confirma, na integração do N13a, que o gatilho de lote não se aplica (DEC-017)
 - (executor) Pendências do pós-2.8.0 sem card continuam em docs/plans/roadmap-pos-2-8-0/state.md
@@ -61,27 +60,13 @@ Estratégia v1.3 -- 2026-12-04
 - (dono) Historico publico: 51b2047 (origin/main) e docs antigos citam projeto privado e caminhos locais; reescrever ou limpar so com o dono. Relatorio de 2026-11-30 segue fora do git
 - (executor) Restos de texto: '--page stays for the agy bridge' em flow.test.mjs; ask_question em spec-writer e plan-writer; passo 6 do SKILL.md mostra resumeWith com fingerprint e retomada sem resumeWith nao tem pergunta
 - (dono) E119: incluir release-specplan.js no embed --check do G5 (gate canonico, revisao de estrategia)
+- (executor) Lote da 2.13.0 (até US$ 18) pede DEC de gasto (SRC-02)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
-| feat/pos-2-10-4-E104 | viva | - |
-| feat/pos-2-10-4-E117 | viva | - |
-| feat/pos-2-10-4-E103 | viva | - |
 | release/pos-2.10.4 | viva | release branch |
-| feat/pos-2-10-4-E108 | viva | E108 em execução |
-| feat/pos-2-10-4-E110 | viva | E110 em execução |
-| feat/pos-2-10-4-E114 | viva | E114 em execução |
-| feat/pos-2-10-4-E109 | viva | E109 em execução |
-| feat/pos-2-10-4-E115 | viva | E115 em execução |
-| feat/pos-2-10-4-E111 | viva | E111 em execução |
-| feat/pos-2-10-4-E113 | viva | E113 em execução |
-| feat/pos-2-10-4-E107 | viva | E107 em execucao |
-| feat/pos-2-10-4-E112 | viva | E112 em execucao |
-| feat/pos-2-10-4-E116 | viva | E116 em execucao |
-| feat/pos-2-10-4-E119 | viva | so a spec, sem integrar antes da 2.11.0 |
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
-| feat/pos-2-10-4-E120 | viva | spec em escrita |
 | volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
@@ -90,6 +75,7 @@ Estratégia v1.3 -- 2026-12-04
 | productivity-tools 2.11.0 (tag productivity-tools--v2.11.0) | E103 E104 E107 E108 E109 E110 E111 E112 E113 E114 E115 E116 E117 E118 | publicado; sem lote pago; cache 2.11.0 igual ao commit, so .in_use a mais; volta 021e212b (2.11.1) | `82c1935a` | 2026-12-04 | marketplace claude-play |
 | productivity-tools 2.12.0 (tag productivity-tools--v2.12.0) | E119 E120 | publicado; sem execucao real ainda; cache 2.12.0 igual a tag, so .in_use a mais; volta 603c92e2 (2.12.1) | `4dd5e51a` | 2026-12-04 | marketplace claude-play |
 | tools do E105 na tag productivity-tools--v2.11.0 | E105 | arnes da sonda ja na tag; E105 so mexe em tools, sem mudanca no plugin | `82c1935a` | 2026-12-04 | repositorio claude-play |
+| publicacao 2.12.0 (E121) | E121 | publicada e medida no cenario fixo; a trava de gasto do E121 fica so na release | `4dd5e51a` | 2026-12-04 | marketplace claude-play |
 <!-- /roadmap:releases -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)
