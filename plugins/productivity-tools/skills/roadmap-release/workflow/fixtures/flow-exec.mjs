@@ -263,6 +263,8 @@ export async function exec({ cards, over, deliverables, config = {}, args = {}, 
     const gatesCfg = config.gates || GATES;
     if (v && typeof v === 'object' && Array.isArray(v.gates)) v = withCapture(prompt, v, gatesCfg);
     else if (v && typeof v === 'object' && o.label === 'preflight' && v.baseline && !v.recorded) v = { ...v, baseline: withCapture(prompt, v.baseline, gatesCfg) };
+    // E122: setup and sync always carry the signed output of run-record key; an answer that names none gets one with no record.
+    if (/:(setup|sync)$/.test(o.label) && v && typeof v === 'object' && !('record' in v)) v = { ...v, record: signedOut({ recorded: null, spec: SB, plan: B1, tree: 't1', version: '9.9.9' }) };
     const id = (/^(E\d+):/.exec(o.label) || [])[1];
     if (/:plan(-fix\d+)?$/.test(o.label) && v && typeof v === 'object' && Array.isArray(v.tasks) && v.tasks.length) { planOf[id] = v; return 'plan written'; }
     // The workflow only trusts a full 40-hex headSha on an evidence measure; the fixtures name short commits.
@@ -310,6 +312,7 @@ export async function exec({ cards, over, deliverables, config = {}, args = {}, 
     if (/:status-/.test(l)) return { exit: 0, stdout: groupStdout(prompt, recMock.run(prompt, E).runs) };
     if (/:progress$/.test(l)) return { head: 'h0', clean: true, done: [] };
     if (/:sync$/.test(l)) return { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'abc1234', deltaFiles: [] };
+    if (/:(record|sync)-key-r\d+$/.test(l)) return { exit: 1, stdout: '' };
     if (/:resync$/.test(l)) return { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'def5678', deltaFiles: ['src/x.js'] };
     if (/test-integrity$/.test(l)) return { deletedTests: [], removedAsserts: 0, skipsAdded: 0, prodChanged: 1, assertsAdded: 1 };
     if (/:reread-g\d+(-retry\d)?$/.test(l)) return lineRefusal(prompt);

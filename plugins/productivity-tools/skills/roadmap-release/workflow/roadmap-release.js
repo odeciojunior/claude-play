@@ -1062,6 +1062,14 @@ function artifactPaths(roadmapSlug, E) {
 function runKey(s) {
   try { const k = JSON.parse(s); return k && typeof k === 'object' ? k : null } catch { return null }
 }
+// The signed output of run-record key: the key without its digest, or why the copy cannot be trusted.
+function signedKey(s) {
+  if (!String(s || '').trim()) return { key: null, why: 'empty' }
+  const k = runKey(s)
+  if (!k) return { key: null, why: 'not-json' }
+  const { digest, ...key } = k
+  return digest === fnv1a(JSON.stringify(canon(key))) ? { key, why: '' } : { key: null, why: 'digest-mismatch' }
+}
 // Git Bash cuts bash -c at 8186 chars (wrapper ~500)
 const CMD_CAP = 6000
 const qJson = p => `'${encodeURIComponent(JSON.stringify(p)).replace(/'/g, '%27')}'`
@@ -2368,6 +2376,15 @@ Review (read-only) the commits that sit on ${TARGET} after the merge ${mergeSha}
   }
 
   // ---------- Setup
+  // The key copied by the setup or the sync is checked; one that does not match is read again, up to twice, by the read alone.
+  const readKey = async (copy, name, phase) => {
+    let r = signedKey(copy)
+    for (let t = 1; t <= 2 && !r.key; t++) {
+      const m = t < 2 ? 'haiku' : 'sonnet', o = await agent(runPrompt(`node "${RR}" key "${wt}" ${AP.dir}`), { agentType: 'productivity-tools:script-runner', label: `${E}:${name}-key-r${t}`, phase, schema: S_RUN, model: m, effort: effortFor(m) })
+      r = signedKey(o?.exit === 0 ? o.stdout : '')
+    }
+    return r
+  }
   const recAt = (stages, tip, at) => recordCmd(RR, wt, AP.dir, E, stages, tip, { trailer: TRAILER, ...(at && { at }), ...(MODE !== 'plan-only' && pre.baseline ? { prep: prepNow() } : {}) }, n => { if (!out.concerns.some(c => c.startsWith('run record: prep left out'))) out.concerns.push(`run record: prep left out of run.json, the approve command had ${n} characters, above CMD_CAP; the next run measures the baseline again`) })
   const setup = await setupLock(() => agent(`${C()}
 
@@ -2381,7 +2398,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     { label: `${E}:setup`, phase: 'Setup', schema: S_SETUP, model: 'haiku', effort: 'low' }))
   if (!setup || !setup.ok || !setup.baseCommit) return fail('infra', `setup failed: ${setup ? setup.error : 'null agent'}`)
   setupOk = true
-  const K0 = runKey(setup.record)
+  const { key: K0, why: keyWhy } = await readKey(setup.record, 'record', 'Setup')
   const skipRev = (stage, ok, k = K0, tip) => ok && skipReview(stage, k, tip) &&!!out.concerns.push(`${stage} review skipped: ${AP.run} matches`)
   if (setup.clean === false && !(await sanitize('setup'))) return fail('infra', `worktree ${wt} is still dirty after the automatic cleanup`)
   out.setup = { worktree: setup.worktree || wt, branch: setup.branch || br, baseCommit: setup.baseCommit, head: setup.head, reused: !!setup.reused }
@@ -2404,7 +2421,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
   try {
     sp = await workflow('productivity-tools:release-specplan', {
       childOf: 'release-workflow', A, E, card, cardAc, cardRef, noteE: noteE || null, execNote, blqIds: [...blqIds], nativeSpec: setup.nativeSpec, nativePlan: setup.nativePlan, committedTasks: setup.committedTasks,
-      wt, br, WT, RM, AP, pluginRoot, TARGET, NO_ASK, ONE_CMD, BASH_RUN, OWNER_DEC, DECIDE, TRAILER, briefC: C(), briefCn: Cn(), briefCs: Cs(), RUN_TAG, LANG, TASK_LOCKS, MAXFIX, K0,
+      wt, br, WT, RM, AP, pluginRoot, TARGET, NO_ASK, ONE_CMD, BASH_RUN, OWNER_DEC, DECIDE, TRAILER, briefC: C(), briefCn: Cn(), briefCs: Cs(), RUN_TAG, LANG, TASK_LOCKS, MAXFIX, K0, keyWhy,
     })
   } catch (e) { return fail('infra', `spec and plan: ${(e && e.message) || e}`) }
   if (!sp) return fail('infra', 'spec and plan: null child workflow')
@@ -2675,7 +2692,7 @@ Return ok (false if a conflict stayed unresolved; then git merge --abort), head,
     if (!rc.ok) return fail(rc.kind, rc.why)
   }
 
-  const skipFin = skipRev('final', true, runKey(sync.record), sync.targetTip), TI = TEST_INTEGRITY && !skipFin, IP = `"${WT}/_tmp/${E}-integrity.cjs"`
+  const skipFin = skipRev('final', true, (await readKey(sync.record, 'sync', 'Final review')).key, sync.targetTip), TI = TEST_INTEGRITY && !skipFin, IP = `"${WT}/_tmp/${E}-integrity.cjs"`
   const integ = TI ? await agent(`Program: ${IP}\nCommand: cd "${wt}" && node ${IP} "${TARGET}"\n${TEST_INTEGRITY}\n`,
     { agentType: 'productivity-tools:test-integrity', label: `${E}:test-integrity`, phase: 'Final review', schema: S_INTEG, model: 'haiku', effort: 'low' }) : null
   if (TI && (!integ || integ.removedAsserts < 0)) out.concerns.push('test integrity not measured')

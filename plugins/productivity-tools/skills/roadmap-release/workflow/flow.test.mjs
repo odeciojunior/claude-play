@@ -5464,13 +5464,13 @@ test('E36 T4: recordedBaseline accepts a baseline whose tests gates carry outPat
 // ---- E23 T4: setup reads the record; the spec and plan reviews are skipped; the approval is written by the progress and review-log agents.
 const RUN_REC = { schema: 'run/1', spec: { spec: SB }, plan: { spec: SB, plan: B1 } };
 const REC_VER = '9.9.9';
-const recordedSetup = (rec) => (l) => (l === 'E1:setup' ? { ok: true, worktree: '/wt/E1', baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 0, committedTasks: [], nativeSpec: true, nativePlan: true, record: JSON.stringify({ recorded: rec, spec: SB, plan: B1, tree: 't1', version: REC_VER }) } : undefined);
+const recordedSetup = (rec) => (l) => (l === 'E1:setup' ? { ok: true, worktree: '/wt/E1', baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 0, committedTasks: [], nativeSpec: true, nativePlan: true, record: signedOut({ recorded: rec, spec: SB, plan: B1, tree: 't1', version: REC_VER }) } : undefined);
 const RR_PATH = '/p/productivity-tools/scripts/run-record.mjs';
 const approvePrefix = (stages) => `node "${RR_PATH}" approve "/wt/E1" docs/plans/x-E1/ E1 ${stages} - '`;
 const payloadOf = (prompt) => JSON.parse(decodeURIComponent(prompt.slice(prompt.indexOf(" - '") + 4, prompt.indexOf("'", prompt.indexOf(" - '") + 4))));
 
 const FINAL_REC = { ...RUN_REC, final: { spec: SB, plan: B1, tree: 't1', target: 'abc1234', version: REC_VER } };
-const withSync = (rec, tip) => (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: tip, deltaFiles: [], record: JSON.stringify({ recorded: rec, spec: SB, plan: B1, tree: 't1', version: REC_VER }) } : recordedSetup(rec)(l));
+const withSync = (rec, tip) => (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: tip, deltaFiles: [], record: signedOut({ recorded: rec, spec: SB, plan: B1, tree: 't1', version: REC_VER }) } : recordedSetup(rec)(l));
 
 test('E33: a spec commit that moved HEAD without returning its hash is not a reuse: the spec review runs', async () => {
   const commitAs = (head) => (l) => (l === 'E1:spec-commit' ? { ok: true, head, commit: '', pending: '' } : undefined);
@@ -5533,7 +5533,7 @@ test('E37 T5 (d): a spec not committed yet at the load (rev-parse exits 128) is 
 
 // E37 review: the plan review is skipped only when the blob of the plan at the load is the recorded one.
 const planRecB1 = { schema: 'run/1', spec: { spec: SB }, plan: { spec: SB, plan: B1 } };
-const planRecSetup = (l) => (l === 'E1:setup' ? { ...recordedSetup(planRecB1)(l), record: JSON.stringify({ recorded: planRecB1, spec: SB, plan: B1, tree: 't1' }) } : undefined);
+const planRecSetup = (l) => (l === 'E1:setup' ? { ...recordedSetup(planRecB1)(l), record: signedOut({ recorded: planRecB1, spec: SB, plan: B1, tree: 't1' }) } : undefined);
 const planBlobIs = (blob) => (l) => (/:plan-load\d$/.test(l) ? planLoadOf(OLD_DEFAULT_PLAN, 'E1', { blob }) : undefined);
 const planCommitSame = (l) => (l === 'E1:plan-commit' ? { ok: true, head: 'a1', commit: '', pending: '' } : undefined);
 
@@ -5607,7 +5607,7 @@ test('AC1: a resume with every recorded value skips the spec, plan and final rev
   assert.ok(sync.prompt.includes(`node "${RR_PATH}" key "/wt/E1" docs/plans/x-E1/`));
   assert.ok(sync.opts.schema.properties.record);
   // a different tree after the sync: the final review runs
-  const moved = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'abc1234', deltaFiles: [], record: JSON.stringify({ recorded: FINAL_REC, spec: SB, plan: B1, tree: 't2', version: REC_VER }) } : recordedSetup(FINAL_REC)(l)) });
+  const moved = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'abc1234', deltaFiles: [], record: signedOut({ recorded: FINAL_REC, spec: SB, plan: B1, tree: 't2', version: REC_VER }) } : recordedSetup(FINAL_REC)(l)) });
   assert.ok(moved.labels.includes('E1:final-1-r1'));
 });
 
@@ -5756,6 +5756,87 @@ test('E122: a failure after the success record ran does not approve again; a nul
   const y = await finalFailRun(reviewedAt(REVIEWED), lost);
   assert.match(y.r.results[0].error, /pre-merge probe: null agent/);
   assert.equal(JSON.parse(decodeURIComponent(finalApproveOf(logPrompt(y, 'E1:review-log-failed'))[2])).at, REVIEWED);
+});
+
+// ---- E122 T5: the copy of run-record key is checked by its digest and, when it does not match, the read alone runs again.
+const KEY_OF = { recorded: FINAL_REC, spec: SB, plan: B1, tree: 't1', version: REC_VER };
+// one character changed, still JSON: the digest no longer matches
+const miscopy = (s) => s.replace('"tree":"t1"', '"tree":"t7"');
+const badRecord = (label, answer) => (l) => (l === label ? { ...answer(l), record: miscopy(answer(l).record) } : undefined);
+const keyRead = (label, rec, edit = (s) => s) => (l) => (l === label ? { exit: 0, stdout: edit(signedOut({ ...KEY_OF, recorded: rec })) } : undefined);
+const keyLabels = (labels) => labels.filter((l) => /:(record|sync)-key-r/.test(l));
+const reviewedAgain = /^E1:(spec|plan)$|^E1:(spec|plan)-review/;
+const childArgsOf = async (over) => {
+  const seen = [];
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over, workflowOpts: { onCall: (c) => seen.push(c) } });
+  return { ...x, args: seen[0].args };
+};
+const KEY_CMD = `node "${RR_PATH}" key "/wt/E1" docs/plans/x-E1/`;
+
+test('E122 T5: signedKey returns the key only for a copy whose digest matches, and why otherwise', () => {
+  const pure = loadReleasePure();
+  const signed = signedOut(KEY_OF);
+  assert.deepEqual(pure.signedKey(signed), { key: KEY_OF, why: '' });
+  assert.deepEqual(pure.signedKey(`${signed}\n`), { key: KEY_OF, why: '' });
+  for (const s of ['', '  \n', undefined, null]) assert.deepEqual(pure.signedKey(s), { key: null, why: 'empty' }, String(s));
+  for (const s of ['not json', signed.slice(0, -1), '"text"', '7', 'null']) assert.deepEqual(pure.signedKey(s), { key: null, why: 'not-json' }, s);
+  for (const s of [miscopy(signed), JSON.stringify(KEY_OF)]) assert.deepEqual(pure.signedKey(s), { key: null, why: 'digest-mismatch' }, s);
+});
+
+test('E122 T5 AC2: a corrupted key copy at the setup is read again and the spec and plan are not redone', async () => {
+  const x = await childArgsOf(both(badRecord('E1:setup', recordedSetup(RUN_REC)), keyRead('E1:record-key-r1', RUN_REC)));
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  assert.deepEqual(keyLabels(x.labels), ['E1:record-key-r1']);
+  for (const l of x.labels) assert.ok(!reviewedAgain.test(l), l);
+  assert.ok(x.r.results[0].concerns.some((c) => /spec review skipped/.test(c)));
+  assert.ok(x.r.results[0].concerns.some((c) => /plan review skipped/.test(c)));
+  assert.deepEqual(x.args.K0, { ...KEY_OF, recorded: RUN_REC });
+  assert.equal(x.args.keyWhy, '');
+});
+
+test('E122 T5: a corrupted first reread is read a second time, haiku low and then sonnet medium, by the script-runner with the key command alone', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), keyRead('E1:record-key-r2', RUN_REC))) });
+  assert.deepEqual(keyLabels(x.labels), ['E1:record-key-r1', 'E1:record-key-r2']);
+  for (const l of x.labels) assert.ok(!reviewedAgain.test(l), l);
+  const [r1, r2] = ['E1:record-key-r1', 'E1:record-key-r2'].map((l) => x.calls.find((c) => c.label === l));
+  assert.deepEqual([r1, r2].map((c) => [c.opts.agentType, c.opts.model, c.opts.effort, c.opts.phase]), [['productivity-tools:script-runner', 'haiku', 'low', 'Setup'], ['productivity-tools:script-runner', 'sonnet', 'medium', 'Setup']]);
+  for (const c of [r1, r2]) assert.ok(c.prompt.includes(`\n${KEY_CMD}\n`), c.prompt);
+});
+
+test('E122 T5: when no copy matches the key is null, the reviews run and the child gets why of the last read', async () => {
+  // the second reread prints a valid key but exits 1: it counts as empty
+  const failed = (l) => (l === 'E1:record-key-r2' ? { exit: 1, stdout: signedOut(KEY_OF) } : undefined);
+  const x = await childArgsOf(both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), failed)));
+  assert.deepEqual(keyLabels(x.labels), ['E1:record-key-r1', 'E1:record-key-r2']);
+  assert.equal(x.args.K0, null);
+  assert.equal(x.args.keyWhy, 'empty');
+  assert.ok(x.labels.includes('E1:spec-review1') && x.labels.includes('E1:plan-review1'), x.labels.join(' '));
+  const y = await childArgsOf(both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), keyRead('E1:record-key-r2', RUN_REC, miscopy))));
+  assert.equal(y.args.keyWhy, 'digest-mismatch');
+});
+
+test('E122 T5 AC2: a corrupted key copy at the sync is read again and the approved final review is not redone', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:sync', withSync(FINAL_REC, 'abc1234')), both(keyRead('E1:sync-key-r1', FINAL_REC), withSync(FINAL_REC, 'abc1234'))) });
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  assert.deepEqual(keyLabels(x.labels), ['E1:sync-key-r1']);
+  for (const l of x.labels) assert.ok(!/^E1:final-/.test(l), l);
+  const r1 = x.calls.find((c) => c.label === 'E1:sync-key-r1');
+  assert.deepEqual([r1.opts.agentType, r1.opts.model, r1.opts.effort, r1.opts.phase], ['productivity-tools:script-runner', 'haiku', 'low', 'Final review']);
+  assert.ok(r1.prompt.includes(`\n${KEY_CMD}\n`), r1.prompt);
+});
+
+test('E122 T5: a sync key that never matches runs the final review, even when the key of the setup approved it', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:sync', withSync(FINAL_REC, 'abc1234')), withSync(FINAL_REC, 'abc1234')) });
+  assert.deepEqual(keyLabels(x.labels), ['E1:sync-key-r1', 'E1:sync-key-r2']);
+  assert.ok(x.labels.includes('E1:final-1-r1'), x.labels.join(' '));
+});
+
+test('E122 T5: on the happy path no key is read again', async () => {
+  for (const over of [undefined, recordedSetup(RUN_REC), withSync(FINAL_REC, 'abc1234')]) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+    assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+    assert.deepEqual(keyLabels(x.labels), []);
+  }
 });
 
 // E86: the status record and the head reread after it, with that head as a full sha, so the prep built from it is asserted in 40 hex.
