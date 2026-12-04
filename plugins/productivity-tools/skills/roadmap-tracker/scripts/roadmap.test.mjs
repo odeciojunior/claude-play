@@ -374,6 +374,24 @@ test('verify-commit separa existência e integração', (t) => {
   assert.equal(none.output.result.integrated, false);
 });
 
+test('E114 AC3: verify-commit devolve em containing as branches e tags que contêm o commit', (t) => {
+  const f = makeFolder(t, { git: true });
+  sh(f.dir, 'tag', 'fab-tag', f.shas.side);
+  const main = cli(f.dir, 'verify-commit', f.shas.main).output.result;
+  assert.ok(Array.isArray(main.containing), JSON.stringify(main));
+  assert.ok(main.containing.includes('main') && main.containing.includes('side'), JSON.stringify(main.containing));
+  const side = cli(f.dir, 'verify-commit', f.shas.side).output.result;
+  assert.ok(side.containing.includes('side'), JSON.stringify(side.containing));
+  assert.ok(side.containing.includes('fab-tag'), JSON.stringify(side.containing));
+  assert.ok(!side.containing.includes('main'), JSON.stringify(side.containing));
+  assert.deepEqual(side.refs, ['main']);
+  const none = cli(f.dir, 'verify-commit', '0000000');
+  assert.equal(none.exitCode, 0);
+  assert.equal(none.output.result.exists, false);
+  assert.equal(none.output.result.integrated, false);
+  assert.deepEqual(none.output.result.containing, []);
+});
+
 test('sem git: leitura funciona com aviso no-git e verify-commit não é erro', (t) => {
   const f = makeFolder(t);
   const st = cli(f.dir, 'status');
@@ -383,6 +401,7 @@ test('sem git: leitura funciona com aviso no-git e verify-commit não é erro', 
   assert.equal(v.exitCode, 0);
   assert.equal(v.output.result.exists, null);
   assert.equal(v.output.result.integrated, null);
+  assert.equal(v.output.result.containing, null);
   assert.ok(v.output.result.reason);
   assert.ok(v.output.warnings.some((w) => w.code === 'no-git'));
 });
