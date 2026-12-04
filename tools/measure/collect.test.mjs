@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { collect, main } from './collect.mjs';
-import { loadPrices, normalizeLabel } from './session-metrics.mjs';
+import { collect, compareTotals, main } from './collect.mjs';
+import { loadPrices, normalizeLabel, main as sessionMetrics } from './session-metrics.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = join(here, 'fixtures', 'collector');
@@ -185,6 +185,102 @@ test('free agent types, free workflow labels and a non-semver version never appe
     assert.deepEqual(Object.keys(run.roles).sort(), [`agent:free:${hash8('acme-secret-type')}`, 'agent:productivity-tools:task-reviewer', `other:${label}`].sort());
     assert.deepEqual(Object.keys(run.labels).sort(), ['', label]);
     assert.deepEqual(Object.keys(run.deliveries).sort(), ['-', 'E7']);
+  });
+});
+
+// Runs fn collecting what it prints on stdout through console.log.
+async function printed(fn) {
+  const { log } = console;
+  const lines = [];
+  console.log = (...args) => lines.push(args.join(' '));
+  try {
+    return { code: await fn(), stdout: lines.join('\n') };
+  } finally {
+    console.log = log;
+  }
+}
+
+// metrics.json written by session-metrics.mjs over the same fixture and prices.
+async function referenceIn(dir, ...rest) {
+  const out = join(dir, 'reference');
+  assert.equal(await sessionMetrics(['--root', root, '--out', out, '--prices', pricesFile, ...rest]), 0);
+  return join(out, 'metrics.json');
+}
+
+const readOut = (file) => JSON.parse(readFileSync(file, 'utf8'));
+
+test('totals match session-metrics.mjs exactly, with and without a manifest', async () => {
+  for (const [flags, count] of [[['--runs', attempts], 2], [[], 3]]) {
+    await inTemp(async (dir) => {
+      const reference = await referenceIn(dir, ...flags);
+      const out = join(dir, 'out');
+      const { code, stdout } = await printed(() => runOn(out, ...flags, '--against', reference));
+      assert.equal(code, 0);
+      const comparison = JSON.parse(stdout);
+      assert.equal(comparison.maxRelDiff, 0);
+      assert.equal(comparison.ok, true);
+      assert.equal(comparison.rows.length, count * 2 * 6);
+      assert.deepEqual(comparison, compareTotals(readOut(join(out, 'collect.json')), readOut(reference)));
+      for (const banned of ['attempt', 'run-', '00000000-0000']) assert.ok(!stdout.includes(banned), banned);
+    });
+  }
+});
+
+test('a token off by more than 1% fails the comparison and exits 1', async () => {
+  await inTemp(async (dir) => {
+    const reference = await referenceIn(dir, '--runs', attempts);
+    const metrics = readOut(reference);
+    metrics.runs[0].total.tokens.cacheRead *= 1.02;
+    writeFileSync(reference, JSON.stringify(metrics));
+    const out = join(dir, 'out');
+    const { code, stdout } = await printed(() => runOn(out, '--runs', attempts, '--against', reference));
+    assert.equal(code, 1);
+    const { ok, maxRelDiff, rows } = JSON.parse(stdout);
+    assert.equal(ok, false);
+    assert.ok(maxRelDiff > 0.01);
+    assert.deepEqual(rows.filter((r) => r.relDiff > 0).map((r) => [r.run, r.scope, r.field, r.collected, r.metrics]), [
+      [0, 'agents', 'cacheRead', 1400, 1428],
+    ]);
+    assert.ok(existsSync(join(out, 'collect.json')));
+  });
+});
+
+const sample = (cost, input = 1000) => {
+  const side = () => ({ tokens: tokens(input, 0, 0, 0, 0), cost });
+  return { collected: { totals: { agents: side(), main: side() } }, metrics: { total: side(), main: side() } };
+};
+const compare = (a, b) => compareTotals({ runs: a.map((s) => s.collected) }, { runs: b.map((s) => s.metrics) });
+
+test('compareTotals accepts up to 1% and treats null costs as equal only on both sides', () => {
+  assert.equal(compare([sample(null)], [sample(null)]).ok, true);
+  assert.equal(compare([sample(null, 1010)], [sample(null)]).ok, true);
+  assert.equal(compare([sample(null, 1011)], [sample(null)]).ok, false);
+  for (const [a, b] of [[null, 0], [0, null]]) {
+    const r = compare([sample(a)], [sample(b)]);
+    assert.equal(r.ok, false);
+    assert.ok(r.maxRelDiff >= 1);
+  }
+});
+
+test('compareTotals fails when the number of runs differs', () => {
+  for (const [a, b] of [[[sample(1)], [sample(1), sample(1)]], [[sample(1), sample(1)], [sample(1)]]]) {
+    const r = compare(a, b);
+    assert.equal(r.ok, false);
+    assert.ok(r.maxRelDiff >= 1);
+  }
+});
+
+test('an unreadable --against file exits 2', async () => {
+  await inTemp(async (dir) => {
+    const broken = join(dir, 'broken.json');
+    writeFileSync(broken, '{"runs":');
+    const shapeless = join(dir, 'shapeless.json');
+    writeFileSync(shapeless, '{"runs":[{}]}');
+    await quiet(async () => {
+      for (const file of [join(dir, 'missing.json'), broken, shapeless]) {
+        assert.equal(await runOn(join(dir, 'out'), '--against', file), 2);
+      }
+    });
   });
 });
 

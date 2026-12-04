@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 // Deterministic cost and time collector over Claude Code transcripts. Repo-only tool (not shipped).
 // Usage: node tools/measure/collect.mjs --root <dir> --out <dir> [--runs <attempts.json>] [--prices <prices.json>]
+//          [--against <metrics.json>]
 // Writes <out>/collect.json (schema collect/1). --out inside the repository must be under tools/measure/out/.
-// Exit codes: 0 written, 2 usage error (including an unreadable --runs or --prices file).
+// --against compares the totals with a metrics.json of session-metrics.mjs over the same root and runs, and
+// prints { maxRelDiff, ok, rows } on stdout; ok means every |a - b| / max(|b|, 1) is at most 0.01.
+// Exit codes: 0 written (and ok with --against), 1 --against not ok, 2 usage error (including an unreadable
+// --runs, --prices or --against file).
 //
 // runs[]: with --runs, one item per attempts[] entry ({ n, sessions, version? }), named attempt-<n>;
 // without it, one per session, named run-<n> in listing order. Only the number of sessions is reported.
@@ -215,9 +219,41 @@ export function collect({ root, runs, prices }) {
   return { schema: 'collect/1', runs: result, unpriced: [...unpriced] };
 }
 
+const FIELDS = [...Object.keys(emptyTokens()), 'cost'];
+const MAX_REL_DIFF = 0.01;
+
+// |a - b| / max(|b|, 1). Null on both sides is equal; a value missing on one side counts as a full difference.
+function relDiffOf(a, b) {
+  if (a === null && b === null) return 0;
+  if (typeof a !== 'number' || typeof b !== 'number') return 1;
+  return Math.abs(a - b) / Math.max(Math.abs(b), 1);
+}
+
+// Compares collect/1 totals with a metrics.json of session-metrics.mjs, runs matched by position:
+// totals.agents against total and totals.main against main. rows carry no run name or session id.
+export function compareTotals(collected, metrics) {
+  const rows = [];
+  const count = Math.min(collected.runs.length, metrics.runs.length);
+  let maxRelDiff = collected.runs.length === metrics.runs.length ? 0 : 1;
+  for (let run = 0; run < count; run++) {
+    for (const [scope, theirs] of [['agents', 'total'], ['main', 'main']]) {
+      const ours = collected.runs[run].totals[scope];
+      const reference = metrics.runs[run][theirs];
+      for (const field of FIELDS) {
+        const a = field === 'cost' ? ours.cost : ours.tokens[field];
+        const b = field === 'cost' ? reference.cost : reference.tokens[field];
+        const relDiff = relDiffOf(a, b);
+        maxRelDiff = Math.max(maxRelDiff, relDiff);
+        rows.push({ run, scope, field, collected: a, metrics: b, relDiff });
+      }
+    }
+  }
+  return { maxRelDiff, ok: maxRelDiff <= MAX_REL_DIFF, rows };
+}
+
 const USAGE =
-  'usage: node tools/measure/collect.mjs --root <dir> --out <dir> [--runs <attempts.json>] [--prices <prices.json>]';
-const FLAGS = ['--root', '--out', '--runs', '--prices'];
+  'usage: node tools/measure/collect.mjs --root <dir> --out <dir> [--runs <attempts.json>] [--prices <prices.json>] [--against <metrics.json>]';
+const FLAGS = ['--root', '--out', '--runs', '--prices', '--against'];
 
 function parseArgs(argv) {
   const opts = {};
@@ -257,10 +293,17 @@ function outAllowed(out) {
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
+function readMetrics(file) {
+  const metrics = readJson(file);
+  if (!metrics.runs.every((r) => r.total.tokens && r.main.tokens)) throw new Error('not a metrics.json');
+  return metrics;
+}
+
 // Inputs named on the command line; null when one of them cannot be read.
 function readInputs(opts) {
   try {
     return {
+      against: opts.against ? readMetrics(opts.against) : undefined,
       prices: loadPrices(opts.prices ?? join(dirname(fileURLToPath(import.meta.url)), 'prices.json')),
       runs: opts.runs
         ? readJson(opts.runs).attempts.map((a) => ({ run: `attempt-${a.n}`, sessions: a.sessions, version: a.version }))
@@ -283,13 +326,17 @@ export async function main(argv) {
   }
   const inputs = readInputs(opts);
   if (!inputs) {
-    console.error('collect: unreadable --runs or --prices file');
+    console.error('collect: unreadable --runs, --prices or --against file');
     return 2;
   }
-  const result = collect({ root: opts.root, ...inputs });
+  const { against, ...given } = inputs;
+  const result = collect({ root: opts.root, ...given });
   mkdirSync(opts.out, { recursive: true });
   writeFileSync(join(opts.out, 'collect.json'), JSON.stringify(result, null, 2) + '\n');
-  return 0;
+  if (!against) return 0;
+  const comparison = compareTotals(result, against);
+  console.log(JSON.stringify(comparison, null, 2));
+  return comparison.ok ? 0 : 1;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
