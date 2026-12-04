@@ -248,6 +248,69 @@ function jsonObject(text) {
   }
 }
 
+// The harness cuts a long <result> and appends this mark, followed by the path of a file with the rest.
+const TRUNCATED = /\r?\n\.\.\. \(truncated \d+ chars, full result in /g;
+
+// Index of the last character of the JSON value starting at start; -1 when the text ends before it does.
+function valueEnd(text, start) {
+  const first = text[start];
+  if (first !== '"' && first !== '{' && first !== '[') {
+    const rest = text.slice(start).search(/[,}]/);
+    return rest <= 0 ? -1 : start + rest - 1;
+  }
+  let depth = 0;
+  let quoted = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '\\') i++;
+      else if (c === '"') {
+        quoted = false;
+        if (depth === 0) return i;
+      }
+    } else if (c === '"') quoted = true;
+    else if (c === '{' || c === '[') depth++;
+    else if ((c === '}' || c === ']') && --depth === 0) return i;
+  }
+  return -1;
+}
+
+// Top-level members of an object cut short, up to the first value that is not whole.
+function wholeMembers(text) {
+  const members = {};
+  const key = /\s*[{,]\s*("(?:[^"\\]|\\.)*")\s*:\s*/y;
+  for (let m = key.exec(text); m; m = key.exec(text)) {
+    const end = valueEnd(text, key.lastIndex);
+    if (end === -1) break;
+    try {
+      members[JSON.parse(m[1])] = JSON.parse(text.slice(key.lastIndex, end + 1));
+    } catch {
+      break;
+    }
+    key.lastIndex = end + 1;
+  }
+  return members;
+}
+
+// What can be trusted of a cut result: its status and, when whole, the operator actions and results.
+// null without the mark or without a whole status. The path after the mark is never read.
+function recoveredResult(text) {
+  const mark = [...text.matchAll(TRUNCATED)].at(-1);
+  if (!mark) return null;
+  const members = wholeMembers(text.slice(0, mark.index));
+  if (typeof members.status !== 'string') return null;
+  const result = { status: members.status };
+  for (const name of ['operatorActions', 'results']) if (Array.isArray(members[name])) result[name] = members[name];
+  return result;
+}
+
+function resultOf(text) {
+  const whole = jsonObject(text);
+  if (whole) return { result: whole };
+  const kept = recoveredResult(text);
+  return kept ? { result: kept, truncated: true } : { result: null };
+}
+
 // First <task-notification> per tool use id. Only user messages that start with the mark count: the same
 // text is repeated in other line types and may be quoted inside prose.
 function notificationsOf(lines) {
@@ -266,7 +329,7 @@ function notificationsOf(lines) {
       byId.set(id, {
         t: timeOf(o),
         status: /<status>([^<]*)<\/status>/.exec(marks)?.[1].trim() ?? null,
-        result: open === -1 || close < open ? null : jsonObject(text.slice(open + '<result>'.length, close)),
+        ...(open === -1 || close < open ? { result: null } : resultOf(text.slice(open + '<result>'.length, close))),
       });
     }
   }
@@ -274,6 +337,7 @@ function notificationsOf(lines) {
 }
 
 // Workflow launches of the main session that got a run id, each with its end notification or null.
+// An end whose result was recovered from a cut text also carries truncated: true.
 export function workflowRunsOf(lines) {
   const ends = notificationsOf(lines);
   return answeredCalls(lines, 'Workflow')

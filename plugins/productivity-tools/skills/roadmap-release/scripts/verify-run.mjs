@@ -27,13 +27,14 @@
 //     resolve(--cwd, default the current directory) with every character outside [A-Za-z0-9] as "-". Without --session: the newest
 //     session of that folder with a Workflow run or a subagent (with --run, the one holding it); --session is looked up in every folder
 //     of --root. Without --run: the latest launched run.
-//     -> { tool: 'verify-run', mode: 'explain', run: { id, workflow, launchedAt, endedAt, minutes, agents }, phase: { phase, label },
-//          cause: { kind: 'result', status, failKinds: [{ id, failKind }], actions: [{ kind, deliverable }], error } | { kind: 'ended' | 'no-end', status },
+//     -> { tool: 'verify-run', mode: 'explain', run: { sid, id, workflow, launchedAt, endedAt, minutes, agents }, phase: { phase, label },
+//          cause: { kind: 'result', status, failKinds: [{ id, failKind }], actions: [{ kind, deliverable }], error, truncated? } | { kind: 'ended' | 'no-end', status },
 //          open: [label], longest: [{ label, agentType, minutes, requests }], timeouts: [{ agent, description, timeoutMs, afterMs }], digest }
-//     Every text from a transcript loses --cwd, its basename, the project folder name, the home folder and absolute paths (<redacted>),
-//     and is cut at 120 characters (error at 300). At most 5 longest, 20 timeouts, 10 open, 10 failKinds, 10 actions; while the line
+//     truncated: true marks a result the harness cut: the cause comes from the values that are whole in the kept part.
+//     Every text from a transcript loses --cwd, its basename, the project folder name, the home folder and absolute paths, with their
+//     tails, also across spaces and after -X, $HOME or %USERPROFILE% (<redacted>), and is cut at 120 characters (error at 300). At most 5 longest, 20 timeouts, 10 open, 10 failKinds, 10 actions; while the line
 //     would reach 8000 characters, items leave the end of timeouts, then actions, failKinds and open.
-//     A session without a Workflow launch (Agent mode) is summarized from its direct subagents: run { id: null, workflow: 'agent-mode' }
+//     A session without a Workflow launch (Agent mode) is summarized from its direct subagents: run { sid, id: null, workflow: 'agent-mode' }
 //     with the dates of their spans, phase { phase: null, label: description of the latest one }, cause { kind: 'agent-mode', status: null },
 //     open empty. --run in such a session, or a session with neither a Workflow run nor a direct subagent, is refused.
 //     Exit 0 with the summary; exit 2 with { tool, mode, error } (fixed texts, no paths) on a bad argument or nothing found.
@@ -467,9 +468,17 @@ const TEXT_CHARS = 120;
 const ERROR_CHARS = 300;
 
 const MARK = String.fromCharCode(0); // stands for a removed text until the end, so no later step reads inside "<redacted>"
-const REST = '[^\\s"\'`<>|,;()\\[\\]{}\\u0000]';
-// Absolute paths: <letter>:\ or <letter>:/, ~/, \\server and /. One that continues a relative name (a/b) stays.
-const ABSOLUTE = new RegExp(`(?<![\\p{L}\\p{N}_])[A-Za-z]:[\\\\/]${REST}*|(?<![\\p{L}\\p{N}_.~\\-/\\\\])(?:~[\\\\/]${REST}*|\\\\\\\\${REST}+|/${REST}+)`, 'gu');
+const REST = String.raw`[^\s"'\x60<>|,;()\[\]{}\x00]`; // a character of a path (\x60 is the backtick)
+const WORD = String.raw`[^\s"'\x60<>|,;()\[\]{}\x00\\/]`; // the same without separators
+const VARIABLE = String.raw`(?:\$HOME|\$\{HOME\}|%(?:USERPROFILE|UserProfile|userprofile)%)[\\/]`;
+const NEW_PATH = String.raw`(?:\x00|~?[\\/]|[A-Za-z]:[\\/]|${VARIABLE})`;
+// A path goes on across spaces while a later word, before the next delimiter or the next path, holds a separator.
+const SPACED = String.raw`(?:(?:[ \t]+(?!${NEW_PATH})${WORD}+)*?[ \t]+(?!${NEW_PATH})${WORD}*[\\/]${REST}*)*`;
+const FLAG = String.raw`(?<=(?<![^\s"'\x60=(\[{])-[A-Za-z])`; // right after a one-letter option, as in -C/srv
+// Absolute paths: home variables, <letter>:\ or <letter>:/, ~/, \\server and /. One that continues a relative name (a/b) stays.
+const ABSOLUTE = new RegExp(String.raw`(?:${VARIABLE}${REST}*|(?:(?<![\p{L}\p{N}_])|${FLAG})[A-Za-z]:[\\/]${REST}*|(?:(?<![\p{L}\p{N}_.~\-/\\])|${FLAG})(?:~[\\/]${REST}*|\\\\${REST}+|/${REST}+))${SPACED}`, 'gu');
+// A removed literal that goes on as a path (<cwd>-wt/x.js) takes its tail with it.
+const TAIL = new RegExp(String.raw`\x00${REST}*[\\/]${REST}*${SPACED}`, 'gu');
 
 // The one cleaner of every text that comes from a transcript: known private literals (longest first),
 // then absolute paths, then the cut.
@@ -485,7 +494,7 @@ function cleanerOf({ cwdArg, cwd, project, home, platform }) {
     if (typeof value !== 'string') return null;
     let s = value.split(MARK).join(' ');
     for (const p of patterns) s = s.replace(p, MARK);
-    return s.replace(ABSOLUTE, MARK).replace(/\u0000+/g, '<redacted>').slice(0, max);
+    return s.replace(TAIL, MARK).replace(ABSOLUTE, MARK).replace(/\u0000+/g, '<redacted>').slice(0, max);
   };
 }
 
@@ -553,6 +562,7 @@ function causeOf(end, clean) {
     failKinds: asList(r.results).filter((x) => x && x.failKind).slice(0, LIST_MAX.failKinds).map((x) => ({ id: clean(x.id), failKind: clean(x.failKind) })),
     actions: asList(r.operatorActions).filter(Boolean).slice(0, LIST_MAX.actions).map((x) => ({ kind: clean(x.kind), deliverable: clean(x.deliverable) })),
     error: clean(r.error, ERROR_CHARS),
+    ...(end.truncated ? { truncated: true } : {}),
   };
 }
 
@@ -567,7 +577,7 @@ function explainRun({ session, lines }, run, clean) {
   const done = new Set(journal.finished);
   const open = new Map(journal.started.filter((s) => !done.has(s.agentId)).map((s) => [s.agentId, s.label ?? s.agentId]));
   return {
-    run: { id: clean(run.runId), workflow: clean(run.workflowName), launchedAt: isoOf(run.launchedAt), endedAt: isoOf(endedAt), minutes: minutesOf(run.launchedAt, endedAt), agents: agents.length },
+    run: { sid: clean(session.sid), id: clean(run.runId), workflow: clean(run.workflowName), launchedAt: isoOf(run.launchedAt), endedAt: isoOf(endedAt), minutes: minutesOf(run.launchedAt, endedAt), agents: agents.length },
     phase: { phase: clean(last?.phase), label: clean(last?.label) },
     cause: causeOf(run.end, clean),
     open: [...open.values()].slice(0, LIST_MAX.open).map((label) => clean(label)),
@@ -577,14 +587,14 @@ function explainRun({ session, lines }, run, clean) {
 }
 
 // A session without a Workflow launch (a delivery in Agent mode): its direct subagents stand for the run.
-function explainAgents({ lines }, agents, clean) {
+function explainAgents({ session, lines }, agents, clean) {
   const spans = agents.map((a) => a.span).filter(Boolean);
   const from = spans.length ? Math.min(...spans.map((s) => s.min)) : null;
   const to = lastTime(spans);
   const latest = agents.filter((a) => a.span).sort((a, b) => a.span.max - b.span.max).at(-1);
   const nameOf = (a) => a.meta.description ?? a.id;
   return {
-    run: { id: null, workflow: 'agent-mode', launchedAt: isoOf(from), endedAt: isoOf(to), minutes: minutesOf(from, to), agents: agents.length },
+    run: { sid: clean(session.sid), id: null, workflow: 'agent-mode', launchedAt: isoOf(from), endedAt: isoOf(to), minutes: minutesOf(from, to), agents: agents.length },
     phase: { phase: null, label: clean(latest?.meta.description) },
     cause: { kind: 'agent-mode', status: null },
     open: [],

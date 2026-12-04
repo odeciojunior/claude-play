@@ -261,6 +261,33 @@ test('E113: workflowRunsOf leaves out launches without a run id and other tools'
   ]), []);
 });
 
+// The harness keeps the first part of a long result and points to a file with the rest.
+const cutAt = (full, kept) => `${full.slice(0, kept)}\n... (truncated ${full.length - kept} chars, full result in /tmp/fab-gone/SECRETPATH.json)`;
+const endOf = (result) => workflowRunsOf([
+  calls('10:00:00', use('tu1', 'Workflow', {})),
+  answers('10:00:01', 'tu1', launched('wf_fab1')),
+  notified('10:05:00', note('tu1', 'completed', result)),
+])[0].end;
+const base = { t: ms('10:05:00'), status: 'completed' };
+
+test('E113 F1: workflowRunsOf recovers the complete top-level values of a cut result', () => {
+  const operatorActions = [{ kind: 'gate', what: '[fab] a "quoted" ] } \\ text', deliverable: 'E1' }];
+  const results = [{ id: 'E1', failKind: 'defect' }];
+  const full = JSON.stringify({ status: 'needs-operator', mode: 'run', total: 3, operatorActions, results, resumeArgs: { notes: 'z'.repeat(9000) } });
+  assert.deepEqual(endOf(cutAt(full, 8000)), { ...base, result: { status: 'needs-operator', operatorActions, results }, truncated: true });
+  // cut inside results, then inside operatorActions: a cut value is left out
+  assert.deepEqual(endOf(cutAt(full, full.indexOf('"failKind"'))), { ...base, result: { status: 'needs-operator', operatorActions }, truncated: true });
+  assert.deepEqual(endOf(cutAt(full, full.indexOf('"deliverable"'))), { ...base, result: { status: 'needs-operator' }, truncated: true });
+  assert.doesNotMatch(JSON.stringify(endOf(cutAt(full, 8000))), /SECRETPATH/);
+});
+
+test('E113 F1: workflowRunsOf keeps a null result without a complete status or without the truncation mark', () => {
+  const full = JSON.stringify({ status: 'needs-operator', results: [] });
+  assert.deepEqual(endOf(cutAt(full, full.indexOf('operator'))), { ...base, result: null });
+  assert.deepEqual(endOf(cutAt('[1,2,3]', 4)), { ...base, result: null });
+  assert.deepEqual(endOf(full.slice(0, 30)), { ...base, result: null });
+});
+
 test('E113: journalOf lists started and finished agents without prompts or results', () => {
   inTemp((dir) => {
     const f = put(join(dir, 'journal.jsonl'), [

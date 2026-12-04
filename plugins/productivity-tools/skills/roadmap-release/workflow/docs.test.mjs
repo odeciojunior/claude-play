@@ -247,3 +247,17 @@ test('E113 AC2: operator.md has the Diagnosing a stop section after Resuming a r
   assert.match(s, /clean session/);
   assert.match(s, /Agent mode[^\n]*without `--run`/);
 });
+
+test('E113 F1: operator.md names the explain folders apart from the skill folder and cites sid and truncated', () => {
+  const s = section(operatorMd, '## Diagnosing a stop');
+  assert.ok(s.includes('explain [--root <transcripts>] [--cwd <folder>] [--session <sid>] [--run <wf_id>]'));
+  assert.ok(s.includes('`sid`'));
+  assert.ok(s.includes('`truncated`'));
+});
+
+test('E113 F1: config.md lists explain among the uses of the verify-run rule', () => {
+  const configMd = read(path.join(SKILL, 'references', 'config.md'));
+  const line = configMd.split('\n').find((l) => l.includes('Bash(node *verify-run.mjs" *)'));
+  assert.ok(line, 'config.md cites the rule');
+  assert.match(line, /explain/);
+});

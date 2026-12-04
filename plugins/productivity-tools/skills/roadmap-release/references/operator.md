@@ -75,7 +75,7 @@ A resume skips the spec, plan and final reviews whose values are those of `run.j
 
 When a run returns anything but `done`, or dies without a result, summarize it with one command instead of reading transcripts (`<dir>` is the base directory of this skill):
 
-`node "<dir>/scripts/verify-run.mjs" explain [--root <dir>] [--cwd <dir>] [--session <sid>] [--run <wf_id>]`
+`node "<dir>/scripts/verify-run.mjs" explain [--root <transcripts>] [--cwd <folder>] [--session <sid>] [--run <wf_id>]`
 
 - `--root`: the transcript folder; default `$CLAUDE_CONFIG_DIR/projects`, else `~/.claude/projects`.
 - `--cwd`: the folder the session ran in, which names its project folder; default the current directory.
@@ -84,9 +84,9 @@ When a run returns anything but `done`, or dies without a result, summarize it w
 
 It prints one JSON line:
 
-- `run`: id, workflow name, launch and end times, minutes and number of agents.
+- `run`: session id (`sid`), run id, workflow name, launch and end times, minutes and number of agents.
 - `phase`: phase and label of the last agent the journal started.
-- `cause`: its `kind` is `result` (the run returned: status, failure classes, operator actions and error), `ended` (an end notification without a readable result: its status), `no-end` (no notification: the run or the session died) or `agent-mode`.
+- `cause`: its `kind` is `result` (the run returned: status, failure classes, operator actions and error), `ended` (an end notification without a readable result: its status), `no-end` (no notification: the run or the session died) or `agent-mode`. With `truncated` true, the harness had cut a long result: only what was whole in the kept part is shown, so empty lists may be incomplete.
 - `open`: agents started and never finished.
 - `longest`: the longest agents, with minutes and requests.
 - `timeouts`: Bash commands cut by timeout, in the main session (`main`) and in the agents.

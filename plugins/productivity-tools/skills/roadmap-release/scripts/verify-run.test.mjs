@@ -1243,7 +1243,7 @@ test('E113 AC1: explain summarizes the run, phase, cause, open and longest agent
     stopped(x, { workflowName: planted(x, 'wfname') });
     const r = explained(x);
     assert.deepEqual(Object.keys(r.json), ['tool', 'mode', 'run', 'phase', 'cause', 'open', 'longest', 'timeouts', 'digest']);
-    assert.deepEqual(r.json.run, { id: 'wf_fab01', workflow: cleaned('wfname'), launchedAt: at('10:00:00'), endedAt: at('10:30:00'), minutes: 30, agents: 3 });
+    assert.deepEqual(r.json.run, { sid: SID, id: 'wf_fab01', workflow: cleaned('wfname'), launchedAt: at('10:00:00'), endedAt: at('10:30:00'), minutes: 30, agents: 3 });
     assert.deepEqual(r.json.phase, { phase: cleaned('phase'), label: cleaned('label') });
     assert.deepEqual(r.json.cause, {
       kind: 'result',
@@ -1301,7 +1301,7 @@ test('E113: explain picks the latest run, honors --run and --session, and finds 
     assert.equal(explained(x).json.run.id, 'wf_fab01');
     const bySession = explained(x, ['--root', x.root, '--cwd', x.cwd, '--session', sid3]);
     assert.equal(bySession.json.run.id, 'wf_fabnew');
-    assert.deepEqual(bySession.json.run, { id: 'wf_fabnew', workflow: 'fab-new', launchedAt: at('08:30:00'), endedAt: null, minutes: null, agents: 0 });
+    assert.deepEqual(bySession.json.run, { sid: sid3, id: 'wf_fabnew', workflow: 'fab-new', launchedAt: at('08:30:00'), endedAt: null, minutes: null, agents: 0 });
     assert.deepEqual(bySession.json.phase, { phase: null, label: null });
     assert.equal(explained(x, ['--root', x.root, '--cwd', x.cwd, '--session', sid3, '--run', 'wf_fabold']).json.run.id, 'wf_fabold');
     assert.equal(explained(x, ['--root', x.root, '--cwd', x.cwd, '--run', 'wf_fabold']).json.run.id, 'wf_fabold');
@@ -1380,6 +1380,64 @@ test('E113: explain caps its lists and keeps the line under 8000 characters, cut
   });
 });
 
+// The harness keeps the first part of a long result and points to a file with the rest.
+const cutAt = (x, full, kept = 8000) => `${full.slice(0, kept)}\n... (truncated ${full.length - kept} chars, full result in ${join(x.tmp, 'fab-gone', 'SECRETPATH.json')})`;
+
+test('E113 F1: explain builds the cause from the kept part of a result cut by the harness', () => {
+  tree((x) => {
+    const full = JSON.stringify({
+      status: 'needs-operator',
+      operatorActions: [{ kind: 'gate', deliverable: 'E1', what: '[fab] SECRETWHAT' }],
+      results: [{ id: 'E1', failKind: 'defect', error: 'z'.repeat(9000) }],
+    });
+    assert.ok(full.length > 8000);
+    stopped(x, { end: ends('10:30:00', 'tuRun', 'completed', cutAt(x, full)) });
+    const r = explained(x);
+    assert.deepEqual(r.json.cause, { kind: 'result', status: 'needs-operator', failKinds: [], actions: [{ kind: 'gate', deliverable: 'E1' }], error: null, truncated: true });
+    assert.doesNotMatch(r.stdout, /SECRET|fab-gone|zzzz/);
+
+    stopped(x, { end: ends('10:30:00', 'tuRun', 'completed', cutAt(x, full, full.indexOf('"what"'))) });
+    const early = explained(x);
+    assert.deepEqual(early.json.cause, { kind: 'result', status: 'needs-operator', failKinds: [], actions: [], error: null, truncated: true });
+    assert.doesNotMatch(early.stdout, /SECRET|fab-gone/);
+  });
+});
+
+// One description per case, read back through the phase label of an Agent mode session.
+function cleanedLabel(x, description) {
+  put(join(x.dir, `${SID}.jsonl`), '');
+  agent(join(x.dir, SID, 'subagents'), 'p1', [says('10:00:00', 'm1')], { description });
+  return explained(x).json.phase.label;
+}
+const BS = String.fromCharCode(92);
+
+test('E113 F1: explain redacts the whole of an absolute path with spaces', () => {
+  tree((x) => {
+    const mount = '/mnt/q/Users/fab/OneDrive - Invented Company/Plans/draft.docx';
+    const drive = ['C:', 'Users', 'fab', 'Some Client Files', 'a.docx'].join(BS);
+    assert.equal(cleanedLabel(x, `open ${mount} now`), 'open <redacted> now');
+    assert.equal(cleanedLabel(x, `open ${drive} now`), 'open <redacted> now');
+    assert.equal(cleanedLabel(x, `"${mount}", then src/a.js`), '"<redacted>", then src/a.js');
+    assert.equal(cleanedLabel(x, `(${drive}) kept; a/b`), '(<redacted>) kept; a/b');
+    assert.equal(cleanedLabel(x, `/srv/fab/x\nsee a/b`), '<redacted>\nsee a/b');
+  });
+});
+
+test('E113 F1: explain redacts the tail of known literals, glued option paths and home variables', () => {
+  tree((x) => {
+    assert.equal(cleanedLabel(x, `run ${x.cwd}-wt/E7/src/x.js now`), 'run <redacted> now');
+    assert.equal(cleanedLabel(x, `run ${x.project}/abc.jsonl now`), 'run <redacted> now');
+    assert.equal(cleanedLabel(x, `run ${join(x.cwd, 'Some Folder', 'x.js')} now`), 'run <redacted> now');
+    assert.equal(cleanedLabel(x, 'git -C/srv/fab/x log'), 'git -C<redacted> log');
+    assert.equal(cleanedLabel(x, `git -CD:${BS}fab${BS}x log`), 'git -C<redacted> log');
+    assert.equal(cleanedLabel(x, 'cat $HOME/fab/x now'), 'cat <redacted> now');
+    assert.equal(cleanedLabel(x, 'cat ${HOME}/fab/x now'), 'cat <redacted> now');
+    assert.equal(cleanedLabel(x, `type %USERPROFILE%${BS}fab${BS}x now`), 'type <redacted> now');
+    assert.equal(cleanedLabel(x, 'keep lib/x-C/y and a-b/c and $HOMER'), 'keep lib/x-C/y and a-b/c and $HOMER');
+    assert.equal(cleanedLabel(x, `at ${x.cwd} see`), 'at <redacted> see');
+  });
+});
+
 // A delivery in Agent mode: no Workflow launch, two direct subagents of 10 and 30 minutes.
 function agentMode(x) {
   put(join(x.dir, `${SID}.jsonl`), jsonl([
@@ -1402,7 +1460,7 @@ test('E113 AC1: explain summarizes the direct subagents of a session in Agent mo
   tree((x) => {
     agentMode(x);
     const r = explained(x);
-    assert.deepEqual(r.json.run, { id: null, workflow: 'agent-mode', launchedAt: at('10:00:00'), endedAt: at('10:35:00'), minutes: 35, agents: 2 });
+    assert.deepEqual(r.json.run, { sid: SID, id: null, workflow: 'agent-mode', launchedAt: at('10:00:00'), endedAt: at('10:35:00'), minutes: 35, agents: 2 });
     assert.deepEqual(r.json.phase, { phase: null, label: cleaned('latest') });
     assert.deepEqual(r.json.cause, { kind: 'agent-mode', status: null });
     assert.deepEqual(r.json.open, []);
