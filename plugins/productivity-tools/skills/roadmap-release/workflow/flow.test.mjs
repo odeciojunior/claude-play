@@ -528,6 +528,8 @@ const probeWith = (commits, extra = {}) => (l) => (/:merge-fix-probe$/.test(l) ?
 const e1Of = (r) => r.results.find((x) => x.id === 'E1');
 const reviewOf = (over) => (l) => (/:resume-fix-review$/.test(l) ? { issues: [], headSha: 'e9', clean: true, commitsInRange: 2, ...over } : undefined);
 const both = (...fs) => (l, p, o) => { for (const f of fs) { const v = f(l, p, o); if (v !== undefined) return v; } return undefined; };
+// E122 T6: the concerns without the lines that say why a spec or plan review was not reused.
+const butNotReused = (concerns) => concerns.filter((c) => !/^(spec|plan) review not reused: /.test(c));
 
 test('finish-merge: a fix commit with a non-prefixed subject is reviewed; the probe does not filter by subject', async () => {
   const { r, labels, calls } = await resume(probeWith([{ sha: 'f7', subject: 'hotfix the parser' }]));
@@ -3485,7 +3487,7 @@ test('AC2 registro de plano e executando pela CLI', async () => {
   assert.doesNotMatch(plan, /inflight-add/);
   for (const c of [...statusPrompts(po.calls), ...statusPrompts(full.calls)]) assert.doesNotMatch(plain(c.prompt), /roadmap-tracker(?!\/scripts\/roadmap\.mjs)/, c.label);
   assert.equal(full.r.results[0].merged, true);
-  assert.deepEqual(full.r.results[0].concerns, []);
+  assert.deepEqual(butNotReused(full.r.results[0].concerns), []);
 });
 
 test('AC3 releitura com outra palavra reprova por código', async () => {
@@ -3605,7 +3607,7 @@ test('E10 AC3: a group payload over 28000 characters runs in chunks and renumber
   assert.match(all[0], /inflight-add/);
   assert.ok(labels.indexOf('E1:status-d-part2') < labels.indexOf('E1:status-d-read'), 'every chunk runs before the re-read');
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(r.results[0].concerns, [], 'the renumbered runs pass the verdict');
+  assert.deepEqual(butNotReused(r.results[0].concerns), [], 'the renumbered runs pass the verdict');
 });
 
 test('E10 AC3: a failed chunk stops the next ones', async () => {
@@ -3716,7 +3718,7 @@ test('textos longos não viram concern', async () => {
     for (const m of cmd.matchAll(new RegExp(`--(?:decision|text|what|note|next) ${SHQ_VALUE}`, 'g'))) { const v = m[1] ?? m[2]; seen++; assert.ok(v.length <= 300, `${cmd.slice(0, 60)} (${v.length})`); }
   }
   assert.ok(seen >= 4);
-  assert.ok(!r.results[0].concerns.some((x) => /record/.test(x)));
+  assert.ok(!butNotReused(r.results[0].concerns).some((x) => /record/.test(x)));
   const rl = calls.filter((c) => /review-log/.test(c.label)).map((c) => c.prompt).join('\n');
   assert.match(rl, /Textos cortados no registro/);
   assert.ok(rl.includes(long('decisao').replace(/\s+/g, ' ')));
@@ -3731,7 +3733,7 @@ test('retomada não repete log: a palavra já gravada tira set-status e log, e o
   assert.doesNotMatch(p, /roadmap\.mjs" log /);
   assert.match(p, /add-decision/);
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(r.results[0].concerns, []);
+  assert.deepEqual(butNotReused(r.results[0].concerns), []);
   const wrong = await exec({ cards: [card('E1', { status: 'd' })], deliverables: ['E1'], over: (l) => (/:status-.*-read$/.test(l) ? readWith('c') : undefined) });
   assert.ok(wrong.r.results[0].concerns.some((x) => /"executing" roadmap record failed/.test(x)));
 });
@@ -5839,6 +5841,64 @@ test('E122 T5: on the happy path no key is read again', async () => {
   }
 });
 
+// ---- E122 T6: why a spec or plan review was not reused goes to the concerns, and from there to reviews.md.
+const notReusedLines = (x) => x.r.results[0].concerns.filter((c) => /^(spec|plan) review not reused: /.test(c));
+
+test('E122 T6: notReusedWhy returns the first reason that applies, in order', () => {
+  const pure = loadReleasePure();
+  const all = { stage: 'spec', keyWhy: 'digest-mismatch', rec: null, blob: B2, reused: false, checkFailed: true, gaps: true, specSkip: false };
+  assert.equal(pure.notReusedWhy(all), 'digest-mismatch');
+  const read = { ...all, keyWhy: '' };
+  assert.equal(pure.notReusedWhy(read), 'no-record');
+  const recorded = { ...read, rec: { spec: SB } };
+  assert.equal(pure.notReusedWhy(recorded), 'blob-differs');
+  assert.equal(pure.notReusedWhy({ ...recorded, blob: '' }), 'blob-differs');
+  // the blob equal to the record and the file written again in this invocation
+  const sameBlob = { ...recorded, blob: SB };
+  assert.equal(pure.notReusedWhy(sameBlob), 'rewritten');
+  const asIs = { ...sameBlob, reused: true };
+  assert.equal(pure.notReusedWhy(asIs), 'check-failed');
+  const checked = { ...asIs, checkFailed: false };
+  assert.equal(pure.notReusedWhy(checked), 'plan-gaps');
+  assert.equal(pure.notReusedWhy({ ...checked, gaps: false }), 'spec-not-reused');
+  // the plan stage compares the plan blob of its record
+  const plan = { ...checked, stage: 'plan', gaps: false, rec: { spec: SB, plan: B1 }, blob: B1 };
+  assert.equal(pure.notReusedWhy(plan), 'spec-not-reused');
+  assert.equal(pure.notReusedWhy({ ...plan, blob: SB }), 'blob-differs');
+});
+
+test('E122 T6 C2: with every copy of the key corrupted the reviews run and reviews.md gets digest-mismatch for spec and plan', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), keyRead('E1:record-key-r2', RUN_REC, miscopy))) });
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  assert.ok(x.labels.includes('E1:spec-review1') && x.labels.includes('E1:plan-review1'), x.labels.join(' '));
+  const want = ['spec review not reused: digest-mismatch', 'plan review not reused: digest-mismatch'];
+  assert.deepEqual(notReusedLines(x), want);
+  const log = x.calls.find((c) => c.label === 'E1:review-log').prompt;
+  for (const line of want) assert.ok(log.includes(line), line);
+});
+
+test('E122 T6: without a record the lines say no-record and the calls are those of a plain review', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup(null) });
+  assert.deepEqual(notReusedLines(x), ['spec review not reused: no-record', 'plan review not reused: no-record']);
+  assert.deepEqual(keyLabels(x.labels), []);
+  const corrupted = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), keyRead('E1:record-key-r2', RUN_REC, miscopy))) });
+  assert.deepEqual(x.labels, corrupted.labels.filter((l) => !/:record-key-r/.test(l)));
+});
+
+test('E122 T6: a skipped review leaves no line; a stage that is not skipped names its own reason', async () => {
+  for (const over of [recordedSetup(RUN_REC), withSync(FINAL_REC, 'abc1234')]) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+    assert.deepEqual(notReusedLines(x), []);
+  }
+  const stale = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup({ ...RUN_REC, plan: { spec: SB, plan: 'p0' } }) });
+  assert.deepEqual(notReusedLines(stale), ['plan review not reused: blob-differs']);
+  const noSpec = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup({ schema: 'run/1', plan: RUN_REC.plan }) });
+  assert.deepEqual(notReusedLines(noSpec), ['spec review not reused: no-record', 'plan review not reused: spec-not-reused']);
+  const moved = (l) => (l === 'E1:spec-commit' ? { ok: true, head: 'h2', commit: '', pending: '' } : undefined);
+  const rewritten = await exec({ cards: [card('E1')], deliverables: ['E1'], args: noteArgs, over: both(moved, specBlobIs(SB), recordedSetup(RUN_REC)) });
+  assert.equal(notReusedLines(rewritten)[0], 'spec review not reused: rewritten');
+});
+
 // E86: the status record and the head reread after it, with that head as a full sha, so the prep built from it is asserted in 40 hex.
 const fullHeadReread = () => {
   const mine = makeRecordMock(() => [card('E1')]);
@@ -6083,7 +6143,7 @@ test('releitura: stdout sem assinatura na 1a tentativa e assinado na 2a aceita o
   assert.ok(labels.includes('E1:status-d-read-retry2'));
   assert.equal(calls.find((c) => c.label === 'E1:status-d-read-retry2').opts.model, 'haiku');
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(r.results[0].concerns, []);
+  assert.deepEqual(butNotReused(r.results[0].concerns), []);
 });
 
 test('releitura: 3a a 5a tentativas sobem para sonnet; 5 falhas = null como antes', async () => {
@@ -6125,7 +6185,7 @@ test('releitura: o defeito do E8 (status "ok" e so o result em pendingDecisions)
   const E8 = (l) => (/:status-d-read$/.test(l) ? { exit: 0, stdout: JSON.stringify({ status: 'ok', brief: 'ok', pendingDecisions: { decisions: [] }, head: 'abc1234', porcelain: '' }) } : undefined);
   const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: E8 });
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(r.results[0].concerns, []);
+  assert.deepEqual(butNotReused(r.results[0].concerns), []);
 });
 
 test('releitura: nonce de outra chamada e digest adulterado sao recusados', async () => {
@@ -6223,7 +6283,7 @@ test('E41 B2: a long status and brief arrive in slices within the copy limit and
   assert.equal(new Set(seen.map((s) => s.nonce)).size, seen.length, 'a nonce for each slice');
   assert.equal(new Set(seen.map((s) => s.nonce.length)).size, 1, 'the nonces have one length, so the slices line up');
   assert.equal(x.r.results[0].merged, true);
-  assert.deepEqual(x.r.results[0].concerns, []);
+  assert.deepEqual(butNotReused(x.r.results[0].concerns), []);
 });
 
 test('E41 B2: a slice of another command, a copy over the limit or slices of two reads repeat only what failed', async () => {
@@ -7585,7 +7645,7 @@ test('E119 AC1: the happy path of one deliverable makes the same calls, with the
 });
 
 // What a resumed run reports: the run status, the whole result of the deliverable, the operator actions, the calls answered by the journal and the live ones.
-const e119Seen = ({ r, labels }, s) => ({ status: r.status, result: r.results[0], operatorActions: r.operatorActions, cached: s.cached, labels });
+const e119Seen = ({ r, labels }, s) => ({ status: r.status, result: { ...r.results[0], concerns: butNotReused(r.results[0].concerns) }, operatorActions: r.operatorActions, cached: s.cached, labels });
 const e119Resume = async (killAt, arrange) => {
   const j = makeJournal();
   await exec({ ...arrange(), journal: j.start(killAt) }).catch(() => null);
@@ -7699,7 +7759,7 @@ const E120_PROMPTS = '38d36dfabe18bc5c26d445a11a4042a5395e3d60cfd5b55cb70e6fc035
 test('E120 T1: paridade das leituras de varias fatias', async () => {
   const { r, calls, labels } = await exec(e120Arrange());
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(r.results[0].concerns, []);
+  assert.deepEqual(butNotReused(r.results[0].concerns), []);
   assert.deepEqual(labels.filter((l) => /-retry\d|-redo|^E1:spec-load2/.test(l)), []);
   for (const [re, least] of E120_READS) assert.ok(labels.filter((l) => re.test(l)).length >= least, `${re}: ${labels.filter((l) => re.test(l)).join()}`);
   assert.deepEqual(calls.map((c) => [c.label, c.opts.model ?? null, c.opts.effort ?? null]), E120_HAPPY);
