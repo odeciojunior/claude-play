@@ -724,8 +724,8 @@ const S_RUN = { type: 'object', properties: { exit: INT, stdout: STR }, required
 const runPrompt = (cmd, extra = '') => `Run this command once and return its exit code and its full stdout, literal (change no file). Answer only after the Bash result has arrived, never in the same message as the Bash call, never a placeholder:\n${cmd}\n${extra}${ONE_CMD} ${BASH_RUN}`
 // A copy above the limit never reaches the agent whole: refused before any JSON.parse.
 const copyFits = stdout => utf8Length(stdout) <= MAX_COPY_BYTES
-// A signed read in slices: slice 0 gives the count, each has its own nonce, only a failed slice repeats (1-2 haiku, 3+ sonnet); a total that differs between slices restarts the read once.
-// Returns { text, envs } or { why }. Every nonce of a read has the length of the first (the cut points depend on the header).
+// A signed read in slices: slice 0 goes alone and gives the count, slices 1..n-1 go out together, each has its own nonce, only a failed slice repeats (1-2 haiku, 3+ sonnet); a total that differs between slices restarts the read once.
+// Returns { text, envs } or { why } (that of the failed slice of lowest index). Every nonce of a read has the length of the first (the cut points depend on the header).
 const readSlices = async ({ label, phase, cmdOf, tool, command, firstNonce, nonceOf, tries, sn = (p, k) => (k === 0 ? p : `${p}-slice${k}`) }) => {
   const one = async (base, k, nonce) => {
     let why = ''
@@ -744,15 +744,17 @@ const readSlices = async ({ label, phase, cmdOf, tool, command, firstNonce, nonc
   let why = ''
   for (let round = 1; round <= 2; round++) {
     const pre = round === 1 ? label : `${label}-redo`
-    const envs = []
     const n0 = firstNonce ?? nonceOf(0)
-    for (let k = 0; k === 0 || k < envs[0].slices; k++) {
-      const n = k === 0 ? n0 : nonceOf(k)
-      const r = await one(sn(pre, k), k, n.length >= n0.length ? n.slice(n.length - n0.length) : n.padStart(n0.length, '0'))
-      if (!r.env) return { why: r.why }
-      if (k === 0 && !(Number.isInteger(r.env.slices) && r.env.slices > 0)) return { why: 'slice 0: the slice count is not valid' }
-      envs.push(r.env)
-    }
+    const head = await one(sn(pre, 0), 0, n0)
+    if (!head.env) return { why: head.why }
+    const count = head.env.slices
+    if (!(Number.isInteger(count) && count > 0)) return { why: 'slice 0: the slice count is not valid' }
+    // The nonces of slices 1..n-1 are all taken, in order of k, before any of them goes out.
+    const rest = Array.from({ length: count - 1 }, (_, i) => { const n = nonceOf(i + 1); return n.length >= n0.length ? n.slice(n.length - n0.length) : n.padStart(n0.length, '0') })
+    const got = rest.length ? await parallel(rest.map((n, i) => () => one(sn(pre, i + 1), i + 1, n))) : []
+    const bad = got.findIndex(r => !r || !r.env)
+    if (bad >= 0) return { why: got[bad] ? got[bad].why : `slice ${bad + 1}: no answer` }
+    const envs = [head.env, ...got.map(r => r.env)]
     const j = joinSlices(envs)
     if (j.ok) return { text: j.text, envs }
     why = j.why

@@ -601,7 +601,7 @@ function buildImplPrompt(ctx, task) {
 WORKING DIRECTORY: the deliverable worktree ${ctx.wt}. Your shell does not start there and cd does not carry to the next call: run every command with absolute paths under ${ctx.wt} or git -C "${ctx.wt}" (a check written with relative paths runs with them made absolute there); a command that depends on the current directory uses the tool's own directory flag (npm --prefix ${ctx.wt}, make -C ${ctx.wt}, go -C ${ctx.wt}, node --test ${ctx.wt}/tests/...); never cd, never chain with &&.
 Implement ONLY Task ${task.n} ("${task.title}") of the plan ${ctx.wt}/${ctx.planPath}, in that worktree (no task of the plan runs in the integration worktree). STOP after this task: do not start the next one. ${lockNote(ctx.locks)}
 ${externalNote(ctx.authorizedExternal, task, { E: ctx.E, target: ctx.target })}
-Run the task's checks; a failure is pre-existing only if it is in the BASE of the target or listed as expected in the plan. ${noFiles(task) ? 'This task changes no file: make no commit of your own (the plan lists no files for it).' : `Commit "${ctx.E} T${task.n}: ..." with only the task's files (plan list: ${(task.files || []).join(', ') || 'see the plan'}).`}${task.testFirst === true && !ctx.authorizedExternal ? '\nThis is a test-first task: write the test, run it and report the failure before implementing.' : task.testFirst && task.testFirst.exempt ? `\nThis task is exempt from test-first: ${task.testFirst.exempt}.` : ''}${ctx.capture ? `\nCAPTURE: node "${ctx.capture.path}" run --nonce ${ctx.capture.noncePrefix}<k> --task ${ctx.capture.task} --cwd ${shq(ctx.wt)} --brief -- <command>` : ''}`
+Run the task's checks; a failure is pre-existing only if it is in the BASE of the target or listed as expected in the plan. ${noFiles(task) ? 'This task changes no file: make no commit of your own (the plan lists no files for it).' : `Commit "${ctx.E} T${task.n}: ..." with only the task's files (plan list: ${(task.files || []).join(', ') || 'see the plan'}).`}${task.testFirst === true && !ctx.authorizedExternal ? '\nThis is a test-first task: write the test, run it and report the failure before implementing.' : task.testFirst && task.testFirst.exempt ? `\nThis task is exempt from test-first: ${task.testFirst.exempt}.` : ''}\nCAPTURE: node "${ctx.capture.path}" run --nonce ${ctx.capture.noncePrefix}<k> --task ${ctx.capture.task} --cwd ${shq(ctx.wt)} --brief -- <command>`
 }
 // Failures show at the end of the output, so a long output keeps its tail.
 function tailOf(output) {
@@ -1592,8 +1592,8 @@ const RUN_TAG = fnv1a(RUN_TOKEN)
 const VERIFY_RUN =`${pluginRootOf(A.trackerCli) || ''}/skills/roadmap-release/scripts/verify-run.mjs`
 // A copy above the limit never reaches the agent whole: refused before any JSON.parse.
 const copyFits = stdout => utf8Length(stdout) <= MAX_COPY_BYTES
-// A signed read in slices: slice 0 gives the count, each has its own nonce, only a failed slice repeats (1-2 haiku, 3+ sonnet); a total that differs between slices restarts the read once.
-// Returns { text, envs } or { why }. Every nonce of a read has the length of the first (the cut points depend on the header).
+// A signed read in slices: slice 0 goes alone and gives the count, slices 1..n-1 go out together, each has its own nonce, only a failed slice repeats (1-2 haiku, 3+ sonnet); a total that differs between slices restarts the read once.
+// Returns { text, envs } or { why } (that of the failed slice of lowest index). Every nonce of a read has the length of the first (the cut points depend on the header).
 const readSlices = async ({ label, phase, cmdOf, tool, command, firstNonce, nonceOf, tries, sn = (p, k) => (k === 0 ? p : `${p}-slice${k}`) }) => {
   const one = async (base, k, nonce) => {
     let why = ''
@@ -1612,15 +1612,17 @@ const readSlices = async ({ label, phase, cmdOf, tool, command, firstNonce, nonc
   let why = ''
   for (let round = 1; round <= 2; round++) {
     const pre = round === 1 ? label : `${label}-redo`
-    const envs = []
     const n0 = firstNonce ?? nonceOf(0)
-    for (let k = 0; k === 0 || k < envs[0].slices; k++) {
-      const n = k === 0 ? n0 : nonceOf(k)
-      const r = await one(sn(pre, k), k, n.length >= n0.length ? n.slice(n.length - n0.length) : n.padStart(n0.length, '0'))
-      if (!r.env) return { why: r.why }
-      if (k === 0 && !(Number.isInteger(r.env.slices) && r.env.slices > 0)) return { why: 'slice 0: the slice count is not valid' }
-      envs.push(r.env)
-    }
+    const head = await one(sn(pre, 0), 0, n0)
+    if (!head.env) return { why: head.why }
+    const count = head.env.slices
+    if (!(Number.isInteger(count) && count > 0)) return { why: 'slice 0: the slice count is not valid' }
+    // The nonces of slices 1..n-1 are all taken, in order of k, before any of them goes out.
+    const rest = Array.from({ length: count - 1 }, (_, i) => { const n = nonceOf(i + 1); return n.length >= n0.length ? n.slice(n.length - n0.length) : n.padStart(n0.length, '0') })
+    const got = rest.length ? await parallel(rest.map((n, i) => () => one(sn(pre, i + 1), i + 1, n))) : []
+    const bad = got.findIndex(r => !r || !r.env)
+    if (bad >= 0) return { why: got[bad] ? got[bad].why : `slice ${bad + 1}: no answer` }
+    const envs = [head.env, ...got.map(r => r.env)]
     const j = joinSlices(envs)
     if (j.ok) return { text: j.text, envs }
     why = j.why
