@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E125 | spec aprovada pelo delegado do dono (opus) com 4 ajustes: nonce separado na medida depois de conferencia recusada, retomada em dois casos, teste C1 mais forte, contexto da quality reaproveitada | `602d02d9` |
 | 2026-12-04 | E124 | juntado aos residuos do E124 numa pendencia so (limite de pendencias) | `78e6e91c` |
 | 2026-12-04 | E124 | 4 tarefas com revisao por tarefa, 2 testes de comportamento e revisao final opus sem bloqueio; AC3 humano atendido; DEC-050 (agente ausente do registro: so aviso no operator.md); G2-G7 3576 testes, 0 falhas; roadmap-release.js 252.679, release-specplan.js 76.448; publica na 2.13.0 | `78e6e91c` |
 | 2026-12-04 | E124 | spec aprovada pelo delegado do dono (opus) com 7 ajustes: ressalva de leitura do CLAUDE.md, linhas de seguranca nos agentes novos, escrita do workflow-step, caso C4, citacao do roteamento, prompt da revisao de plano e teste estatico | `fcb63dc5` |

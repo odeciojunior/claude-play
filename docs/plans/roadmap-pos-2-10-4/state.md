@@ -30,7 +30,7 @@ Estratégia v1.3 -- 2026-12-04
 | E122 | na-branch | `docs/plans/pos-2-10-4-E122/spec.md`, `f760590c`, `docs/plans/pos-2-10-4-E122/plan.md`, `08ac999b`, `feat/pos-2-10-4-E122`, `73684f1f` | - |
 | E123 | na-branch | `docs/plans/pos-2-10-4-E123/spec.md`, `f4c4d66f`, `feat/pos-2-10-4-E123`, `d1da3638` | - |
 | E124 | na-branch | `fcb63dc5`, `feat/pos-2-10-4-E124`, `78e6e91c` | - |
-| E125 | nao-iniciado | - | - |
+| E125 | spec | `602d02d9` | plano |
 | E126 | nao-iniciado | - | - |
 | E127 | na-branch | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882`, `feat/pos-2-10-4-E127`, `3d9e2d27` | - |
 | E128 | nao-iniciado | - | - |
