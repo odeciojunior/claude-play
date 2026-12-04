@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E112 | Delegado opus aprovou a revisao de spec e plano apos a final (run seguinte, nomeacao, sondas fora da raiz, verificacao da tarefa 5 trocada pelo teste da CLI: sem release.config.json o roadmap real sai 1) | `03068fb9` |
 | 2026-12-04 | - | Cobertura do desvio (delegado opus): a revisao Release do E118 revisa tarefa a tarefa esses diffs (E107 teve a por tarefa dentro da final); prioridade E111, E105, E115, E107, E109, E113. E112 recebe task-reviewer antes de integrar | `af44e375` |
 | 2026-12-04 | - | Desvio do nivel Pesado: E105, E107, E109, E111, E113 e E115 integraram sem task-reviewer por tarefa | `af44e375` |
 | 2026-12-04 | E116 | Integrado; revisao final opus sem bloqueios; gates 3349/3341/0; observacao: falha impressa so em stderr nao e coberta pela regra de ler o arquivo de stdout (ja era assim) | `6a47c629` |
