@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Preflight for the roadmap-release skill: validates (or derives) release.config.json
-// and checks permission rules. The only thing it writes is the permission declaration (--declare-permissions),
-// in the git common dir (--forget-permissions removes it); it never writes a setting or a file of the repository.
-import { readFileSync, existsSync, readdirSync, statSync, lstatSync, writeFileSync, renameSync, rmSync, unlinkSync } from 'node:fs';
+// and checks permission rules. It writes only two things: the permission declaration (--declare-permissions),
+// in the git common dir (--forget-permissions removes it), and rerere.enabled in the repository config (recheck).
+// It never writes a Claude setting or a file of the working tree.
+import { readFileSync, existsSync, readdirSync, statSync, lstatSync, writeFileSync, renameSync, rmSync, unlinkSync, realpathSync } from 'node:fs';
 import { join, resolve, isAbsolute, relative, sep, dirname, posix, win32 } from 'node:path';
 import { homedir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -1176,7 +1177,21 @@ function recheckCli(argv) {
     process.exitCode = 2;
     return console.error(`usage: ${RECHECK_USAGE}`);
   }
-  const run = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  // As in declarationPlace: the folders given alone decide what is measured.
+  const env = { ...process.env };
+  for (const key of ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[key];
+  const run = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  // The real paths of what rev-parse answers for dir, or null when git or a path fails.
+  const realPlaces = (dir, ...asked) => {
+    const r = run(dir, 'rev-parse', '--path-format=absolute', ...asked);
+    if (r.status !== 0) return null;
+    try { return r.stdout.replace(/\n$/, '').split('\n').map((p) => realpathSync.native(p)); } catch { return null; }
+  };
+  const isWorktreeTop = () => {
+    const wt = realPlaces(opts.worktree, '--git-common-dir', '--show-toplevel');
+    const repo = realPlaces(opts.repo, '--git-common-dir');
+    return wt !== null && repo !== null && wt[0] === repo[0] && wt[1] === realpathSync.native(opts.worktree);
+  };
   const out = ({ ok = false, targetHead = '', clean = false, merging = false, why = '' }, code = 0) => {
     process.exitCode = code;
     process.stdout.write(`${JSON.stringify({ tool: 'release-preflight', command: 'recheck', ok, targetHead, clean, merging, why })}\n`);
@@ -1186,16 +1201,19 @@ function recheckCli(argv) {
   const head = run(opts.worktree, 'rev-parse', 'HEAD');
   if (head.status !== 0) return out({ why: 'git rev-parse HEAD failed' }, 1);
   const targetHead = head.stdout.trim();
-  // Fails on a detached head, and so during a rebase.
-  const ref = run(opts.worktree, 'symbolic-ref', '--short', 'HEAD');
-  const status = run(opts.worktree, 'status', '--porcelain');
+  const top = isWorktreeTop();
+  // Fails on a detached head, and so during a rebase. The full name, since --short changes when a tag shares it.
+  const ref = run(opts.worktree, 'symbolic-ref', '-q', 'HEAD');
+  // Explicit, so that no configuration hides an untracked file or a dirty submodule.
+  const status = run(opts.worktree, 'status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none');
   if (status.status !== 0) return out({ targetHead, why: 'git status --porcelain failed' }, 1);
   const clean = status.stdout === '';
   // Only the exit 1 of --verify says there is no MERGE_HEAD.
   const merging = run(opts.worktree, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').status !== 1;
-  const branch = ref.status === 0 ? ref.stdout.trim() : null;
+  const branch = ref.status === 0 ? ref.stdout.trim().replace(/^refs\/heads\//, '') : null;
   const why = [
     [!rerere, 'cannot set rerere.enabled'],
+    [!top, `${opts.worktree} is not the top of a worktree of ${opts.repo}`],
     [targetHead !== opts.expect, `HEAD is ${targetHead}, expected ${opts.expect}`],
     [branch === null, 'detached HEAD'],
     [branch !== opts.branch, `branch is ${branch}, expected ${opts.branch}`],

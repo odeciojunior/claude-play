@@ -2744,6 +2744,76 @@ test('E125 C3: recheck sai 1 com ok false quando rev-parse HEAD ou status --porc
     measured(at.head, { clean: false, why: 'git status --porcelain failed' }));
 });
 
+test('E125 C3: recheck dá ok false quando --worktree não é o topo de uma worktree de --repo', () => {
+  const at = recheckRepo();
+  const refused = (worktree, head = at.head) => assert.deepEqual(recheckJson(recheckRun(...recheckFlags(at, { worktree, expect: head }))),
+    measured(head, { why: `${worktree} is not the top of a worktree of ${at.repo}` }), worktree);
+  const clone = join(at.base, 'clone');
+  git(at.base, 'clone', '-q', '--branch', 'alvo', at.repo, clone);
+  refused(clone);
+  const other = recheckRepo();
+  refused(other.wt, other.head);
+  const sub = join(at.wt, 'sub');
+  mkdirSync(sub);
+  refused(sub);
+});
+
+const recheckEnv = (env, ...args) => spawnSync(process.execPath, [PF_CLI, 'recheck', ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
+
+test('E125 C3: recheck ignora as variáveis do ambiente que apontam o git para outro lugar', () => {
+  const at = recheckRepo();
+  const gitDir = git(at.wt, 'rev-parse', '--absolute-git-dir').trim();
+  // A plain folder with the same files: only GIT_DIR would make it pass for the worktree.
+  const plain = join(at.base, 'plain');
+  mkdirSync(plain);
+  writeFileSync(join(plain, 'a.txt'), 'a\n');
+  const r = recheckJson(recheckEnv({ GIT_DIR: gitDir }, ...recheckFlags(at, { worktree: plain })), 1);
+  assert.deepEqual(r, measured('', { clean: false, why: 'git rev-parse HEAD failed' }));
+  // On the right worktree each variable is dropped: that worktree is measured and its repository gets the setting.
+  const other = recheckRepo();
+  for (const [key, value] of [['GIT_DIR', join(other.repo, '.git')], ['GIT_COMMON_DIR', join(other.repo, '.git')],
+    ['GIT_WORK_TREE', other.wt], ['GIT_INDEX_FILE', join(at.base, 'no-index')]]) {
+    const right = recheckRepo();
+    assert.deepEqual(recheckJson(recheckEnv({ [key]: value }, ...recheckFlags(right))), measured(right.head, { ok: true }), key);
+    assert.equal(git(right.repo, 'config', '--local', '--get', 'rerere.enabled').trim(), 'true', key);
+  }
+  assert.throws(() => git(other.repo, 'config', '--local', '--get', 'rerere.enabled'));
+});
+
+test('E125 AC3: recheck aceita um caminho que o git resolve por link até o topo da worktree', () => {
+  const at = recheckRepo();
+  const link = join(at.base, 'link');
+  symlinkSync(at.wt, link, 'junction');
+  assert.deepEqual(recheckJson(recheckRun(...recheckFlags(at, { worktree: link }))), measured(at.head, { ok: true }));
+});
+
+test('E125 C3: recheck vê arquivo não rastreado e submódulo sujo mesmo que a configuração os esconda', () => {
+  const dirty = (at, head) => assert.deepEqual(recheckJson(recheckRun(...recheckFlags(at, { expect: head }))),
+    measured(head, { clean: false, why: 'worktree not clean' }));
+  const untracked = recheckRepo();
+  git(untracked.repo, 'config', 'status.showUntrackedFiles', 'no');
+  writeFileSync(join(untracked.wt, 'new.txt'), 'n\n');
+  dirty(untracked, untracked.head);
+  const nested = recheckRepo();
+  const sub = join(nested.wt, 'sub');
+  mkdirSync(sub);
+  git(sub, 'init', '-q', '-b', 'main');
+  writeFileSync(join(sub, 's.txt'), 's\n');
+  git(sub, 'add', 's.txt');
+  git(sub, 'commit', '-q', '-m', 's');
+  git(nested.wt, 'add', 'sub');
+  git(nested.wt, 'commit', '-q', '-m', 'sub');
+  git(nested.repo, 'config', 'diff.ignoreSubmodules', 'all');
+  writeFileSync(join(sub, 's.txt'), 'changed\n');
+  dirty(nested, git(nested.wt, 'rev-parse', 'HEAD').trim());
+});
+
+test('E125 AC3: recheck não recusa por haver uma tag com o nome do ramo', () => {
+  const at = recheckRepo();
+  git(at.repo, 'tag', 'alvo', at.head);
+  assert.deepEqual(recheckJson(recheckRun(...recheckFlags(at))), measured(at.head, { ok: true }));
+});
+
 test('E125 AC3: recheck sem --expect sai 2', () => {
   const at = recheckRepo();
   const all = recheckFlags(at);
