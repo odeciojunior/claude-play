@@ -11,6 +11,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
 const disk = (rel) => readFileSync(join(root, rel), 'utf8');
 const WORKFLOW = 'plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js';
+// E119: the spec and plan stages live in the child workflow
+const CHILD = 'plugins/productivity-tools/skills/roadmap-release/workflow/release-specplan.js';
 
 const counters = (over = {}) => ({
   structural: { haiku: 1, sonnet: 4, opus: 4, fable: 0, other: 0 },
@@ -114,11 +116,27 @@ test('E17: plan class in pipeline mode is inconclusive', () => {
 
 test('E17: a plan class with an outdated arm is inconclusive and blocks', () => {
   const cls = { variant: 'plano-semeado', harness: { stage: 'plan-review', arm: 'atual' }, attempts: attemptsOf(3), deteccaoPorCodigo: {} };
-  const stale = { ...readOk, readAt: (rel) => (rel === WORKFLOW ? 'nothing alike' : goodReadAt(rel)) };
+  const stale = { ...readOk, readAt: (rel) => (rel === WORKFLOW || rel === CHILD ? 'nothing alike' : goodReadAt(rel)) };
   const r = run(agg(baseVariants(true), { 'plano-semeado': cls }), agg(baseVariants(true), { 'plano-semeado': cls }), stale);
   assert.equal(r.arm.planReview, false);
   assert.equal(r.classes['plano-semeado'].classVerdict, 'inconclusivo (braço defasado)');
   assert.equal(r.exit, 1);
+});
+
+test('E119: an arm is current when it matches the parent or the child; an unreadable child counts the parent only', () => {
+  const v = baseVariants(true);
+  const childOnly = run(agg(v), agg(v), { ...readOk, readAt: (rel) => (rel === WORKFLOW ? 'nothing alike' : goodReadAt(rel)) });
+  assert.equal(childOnly.arm.planReview && childOnly.arm.planFix, true);
+  assert.equal(childOnly.arm.files['final-review-atual.md'], false);
+  const missing = (rel) => {
+    if (rel === CHILD) throw new Error('missing');
+    return goodReadAt(rel);
+  };
+  const noChild = run(agg(v), agg(v), { ...readOk, readAt: missing });
+  assert.equal(noChild.arm.files['final-review-atual.md'], true);
+  assert.equal(noChild.arm.files['final-fix-atual.md'], true);
+  assert.equal(noChild.arm.planReview, false);
+  assert.equal(noChild.arm.files['spec-review-atual.md'], false);
 });
 
 test('E17: variant on one side only is absent, not blocking', () => {
@@ -184,7 +202,7 @@ test('E17: armMatches', () => {
 
 // DEC-310: plan-fix-atual.md keeps "|" where the workflow has the escaped pipe; armMatches ignores the escape and the arm trailing newline.
 test('E17: arms match the workflow at HEAD', () => {
-  const wf = disk(WORKFLOW);
+  const wf = disk(CHILD);
   for (const f of ['plan-review-atual.md', 'plan-fix-atual.md']) {
     assert.equal(armMatches(disk(`tools/measure/arms/${f}`), wf), true, f);
   }
@@ -275,7 +293,7 @@ test('E26 A2 review: a failed arms listing is reported, not an empty files map',
 });
 
 test('E26 A2: spec arms and the plan-fix check fragment match the workflow at HEAD', () => {
-  const wf = disk(WORKFLOW);
+  const wf = disk(CHILD);
   for (const f of ['spec-review-atual.md', 'spec-fix-atual.md', 'plan-fix-check-atual.md']) {
     assert.equal(armMatches(disk(`tools/measure/arms/${f}`), wf), true, f);
   }

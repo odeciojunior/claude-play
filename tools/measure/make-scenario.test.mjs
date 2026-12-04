@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { makeScenario, SANDBOX_RELEASE_RULES, seedSourceOf, prepareE5Branch, runSandboxSuite, VARIANTS, E5_PATHS, artifactOf, readText, copyTree, NATIVE_PATHS, NATIVE_SEEDS, readNativeSeeds, prepareNativeBranch, manifestEntries, taskTitles, RELEASE_RUN_VARIANTS } from './make-scenario.mjs';
-import { loadPure } from '../../plugins/productivity-tools/skills/roadmap-release/workflow/load-pure.mjs';
+import { loadPure, loadReleasePure } from '../../plugins/productivity-tools/skills/roadmap-release/workflow/load-pure.mjs';
 import { STOP_RESUME } from '../../plugins/productivity-tools/skills/roadmap-release/scripts/make-sandbox.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -743,7 +743,7 @@ const NATIVE_IDS = {
 const COUPLED = { 'plano-nativo-A': 'P1', 'plano-nativo-B': 'P10', 'spec-nativo-A': 'SN2', 'spec-nativo-B': 'SN7' };
 // The E26 tests below cover the plan and spec entries; the native code entries (E11 P5) have their own tests at the end.
 const nativeEntries = manifest.filter((e) => e.set === 'e5-native' && e.class !== 'code');
-const PURE = loadPure();
+const PURE = loadReleasePure();
 const RM = 'docs/plans/roadmap-sandbox/';
 
 // The plan gaps of the workflow, recomposed from its pure functions over the plan-tool emit and the card E5.

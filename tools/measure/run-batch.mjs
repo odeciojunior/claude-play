@@ -878,11 +878,12 @@ export function armMatches(armText, workflowText) {
   return true;
 }
 
-// A current arm that no longer matches the measured workflow would measure a prompt the product does not send: refuse.
-export function assertArmsCurrent(h, workflowText) {
+// A current arm that no longer matches the measured workflow (the parent or the release-specplan child) would measure a
+// prompt the product does not send: refuse.
+export function assertArmsCurrent(h, ...workflowTexts) {
   if (!h || (h.base ?? h.arm) !== 'atual') return;
   for (const [role, arm] of [['review', h.review], ['fix', h.fixArm], ['fixCheck', h.fixCheck]]) {
-    if (arm && !armMatches(arm.text, workflowText)) throw new UsageError(`stale arm: the ${role} template of --stage ${h.stage} --arm atual no longer matches the measured workflow (recopy it from the workflow)`);
+    if (arm && !workflowTexts.some((t) => armMatches(arm.text, t))) throw new UsageError(`stale arm: the ${role} template of --stage ${h.stage} --arm atual no longer matches the measured workflow (recopy it from the workflow)`);
   }
 }
 
@@ -954,7 +955,7 @@ export function buildQuestionsScript({ reviewPrompt, fixPrompt, model = 'opus', 
 
 // ---- E26 A1: --rounds loop, the product's review loop (DEC-723) ----
 
-// Options of the measured stage loop (roadmap-release.js, spec and plan stages) plus the reviewer effort and MAXFIX default.
+// Options of the measured stage loop (release-specplan.js, spec and plan stages) plus the reviewer effort and MAXFIX default.
 export const STAGE_LOOP = {
   'spec-review': { tier: 'opus', reviewModel: 'opus', reviewEffort: 'medium', maxFix: 2 },
   'plan-review': { tier: 'sonnet', reviewModel: 'opus', reviewEffort: 'medium', maxFix: 2 },
@@ -1006,14 +1007,21 @@ export function extractPure(workflowText) {
   return { pure, sha256: createHash('sha256').update(pure).digest('hex') };
 }
 
-// Refuses a measured workflow the loop harness would not reproduce; returns the pure block.
-export function checkLoopWorkflow(workflowText, stage, { lenses = false, arm } = {}) {
+// The stages whose review loop lives in the child workflow release-specplan.js (E119).
+const CHILD_STAGES = ['spec-review', 'plan-review'];
+
+// Refuses a measured workflow the loop harness would not reproduce; returns the pure block. For the spec and plan stages the
+// pure block and the loop come from childText (release-specplan.js); the maxFixRounds default stays in the parent.
+export function checkLoopWorkflow(workflowText, stage, { lenses = false, arm, childText } = {}) {
   const sc = STAGE_CALL[stage];
   if (!sc) throw new UsageError(`--rounds loop only applies to --stage spec-review or plan-review (got ${stage})`);
-  const text = lf(workflowText);
+  const inChild = CHILD_STAGES.includes(stage);
+  if (inChild && childText === undefined) throw new UsageError(`--rounds loop: --stage ${stage} reads its loop from the measured release-specplan.js, which was not given`);
+  const parent = lf(workflowText);
+  const text = inChild ? lf(childText) : parent;
   const { pure } = extractPure(text);
   if (!/^async function runReviewLoop\(/m.test(pure)) throw new UsageError('--rounds loop: the measured workflow has no function runReviewLoop in its pure block (DEC-723)');
-  if (!text.includes(MAXFIX_LITERAL)) throw new UsageError(`--rounds loop: ${MAXFIX_LITERAL} is gone from the measured workflow (the maxFixRounds default may have changed)`);
+  if (!parent.includes(MAXFIX_LITERAL)) throw new UsageError(`--rounds loop: ${MAXFIX_LITERAL} is gone from the measured workflow (the maxFixRounds default may have changed)`);
   const at = text.indexOf(sc.call);
   const next = at < 0 ? -1 : text.indexOf('reviewLoop(', at + sc.call.length);
   const slice = at < 0 ? '' : text.slice(at, next < 0 ? text.length : next);
@@ -2462,12 +2470,16 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
   if (h && h.base === 'atual' && (h.stage !== 'task-review' || h.rounds === 'loop')) {
     const wfFile = plugin.installPath && plugin.installPath !== 'unknown' ? join(plugin.installPath, 'skills', 'roadmap-release', 'workflow', 'roadmap-release.js') : null;
     if (wfFile && existsSync(wfFile)) {
+      const childFile = join(dirname(wfFile), 'release-specplan.js');
+      if (!existsSync(childFile)) throw new UsageError(`${pluginDir ? '--plugin-dir' : 'the installed plugin'} has no ${childFile} to check the arm templates against`);
       const wfText = readFileSync(wfFile, 'utf8');
-      assertArmsCurrent(h, wfText);
+      const childText = readFileSync(childFile, 'utf8');
+      assertArmsCurrent(h, wfText, childText);
       if (h.rounds === 'loop') {
-        h.pure = checkLoopWorkflow(wfText, h.stage, { lenses: h.lenses === true, arm: h.arm });
-        h.loopFns = loadPure(wfFile); // the loop result is replayed with the measured workflow's own functions
-        h.harness.pureSha256 = extractPure(wfText).sha256;
+        h.pure = checkLoopWorkflow(wfText, h.stage, { lenses: h.lenses === true, arm: h.arm, childText });
+        const inChild = CHILD_STAGES.includes(h.stage);
+        h.loopFns = loadPure(inChild ? childFile : wfFile); // the loop result is replayed with the measured workflow's own functions
+        h.harness.pureSha256 = extractPure(inChild ? childText : wfText).sha256;
         if (h.lenses) h.syntheticDescription = syntheticOf(h.loopFns); // the synthetic finding of the measured taskIssues, recognised by its text in the replay
         h.harness.stageOptions = { ...stageLoopFor(h.stage, h.harness.reviewModel) };
       }
