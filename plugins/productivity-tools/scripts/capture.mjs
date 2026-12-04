@@ -11,6 +11,11 @@
 //        comando. Senao: {tool,command:'run',nonce,task,id,running:true,waitedMs,error} sem digest, nunca gravado como <seq>-line.json,
 //        e exit 3. --total-max (1 a 86400, padrao 3600) e o prazo total do trabalho. No win32, com PT_CAPTURE_DETACH=0 ou sem
 //        /proc/self/stat legivel, --wait-max e aceito e ignorado: o run bloqueia como sem ele.
+//        Prazo total: vencido, o trabalhador envia SIGTERM ao grupo do comando (SIGKILL 5 s depois) e nao assina linha. Se o
+//        trabalhador se perdeu (sumiu, zumbi ou outro inicio) ou o prazo passou ha 10 s, quem espera encerra os grupos gravados em
+//        job.json, so com a identidade conferida em /proc (existe, lidera o grupo, mesmo inicio). Estados: running (envelope acima),
+//        killed (encerrado) e lost (identidade nao confirmada: nada e sinalizado ao processo); killed e lost saem 4 com
+//        {tool,command,nonce,task,id,error} sem digest.
 //      node capture.mjs wait --id <id> --nonce <n> --task <t> [--cwd <dir>] [--wait-max <s>]
 //        Continua a espera de um trabalho (--wait-max de 1 a 280, padrao 240). Terminado: imprime a linha gravada, depois de conferir
 //        digest, nonce, task e cmdDigest, e sai com o exit do comando (repetir imprime de novo). Ainda rodando: o envelope acima, com
@@ -68,6 +73,14 @@ const WAIT_DEFAULT = 240;
 const TOTAL_MAX = 86400;
 const TOTAL_DEFAULT = 3600;
 const POLL_MS = 250;
+const GRACE_MS = 10000; // folga do trabalhador: para se gravar depois do lancamento e para agir depois do prazo
+const KILL_MS = 5000; // do SIGTERM ao SIGKILL no prazo
+const GONE_MS = 2000; // espera pelo fim de quem recebeu SIGKILL
+const ENDED = {
+  deadline: 'total deadline expired: process killed',
+  gone: 'worker gone: process killed; run again without --wait-max',
+  lost: 'process identity not confirmed: nothing signalled to it; run again without --wait-max',
+};
 const ID_RE = /^[0-9a-f]{12}$/;
 const SELF = fileURLToPath(import.meta.url);
 const USAGE = 'uso: node capture.mjs run --nonce <n> --task <id> [--cwd <dir>] [--tests] [--brief] [--wait-max <s>] [--total-max <s>] (-- <programa> [args...] | --bash "<string>")';
@@ -673,15 +686,86 @@ function checkResult(job, text) {
 
 const sleepSync = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 
-// Espera sincrona por result.json durante waitMs.
-function awaitJob(jobDir, { waitMs, command, job = readJson(path.join(jobDir, 'job.json')) }) {
+const signalGroup = (pid, signal) => { try { globalThis.process.kill(-pid, signal); } catch { /* grupo ja sumiu */ } };
+
+// O trabalhador se perdeu: o processo gravado sumiu, e zumbi ou tem outro inicio; sem registro, so GRACE_MS depois do lancamento.
+function workerLost(job, now, procRoot) {
+  if (!job.worker) return now() >= job.startedAt + GRACE_MS;
+  const found = procIdentity(job.worker.pid, procRoot);
+  return !found || found.state === 'Z' || (job.worker.start !== null && found.start !== job.worker.start);
+}
+
+// SIGKILL no grupo do pid gravado, so com a identidade confirmada: o processo existe, lidera o proprio grupo e tem o mesmo
+// inicio. Nunca pid 0 ou 1, nem o grupo de quem limpa (kill(-1) alcancaria todos os processos).
+function killConfirmed({ pid, start }, procRoot) {
+  if (!Number.isInteger(pid) || pid <= 1) return false;
+  const found = procIdentity(pid, procRoot);
+  if (!found || start === null || found.start !== start || found.pgrp !== pid || pid === procIdentity('self', procRoot)?.pgrp) return false;
+  signalGroup(pid, 'SIGKILL');
+  return true;
+}
+
+// Segunda camada do prazo total, fora do trabalhador: num trabalho sem result.json cujo trabalhador se perdeu, cujo prazo
+// passou ha mais de GRACE_MS ou com force, encerra pelo job.json o que sobrou. Devolve 'done', 'running', 'killed' ou 'lost'.
+// state so e gravado depois que o trabalhador sumiu, para nunca haver dois escritores de job.json.
+function reapJob(jobDir, { now = Date.now, force = false, procRoot = '/proc' } = {}) {
+  const jobFile = path.join(jobDir, 'job.json');
+  const finished = () => fs.existsSync(path.join(jobDir, 'result.json'));
+  const read = () => JSON.parse(fs.readFileSync(jobFile, 'utf8'));
+  if (finished()) return 'done';
+  let job = read();
+  if (job.state) return job.state;
+  const late = () => now() > job.deadlineAt + GRACE_MS;
+  if (!procIdentity('self', procRoot)) return late() ? 'lost' : 'running';
+  if (!force && !late() && !workerLost(job, now, procRoot)) return 'running';
+  // Antes de agir rele: o trabalhador pode ter terminado, ou gravado mais, enquanto se olhava para ele.
+  if (finished()) return 'done';
+  job = read();
+  if (job.state) return job.state;
+  const wasLost = workerLost(job, now, procRoot);
+  let workerEnded = wasLost;
+  if (!wasLost && job.worker && killConfirmed(job.worker, procRoot)) {
+    const limit = Date.now() + GONE_MS;
+    while (!(workerEnded = workerLost(job, now, procRoot))) {
+      if (Date.now() >= limit) return 'running';
+      sleepSync(20);
+    }
+    // O que ele gravou ate morrer (o pid do comando, o resultado) conta.
+    if (finished()) return 'done';
+    job = read();
+    if (job.state) return job.state;
+  }
+  const commandEnded = job.command ? killConfirmed(job.command, procRoot) : true;
+  const state = workerEnded && commandEnded ? 'killed' : 'lost';
+  if (!workerEnded) return state;
+  // Outra limpeza em paralelo pode ter gravado primeiro, ja com o comando encerrado: vale a dela.
+  const recorded = read().state;
+  if (recorded) return recorded;
+  const reason = state === 'lost' ? 'identity' : !wasLost && now() >= job.deadlineAt ? 'deadline' : 'worker gone';
+  writeJson(jobFile, { ...job, state, reason });
+  return state;
+}
+
+// Espera sincrona por result.json durante waitMs, limpando o trabalho que passou do prazo ou perdeu o trabalhador.
+function awaitJob(jobDir, { waitMs, command, job = readJson(path.join(jobDir, 'job.json')), now, procRoot }) {
+  const jobFile = path.join(jobDir, 'job.json');
   const refuse = (code, error) => ({ code, line: jobEnvelope(command, job, { error }) });
   const started = Date.now();
   for (;;) {
     let text = null;
     try { text = fs.readFileSync(path.join(jobDir, 'result.json'), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     if (text !== null) return checkResult(job, text) ?? refuse(1, 'the saved result of this job is not its signed line');
-    if (!fs.existsSync(path.join(jobDir, 'job.json'))) return refuse(1, 'the job folder is gone');
+    let state;
+    try {
+      state = reapJob(jobDir, { now, procRoot });
+    } catch (e) {
+      if (readJson(jobFile)) throw e;
+      return refuse(1, 'the job folder is gone');
+    }
+    if (state === 'done') continue;
+    if (state !== 'running') {
+      return refuse(4, state === 'lost' ? ENDED.lost : readJson(jobFile)?.reason === 'deadline' ? ENDED.deadline : ENDED.gone);
+    }
     const waitedMs = Date.now() - started;
     if (waitedMs >= waitMs) {
       const error = `still running: node capture.mjs wait --id ${job.id} --nonce ${job.nonce} --task ${job.task} [--cwd <dir>]`;
@@ -691,7 +775,7 @@ function awaitJob(jobDir, { waitMs, command, job = readJson(path.join(jobDir, 'j
   }
 }
 
-function runWait(argv, platform) {
+function runWait(argv, platform, { now, procRoot }) {
   const o = parseFlags(argv, { '--id': 'id', '--nonce': 'nonce', '--task': 'task', '--cwd': 'cwd', '--wait-max': 'waitMax' });
   if (o.nonce === undefined || !NONCE_RE.test(o.nonce)) throw new UsageError('--nonce ausente ou fora de ^[A-Za-z0-9:._@-]{1,160}$');
   if (o.task === undefined || !TASK_RE.test(o.task)) throw new UsageError(`--task ausente ou fora de ^[A-Za-z0-9._-]+$ (sem barras). ${WAIT_USAGE}`);
@@ -704,14 +788,34 @@ function runWait(argv, platform) {
   const refuse = (error) => ({ code: 1, line: jobEnvelope('wait', { nonce: o.nonce, task: o.task, id: o.id }, { error }) });
   if (!job) return refuse(`no job with this id in pt-evidence/${o.task}`);
   if (job.nonce !== o.nonce || job.task !== o.task) return refuse('nonce or task does not match this job');
-  return awaitJob(jobDir, { waitMs: waitMax * 1000, command: 'wait', job });
+  return awaitJob(jobDir, { waitMs: waitMax * 1000, command: 'wait', job, now, procRoot });
 }
 
-const signalGroup = (pid, signal) => { try { globalThis.process.kill(-pid, signal); } catch { /* grupo ja sumiu */ } };
+const groupAlive = (pid) => { try { globalThis.process.kill(-pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; } };
+
+// Prazo vencido no proprio trabalhador: SIGTERM no grupo do comando e, KILL_MS depois, SIGKILL no que restar.
+function expireCommand(pid, ended) {
+  if (globalThis.process.platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true });
+    ended();
+    return;
+  }
+  signalGroup(pid, 'SIGTERM');
+  const killAt = Date.now() + KILL_MS;
+  const check = () => {
+    if (!groupAlive(pid)) ended();
+    else if (Date.now() < killAt) setTimeout(check, 100);
+    else {
+      signalGroup(pid, 'SIGKILL');
+      ended();
+    }
+  };
+  check();
+}
 
 // O comando do trabalhador, em grupo proprio, com o resultado no formato do spawnSync do caminho bloqueante e o mesmo
-// limite por fluxo.
-function runCommand({ file, args, windowsVerbatimArguments }, { cwd, env, onSpawn }) {
+// limite por fluxo. Vencido deadlineAt antes do close, encerra o grupo e chama onExpired, sem resolver.
+function runCommand({ file, args, windowsVerbatimArguments }, { cwd, env, deadlineAt, onSpawn, onExpired }) {
   return new Promise((resolve, reject) => {
     let child;
     try {
@@ -736,7 +840,13 @@ function runCommand({ file, args, windowsVerbatimArguments }, { cwd, env, onSpaw
       });
       return chunks;
     });
-    const done = (status) => resolve({ error, status: error ? null : status, stdout: Buffer.concat(out), stderr: Buffer.concat(err) });
+    let timer;
+    let expired = false;
+    const done = (status) => {
+      if (expired) return;
+      clearTimeout(timer); // depois do close o trabalhador nao envia mais sinal
+      resolve({ error, status: error ? null : status, stdout: Buffer.concat(out), stderr: Buffer.concat(err) });
+    };
     child.on('error', (e) => { error = e; if (child.pid === undefined) done(null); });
     child.on('close', done);
     if (child.pid === undefined) return;
@@ -745,37 +855,61 @@ function runCommand({ file, args, windowsVerbatimArguments }, { cwd, env, onSpaw
     } catch (e) {
       signalGroup(child.pid, 'SIGKILL'); // sem o pid gravado ninguem mais encerraria o comando
       reject(e);
+      return;
     }
+    timer = setTimeout(() => {
+      expired = true;
+      expireCommand(child.pid, onExpired);
+    }, Math.max(0, deadlineAt - Date.now()));
   });
 }
 
-// Subcomando interno __worker, no processo destacado: roda o comando de job.json e grava result.json.
+// Subcomando interno __worker, no processo destacado: roda o comando de job.json e grava result.json. Com a pasta apagada
+// ou um state ja gravado por fora, nao grava mais nada.
 async function runWorker(jobDir) {
   const jobFile = path.join(jobDir, 'job.json');
   const job = readJson(jobFile);
   const { env, platform, pid } = globalThis.process;
-  const record = (key, who) => {
-    job[key] = { pid: who, start: procIdentity(who)?.start ?? null };
-    writeJson(jobFile, job);
+  const open = () => { const current = readJson(jobFile); return current && !current.state ? current : null; };
+  const record = (patch) => {
+    const current = open();
+    if (current) writeJson(jobFile, { ...current, ...patch });
+    return current !== null;
   };
-  record('worker', pid);
+  const identify = (who) => ({ pid: who, start: procIdentity(who)?.start ?? null });
+  if (!job || !record({ worker: identify(pid) })) return;
   const opts = { nonce: job.nonce, task: job.task, ...job.flags, bash: job.cmd.bash ?? null, program: job.cmd.argv ?? null };
   const childEnv = childEnvOf(env);
   let outcome;
   try {
     const plan = planCommand(opts, platform, env, childEnv);
     const treeBefore = treeHashOf(job.cwd, env);
+    if (!open()) return;
     const startedAt = Date.now();
-    const result = await runCommand(plan, { cwd: job.cwd, env: childEnv, onSpawn: (who) => record('command', who) });
+    const result = await runCommand(plan, {
+      cwd: job.cwd,
+      env: childEnv,
+      deadlineAt: job.deadlineAt,
+      onSpawn: (who) => {
+        if (record({ command: identify(who) })) return;
+        signalGroup(who, 'SIGKILL');
+        globalThis.process.exit(0);
+      },
+      // Sai mesmo que um descendente fora do grupo ainda segure os pipes.
+      onExpired: () => {
+        try { record({ state: 'killed', reason: 'deadline' }); } finally { globalThis.process.exit(0); }
+      },
+    });
     const durationMs = Math.max(0, Math.round(Date.now() - startedAt));
     const treeHash = treeBefore !== null && treeHashOf(job.cwd, env) === treeBefore ? treeBefore : null;
+    if (!open()) return;
     const requested = opts.bash !== null ? plan.file : opts.program[0];
     outcome = finishRun({ opts, cmd: job.cmd, requested, result, treeHash, durationMs, evidence: path.dirname(path.dirname(jobDir)), platform });
   } catch (e) {
     if (!(e instanceof UsageError)) throw e;
     outcome = usageResult(e);
   }
-  writeJson(path.join(jobDir, 'result.json'), outcome);
+  if (open()) writeJson(path.join(jobDir, 'result.json'), outcome);
 }
 
 const childEnvOf = (env) => ({ ...env, NO_COLOR: '1', FORCE_COLOR: '0' });
@@ -789,7 +923,7 @@ function planCommand(opts, platform, env, childEnv) {
 
 export function runCapture(argv, { platform = process.platform, env = process.env, now = Date.now, procRoot = '/proc' } = {}) {
   try {
-    if (argv[0] === 'wait') return runWait(argv, platform);
+    if (argv[0] === 'wait') return runWait(argv, platform, { now, procRoot });
     if (argv[0] === 'slice') return runSlice(argv, platform);
     if (argv[0] === 'pairs') return runPairs(argv, platform);
     if (argv[0] === 'line') return runLine(argv, platform);
@@ -809,7 +943,7 @@ export function runCapture(argv, { platform = process.platform, env = process.en
     // Sem /proc nao ha como confirmar depois a identidade dos processos: bloqueia como sem --wait-max.
     if (opts.waitMax !== null && platform !== 'win32' && env.PT_CAPTURE_DETACH !== '0' && procIdentity('self', procRoot)) {
       const { jobDir, job } = startJob({ opts, cmd, cwd, evidence, env, now });
-      return awaitJob(jobDir, { waitMs: opts.waitMax * 1000, command: 'run', job });
+      return awaitJob(jobDir, { waitMs: opts.waitMax * 1000, command: 'run', job, now, procRoot });
     }
     const treeBefore = treeHashOf(cwd, env);
     const startedAt = now();
