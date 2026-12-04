@@ -138,7 +138,7 @@ test('lib/roadmap-edit.mjs é puro', () => {
 
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { run, nextId } from './roadmap.mjs';
+import { run, nextId, formatText } from './roadmap.mjs';
 
 const ROADMAP = path.join(here, 'roadmap.mjs');
 const GIT_ID = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false'];
@@ -374,6 +374,24 @@ test('verify-commit separa existência e integração', (t) => {
   assert.equal(none.output.result.integrated, false);
 });
 
+test('E114 AC3: verify-commit devolve em containing as branches e tags que contêm o commit', (t) => {
+  const f = makeFolder(t, { git: true });
+  sh(f.dir, 'tag', 'fab-tag', f.shas.side);
+  const main = cli(f.dir, 'verify-commit', f.shas.main).output.result;
+  assert.ok(Array.isArray(main.containing), JSON.stringify(main));
+  assert.ok(main.containing.includes('main') && main.containing.includes('side'), JSON.stringify(main.containing));
+  const side = cli(f.dir, 'verify-commit', f.shas.side).output.result;
+  assert.ok(side.containing.includes('side'), JSON.stringify(side.containing));
+  assert.ok(side.containing.includes('fab-tag'), JSON.stringify(side.containing));
+  assert.ok(!side.containing.includes('main'), JSON.stringify(side.containing));
+  assert.deepEqual(side.refs, ['main']);
+  const none = cli(f.dir, 'verify-commit', '0000000');
+  assert.equal(none.exitCode, 0);
+  assert.equal(none.output.result.exists, false);
+  assert.equal(none.output.result.integrated, false);
+  assert.deepEqual(none.output.result.containing, []);
+});
+
 test('sem git: leitura funciona com aviso no-git e verify-commit não é erro', (t) => {
   const f = makeFolder(t);
   const st = cli(f.dir, 'status');
@@ -383,6 +401,7 @@ test('sem git: leitura funciona com aviso no-git e verify-commit não é erro', 
   assert.equal(v.exitCode, 0);
   assert.equal(v.output.result.exists, null);
   assert.equal(v.output.result.integrated, null);
+  assert.equal(v.output.result.containing, null);
   assert.ok(v.output.result.reason);
   assert.ok(v.output.warnings.some((w) => w.code === 'no-git'));
 });
@@ -1098,6 +1117,29 @@ test('AC4: add-decision grava a linha do executor e repetir é no-op com o mesmo
   assert.equal(f.read('decisions.md').split('DEC-002').length - 1, 1);
   assert.deepEqual(snapshot(f.dir), bytes);
   assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
+});
+
+test('E114 AC3: formatText mostra o ID criado por add-decision antes da linha de resumo', (t) => {
+  const f = makeFolder(t);
+  const args = ['add-decision', '--deliverable', 'E1', '--decision', 'Use SQLite', '--scope', 'local', '--date', '2026-01-06'];
+  const r = cli(f.dir, ...args);
+  const lines = formatText(r.output).split('\n');
+  assert.ok(lines.includes(`id ${r.output.result.id}`), lines.join('\n'));
+  assert.match(lines.at(-1), /^roadmap add-decision: changed 1 file\(s\)/);
+  const again = cli(f.dir, ...args);
+  assert.equal(again.output.result.existing, true);
+  const repeated = formatText(again.output).split('\n');
+  assert.ok(repeated.includes(`id ${again.output.result.id} (existing)`), repeated.join('\n'));
+  assert.match(repeated.at(-1), /^roadmap add-decision: changed 0 file\(s\)/);
+});
+
+test('E114 AC3: formatText mostra ids quando há mais de um e não ganha linha sem id', () => {
+  const base = { command: 'x', changed: [], errors: [], warnings: [] };
+  const summary = 'roadmap x: changed 0 file(s), 0 error(s), 0 warning(s)';
+  assert.equal(formatText({ ...base, result: { ids: ['DEC-002', 'DEC-003'] } }), `ids DEC-002, DEC-003\n${summary}`);
+  assert.equal(formatText({ ...base, result: { ids: ['DEC-002'] } }), summary);
+  assert.equal(formatText({ ...base, result: {} }), summary);
+  assert.equal(formatText(base), summary);
 });
 
 test('add-decision: --discarded, --contradicts, --revisit, scope contrato e recusas de uso', (t) => {
