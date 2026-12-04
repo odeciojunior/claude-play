@@ -70,7 +70,7 @@ deep-researcher → report-analyzer → roadmap-planner → plan-coordinator ⇄
 
 ## Prerequisites
 
-- Claude Code with plugin support (`2.1.322+` to launch workflows by name: `plan-coordinator`, `roadmap-release`)
+- Claude Code with plugin support (`2.1.322+` to launch the `plan-coordinator` workflow by name; `roadmap-release` needs `2.1.332+`: it is launched by name and calls its child workflow with `workflow()`, with no script-path fallback)
 - Node.js >= 18 for `roadmap-planner`, `roadmap-tracker`, `spec-writer`, `plan-writer`, `plan-coordinator`, `roadmap-release` and `excalidraw-designer`
 - A WSL/Linux shell, or pwsh on Windows with WSL installed, for wsl-health-check
 - No other tools or setup required
