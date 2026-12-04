@@ -1546,6 +1546,7 @@ test('E127: an unreadable sweep output sends every step of the part to the commi
     { exit: 1, stdout: '{"ok":true,"dirty":[1]}' },
     { exit: 0, stdout: '{"ok":false,"dirty":[1]}' },
     { exit: 0, stdout: '{"ok":true,"dirty":"1"}' },
+    { exit: 0, stdout: '{"ok":true,"dirty":["1"]}' },
   ];
   for (const answer of bad) {
     await withSandbox(async (sb) => {
