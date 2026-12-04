@@ -529,6 +529,49 @@ test('E123 AC2 commit novo: any commit that is not a record leaves staleStop out
   });
 });
 
+test('E123 AC2 merge: a merge titled like a record commit is a new commit', () => withRepo((repo) => {
+  recordStale(repo);
+  const subject = 'E9: review log (failed)';
+  const side = git(repo, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', subject);
+  writeFileSync(join(repo, 'code.txt'), 'changed in the merge\n');
+  git(repo, 'add', 'code.txt');
+  const merge = git(repo, 'commit-tree', git(repo, 'write-tree'), '-p', 'HEAD', '-p', side, '-m', subject);
+  git(repo, 'reset', '-q', '--hard', merge);
+  const k = keyOf(repo);
+  assert.ok(k.recorded.stale);
+  assert.deepEqual(Object.keys(k), KEY_FIELDS);
+}));
+
+test('E123 registro lido: a stored record with a bad shape or without E leaves staleStop out', () => {
+  const cases = {
+    'empty rows': { subject: 'E9: run record (stale)', spoil: (s) => { s.rows = []; } },
+    // sem E, so um assunto "undefined: ..." passaria pela conferencia dos commits
+    'no E': { subject: 'undefined: run record (stale)', spoil: (s) => { delete s.E; } },
+  };
+  for (const [why, { subject, spoil }] of Object.entries(cases)) {
+    withRepo((repo) => {
+      const measured = staleOf(repo);
+      const record = { schema: 'run/1', stale: { ...measured, E: 'E9', version: VERSION } };
+      spoil(record.stale);
+      commitWith(repo, subject, { [`${DIR}run.json`]: `${JSON.stringify(record)}\n` });
+      const k = keyOf(repo);
+      assert.ok(k.recorded.stale, why);
+      assert.deepEqual(Object.keys(k), KEY_FIELDS, why);
+    });
+  }
+});
+
+test('E123 sem motivo: doNow carries no empty parentheses when why is empty or absent', () => {
+  for (const why of ['', undefined]) {
+    withRepo((repo) => {
+      recordStale(repo, { why });
+      const { doNow } = keyOf(repo).staleStop;
+      assert.ok(!doNow.includes('()') && !doNow.includes('undefined'), doNow);
+      assert.ok(doNow.includes('the gates-fix came back blocked and nothing'), doNow);
+    });
+  }
+});
+
 test('E123 outro E: a record commit of another deliverable is a new commit', () => withRepo((repo) => {
   recordStale(repo);
   commitWith(repo, 'E8: review log (failed)', { [`${DIR}reviews.md`]: 'log\n' });
@@ -554,6 +597,17 @@ test('E123 C6 e C2: the target may only gain commits under the roadmap directory
     recordStale(repo, { roadmapDir: 'docs/plans/roadmap-x' });
     onTarget(repo, 'docs/plans/roadmap-x-sibling/ROADMAP.md');
     assert.deepEqual(Object.keys(keyOf(repo)), KEY_FIELDS);
+  });
+  // um arquivo movido de fora para dentro da pasta tambem mudou fora dela
+  withRepo((repo) => {
+    recordStale(repo);
+    onTarget(repo, 'docs/plans/roadmap-x/ROADMAP.md');
+    assert.ok(keyOf(repo).staleStop);
+    git(repo, 'checkout', '-q', 'alvo');
+    git(repo, 'mv', `${DIR}spec.md`, 'docs/plans/roadmap-x/spec.md');
+    git(repo, 'commit', '-q', '-m', 'move into the roadmap');
+    git(repo, 'checkout', '-q', 'feat');
+    assert.deepEqual(Object.keys(keyOf(repo)), KEY_FIELDS, 'rename into roadmapDir');
   });
   withRepo((repo) => {
     const side = git(repo, 'commit-tree', `${head(repo, 'alvo')}^{tree}`, '-p', head(repo, 'alvo'), '-m', 'side');

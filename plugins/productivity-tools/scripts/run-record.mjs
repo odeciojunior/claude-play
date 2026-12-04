@@ -150,7 +150,7 @@ function staleStop(wt, dir, s) {
     tip,
     what: `external acceptance evidence failed at ${s.headSha}: ${rows}`,
     doNow: `The external evidence of ${s.rows.map((r) => r.ac).join(', ')} failed at ${s.headSha} with the gates green, `
-      + `the gates-fix came back blocked (${s.why}) and nothing but run records was committed since then. `
+      + `the gates-fix came back blocked${text(s.why) ? ` (${s.why})` : ''} and nothing but run records was committed since then. `
       + 'Update the external state those commands check, running first the beforeEvidence commands of the configuration, if any. '
       + `Then, only after the person confirms it, add an empty commit on ${s.br} with the subject "${s.E}: external state refreshed" `
       + `and run again with the resumeWith of this action. If the failure is a defect of the branch, commit the fix on ${s.br} and run again.`,
