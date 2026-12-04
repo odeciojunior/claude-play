@@ -5,7 +5,7 @@
 import { readFileSync, existsSync, readdirSync, statSync, lstatSync, writeFileSync, renameSync, rmSync, unlinkSync } from 'node:fs';
 import { join, resolve, isAbsolute, relative, sep, dirname, posix, win32 } from 'node:path';
 import { homedir } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { pendingDecisions } from '../../roadmap-tracker/scripts/roadmap.mjs';
@@ -778,7 +778,81 @@ export function commitTrailerOf(settings, warnings) {
   return null;
 }
 
-export function runPreflight(folder,{ home = homedir(), ref = null, configDir = process.env.CLAUDE_CONFIG_DIR || null, trackerFrom = HERE, declarePermissions = null, forgetPermissions = false, now = Date.now(), wtRoot = null, platform = process.platform, workflowPath = null, base = null, loadedByName = LOADED_BY_NAME } = {}) {
+// ---- environment and health probes: only git, jq and flock, with a fixed input and no effect ----
+const PROBE_TIMEOUT_MS = 10000;
+const SPAWN_SAMPLES = 10;
+const SPAWN_LIMIT_MS = 100;
+const TOOL_PROBES = [['flock', ['--version']], ['jq', ['-n', '-r', '"x"']]];
+const SLOW_ADVICE = 'run in WSL, or restart the machine';
+
+// The default executor of the probes: no shell, no input, a deadline per call.
+function runTool(cmd, args, { cwd } = {}) {
+  const from = performance.now();
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: PROBE_TIMEOUT_MS, killSignal: 'SIGKILL', windowsHide: true });
+  return { status: r.status, stdout: r.stdout || '', error: r.error || null, ms: performance.now() - from };
+}
+
+const answered = (r) => !r.error && r.status === 0;
+
+// ok: true healthy, false broken, null not measured.
+function judgeTool(r, platform) {
+  const code = r.error?.code;
+  if (code === 'ETIMEDOUT') return { ok: null, why: `no answer within ${PROBE_TIMEOUT_MS / 1000} s` };
+  // The probe resolves names as Windows does: a tool that only Git Bash finds is not proof that a gate cannot run it.
+  if (code === 'ENOENT') return platform === 'win32' ? { ok: null, why: 'not found by the probe, which does not use the PATH of Git Bash' } : { ok: false, why: 'not found (ENOENT)' };
+  if (r.error) return { ok: false, why: `could not run (${code || r.error.message})` };
+  if (r.status !== 0) return { ok: false, why: r.status === null ? 'ended by a signal' : `exit ${r.status}` };
+  if (String(r.stdout).includes('\r')) return { ok: false, why: 'its output has a carriage return (\\r)' };
+  return { ok: true, why: null };
+}
+
+// The facts of this machine. core.fileMode and the process creation rate were only measured to matter on Windows.
+export function probeEnvironment({ platform = process.platform, root, run = runTool } = {}) {
+  const tools = TOOL_PROBES.map(([name, args]) => ({ name, ...judgeTool(run(name, args, { cwd: root }), platform) }));
+  let fileMode = null;
+  let spawnMedianMs = null;
+  if (platform === 'win32') {
+    const mode = run('git', ['config', '--type=bool', 'core.fileMode'], { cwd: root });
+    const word = answered(mode) ? String(mode.stdout).trim() : '';
+    if (word === 'true' || word === 'false') fileMode = word === 'true';
+    const times = [];
+    // The first call without an answer ends the measure: the others would each wait for the same deadline.
+    while (times.length < SPAWN_SAMPLES) {
+      const r = run('git', ['--version'], { cwd: root });
+      if (!answered(r)) break;
+      times.push(r.ms);
+    }
+    if (times.length === SPAWN_SAMPLES) {
+      times.sort((a, b) => a - b);
+      spawnMedianMs = (times[SPAWN_SAMPLES / 2 - 1] + times[SPAWN_SAMPLES / 2]) / 2;
+    }
+  }
+  return { platform, tools, fileMode, spawnMedianMs };
+}
+
+// A tool is used by a gate when its name is a command word of the cmd: a name inside a path or a compound name is not.
+const usesTool = (cmd, name) => new RegExp(`(^|[\\s|;&(])${name}($|[\\s|;&)])`).test(String(cmd));
+
+// Pure: what the facts mean for the configured gates. Only a broken tool that a gate runs is an error.
+export function environmentFindings(facts, gates) {
+  const errors = [];
+  const warnings = [];
+  const tools = facts.tools.map((t) => ({ ...t, usedBy: (gates || []).filter((g) => usesTool(g.cmd, t.name)).map((g) => g.name) }));
+  for (const t of tools) {
+    if (t.ok === true) continue;
+    const users = t.usedBy.length ? `used by gate(s) ${t.usedBy.join(', ')}` : 'no gate command uses it';
+    if (t.ok === false) (t.usedBy.length ? errors : warnings).push(`environment: ${t.name} is broken: ${t.why}; ${users}`);
+    else warnings.push(`environment: ${t.name} not measured: ${t.why}; ${users}`);
+  }
+  if (facts.platform === 'win32') {
+    if (facts.fileMode === true) warnings.push(`environment: core.fileMode is true on Windows, so file modes can show as changes: ${SLOW_ADVICE}`);
+    if (facts.spawnMedianMs === null) warnings.push('environment: process creation rate not measured: git --version did not answer every call');
+    else if (facts.spawnMedianMs > SPAWN_LIMIT_MS) warnings.push(`environment: process creation is slow (median ${Math.round(facts.spawnMedianMs)} ms per process, limit ${SPAWN_LIMIT_MS} ms): ${SLOW_ADVICE}`);
+  }
+  return { errors, warnings, environment: { platform: facts.platform, tools, fileMode: facts.fileMode, spawnMedianMs: facts.spawnMedianMs } };
+}
+
+export function runPreflight(folder,{ home = homedir(), ref = null, configDir = process.env.CLAUDE_CONFIG_DIR || null, trackerFrom = HERE, declarePermissions = null, forgetPermissions = false, now = Date.now(), wtRoot = null, platform = process.platform, workflowPath = null, base = null, loadedByName = LOADED_BY_NAME, probe = runTool } = {}) {
   const dir = resolve(folder);
   const configPath = join(dir, 'release.config.json');
   const root = repoRoot(dir);
@@ -833,6 +907,8 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   const trailer = commitTrailerOf(settings, warnings);
   // Whether missingRules below is the whole list: only then can a stored permission declaration be compared with it.
   let rulesComputed = false;
+  // What the environment probes measured; null when the config is not valid and they did not run.
+  let environment = null;
   if (config && errors.length === 0) {
     rulesComputed = true;
     // Declared locks release the maxParallel 1 of a generated config, but only a gate that cites one serializes on it.
@@ -877,6 +953,11 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
       if (at >= 0) warnings[at] += `; ${rulesTxt}`;
       else warnings.push(`gate ${g.name} is restricted and runs only with authorizeExternal ["gate:${g.name}"]; ${rulesTxt}`);
     }
+    // Last in the block: an environment error stops the run, but the permission rules above are still the whole list.
+    const findings = environmentFindings(probeEnvironment({ platform, root, run: probe }), config.gates);
+    errors.push(...findings.errors);
+    warnings.push(...findings.warnings);
+    environment = findings.environment;
   }
   const wt = (wtRoot ? resolve(wtRoot) : `${mainCheckout(dir)}-wt`).split(sep).join("/");
   const dirEntries = [{ settings: readJson(join(userBase, "settings.json")) }, { settings: readJson(join(root, ".claude", "settings.json")) }, { settings: readJson(join(root, ".claude", "settings.local.json")) }];
@@ -889,7 +970,7 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   const declaration = resolveDeclaration({ declarePermissions, forgetPermissions, place: declarationPlace(dir, { platform, userBase }), computed: rulesComputed, missing, missingFolders: missingD, now, warnings });
   // New on every call, never inside config: the workflow puts it in its first agent call (the early measure when it runs, otherwise the discovery read), so a resume reads git again instead of a cached answer.
   const runToken = `${new Date().toISOString()}-${randomBytes(6).toString('hex')}`;
-  return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, ...declaration, trailer };
+  return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, environment, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, ...declaration, trailer };
 }
 
 // discover --repo <r> [--roadmap <p>] [--ref <t>] [--base <b>] [--today <d>] --prefix <x> --nonce <n> [--slice <k>]

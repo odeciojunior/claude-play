@@ -10,6 +10,7 @@ import {
   WORKFLOW_SCRIPTS, scriptRule, openCardCommands, trackerCliPath,
   RELEASE_WORKFLOW, releaseWorkflowRule, workflowRuleCovered, discoverRoadmap,
   MAX_WORKFLOW_LAUNCH_BYTES, workflowFilePath,
+  probeEnvironment, environmentFindings,
 } from './preflight.mjs';
 import { readBlocks, parseTable, parseRoadmap, loadRoadmap } from '../../roadmap-tracker/scripts/check-roadmap.mjs';
 import { readFileSync, existsSync } from 'node:fs';
@@ -24,6 +25,23 @@ const good = () => ({
   gates: [{ name: 'lint', cmd: 'npm run lint', kind: 'exit' }, { name: 'unit', cmd: 'npm test', kind: 'tests', needsLock: 'db' }],
   locks: ['db'],
 });
+
+// E112: fake executor of the environment probes, so no test depends on the tools installed on this machine. Healthy by default;
+// each key of `over` (flock, jq, fileMode, spawn) replaces the answer of that probe, as an object or a function of the call count.
+const answer = (stdout, extra = {}) => ({ status: 0, stdout, error: null, ms: 5, ...extra });
+function fakeProbe(over = {}) {
+  const calls = [];
+  const healthy = { flock: answer('flock from util-linux 2.39\n'), jq: answer('x\n'), fileMode: answer('false\n'), spawn: answer('git version 2.43.0\n') };
+  const run = (cmd, args, opts) => {
+    const key = cmd !== 'git' ? cmd : args[0] === 'config' ? 'fileMode' : 'spawn';
+    const nth = calls.filter((c) => c.key === key).length;
+    calls.push({ key, cmd, args, opts });
+    const hit = over[key] ?? healthy[key];
+    return typeof hit === 'function' ? hit(nth) : hit;
+  };
+  run.calls = calls;
+  return run;
+}
 
 test('validateReleaseConfig accepts a valid config', () => {
   assert.deepEqual(validateReleaseConfig(good()), []);
@@ -344,11 +362,11 @@ test('I5: a derived config detects the lockfile for install, or warns about the 
   // E25: the workflow-rule warning is not what this test is about, so the rule is granted here.
   mkdirSync(join(home, '.claude'), { recursive: true });
   writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Workflow(productivity-tools:release-workflow)'] } }));
-  const npm = runPreflight(locked.dir, { home });
+  const npm = runPreflight(locked.dir, { home, probe: fakeProbe() });
   assert.equal(npm.config.install, 'npm ci');
   assert.deepEqual(npm.warnings, ['roadmap cards read from the working tree (no --ref given)']);
   const reviewed = repoWithRoadmap(true);
-  assert.deepEqual(runPreflight(reviewed.dir, { home, ref: 'rel' }).warnings, []);
+  assert.deepEqual(runPreflight(reviewed.dir, { home, ref: 'rel', probe: fakeProbe() }).warnings, []);
 });
 
 test('m4: the helpers unused by the workflow are gone', async () => {
@@ -2021,4 +2039,174 @@ test('E96 AC3: through the CLI the declaration is kept between runs and --forget
   const usage = spawnSync(process.execPath, [PF_CLI, '--forget-permissions'], { encoding: 'utf8', env });
   assert.equal(usage.status, 2);
   assert.match(usage.stderr, /--forget-permissions/);
+});
+
+// ---- E112 T1: environment and health probes ----
+const CR_JQ = { jq: answer('x\r\n') };
+const spawnFailure = (code) => ({ status: null, stdout: '', error: Object.assign(new Error(`spawnSync ${code}`), { code }), ms: 1 });
+const USES_JQ = { name: 'shape', cmd: 'jq -e . package.json', kind: 'exit' };
+const LINT = { name: 'lint', cmd: 'npm run lint', kind: 'exit' };
+
+// A repository whose reviewed working-tree release.config.json holds the given gates, run through runPreflight with a fake executor.
+function envRun(gates, over = {}, extra = {}) {
+  const { dir, root } = repoWithRoadmap(false);
+  writeFileSync(join(dir, 'release.config.json'), JSON.stringify({ projectContext: '', install: '', locks: [], gates, generated: false }));
+  const probe = fakeProbe(over);
+  const r = runPreflight(dir, pfOpts({ platform: 'linux', probe, ...extra }));
+  const env = (list) => list.filter((m) => m.startsWith('environment:'));
+  return { r, probe, root, errors: env(r.errors), warnings: env(r.warnings) };
+}
+
+test('E112 AC1: a jq that prints a carriage return and a gate that runs jq give one error naming the gate and the reason', () => {
+  const { r, errors, warnings } = envRun([LINT, USES_JQ], CR_JQ);
+  assert.equal(errors.length, 1, r.errors.join('\n'));
+  assert.deepEqual(r.errors, errors);
+  assert.match(errors[0], /\bjq\b/);
+  assert.match(errors[0], /\bshape\b/);
+  assert.match(errors[0], /carriage return/);
+  assert.doesNotMatch(errors[0], /\blint\b/);
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(r.environment.tools.find((t) => t.name === 'jq').usedBy, ['shape']);
+  assert.deepEqual(r.missingRules.includes('Bash(jq:*)'), true, 'an environment error does not stop the permission rules from being computed');
+});
+
+test('E112 AC1: the same broken jq without a gate that runs it is only a warning', () => {
+  const { r, errors, warnings } = envRun([LINT], CR_JQ);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(errors, []);
+  assert.equal(warnings.length, 1, r.warnings.join('\n'));
+  assert.match(warnings[0], /\bjq\b.*carriage return/);
+});
+
+test('E112 AC1: a tool name inside a path or a compound name is not a use', () => {
+  const gates = [{ name: 'a', cmd: 'node scripts/jq-check.mjs', kind: 'exit' }, { name: 'b', cmd: 'ls scripts/jq/', kind: 'exit' }, { name: 'c', cmd: 'myflock run && cat .flock', kind: 'exit' }];
+  const { r, warnings } = envRun(gates, { ...CR_JQ, flock: spawnFailure('ENOENT') });
+  assert.deepEqual(r.errors, []);
+  assert.equal(warnings.length, 2, r.warnings.join('\n'));
+  assert.deepEqual(r.environment.tools.map((t) => t.usedBy), [[], []]);
+});
+
+const FACTS = (tools, extra = {}) => ({ platform: 'linux', tools, fileMode: null, spawnMedianMs: null, ...extra });
+const BROKEN_BOTH = [{ name: 'flock', ok: false, why: 'exit 1' }, { name: 'jq', ok: false, why: 'exit 1' }];
+
+test('E112 AC1: every separator around the name counts as a use, restricted gates included', () => {
+  for (const [cmd, tool] of [['a|jq .', 'jq'], ['x;flock f y', 'flock'], ['(jq .)', 'jq'], ['a && jq', 'jq'], ['a&jq', 'jq'], ['jq', 'jq'], ['make\njq .', 'jq'], ['echo $(jq -n 1)', 'jq']]) {
+    const r = environmentFindings(FACTS(BROKEN_BOTH), [{ name: 'g', cmd, restricted: true }]);
+    assert.equal(r.errors.length, 1, cmd);
+    assert.match(r.errors[0], new RegExp(`^environment: .*\\b${tool}\\b.*\\bg\\b`), cmd);
+    assert.equal(r.warnings.length, 1, cmd);
+    assert.deepEqual(r.environment.tools.find((t) => t.name === tool).usedBy, ['g'], cmd);
+  }
+  const two = environmentFindings(FACTS(BROKEN_BOTH), [{ name: 'g1', cmd: 'jq .' }, { name: 'g2', cmd: 'x | jq' }]);
+  assert.equal(two.errors.length, 1);
+  assert.match(two.errors[0], /g1, g2/);
+});
+
+test('E112 C4: a missing tool (outside win32) and a nonzero exit are broken, and an error when a gate runs the tool', () => {
+  for (const [jq, why] of [[spawnFailure('ENOENT'), /not found/], [answer('', { status: 3 }), /exit 3/], [spawnFailure('EACCES'), /EACCES/]]) {
+    const { r, errors } = envRun([LINT, USES_JQ], { jq });
+    assert.equal(errors.length, 1, r.errors.join('\n'));
+    assert.match(errors[0], why);
+    const tool = r.environment.tools.find((t) => t.name === 'jq');
+    assert.equal(tool.ok, false);
+    assert.match(tool.why, why);
+  }
+});
+
+test('E112 C4: on win32 a tool that is not found is not measured, while a nonzero exit and a carriage return stay broken', () => {
+  const missing = envRun([LINT], { jq: spawnFailure('ENOENT') }, { platform: 'win32' });
+  assert.equal(missing.r.environment.tools.find((t) => t.name === 'jq').ok, null);
+  assert.equal(missing.warnings.length, 1, missing.r.warnings.join('\n'));
+  assert.match(missing.warnings[0], /not measured/);
+  assert.match(missing.warnings[0], /does not use the PATH of Git Bash/);
+  for (const jq of [answer('', { status: 2 }), answer('x\r\n')]) {
+    const { r, errors } = envRun([LINT, USES_JQ], { jq }, { platform: 'win32' });
+    assert.equal(r.environment.tools.find((t) => t.name === 'jq').ok, false);
+    assert.equal(errors.length, 1, r.errors.join('\n'));
+  }
+});
+
+test('E112 C4: on win32 a tool that is not found gives no error even when a gate runs it', () => {
+  const { r, warnings } = envRun([LINT, USES_JQ], { jq: spawnFailure('ENOENT') }, { platform: 'win32' });
+  assert.deepEqual(r.errors, []);
+  assert.equal(warnings.length, 1, r.warnings.join('\n'));
+  assert.match(warnings[0], /\bshape\b/);
+});
+
+test('E112 C4: a probe that times out is not measured: a warning and never an error', () => {
+  const { r, warnings } = envRun([LINT, USES_JQ], { jq: spawnFailure('ETIMEDOUT') });
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.environment.tools.find((t) => t.name === 'jq').ok, null);
+  assert.equal(warnings.length, 1, r.warnings.join('\n'));
+  assert.match(warnings[0], /not measured/);
+});
+
+test('E112: the jq probe runs a fixed program without input and the flock probe asks only for the version', () => {
+  const { probe, root } = envRun([LINT]);
+  assert.deepEqual(probe.calls.find((c) => c.cmd === 'jq').args, ['-n', '-r', '"x"']);
+  assert.deepEqual(probe.calls.find((c) => c.cmd === 'flock').args, ['--version']);
+  assert.deepEqual(probe.calls.map((c) => c.cmd).sort(), ['flock', 'jq']);
+  assert.ok(probe.calls.every((c) => typeof c.opts.cwd === 'string' && c.opts.cwd.length > 0), root);
+});
+
+test('E112 AC1: on win32 a true core.fileMode and slow process creation are warnings that name WSL or a restart, never errors', () => {
+  // Sorted, the ten times are 1 1 1 1 150 170 500 500 500 500: the median is 160.
+  const times = [500, 500, 500, 500, 150, 170, 1, 1, 1, 1];
+  const { r, probe, errors, warnings } = envRun([LINT, { name: 'g', cmd: 'git status', kind: 'exit' }],
+    { fileMode: answer('true\n'), spawn: (n) => answer('git version 2\n', { ms: times[n] }) }, { platform: 'win32' });
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(errors, []);
+  assert.equal(r.environment.fileMode, true);
+  assert.equal(r.environment.spawnMedianMs, 160);
+  assert.equal(warnings.length, 2, r.warnings.join('\n'));
+  assert.match(warnings[0], /core\.fileMode/);
+  assert.match(warnings[1], /160 ms/);
+  for (const w of warnings) assert.match(w, /WSL|restart/);
+  assert.deepEqual(probe.calls.find((c) => c.key === 'fileMode').args, ['config', '--type=bool', 'core.fileMode']);
+  const spawns = probe.calls.filter((c) => c.key === 'spawn');
+  assert.equal(spawns.length, 10);
+  assert.deepEqual(spawns[0].args, ['--version']);
+  const atLimit = envRun([LINT], { spawn: answer('git version 2\n', { ms: 100 }) }, { platform: 'win32' });
+  assert.deepEqual(atLimit.warnings, []);
+});
+
+test('E112: on win32 a git that does not answer leaves the creation rate unmeasured, with a warning, and stops probing it', () => {
+  const { r, probe, warnings } = envRun([LINT], { fileMode: answer('', { status: 1 }), spawn: (n) => (n < 2 ? answer('v') : spawnFailure('ETIMEDOUT')) }, { platform: 'win32' });
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.environment.fileMode, null);
+  assert.equal(r.environment.spawnMedianMs, null);
+  assert.equal(probe.calls.filter((c) => c.key === 'spawn').length, 3);
+  assert.equal(warnings.length, 1, r.warnings.join('\n'));
+  assert.match(warnings[0], /not measured/);
+});
+
+test('E112: outside win32 the file mode and the creation rate are not even asked', () => {
+  const run = fakeProbe();
+  const facts = probeEnvironment({ platform: 'linux', root: '.', run });
+  assert.equal(facts.fileMode, null);
+  assert.equal(facts.spawnMedianMs, null);
+  assert.deepEqual(run.calls.filter((c) => c.cmd === 'git'), []);
+});
+
+test('E112: a healthy environment gives no error, no environment warning and the whole environment field', () => {
+  const healthy = envRun([LINT, USES_JQ]);
+  assert.deepEqual(healthy.r.errors, []);
+  assert.deepEqual(healthy.warnings, []);
+  assert.deepEqual(healthy.r.environment, {
+    platform: 'linux',
+    tools: [{ name: 'flock', ok: true, why: null, usedBy: [] }, { name: 'jq', ok: true, why: null, usedBy: ['shape'] }],
+    fileMode: null,
+    spawnMedianMs: null,
+  });
+  const win = envRun([LINT], {}, { platform: 'win32' });
+  assert.deepEqual(win.warnings, []);
+  assert.equal(win.r.environment.fileMode, false);
+  assert.equal(win.r.environment.spawnMedianMs, 5);
+});
+
+test('E112: with an invalid config the probes do not run and environment is null', () => {
+  const { r, probe } = envRun([{ name: 'x', cmd: 'jq', kind: 'weird' }]);
+  assert.ok(r.errors.length > 0);
+  assert.equal(r.environment, null);
+  assert.deepEqual(probe.calls, []);
 });
