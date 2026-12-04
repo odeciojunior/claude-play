@@ -574,6 +574,64 @@ test('task-too-wide is a warning', () => {
   assert.equal(r.warnings.find((w) => w.code === 'task-too-wide').ref, 'T6');
 });
 
+const sixChecks = () => Array.from({ length: 6 }, () => ({ cmd: 'node --version', expect: 'exit 0' }));
+const tooBig = (r) => r.warnings.filter((w) => w.code === 'task-too-big');
+
+test('E116 AC2: more than 5 entries in covers is a task-too-big warning', () => {
+  const r = check(mutate((d) => { d.tasks[5].covers = Array(6).fill('AC1'); }));
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(tooBig(r).map((w) => w.ref), ['T6']);
+});
+
+test('E116 AC2: more than 5 checks is a task-too-big warning', () => {
+  const r = check(mutate((d) => { d.tasks[5].checks = sixChecks(); }));
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(tooBig(r).map((w) => w.ref), ['T6']);
+});
+
+test('E116 AC2: a task without files never gets task-too-big (C1)', () => {
+  const r = check(mutate((d) => {
+    d.tasks[5].files = { create: [], modify: [], test: [] };
+    d.tasks[5].noCommit = true;
+    d.tasks[5].checks = sixChecks();
+  }));
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(tooBig(r), []);
+});
+
+test('E116 AC2: exactly 5 covers and 5 checks give no task-too-big (C3)', () => {
+  const r = check(mutate((d) => {
+    d.tasks[5].covers = Array(5).fill('AC1');
+    d.tasks[5].checks = sixChecks().slice(1);
+  }));
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(tooBig(r), []);
+});
+
+test('E116 AC2: task-too-wide and task-too-big on the same task keep check at exit 0 (C2)', () => {
+  const text = mutate((d) => {
+    d.tasks[5].files.modify.push('a.md', 'b.md', 'c.md', 'd.md');
+    d.tasks[5].covers = Array(6).fill('AC1');
+    d.tasks[5].checks = sixChecks();
+  });
+  const r = check(text);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.warnings.find((w) => w.code === 'task-too-wide').ref, 'T6');
+  const big = tooBig(r);
+  assert.deepEqual(big.map((w) => w.ref), ['T6']);
+  assert.equal(big[0].message, 'tarefa grande demais: 6 critérios em "covers" (mais de 5) e 6 checagens em "checks" (mais de 5); divida a tarefa');
+  const dir = tmpDir();
+  try {
+    const file = path.join(dir, 'plan.md');
+    fs.writeFileSync(file, text);
+    const cli = runCli(['check', file, '--spec', SPEC_PATH]);
+    assert.equal(cli.status, 0, cli.stdout + cli.stderr);
+    assert.match(cli.stdout, /WARN task-too-big T6/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('AC1: each planted defect gives its named error', () => {
   const defects = [
     ['dependency-cycle', (d) => (d.tasks[0].deps = [4])],

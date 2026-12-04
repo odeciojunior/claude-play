@@ -3,6 +3,16 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E112 | Delegado opus aprovou a revisao de spec e plano apos a final (run seguinte, nomeacao, sondas fora da raiz, verificacao da tarefa 5 trocada pelo teste da CLI: sem release.config.json o roadmap real sai 1) | `03068fb9` |
+| 2026-12-04 | - | Cobertura do desvio (delegado opus): a revisao Release do E118 revisa tarefa a tarefa esses diffs (E107 teve a por tarefa dentro da final); prioridade E111, E105, E115, E107, E109, E113. E112 recebe task-reviewer antes de integrar | `af44e375` |
+| 2026-12-04 | - | Desvio do nivel Pesado: E105, E107, E109, E111, E113 e E115 integraram sem task-reviewer por tarefa | `af44e375` |
+| 2026-12-04 | E116 | Integrado; revisao final opus sem bloqueios; gates 3349/3341/0; observacao: falha impressa so em stderr nao e coberta pela regra de ler o arquivo de stdout (ja era assim) | `6a47c629` |
+| 2026-12-04 | E116 | Plano aprovado pelo delegado opus; nivel Leve (2 tarefas, sem caminho sensivel nem efeito externo) | `abfa3992` |
+| 2026-12-04 | - | pendência retirada: (dono) E105: sessões pagas da sonda pedem login numa configuração descartável; a DEC-032 valia só para o E104 (cópia já apagada). Falta sua autorização (copiar o token da sessão de novo, ou fazer o login em pessoa) | `state.md` |
+| 2026-12-04 | E105 | BLQ-2 aberto: H1: login da configuracao descartavel da sonda do prefixo, so o dono (a copia de token autorizada pelo DEC-032 nao se estende a este card) | `28acf3fd` |
+| 2026-12-04 | E105 | Arnes da sonda integrado na release; revisoes opus (correcao e seguranca) aprovaram apos duas rodadas; gates 3343/3335/0; nenhuma sessao paga rodou; a lista de ambiente omite SHELL, USER e proxy, a sessao piloto precisa confirmar que a CLI funciona | `28acf3fd` |
+| 2026-12-04 | E105 | Revisao da spec e do plano apos as revisoes finais aprovada pelo delegado opus com 7 ajustes aplicados | `2376ff85` |
+| 2026-12-04 | E111 | Integrado; revisao final opus aprovou na terceira rodada (sinal a grupo alheio e orfao no grupo corrigidos); residuos: descendente fora do grupo sobrevive ao prazo, membros restantes se o trabalhador morre apos o lider (R10); H1 no Git Bash do Windows pendente | `20dc7b0d` |
 | 2026-12-04 | E107 | AC1 verde apos o ajuste do R4: contexto do primeiro pedido do decision-delegate caiu para 5610 tokens (teto 16000); antes 17092 e 17224 | `88065945` |
 | 2026-12-04 | E107 | Ajuste do R4 integrado (omitClaudeMd e linha que manda ler o CLAUDE.md quando a questao pede), revisao opus sem bloqueio; AC1 a medir de novo na proxima decisao delegada | `bddc4807` |
 | 2026-12-04 | E107 | AC1 medido pelo coletor: contexto do primeiro pedido 17092 tokens, acima de 16000 (vermelho); segue o ajuste do ruling R4, omitClaudeMd | `5569f413` |

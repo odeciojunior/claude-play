@@ -272,3 +272,20 @@ test('E110 AC3: os agentes com Bash trazem a regra de stdin', () => {
     assert.ok(read(n).includes('except the stdin redirect of the rule below'), n);
   }
 });
+
+test('E116 AC1: implementer reads by passage, reads the capture file, edits before writing and points to the capture line', () => {
+  const t = read('implementer.md');
+  const fix = t.indexOf('## Fix mode');
+  const reading = t.indexOf('## Reading and editing');
+  const capture = t.indexOf('## CAPTURE');
+  assert.ok(fix >= 0 && fix < reading && reading < capture, `${fix} ${reading} ${capture}`);
+  const s = section('implementer.md', '## Reading and editing', '## CAPTURE');
+  for (const p of [
+    '- Partial reading: in a file of more than 400 lines, find the passage with Grep (`-n`) and read it with `Read` using `offset`/`limit` of up to 400 lines; read the whole file only when the task changes most of it.',
+    '- No rereading: do not read again a passage already read in this call unless it changed since; the result of an Edit already confirms the replacement.',
+    '- Captured output: to see the output of a captured check, find the failure with Grep in the file at the `path` of the printed line and read only that passage with `offset`/`limit`; never the whole file when it has more than 400 lines, and never through a pipe.',
+    '- Edit before Write: on a file that already exists use Edit; Write only creates a new file or replaces a file that the task rewrites entirely.',
+  ]) assert.ok(s.includes(p), p);
+  assert.ok(section('implementer.md', '## Report')
+    .includes('- With a `CAPTURE:` line in the prompt, the text report and `concerns` point to the capture line (its `path`, `sha256` and `exit`) instead of pasting the test output or passages of the captured file; `checks[].output` stays the printed JSON line, whole.'));
+});
