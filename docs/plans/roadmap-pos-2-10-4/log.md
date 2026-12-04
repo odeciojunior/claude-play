@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E110 | Plano do E110 aprovado com ajustes aplicados; E108, E110 e E114 em execução em worktrees próprias | `9de5e6d5` |
+| 2026-12-04 | E108 | Planos do E108 e do E114 revisados pelo delegado opus (aprovados com ajustes), ajustes aplicados; execução iniciada | `71017e75` |
 | 2026-12-04 | E109 | Spec E109 aprovada pelo delegado opus com 4 ajustes aplicados; H1 (esforço do revisor no Leve) fica com a pessoa, contorno: esforço alto | `71fde01f` |
 | 2026-12-04 | E108 | Specs E108, E110 e E114 aprovadas pelo delegado opus com ajustes aplicados; spec-tool 0 erros. Os três rodam em paralelo; integração E108, E114, E110, E109 | `98432f11` |
 | 2026-12-04 | E104 | E104 tarefas 7 e 8: superpowers 7.0.0 bb92a777 na configuração descartável; roteiro sem custo 15/15 verde (tools 677/675/0/2); lote pago iniciado sob a DEC-031 | `cea1ff05` |

@@ -11,17 +11,17 @@ Estratégia v1.0 -- 2026-12-04
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
 | E103 | na-branch | `docs/plans/pos-2-10-4-E103/spec.md`, `feat/pos-2-10-4-E103`, `e3e07de6` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
-| E104 | executando | `docs/plans/pos-2-10-4-E104/spec.md`, `feat/pos-2-10-4-E104` | Parte 1 em implementação; depois roteiro sem custo e lote |
+| E104 | executando | `docs/plans/pos-2-10-4-E104/spec.md`, `feat/pos-2-10-4-E104`, `6a9ff9da` | lote pago em andamento (DEC-031), depois relatório |
 | E105 | nao-iniciado | - | - |
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
 | E107 | nao-iniciado | - | - |
-| E108 | spec | `98432f11` | plano/1 e revisão; ordem de integração E108, E114, E110, depois E109 |
+| E108 | executando | `98432f11`, `9de5e6d5` | implementar, revisar e integrar na ordem E108, E114, E110, E109 |
 | E109 | spec | `71fde01f` | plano/1 e revisão; integra depois do E108 |
-| E110 | spec | `98432f11` | plano/1 e revisão; ordem de integração E108, E114, E110, depois E109 |
+| E110 | executando | `98432f11`, `9de5e6d5` | implementar, revisar e integrar na ordem E108, E114, E110, E109 |
 | E111 | nao-iniciado | - | - |
 | E112 | nao-iniciado | - | - |
 | E113 | nao-iniciado | - | - |
-| E114 | spec | `98432f11` | plano/1 e revisão; ordem de integração E108, E114, E110, depois E109 |
+| E114 | executando | `98432f11`, `9de5e6d5` | implementar, revisar e integrar na ordem E108, E114, E110, E109 |
 | E115 | nao-iniciado | - | - |
 | E116 | nao-iniciado | - | - |
 | E117 | na-branch | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
@@ -62,6 +62,9 @@ Estratégia v1.0 -- 2026-12-04
 | feat/pos-2-10-4-E117 | viva | - |
 | feat/pos-2-10-4-E103 | viva | - |
 | release/pos-2.10.4 | viva | release branch |
+| feat/pos-2-10-4-E108 | viva | E108 em execução |
+| feat/pos-2-10-4-E110 | viva | E110 em execução |
+| feat/pos-2-10-4-E114 | viva | E114 em execução |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)
