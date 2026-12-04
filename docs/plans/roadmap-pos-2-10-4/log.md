@@ -3,6 +3,25 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E105 | Plano aprovado pelo revisor opus com ajustes aplicados; tarefa 6 so pelo orquestrador depois do login do dono | `9aab9ccc` |
+| 2026-12-04 | E107 | Plano aprovado pelo revisor opus com ajustes aplicados; execucao em worktree propria | `6f046b83` |
+| 2026-12-04 | E111 | Sonda de destacamento passou: run com wait-max 1 saiu 3, trabalhador e comando vivos apos a chamada, wait posterior saiu 0 com a linha assinada; H1 no Git Bash do Windows segue pendente | `5f88f6f8` |
+| 2026-12-04 | E115 | Nível: Pesado (test-extract.mjs, script de evidência) | `a6f1e475` |
+| 2026-12-04 | E113 | Nível: Pesado (4 tarefas ou mais, SKILL.md e operator.md) | `70b334b2` |
+| 2026-12-04 | E112 | Nível: Pesado (autorizações e efeitos externos) | `9a959e40` |
+| 2026-12-04 | E111 | Nível: Pesado (capture.mjs, script de evidência) | `c9855b59` |
+| 2026-12-04 | E107 | Nível: Pesado (definição de agente, caminho sensível) | `d1973930` |
+| 2026-12-04 | E105 | Nível: Pesado (efeito externo X1) | `43b2aa34` |
+| 2026-12-04 | E112 | Spec aprovada pelo delegado opus com 9 ajustes aplicados | `9a959e40` |
+| 2026-12-04 | - | strategy v1.3: absorbs DEC-033; E115 reduzido, REQ-064 fora de escopo | `docs/plans/2026-12-04-roadmap-pos-2-10-4.md` |
+| 2026-12-04 | E115 | DEC-033 recorded: vitest só no verde no test-extract | `decisions.md` |
+| 2026-12-04 | E129 | strategy v1.2: card novo E129 (Should, nao bloqueante), E124 depende dele; aprovada pelo delegado do dono (revisor opus do documento do E104); absorve nenhuma DEC | `docs/plans/2026-12-04-roadmap-pos-2-10-4.md` |
+| 2026-12-04 | - | REQ-080 added: a medida antecipada da retomada reaproveita o prep que a parada gravou | `requirements.md` |
+| 2026-12-04 | - | SRC-06 added: relatório da linha de base da 2.10.4 (E104) | `docs/reports/2026-12-04-E104-linha-de-base-2-10-4.md` |
+| 2026-12-04 | E105 | Spec aprovada pelo delegado opus com ajustes; H1 (login) reservado ao dono | `43b2aa34` |
+| 2026-12-04 | E104 | E104 integrado; AC2 aprovado pelo delegado opus com ajustes aplicados; reuso do E102 nao observado tem causa apurada, card novo E129 a abrir | `9f6c499e` |
+| 2026-12-04 | E107 | Spec aprovada pelo delegado opus com ajustes: o agente de decisoes fica sem Bash | `d1973930` |
+| 2026-12-04 | E104 | Lote pago fechado: 3 validas, US$ 12,254656 de 18, sobras 0, lote-gate fechar (exit 3); copia do token apagada e worktree da tag removida | `e08340c8` |
 | 2026-12-04 | E113 | Plano do E113 aprovado pelo delegado opus com ajustes aplicados | `e75f9634` |
 | 2026-12-04 | E111 | Plano do E111 aprovado pelo delegado opus com ajustes aplicados | `e75f9634` |
 | 2026-12-04 | E109 | E109 integrado; revisão final sem bloqueio; AC2 passou no teste de comportamento e reteste; a linha Heavy diverge da letra do desenho (as duas lentes substituem lens: all) | `2d5f232c` |
