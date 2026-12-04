@@ -178,6 +178,37 @@ test('unknown dep -> dep-unknown, no exception, cycle detection and levels survi
   assert.match(find(both, 'dependency-cycle').message, /T3 -> T4 -> T3/);
 });
 
+test('E114 AC1: forward dependency without cycle -> dep-forward', () => {
+  assert.deepEqual(check(PLAN_TEXT).errors, []);
+  const r = check(mutate((d) => (d.tasks[1].deps = [1, 3])));
+  const e = find(r, 'dep-forward');
+  assert.ok(e, JSON.stringify(r.errors));
+  assert.equal(e.ref, 'T2');
+  assert.match(e.message, /depende de T3, de número maior/);
+  assert.equal(find(r, 'dependency-cycle'), undefined);
+});
+
+test('E114 C1: self dependency is only dependency-cycle, no dep-forward', () => {
+  const r = check(mutate((d) => (d.tasks[1].deps = [2])));
+  assert.ok(find(r, 'dependency-cycle'));
+  assert.equal(find(r, 'dep-forward'), undefined);
+});
+
+test('E114 C2: dependency beyond the task count is only dep-unknown, no dep-forward', () => {
+  const r = check(mutate((d) => (d.tasks[1].deps = [9])));
+  assert.ok(find(r, 'dep-unknown'));
+  assert.equal(find(r, 'dep-forward'), undefined);
+});
+
+test('E114 C3: cycle T1 <-> T4 -> dependency-cycle and dep-forward on T1', () => {
+  const r = check(mutate((d) => (d.tasks[0].deps = [4])));
+  assert.match(find(r, 'dependency-cycle').message, /T1 -> T4 -> T1/);
+  const e = find(r, 'dep-forward');
+  assert.ok(e, JSON.stringify(r.errors));
+  assert.equal(e.ref, 'T1');
+  assert.match(e.message, /T4/);
+});
+
 test('AC1: two tasks of the same wave write the same file -> write-conflict', () => {
   const r = check(mutate((d) => d.tasks[3].files.create.push('src/view.mjs')));
   const e = find(r, 'write-conflict');

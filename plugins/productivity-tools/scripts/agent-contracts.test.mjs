@@ -94,6 +94,14 @@ test('E46 AC2: spec-author and plan-author say what gate is and when it is requi
   }
 });
 
+test('E114 AC1: plan-author numera as tarefas para que deps só cite número menor', () => {
+  const t = read('plan-author.md');
+  const line = t.split('\n').find((l) => l.includes('every `deps` cites only lower-numbered tasks'));
+  assert.ok(line, 'every `deps` cites only lower-numbered tasks');
+  assert.ok(line.includes('in `adopt` mode, reorder the old steps'));
+  assert.ok(line.includes('`## Adoção`'));
+});
+
 test('spec-author and plan-author never search the plugin folder and edit only with Edit or Write (DEC-052)', () => {
   for (const n of ['spec-author.md', 'plan-author.md']) {
     const t = read(n);
