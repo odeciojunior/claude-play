@@ -6053,7 +6053,7 @@ const realKey = (pay, between = () => {}) => {
 };
 // The resume of the first stop. The setup answers with what the real key printed, moving only staleStop.tip to the
 // target head of the mock; edit changes the object before it is signed and copy what the agents return of it.
-const staleResume = async ({ first, between, edit = (o) => o, copy = (s) => s, args = STALE_AUTH, seed = SEED } = {}) => {
+const staleResume = async ({ first, between, edit = (o) => o, copy = (s) => s, args = STALE_AUTH, seed = SEED, others = [] } = {}) => {
   const stop = first || await staleRun();
   const key = realKey(payloadOfFirstStop(stop), between);
   const record = copy(signedOut(edit({ recorded: key.recorded, spec: SB, plan: B1, tree: 't1', version: REC_VER, ...(key.staleStop && { staleStop: { ...key.staleStop, tip: FULL('abc1234') } }) })));
@@ -6061,7 +6061,7 @@ const staleResume = async ({ first, between, edit = (o) => o, copy = (s) => s, a
     : /^E1:record-key-r/.test(l) ? { exit: 0, stdout: record } : undefined);
   const children = [];
   const x = await exec({
-    cards: [card('E1', { acceptance: STALE_ROWS.map((p) => ({ id: p.ac, text: 'works' })) })], deliverables: ['E1'], config: { beforeEvidence: seed }, args,
+    cards: [card('E1', { acceptance: STALE_ROWS.map((p) => ({ id: p.ac, text: 'works' })) }), ...others.map((id) => card(id))], deliverables: ['E1', ...others], config: { beforeEvidence: seed }, args,
     over: both(answers, planRows(STALE_ROWS), evidence(GREEN, /^E1:evidence1/), evidence(GREEN, /^E1:evidence2/, 'a3'), syncOnly),
     workflowOpts: { onCall: (c) => children.push(c) },
   });
@@ -6159,6 +6159,33 @@ test('E123 AC2 caminho de hoje: a recorded row is no longer authorized, and the 
     assert.equal(x.children, 1);
     assert.ok(ext(x.r).length > 0, JSON.stringify(x.r.operatorActions));
   }
+});
+
+test('E123 AC2 caminho de hoje: with two recorded rows and only one authorized, the child workflow runs', async () => {
+  const first = await staleRun({ results: [ran(extRow, 1), ran(OK_EXT, 1), ran(LOCAL, 0)] });
+  assert.deepEqual(payloadOfFirstStop(first).rows.map((r) => r.ac), ['AC1', 'AC2']);
+  stoppedOnStale(await staleResume({ first }));
+  for (const authorizeExternal of [['E1:AC1'], ['E1:AC2']]) {
+    const x = await staleResume({ first, args: { authorizeExternal } });
+    assert.deepEqual(staleActions(x), [], String(authorizeExternal));
+    assert.equal(x.children, 1);
+  }
+});
+
+test('E123 AC2 caminho de hoje: a plan-only resume runs the child workflow', async () => {
+  const x = await staleResume({ args: { ...STALE_AUTH, mode: 'plan-only' } });
+  assert.ok(x.key.staleStop, JSON.stringify(x.key));
+  assert.deepEqual(staleActions(x), []);
+  assert.equal(x.children, 1, x.r.results[0].error);
+});
+
+test('E123 AC1 retomada: with two deliverables selected, the resumeWith of the action names only the stopped one', async () => {
+  const x = await staleResume({ others: ['E2'] });
+  const a = staleActions(x);
+  assert.equal(a.length, 1);
+  assert.equal(a[0].deliverable, 'E1');
+  assert.deepEqual(a[0].resumeWith.deliverables, ['E1']);
+  assert.ok(x.labels.includes('E2:setup'), x.labels.join(' '));
 });
 
 test('E123 AC2 caminho de hoje: the recorded run has no stale record', async () => {

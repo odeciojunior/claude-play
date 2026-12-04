@@ -2439,9 +2439,9 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     return fail('conteudo', `the branch ${br} has ${setup.taskCommits} task commit(s) of the previous version and no native spec; the workflow writes no spec over committed work`)
   }
 
-  // E123: key vouches for head, target and version; the note, beforeEvidence and authorization are checked here.
+  // E123: key vouches for head, target and version; the mode, note, beforeEvidence and authorization are checked here.
   const ST = K0?.recorded?.stale
-  if (K0?.staleStop && normSha(K0.staleStop.tip) === normSha(lastGood) && (!noteE || noteE === '<owner instruction>') && ST?.beforeKey === BEFORE_KEY && ST.rows.every(r => authorized(`${E}:${r.ac}`) || authorized(`${E}:${r.ac}@${ST.fp}`))) {
+  if (K0?.staleStop && normSha(K0.staleStop.tip) === normSha(lastGood) && !noteE && MODE === 'run' && ST?.beforeKey === BEFORE_KEY && ST.rows.every(r => authorized(`${E}:${r.ac}`) || authorized(`${E}:${r.ac}@${ST.fp}`))) {
     op('stale-evidence', E, K0.staleStop.what, K0.staleStop.doNow, { ...A, deliverables: [E] })
     return fail('externo', 'stale evidence, see the action')
   }
