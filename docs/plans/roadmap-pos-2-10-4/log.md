@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E109 | strategy v1.1: nível do E109 no card | `docs/plans/2026-12-04-roadmap-pos-2-10-4.md` |
 | 2026-12-04 | E115 | Plano do E115 aprovado pelo delegado opus com ajustes aplicados | `9818e2b9` |
 | 2026-12-04 | E111 | Specs E111, E113 e E115 aprovadas pelo delegado opus com ajustes aplicados; E111 H1 fica sem bloqueio (sonda no Git Bash do Windows com a pessoa) | `9ee299f4` |
 | 2026-12-04 | E109 | Plano do E109 aprovado pelo delegado opus com ajustes aplicados; ele aprova a revisão v1.1 da estratégia (linha do nível no card) depois do merge | `6d052f45` |

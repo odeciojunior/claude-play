@@ -1,4 +1,4 @@
-Estratégia v1.0 -- 2026-12-04
+Estratégia v1.1 -- 2026-12-04
 
 <!-- roadmap:now -->
 1. E109: plano/1, implementação e integração; é o último Must antes do E118. Runs: executor. Approves: dono delegado. Depends on: E108.
