@@ -1181,3 +1181,46 @@ test('E115 limites da secao: linhas FAIL fora da secao Failed Tests nao entram',
   ].join('\n');
   assert.deepEqual(extractTests(text, 1), VT_AC1_EXTRACT);
 });
+
+test('E115 C7: duas execucoes do vitest na mesma captura dao null', () => {
+  const runA = vtOutput({ sections: vtSection('Failed Tests 1', 'src/a.test.ts > nova falha'), tests: '1 failed | 9 passed (10)' });
+  const runB = vtOutput({ sections: vtSection('Failed Tests 1', VT_UM), tests: VT_ONE });
+  assert.deepEqual(extractTests(runB, 1).failedNames, [VT_UM]);
+  assert.deepEqual(extractTests([runA, runB].join('\n'), 1), { ...vtCounts(3, 2, 1), failedNames: null });
+  const greenA = vtOutput({ tests: '10 passed (10)' });
+  assert.deepEqual(extractTests([greenA, runB].join('\n'), 1), { ...vtCounts(3, 2, 1), failedNames: null });
+  const crashed = [' RUN  v4.1.12 /proj', '', 'Error: configuracao invalida'].join('\n');
+  assert.deepEqual(extractTests([crashed, runB].join('\n'), 1), { ...vtCounts(3, 2, 1), failedNames: null });
+});
+
+test('E115 C8: resumo do node --test antes do vitest da null', () => {
+  const runB = vtOutput({ sections: vtSection('Failed Tests 1', VT_UM), tests: VT_ONE });
+  const spec = ['✖ nova falha do node (1ms)', 'ℹ tests 3', 'ℹ suites 0', 'ℹ pass 2', 'ℹ fail 1', 'ℹ skipped 0'];
+  const tap = ['TAP version 13', 'not ok 1 - nova falha do node', '1..1', '# tests 1', '# pass 0', '# fail 1'];
+  for (const [label, node] of [['spec', spec], ['tap', tap]]) {
+    assert.deepEqual(extractTests([...node, runB].join('\n'), 1), { ...vtCounts(3, 2, 1), failedNames: null }, label);
+  }
+});
+
+test('E115 C9: contagem do cabecalho Failed Tests diferente de fail da null', () => {
+  const output = (title) => vtOutput({ sections: vtSection(title, VT_UM), tests: VT_ONE });
+  assert.deepEqual(extractTests(output('Failed Tests 1'), 1).failedNames, [VT_UM]);
+  assert.deepEqual(extractTests(output('Failed Tests 2'), 1), { ...vtCounts(3, 2, 1), failedNames: null });
+});
+
+test('E115 C11: removed com saida do vitest marca cada par como nao verificado', () => {
+  const green = vtOutput({ tests: '2 passed (2)' });
+  const r = removedRepo(SPEC_ENTRIES, PLAN_ENTRIES, { output: green });
+  try {
+    const { code, json, stdout } = r.call(['--single-tests-gate']);
+    assert.equal(code, 0, stdout);
+    assert.equal(json.verified, 0);
+    const why = Object.fromEntries(json.unverified.map((u) => [u.name, u.reason]));
+    const notListed = 'a saída gravada não lista os testes que rodam (só node --test lista)';
+    for (const name of ['single removed', 'g1', 'g2', 'g3', 'com "aspas" e \\ barra', 'crlf one', 'moved']) assert.equal(why[name], notListed, name);
+    assert.match(why.stays, /continua no arquivo em HEAD/);
+    assert.match(why.dup, /2 vezes/);
+  } finally {
+    fs.rmSync(r.dir, { recursive: true, force: true });
+  }
+});

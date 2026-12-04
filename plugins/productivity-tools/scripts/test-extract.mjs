@@ -64,13 +64,15 @@ function specNames(lines) {
 
 const VITEST_TESTS = /^\s*Tests\s+(.+?)\s+\((\d+)\)\s*$/;
 // Secoes do vitest: a de testes que falharam, qualquer cabecalho (os separadores [1/2] nao casam) e a linha FAIL.
-const VITEST_FAILED_TESTS = /^\s*⎯+\s*Failed Tests\s+\d+\s*⎯+\s*$/;
+const VITEST_FAILED_TESTS = /^\s*⎯+\s*Failed Tests\s+(\d+)\s*⎯+\s*$/;
 const VITEST_SECTION = /^\s*⎯+\s*[A-Za-z][A-Za-z ]*(?:\s+\d+)?\s*⎯+\s*$/;
 const VITEST_FAIL = /^\s*FAIL\s+(.+?)\s*$/;
 const VITEST_FILES = /^\s*Test Files\s+.+\(\d+\)\s*$/;
 // Falhas que a linha Tests nao conta: com uma delas na saida a lista de nomes nao e confiavel.
 const VITEST_UNCOUNTED = /^\s*⎯+\s*(?:Failed Suites|Unhandled Errors)(?:\s+\d+)?\s*⎯+\s*$/;
 const VITEST_ERRORS = /^\s*Errors\s+\d+\s+errors?\s*$/;
+// Cabecalho de uma execucao do vitest (RUN ou DEV seguido da versao).
+const VITEST_RUN = /^\s*(?:RUN|DEV)\s+v\d/;
 
 // Contagens de uma linha Tests; todo e expected fail nao entram.
 function vitestSummary(line) {
@@ -84,13 +86,17 @@ function vitestSummary(line) {
   return counts;
 }
 
-// Nomes da ultima secao Failed Tests antes do resumo, ou null quando a lista nao e confiavel:
-// nomes unicos em numero diferente de fail, falha que fail nao conta ou exit diferente de 0 com fail 0.
+// Nomes da unica secao Failed Tests antes do resumo, ou null quando a lista nao e confiavel: nomes unicos em numero diferente de fail
+// ou da contagem do cabecalho, falha que fail nao conta, exit diferente de 0 com fail 0, mais de uma execucao do vitest ou resumo do node na saida.
 function vitestNames(lines, counts, exit) {
   if (exit !== 0 && counts.fail === 0) return null;
   if (lines.some((l) => VITEST_UNCOUNTED.test(l) || VITEST_ERRORS.test(l))) return null;
+  const count = (re) => lines.filter((l) => re.test(l)).length;
+  if (count(VITEST_TESTS) > 1 || count(VITEST_FILES) > 1 || count(VITEST_RUN) > 1 || count(VITEST_FAILED_TESTS) > 1) return null;
+  if (nodeBlocks(lines).length > 0) return null;
   const summary = lines.findLastIndex((l) => VITEST_TESTS.test(l));
   const start = lines.slice(0, summary).findLastIndex((l) => VITEST_FAILED_TESTS.test(l));
+  if (start >= 0 && Number(VITEST_FAILED_TESTS.exec(lines[start])[1]) !== counts.fail) return null;
   const names = new Set();
   for (let i = start + 1; start >= 0 && i < summary; i++) {
     if (VITEST_SECTION.test(lines[i]) || VITEST_FILES.test(lines[i]) || VITEST_TESTS.test(lines[i])) break;
@@ -413,7 +419,10 @@ async function removedCommand(args) {
     if ('gate' in e) cur.gated = true;
     pairs.set(key, cur);
   }
-  const running = new Set(allTestNames(outBuf.toString('utf8')).map(nameKey));
+  const outText = outBuf.toString('utf8');
+  // So o node --test lista os testes que rodaram (allTestNames); em outra saida a checagem abaixo nao vale (spec, R6).
+  const listsRunning = ['node-tap', 'node-spec'].includes(runnerSummary(stripAnsi(outText).split(/\r?\n/))?.format);
+  const running = new Set(allTestNames(outText).map(nameKey));
   const show = cachedShow(opt.cwd);
   let verified = 0;
   const unverified = [];
@@ -428,6 +437,7 @@ async function removedCommand(args) {
     if (!TEST_CALL.test(before.slice(0, hits[0]))) { bad('o literal não é o 1º argumento de test( ou it('); continue; }
     const after = show(`HEAD:${p.file}`);
     if (after !== null && literalHits(after, p.name).length > 0) { bad('o nome continua no arquivo em HEAD'); continue; }
+    if (!listsRunning) { bad('a saída gravada não lista os testes que rodam (só node --test lista)'); continue; }
     if (running.has(nameKey(p.name))) { bad('o teste ainda roda na saída da branch'); continue; }
     verified++;
   }

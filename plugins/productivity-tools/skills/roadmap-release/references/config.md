@@ -36,7 +36,7 @@ Project-specific settings for `roadmap-release`, stored in the roadmap folder ne
 Each gate is `{ name, cmd, kind, needsLock?, invariant?, ignoreFailuresWhenChanged?, restricted? }`.
 
 - `name` is unique. `cmd` is the exact command. A `restricted` gate's name must not contain spaces, because it becomes the `gate:<name>` authorization item; other gates may.
-- `kind` is `exit` (only the exit code matters, as for lint and build) or `tests` (an agent reads the output and returns `{ name, ran, exit, total, skipped, failedNames }`).
+- `kind` is `exit` (only the exit code matters, as for lint and build) or `tests` (an agent reads the output and returns `{ name, ran, exit, total, skipped, failedNames }`). For a vitest `tests` gate, end `cmd` with `2>&1`: vitest 4 writes the failed-test names to stderr and the summary to stdout, and the extract reads stdout only, so without it a red vitest gate falls back to the agent's figures (a green one still uses the script's).
 - `needsLock` is a lock name or a list of names. Each must appear in `locks`.
 - `invariant` marks a project invariant, such as schema drift or migration policy. It has no baseline.
 - `ignoreFailuresWhenChanged` describes exceptions, such as a smoke test that exercises old code.
