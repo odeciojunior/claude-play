@@ -211,3 +211,28 @@ test('no agent file writes the copy limit as a bare digit run or the forbidden w
     assert.doesNotMatch(t, /superpowers/i, n);
   }
 });
+
+test('E110 AC2: task-reviewer confia na captura de arvore igual e a retomada reexecuta', () => {
+  const s = section('task-reviewer.md', '## Rules for every mode', '## Reading a range');
+  const trusted = s.indexOf('- Trusted capture:');
+  const rerun = s.indexOf("- Re-run the implementer's checks you doubt");
+  const resumed = s.indexOf('- Resumed task (the summary says it was resumed from a previous run)');
+  assert.ok(trusted >= 0 && trusted < rerun && rerun < resumed, `${trusted} ${rerun} ${resumed}`);
+  const rule = s.slice(trusted, rerun);
+  for (const p of [
+    'treeHash',
+    '<seq>-line.json',
+    'rev-parse <headSha>^{tree}',
+    'at least one test executed',
+    're-run only the narrow check',
+    'which always re-runs',
+  ]) assert.ok(rule.includes(p), p);
+  const t = read('task-reviewer.md');
+  assert.ok(!t.includes('pt-evidence'));
+  assert.ok(!t.includes('absolute-git-dir'));
+});
+
+test('E110 AC2: implementer roda o teste direcionado no vermelho-verde e a suite completa uma vez', () => {
+  assert.ok(section('implementer.md', '## Implementation mode', '## Fix mode')
+    .includes('- In the red-green cycle run only the targeted test of the task (its test file or test name), red and green with the identical command; run the full suite once, after the last change, through the `CAPTURE:` line when the prompt has one.'));
+});

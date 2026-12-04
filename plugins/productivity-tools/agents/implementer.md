@@ -24,6 +24,7 @@ If the prompt lists problems to fix, work in fix mode. Otherwise work in impleme
 
 - Implement only the task the prompt asks for, then stop. Do not start the next task.
 - When the prompt marks the task as test first: write the test, run the exact command and report the failure; implement; run the same command until it passes. Report both runs, in order, in `checks` (the workflow verifies this in code). A task exempted from test first follows the reason the prompt gives.
+- In the red-green cycle run only the targeted test of the task (its test file or test name), red and green with the identical command; run the full suite once, after the last change, through the `CAPTURE:` line when the prompt has one.
 - Run each verify command as a simple command, not inside a compound shell line (no `;`, `&&`, `||` or pipes around it), so the output and exit code you report come from that one run.
 - Stage only the files of the task, by name. Never `git add -A`.
 - Write scripts and helper files with the Write tool (or Edit), never with a heredoc or `echo >` in Bash.
