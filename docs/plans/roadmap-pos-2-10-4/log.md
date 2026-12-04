@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E129 | 3 tarefas com revisão por tarefa e revisão final opus sem bloqueio; G2-G7 3526 testes, 0 falhas; roadmap-release.js 250.322; publica na 2.13.0; AC3 no lote pago | `8ea1191e` |
 | 2026-12-04 | E127 | 5 tarefas com revisão por tarefa, 2 testes de comportamento do SKILL.md e revisão final opus (2 achados corrigidos); G2-G7 3516 testes, 0 falhas; coordinator.js 94.551 de 95.000; publica na 2.13.0 depois do lote pago | `3d9e2d27` |
 | 2026-12-04 | E127 | DEC-047: ordem esperada de um teste das fatias ajustada à leitura paralela | `DEC-047` |
 | 2026-12-04 | E127 | DEC-046: varredura com git status por passo e resposta ilegível devolve os passos ao commit | `DEC-046` |

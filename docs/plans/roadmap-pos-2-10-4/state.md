@@ -1,8 +1,8 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. 2.13.0: E122 e E127 na release branch; agora E129 (card Pesado sozinho)
-2. Depois do E129: plano e implementação do E123; então E124, E125 e E126
+1. 2.13.0: E122, E127 e E129 na release branch; agora o plano e a implementação do E123
+2. Depois: E124, E125 e E126
 3. Publicar a 2.13.0 e o lote pago (E128) só com o dono em pessoa
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
@@ -34,7 +34,7 @@ Estratégia v1.3 -- 2026-12-04
 | E126 | nao-iniciado | - | - |
 | E127 | na-branch | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882`, `feat/pos-2-10-4-E127`, `3d9e2d27` | - |
 | E128 | nao-iniciado | - | - |
-| E129 | executando | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d`, `docs/plans/pos-2-10-4-E129/plan.md`, `299707e2`, `feat/pos-2-10-4-E129` | tarefas 1 a 3 do plano |
+| E129 | na-branch | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d`, `docs/plans/pos-2-10-4-E129/plan.md`, `299707e2`, `feat/pos-2-10-4-E129`, `8ea1191e` | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -61,6 +61,7 @@ Estratégia v1.3 -- 2026-12-04
 - (executor) Lote da 2.13.0 (até US$ 18) pede DEC de gasto (SRC-02)
 - (executor) Defeito anterior ao E127: correção do portão final em passo já commitado pode não ser commitada se a execução morrer antes do veredito (a varredura pula review-owed e roda uma vez); pede card próprio
 - (executor) E127 residuos: passo devolvido ao commit sem commit achavel pelo assunto grava o HEAD como sha; folga de 449 caracteres no orcamento do coordinator.js (95.000)
+- (user) E129: a retomada só reaproveita a medida se a execução foi cortada antes do relatório; paradas que chegam ao resultado final movem o alvo (relatório, registro de bloqueio) e medem de novo; cobrir pede card novo em revisão da estratégia
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
@@ -68,7 +69,6 @@ Estratégia v1.3 -- 2026-12-04
 | release/pos-2.10.4 | viva | release branch |
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 | volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
-| feat/pos-2-10-4-E129 | viva | E129 em execucao |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
