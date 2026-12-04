@@ -246,7 +246,10 @@ function runPrune(argv, platform, now) {
   const top = gitOut(['-C', cwd, 'rev-parse', '--show-toplevel']); // null sem árvore de trabalho
   const removedReview = [];
   for (const dir of [path.join(root, 'review'), ...(top ? [path.join(top, '.pt-review')] : [])]) {
-    for (const d of list(dir)) {
+    // So uma pasta de verdade: uma pasta de revisao que e link (ou juncao) levaria a remocao para fora.
+    let real = false;
+    try { real = fs.lstatSync(dir).isDirectory(); } catch { /* sem pasta */ }
+    for (const d of real ? list(dir) : []) {
       if (!d.isFile() || d.name === '.gitignore' || !mine(d.name)) continue;
       fs.rmSync(path.join(dir, d.name), { force: true });
       removedReview.push(d.name);

@@ -1471,6 +1471,30 @@ test('E101: sweep não segue nem apaga link de pasta dentro de pt-evidence (--ol
   }
 });
 
+for (const at of [['.git', 'pt-evidence', 'review'], ['.pt-review']]) {
+  test(`E101: prune --task-prefix não segue ${at.join('/')} quando é um link de pasta`, () => {
+    withRepo((repo) => {
+      const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'capture-outside-'));
+      try {
+        const file = put(outside, 'E41-T1.diff');
+        const link = path.join(repo, ...at);
+        fs.mkdirSync(path.dirname(link), { recursive: true });
+        fs.symlinkSync(outside, link, 'junction');
+        const r = runCli(['prune', '--task-prefix', 'E41-', '--cwd', fwd(repo)]);
+        assert.equal(r.code, 0, r.stderr + r.stdout);
+        const o = JSON.parse(r.stdout);
+        assert.equal(fs.existsSync(file), true);
+        assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
+        assert.deepEqual(o.removedReview, []);
+        assert.deepEqual(o.removed, []);
+        assert.deepEqual(o.swept, []);
+      } finally {
+        fs.rmSync(outside, { recursive: true, force: true });
+      }
+    });
+  });
+}
+
 test('E101: pt-evidence que é um link continua varrido pela raiz', () => {
   withRepo((repo) => {
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'capture-outside-'));
