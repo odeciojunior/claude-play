@@ -262,6 +262,21 @@ test('E113 F1: config.md lists explain among the uses of the verify-run rule', (
   assert.match(line, /explain/);
 });
 
+test('E118: the resume after a diagnosis waits for the authorization answer, and no agent gives it', () => {
+  const step = skillMd.slice(skillMd.indexOf('\n6. **Report.**'));
+  const line = step.split('\n').find((l) => l.startsWith('   9. **Diagnosing a stop.**'));
+  assert.ok(line, 'step 6 has the diagnosis item');
+  assert.ok(line.includes('from a clean session only when question (4) is not pending or its answer is in the resume args; source: the committed report (`reportPath`), or item 6 when it is null; `explain` is diagnosis, never a source of args.'));
+  assert.ok(line.length <= 600, `diagnosis item has ${line.length} characters`);
+  assert.ok(!skillMd.includes('explain` output as its source'));
+  const s = section(operatorMd, '## Diagnosing a stop');
+  assert.ok(s.includes('The session that watched the run does not read transcripts, journals or files under `subagents/`. Resume from a clean session only when no authorization question (SKILL.md step 6, item 1) is pending, or once the person\'s answer is in the resume args: `authorizeExternal` never comes from a summary. The source of the resume is the committed report, or, when `reportPath` is null, the short items of "Authorizing external effects", item 3. The `explain` output is diagnosis only, never a source of args.'));
+  assert.ok(!operatorMd.includes('explain` output as its source'));
+  const delegated = operatorMd.split('\n').find((l) => l.startsWith('- Decisions delegated to an agent'));
+  assert.ok(delegated, 'operator.md has the delegated decisions rule');
+  assert.ok(delegated.endsWith(' An agent or delegate never answers an authorization of an external effect: only the person does (see "Authorizing external effects").'));
+});
+
 const BARE_YES = 'except for items from the `preflight --authorize-external` list, where a bare yes frees nothing: the person must name each item (deliverable plus task number or criterion when titles repeat).';
 const NO_RESUME_WITH = 'For items from that list there is no `resumeWith`: launch a new run (fresh preflight, step 4) with `mode: "run"` and the `deliverables` of the `plan-only`, whose `authorizeExternal` is `<current JSON list>` plus only the exact items the person named (with `@fingerprint`; `gate:<name>` as is).';
 
