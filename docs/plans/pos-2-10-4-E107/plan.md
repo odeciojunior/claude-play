@@ -52,7 +52,7 @@ Always recommend exactly one option. If no option is clearly better than the oth
 
 Two outcomes replace the recommendation. In both, write the outcome as the value of Recommendation and keep the other fields.
 
-- owner-only: the question is about push, tag, publication, I3 or I6. These belong to the owner in person (DEC-015); cite it under Basis and recommend nothing.
+- owner-only: the question is about push, tag, publication, I3 or I6 (DEC-015), or about authorizing an external effect, which only the person answers, item by item (DEC-019). These belong to the owner in person; cite the DEC under Basis and recommend nothing.
 - needs-data: the decision depends on a credential, an unapproved expense, production data or other data that is neither in the repository nor in the package. Say what is missing under Missing and never invent a value.
 ```
 

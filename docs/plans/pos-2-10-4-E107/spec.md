@@ -20,7 +20,7 @@ Card E107 do roadmap pós-2.10.4 (REQ-026, REQ-070; plano I5 do SRC-02). As deci
 - Não dar ao agente Bash, Write, Edit, NotebookEdit, Agent nem Skill; não pré-carregar skills (`skills` ausente).
 - Não usar chaves de frontmatter que o lint de agentes recusa (`hooks`, `mcpServers`, `permissionMode`, `initialPrompt`; lista em `.claude/rules/skills.md`).
 - Não escrever no agente nomes de projeto, caminhos locais nem regras privadas do dono: o repositório é público.
-- Não deixar o agente decidir push, tag, publicação, I3 ou I6 (DEC-015): devolve que é do dono em pessoa.
+- Não deixar o agente decidir push, tag, publicação, I3 ou I6 (DEC-015), nem responder autorização de efeito externo (DEC-019): devolve que é do dono em pessoa.
 
 ## Design
 
@@ -116,7 +116,7 @@ Card E107 do roadmap pós-2.10.4 (REQ-026, REQ-070; plano I5 do SRC-02). As deci
     {
       "id": "R6",
       "question": "Qual o formato da resposta do agente?",
-      "decision": "Bloco fixo Recommendation, Basis, Cost if wrong, Reversible, Scope, Contradicts, Expressive gain e Missing; saídas owner-only (DEC-015) e needs-data sem recomendação.",
+      "decision": "Bloco fixo Recommendation, Basis, Cost if wrong, Reversible, Scope, Contradicts, Expressive gain e Missing; saídas owner-only (DEC-015 e DEC-019) e needs-data sem recomendação.",
       "basis": "Os campos são os que o orquestrador grava numa DEC; Expressive gain alimenta a segunda escalada ao fable da DEC-021.",
       "alternative": "Resposta em prosa livre, que o orquestrador teria de reinterpretar a cada vez.",
       "costIfWrong": "medium",
