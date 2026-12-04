@@ -226,6 +226,19 @@ const withSandbox = async (fn, opts) => {
 const byAgent = (sim, type) => sim.calls.filter((c) => c.o.agentType === type);
 const implOf = (sim, n) => byAgent(sim, IMPL).find((c) => c.step === n);
 const runnerCmds = (sim) => byAgent(sim, RUNNER).map((c) => c.cmd);
+const commitCalls = (sim) => byAgent(sim, RUNNER).filter((c) => c.o.label.startsWith('commit:'));
+const labels = (calls) => calls.map((c) => c.o.label);
+const decodeLoad = (cmd) => JSON.parse(decodeURIComponent(/--batch '([^']*)'/.exec(cmd)[1]));
+// The simulated runner runs a whole batch (commits and apply) before the hook sees it. This hook keeps the bytes the state
+// has after each call; on the call of `label` it puts them back (the script wrote nothing) and answers then(rec, res).
+const unwritten = (sb, label, then) => {
+  let bytes = readFileSync(sb.stateFile);
+  return (rec, res) => {
+    if (rec.o.label !== label) { bytes = readFileSync(sb.stateFile); return undefined; }
+    writeFileSync(sb.stateFile, bytes);
+    return then(rec, res);
+  };
+};
 
 test('whenToUse sends the session to plan-coordinator and its example carries no authorizeExternal nor answers', () => {
   const m = /^\s*whenToUse: '([^']*)',$/m.exec(SRC);
@@ -287,17 +300,18 @@ test("AC1: per-step commits run in series after the wave with each step's files"
   const sim = makeSim(sb);
   const r = await sim.go(launchArgs(sb));
   assert.equal(r.status, 'done', JSON.stringify(r));
-  const labelled = (l) => byAgent(sim, RUNNER).filter((c) => c.o.label === l);
-  for (const n of [1, 2, 3]) {
-    assert.equal(labelled(`T${n}:commit`).length, 1, `one runner call commits T${n}`);
-    for (const k of ['git-add', 'git-commit', 'git-log', 'git-head']) assert.equal(labelled(`T${n}:${k}`).length, 0, `T${n}:${k}`);
+  const commits = commitCalls(sim);
+  assert.deepEqual(labels(commits), ['commit:w1', 'commit:w2'], 'one runner call commits the steps of a wave');
+  assert.deepEqual(commits.map((c) => decodeLoad(c.cmd).steps.map((s) => s.n)), [[1, 2], [3]], 'T4 has no commit');
+  assert.ok(byAgent(sim, RUNNER).every((c) => !/^T\d+:(commit|git-add|git-commit|git-log|git-head)$|^apply:commit-/.test(c.o.label)), labels(byAgent(sim, RUNNER)).join(' '));
+  for (const c of commits) {
+    assert.equal(c.par, null, `${c.cmd} ran outside parallel()`);
+    assert.deepEqual([c.o.model, c.o.effort, c.o.phase], ['haiku', 'low', 'Commit']);
   }
-  assert.equal(labelled('T4:commit').length, 0);
-  const commitCalls = byAgent(sim, RUNNER).filter((c) => /^T\d+:commit$/.test(c.o.label));
-  for (const c of commitCalls) assert.equal(c.par, null, `${c.cmd} ran outside parallel()`);
   const lastImplOfWave1 = Math.max(implOf(sim, 1).seq, implOf(sim, 2).seq, byAgent(sim, REVIEWER)[0].seq);
-  assert.ok(commitCalls[0].seq > lastImplOfWave1, 'the commits of wave 1 come after every return and the review');
-  assert.deepEqual(commitCalls.map((c) => c.o.label), ['T1:commit', 'T2:commit', 'T3:commit'], 'one commit at a time, in the order of n');
+  assert.ok(commits[0].seq > lastImplOfWave1, 'the commits of wave 1 come after every return and the review');
+  assert.ok(commits[1].seq > Math.max(implOf(sim, 3).seq, implOf(sim, 4).seq), 'the commits of wave 2 come after its returns');
+  assert.deepEqual(sh(sb.dir, 'git', ['log', '--reverse', '--format=%s', '--grep', '^FX T']).split('\n').map((s) => s.split(':')[0]), ['FX T1', 'FX T2', 'FX T3'], 'one commit per step, in the order of n');
   const st = readState(sb);
   const [s1, s2, s3, s4] = st.steps;
   assert.ok(s1.sha && s2.sha && s3.sha);
@@ -556,11 +570,12 @@ test('AC3: a relaunch in wave 2 keeps a file shared with a committed wave-1 step
 }, { plan: readFileSync(FIXTURE_PLAN, 'utf8').replace('"files": { "create": ["src/c.mjs"], "modify": [], "test": ["tests/c.test.mjs"] }', '"files": { "create": [], "modify": ["src/a.mjs"], "test": ["tests/c.test.mjs"] }') }));
 
 test('AC3: a kill after git commit and before its commit event resumes by finding the existing commit', () => withSandbox(async (sb) => {
-  const sim = makeSim(sb, { runner: (rec) => { if (rec.o.label === 'T1:commit') throw new Error('killed after the commit'); return undefined } });
+  const sim = makeSim(sb, { runner: unwritten(sb, 'commit:w1', () => { throw new Error('killed after the commit') }) });
   await assert.rejects(sim.go(launchArgs(sb)), /killed/);
   const dead = readState(sb);
   assert.equal(dead.steps[0].status, 'pass');
   assert.ok(!dead.steps[0].sha, 'the event was never flushed');
+  assert.equal(sh(sb.dir, 'git', ['log', '--format=%s', '--grep', '^FX T1:']).split('\n').length, 1, 'the commit of T1 was made before the kill');
   const sim2 = makeSim(sb);
   const r2 = await sim2.go(launchArgs(sb));
   assert.equal(r2.status, 'done', JSON.stringify(r2));
@@ -711,11 +726,11 @@ test('E41 T3 N1: a git status with exit 0 and null stdout is a handled error, ne
   for (const stdout of [null, 'not a JSON line']) {
     await withSandbox(async (sb) => {
       let hit = false;
-      const sim = makeSim(sb, { runner: (rec) => { if (!hit && rec.o.label === 'T1:commit') { hit = true; return { exit: 0, stdout }; } return undefined; } });
+      const sim = makeSim(sb, { runner: unwritten(sb, 'commit:w1', () => { hit = true; return { exit: 0, stdout }; }) });
       const r = await sim.go(launchArgs(sb));
       assert.ok(hit, 'the commit call of T1 ran');
       assert.notEqual(r.status, 'done', JSON.stringify(r));
-      assert.match(r.error, /T1/);
+      assert.match(r.error, /T1 failed at stage output/);
       assert.ok(!readState(sb).steps[0].sha, 'no sha is recorded');
     });
   }
@@ -1080,7 +1095,7 @@ test('E72 AC2: files committed by hand before the wave closes record the HEAD an
   } });
   const r = await sim.go(launchArgs(sb));
   assert.equal(r.status, 'done', JSON.stringify(r));
-  assert.equal(byAgent(sim, RUNNER).filter((c) => c.o.label === 'T1:commit').length, 1);
+  assert.equal(byAgent(sim, RUNNER).filter((c) => c.o.label === 'commit:w1').length, 1);
   assert.equal(readState(sb).steps[0].sha, head);
   assert.equal(sh(sb.dir, 'git', ['log', '--format=%s', '--grep', '^FX T1:']), '');
 }));
@@ -1098,19 +1113,23 @@ test('E72 AC3: a git error stops the run naming the step and records no commit',
 
 test('E72 R3: an output that does not pass the check records no sha', async () => {
   const sha = 'a'.repeat(40);
+  const batch = (ok, commit) => ({ ok, commits: [{ n: 1, sha, subject: null, committed: false, ...commit }], failed: null, apply: null });
   const bad = [
-    { exit: 0, line: { ok: true, sha, subject: 'FX T2: other step', committed: true } },
-    { exit: 0, line: { ok: true, sha, subject: null, committed: true } },
-    { exit: 0, line: { ok: true, sha: 'abc', subject: null, committed: false } },
-    { exit: 1, line: { ok: true, sha, subject: null, committed: false } },
-    { exit: 0, line: { ok: false, sha, subject: null, committed: false } },
+    { exit: 0, line: batch(true, { subject: 'FX T2:', committed: true }) },
+    { exit: 0, line: batch(true, { committed: true }) },
+    { exit: 0, line: batch(true, { sha: 'abc' }) },
+    { exit: 1, line: batch(true) },
+    { exit: 0, line: batch(false) },
+    { exit: 0, line: batch(true, { n: 2 }) },
+    { exit: 0, line: { ...batch(true), commits: { n: 1 } } },
   ];
   for (const { exit, line } of bad) {
     await withSandbox(async (sb) => {
-      const sim = makeSim(sb, { runner: (rec) => (rec.o.label === 'T1:commit' ? { exit, stdout: JSON.stringify(line) } : undefined) });
+      const sim = makeSim(sb, { runner: unwritten(sb, 'commit:w1', () => ({ exit, stdout: JSON.stringify(line) })) });
       const r = await sim.go(launchArgs(sb));
       assert.equal(r.status, 'error', JSON.stringify(r));
-      assert.match(r.error, /T1/);
+      assert.match(r.error, /T1 failed at stage output/);
+      assert.equal(r.step, 1);
       assert.ok(!readState(sb).steps[0].sha, JSON.stringify(line));
     });
   }
@@ -1273,3 +1292,186 @@ test('E83 AC5 C1: the review evidence lives under the root of the plan, quoted e
   assert.equal(pks.length, 2, fin);
   for (const pk of pks) assert.ok(pk.root.includes(' ') && pk.out.startsWith(`${pk.root}/.pt-review/${id}-`), pk.out);
 }, { plan: TWO_GATES, commits: 'none', tmp: 'coord wf-' }));
+
+// ---- E127: the coordinator commits the steps of a wave in one batch and carries commitBody to them
+const PLAN_BODY = "the plan's body line, com acentuação\nCo-Authored-By: X <x@example.com>";
+const stepBodies = (sb) => readState(sb).steps.filter((s) => s.sha).map((s) => sh(sb.dir, 'git', ['log', '-1', '--format=%b', s.sha]));
+const commitsOf = (sb, n) => sh(sb.dir, 'git', ['log', '--format=%s', '--grep', `^FX T${n}:`]).split('\n').filter(Boolean).length;
+// The batch line of the first commit:w1 call, changed by fn.
+const changed = (fn) => (rec, res) => ({ exit: res.exit, stdout: JSON.stringify(fn(JSON.parse(res.stdout))) });
+const onBatch = (fn) => (rec, res) => (rec.o.label === 'commit:w1' ? changed(fn)(rec, res) : undefined);
+const rereads = (sim) => labels(byAgent(sim, RUNNER)).filter((l) => l.startsWith('reread:'));
+const commitApplies = (sim) => labels(byAgent(sim, RUNNER)).filter((l) => l.startsWith('apply:commit'));
+
+test('E127 AC1: commitBody reaches the body of every step commit and is documented in the args', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb);
+  const r = await sim.go(launchArgs(sb, { commitBody: PLAN_BODY }));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  assert.deepEqual(stepBodies(sb), [PLAN_BODY, PLAN_BODY, PLAN_BODY]);
+  assert.match(/^\s*whenToUse: '([^']*)',$/m.exec(SRC)[1], /"commitBody":/);
+  assert.match(SRC, /^\/\/ {3}commitBody: /m);
+}));
+
+// Characterization: green before and after the batch.
+test('E127 C4: a launch without commitBody leaves every step commit with an empty body', () => withSandbox(async (sb) => {
+  const r = await makeSim(sb).go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  assert.deepEqual(stepBodies(sb), ['', '', '']);
+}));
+
+// Characterization: green before and after the batch.
+test('E127: a stop returns commitBody in resumeArgs', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb, { impl: (n) => (n === 1 ? { status: 'BLOCKED', summary: 'cannot do it', checks: [] } : undefined) });
+  const r = await sim.go(launchArgs(sb, { commitBody: PLAN_BODY }));
+  assert.equal(r.status, 'stopped', JSON.stringify(r));
+  assert.equal(r.resumeArgs.commitBody, PLAN_BODY);
+}));
+
+test('E127 C5: a commitBody out of its limits is an error before any call', () => withSandbox(async (sb) => {
+  const bad = { long: 'a'.repeat(1001), cr: 'a\r\nb', tab: 'a\tb', accents: 'ç'.repeat(1000), encoded: 'ç'.repeat(500), number: 5 };
+  for (const [name, commitBody] of Object.entries(bad)) {
+    const sim = makeSim(sb);
+    const r = await sim.go(launchArgs(sb, { commitBody }));
+    assert.equal(r.status, 'error', name);
+    assert.match(r.error, /commitBody/, name);
+    assert.equal(sim.calls.length, 0, `${name}: no agent is called`);
+  }
+}));
+
+test('E127 C5: a commitBody at its limits is committed', async () => {
+  // 1000 characters; 3000 once URI-encoded as JSON.
+  for (const commitBody of ['a'.repeat(1000), 'ç'.repeat(499)]) {
+    await withSandbox(async (sb) => {
+      const sim = makeSim(sb);
+      const r = await sim.go(launchArgs(sb, { commitBody }));
+      assert.equal(r.status, 'done', JSON.stringify(r));
+      assert.ok(runnerCmds(sim).every((c) => c.length <= 6000));
+      assert.deepEqual(stepBodies(sb), [commitBody, commitBody, commitBody]);
+    });
+  }
+});
+
+test('E127 C1: a failure at the second step of a batch keeps the first with its event, never commits the third and names the step and stage', () => withSandbox(async (sb) => {
+  // T2 writes only one of its two files: git add refuses the other.
+  const sim = makeSim(sb, { impl: (n) => {
+    if (n !== 2) return undefined;
+    put(sb, readState(sb).steps[1].files[0], 'half\n');
+    return { status: 'DONE', summary: 'T2 done', checks: [{ command: 'x', output: 'ok', exit: 0 }] };
+  } });
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'error', JSON.stringify(r));
+  assert.match(r.error, /the commit of step T2 failed at stage add: /);
+  assert.equal(r.step, 2);
+  assert.deepEqual(labels(commitCalls(sim)), ['commit:w1']);
+  const st = readState(sb);
+  assert.equal(sh(sb.dir, 'git', ['log', '-1', '--format=%s', st.steps[0].sha]), `FX T1: ${st.steps[0].title}`);
+  assert.deepEqual(st.steps.slice(1).map((s) => s.sha ?? null), [null, null]);
+  assert.deepEqual([1, 2, 3].map((n) => commitsOf(sb, n)), [1, 0, 0]);
+  assert.deepEqual(commitEvents(st), [1]);
+}, { plan: widePlan(3) }));
+
+test('E127 R5: the commits of a batch line are confirmed in order up to the first one that does not check', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb, { runner: unwritten(sb, 'commit:w1', changed((o) => ({ ...o, commits: [o.commits[0], { ...o.commits[1], subject: 'FX T9:' }], apply: null }))) });
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'error', JSON.stringify(r));
+  assert.match(r.error, /T2 failed at stage output/);
+  assert.equal(r.step, 2);
+  assert.deepEqual(commitApplies(sim), ['apply:commit-w1'], 'the state was still the one before: what is queued is written');
+  const st = readState(sb);
+  assert.ok(st.steps[0].sha);
+  assert.ok(!st.steps[1].sha);
+}));
+
+test('E127 C3: a tampered or missing apply object falls into the reread, which decides by the digest on disk', async () => {
+  // Written: the reread finds the expected digest.
+  await withSandbox(async (sb) => {
+    const sim = makeSim(sb, { runner: onBatch((o) => ({ ...o, apply: { ...o.apply, digest: 'deadbeef' } })) });
+    const r = await sim.go(launchArgs(sb));
+    assert.equal(r.status, 'done', JSON.stringify(r));
+    assert.equal(rereads(sim)[0], 'reread:commit-w1-slice0');
+    assert.deepEqual(commitApplies(sim), [], 'nothing is written twice');
+    assert.deepEqual(labels(commitCalls(sim)), ['commit:w1', 'commit:w2']);
+    assert.deepEqual([1, 2, 3].map((n) => commitsOf(sb, n)), [1, 1, 1]);
+    assert.deepEqual(commitEvents(readState(sb)), [1, 2, 3]);
+  });
+  // Not written: the digest is the one before, and a normal flush writes the queue.
+  await withSandbox(async (sb) => {
+    const sim = makeSim(sb, { runner: unwritten(sb, 'commit:w1', changed((o) => ({ ...o, apply: null }))) });
+    const r = await sim.go(launchArgs(sb));
+    assert.equal(r.status, 'done', JSON.stringify(r));
+    assert.deepEqual(commitApplies(sim), ['apply:commit-w1']);
+    assert.deepEqual(commitEvents(readState(sb)), [1, 2, 3]);
+  });
+  // Neither: another writer changed the state.
+  await withSandbox(async (sb) => {
+    const sim = makeSim(sb, { runner: onBatch((o) => {
+      const st = readState(sb);
+      st.steps[0].note = 'another writer';
+      writeFileSync(sb.stateFile, JSON.stringify(st, null, 2) + '\n');
+      return { ...o, apply: null };
+    }) });
+    const r = await sim.go(launchArgs(sb));
+    assert.equal(r.status, 'stopped', JSON.stringify(r));
+    assert.equal(r.stop.kind, 'state-divergence');
+    assert.ok(rereads(sim).length > 0);
+    assert.deepEqual(labels(commitCalls(sim)), ['commit:w1']);
+  });
+});
+
+test('E127: a signed apply with ok false in a batch line follows the rule of flushChunk', async () => {
+  for (const code of ['concurrent-change', 'wrong-status']) {
+    await withSandbox(async (sb) => {
+      const refuse = changed((o) => ({ ...o, ok: false, apply: JSON.parse(resign({ ...o.apply, ok: false, code })) }));
+      const sim = makeSim(sb, { runner: unwritten(sb, 'commit:w1', (rec, res) => ({ ...refuse(rec, res), exit: 1 })) });
+      const r = await sim.go(launchArgs(sb));
+      if (code === 'concurrent-change') {
+        assert.equal(r.status, 'stopped', JSON.stringify(r));
+        assert.equal(r.stop.kind, 'state-divergence');
+        assert.match(r.stop.message, /concurrent-change/);
+      } else {
+        assert.equal(r.status, 'error', JSON.stringify(r));
+        assert.match(r.error, /refused the events: wrong-status/);
+      }
+      assert.deepEqual(rereads(sim), [], 'a signed refusal is not read again');
+      assert.deepEqual(labels(commitCalls(sim)), ['commit:w1']);
+    });
+  }
+});
+
+test('E127 R4: a batch that fits neither the command nor the output is split into consecutive batches', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb);
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  assert.deepEqual(labels(commitCalls(sim)), ['commit:w1-1', 'commit:w1-2', 'commit:w2-1', 'commit:w2-2']);
+  assert.ok(runnerCmds(sim).every((c) => c.length <= 6000), 'no command above 6000');
+  const loads = commitCalls(sim).map((c) => decodeLoad(c.cmd));
+  assert.deepEqual(loads.map((l) => l.steps.map((s) => s.n)), [[1, 2], [3, 4], [5, 6], [7, 8]]);
+  assert.deepEqual([rereads(sim), commitApplies(sim)], [[], []], 'each batch starts from the state the one before left');
+  assert.deepEqual(commitEvents(readState(sb)), [1, 2, 3, 4, 5, 6, 7, 8]);
+}, { plan: widePlan(8), id: 'P'.repeat(1000) }));
+
+test('E127 R4: queued events that do not fit the command are written before the batches, which carry none', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb);
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  const [first, second] = commitCalls(sim);
+  assert.deepEqual(labels([first, second]), ['commit:w1-1', 'commit:w1-2']);
+  assert.deepEqual(commitApplies(sim), ['apply:commit-w1']);
+  assert.equal(byAgent(sim, RUNNER).find((c) => c.o.label === 'apply:commit-w1').seq, first.seq - 1);
+  assert.deepEqual([decodeLoad(first.cmd).events, decodeLoad(second.cmd).events], [[], []]);
+  assert.ok(runnerCmds(sim).every((c) => c.length <= 6000));
+  assert.deepEqual(verdicts(readState(sb)), ['1:pass', '2:pass']);
+}, { plan: TWO_GATES, id: 'P'.repeat(1400) }));
+
+test('E127 R4: the real line of a batch stays within the estimate that decides the split', () => withSandbox(async (sb) => {
+  const lines = [];
+  const sim = makeSim(sb, { runner: (rec, res) => { if (rec.o.label.startsWith('commit:')) lines.push([decodeLoad(rec.cmd), res.stdout.trim()]); return undefined; } });
+  const r = await sim.go(launchArgs(sb, { commitBody: PLAN_BODY }));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  assert.equal(lines.length, 2);
+  for (const [load, line] of lines) {
+    const estimate = load.steps.reduce((sum, s) => sum + 100 + Buffer.byteLength(`FX T${s.n}:`), 1200);
+    assert.ok(Buffer.byteLength(line) <= estimate, `${Buffer.byteLength(line)} > ${estimate}`);
+    assert.ok(JSON.parse(line).apply, 'the apply object is in the line');
+  }
+}));
