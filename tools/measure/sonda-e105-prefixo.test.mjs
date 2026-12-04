@@ -68,6 +68,14 @@ function writeRun(work, name, data) {
 
 const writeCosts = (work, costs) => costs.forEach((cost, i) => writeRun(work, 'abortada-' + i + '-teste', { is_error: true, total_cost_usd: cost }));
 
+test('o roteiro traz os quatro subcomandos, o H1, o teto e o destino do relatorio', () => {
+  const roteiro = fs.readFileSync(path.join(here, 'sonda-e105-prefixo.md'), 'utf8').replace(/\r\n/g, '\n');
+  for (const sub of ['prepare', 'next', 'run', 'summarize']) assert.match(roteiro, new RegExp('sonda-e105-prefixo\\.mjs ' + sub + ' --work'));
+  for (const text of ['H1', 'DEC-026', 'DEC-032', 'mktemp', 'fora do reposit', '--max-budget-usd 0.10', '--model haiku', 'abortada-', 'docs/reports/', 'roadmap-tracker', 'E112', 'E124']) {
+    assert.ok(roteiro.includes(text), 'o roteiro nao traz ' + text);
+  }
+});
+
 test('constantes de teto, bracos e ordem', () => {
   assert.equal(BUDGET_PER_RUN, 0.1);
   assert.equal(BUDGET_HEADROOM, 0.12);
