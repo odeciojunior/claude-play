@@ -2177,7 +2177,7 @@ function parentCommand(repo, name, child, options, then = '') {
 
 const OWN_SESSION = { detached: true, stdio: 'inherit' };
 
-test('E111 AC2: after the leader was reaped, the deadline records the state and ends without signalling', { skip: NO_DETACH }, async () => {
+test('E111 AC2: after the leader was reaped and its group emptied, the deadline records the state and ends without signalling', { skip: NO_DETACH }, async () => {
   await withJobs(async ({ repo }) => {
     const holds = "require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 30000)";
     const spy = signalSpy(repo);
@@ -2193,7 +2193,7 @@ test('E111 AC2: after the leader was reaped, the deadline records the state and 
   });
 });
 
-test('E111 AC2: the SIGKILL still pending is dropped once the leader was reaped', { skip: NO_DETACH }, async () => {
+test('E111 AC2: a child of the group that ignores SIGTERM still gets the SIGKILL after the leader was reaped', { skip: NO_DETACH }, async () => {
   await withJobs(async ({ repo }) => {
     // The child stays in the group of the command and ignores SIGTERM; the leader dies of it.
     const stubborn = "process.on('SIGTERM', () => {}); require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 30000)";
@@ -2203,13 +2203,34 @@ test('E111 AC2: the SIGKILL still pending is dropped once the leader was reaped'
     const member = await until(() => readPid(pidFileOf(repo, 'termed-child')), job.deadlineAt, 'child ready before the deadline');
     assert.equal(statOf(member).pgrp, pid);
     await until(() => isGone(job.worker.pid), job.deadlineAt + 10000, 'worker gone');
-    assert.deepEqual(spy.sent(), [[-pid, 'SIGTERM']]);
-    assert.deepEqual([isGone(pid), isGone(member)], [true, false]);
+    assert.deepEqual(spy.sent(), [[-pid, 'SIGTERM'], [-pid, 'SIGKILL']]);
+    await until(() => isGone(member), soon(), 'child gone');
+    assert.equal(isGone(pid), true);
     assert.deepEqual([jobOf(dir).state, jobOf(dir).reason], ['killed', 'deadline']);
   });
 });
 
-test('E111 AC2: output over the limit after the leader was reaped records the state and signals nothing', { skip: NO_DETACH }, async () => {
+test('E111 AC2: a member of the group that outlives the leader is ended at the deadline', { skip: NO_DETACH }, async () => {
+  await withJobs(async ({ repo }) => {
+    // A non-interactive bash leaves its background job in its own group and exits at once.
+    const file = fwd(pidFileOf(repo, 'left'));
+    const command = `node -e "require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 30000)" "${file}" & exit 0`;
+    const r = jobCli(['run', '--nonce', 'E111', '--task', 'E111-T1', '--cwd', fwd(repo), '--wait-max', '1', '--total-max', '3', '--bash', command]);
+    const { id } = refusedEnvelope(r, 3);
+    const dir = jobDirOf(repo, 'E111-T1', id);
+    const job = await until(() => (jobOf(dir)?.command ? jobOf(dir) : null), soon(), 'command recorded');
+    const member = await until(() => readPid(file), job.deadlineAt, 'member pid before the deadline');
+    await until(() => statOf(job.command.pid) === null, job.deadlineAt, 'leader reaped before the deadline');
+    assert.equal(statOf(member).pgrp, job.command.pid);
+    await until(() => isGone(member), job.deadlineAt + 10000, 'member gone');
+    await until(() => isGone(job.worker.pid), job.deadlineAt + 10000, 'worker gone');
+    assert.deepEqual([jobOf(dir).state, jobOf(dir).reason], ['killed', 'deadline']);
+    endedBy(waitJob(repo, 'E111-T1', id, '--wait-max', '5'), DEADLINE);
+    assert.equal(fs.existsSync(path.join(dir, 'result.json')), false);
+  });
+});
+
+test('E111 AC2: output over the limit after the group emptied cuts the output, signals nothing and resolves', { skip: NO_DETACH }, async () => {
   await withJobs(async ({ repo }) => {
     const go = path.join(repo, '.git', 'go');
     // The child writes past the limit only when told to, after the leader is gone.
@@ -2221,18 +2242,22 @@ test('E111 AC2: output over the limit after the leader was reaped records the st
     try {
       let leader;
       let gaveUp = null;
-      let resolved = false;
+      let result = null;
       runCommand({ file: process.execPath, args }, {
         cwd: repo, env: cleanEnv(), deadlineAt: Date.now() + 15000, maxBuffer: 10,
         onSpawn: (who) => { leader = who; }, onGiveUp: (patch) => { gaveUp = patch; },
-      }).then(() => { resolved = true; });
+      }).then((r) => { result = r; });
       await until(() => statOf(leader) === null, soon(), 'leader reaped');
       await until(() => readPid(pidFileOf(repo, 'short-child')), soon(), 'writer pid');
+      assert.equal(result, null);
       fs.writeFileSync(go, '');
-      await until(() => gaveUp || resolved, soon(), 'output over the limit');
+      await until(() => gaveUp || result, soon(), 'output over the limit');
       assert.deepEqual(sent, []);
-      assert.deepEqual(gaveUp, { state: 'lost', reason: 'output limit' });
-      assert.equal(resolved, false);
+      assert.equal(gaveUp, null);
+      assert.deepEqual([result.error, result.status], [undefined, 0]);
+      // Cut at the chunk that crossed the limit: the writer never stops by itself.
+      assert.match(String(result.stdout), /^x+$/);
+      assert.ok(result.stdout.length > 10 && result.stdout.length < 10000, String(result.stdout.length));
     } finally {
       process.kill = real;
     }

@@ -12,8 +12,8 @@
 //        e exit 3. --total-max (1 a 86400, padrao 3600) e o prazo total do trabalho. No win32, com PT_CAPTURE_DETACH=0 ou sem
 //        /proc/self/stat legivel, --wait-max e aceito e ignorado: o run bloqueia como sem ele.
 //        Prazo total: vencido, o trabalhador envia SIGTERM ao grupo do comando (SIGKILL 5 s depois) e nao assina linha. Colhido o
-//        lider do comando, o trabalhador nao sinaliza mais o grupo (o pid esta livre): no prazo grava o state e sai, mesmo com um
-//        descendente segurando os pipes; estourado o limite de saida depois disso, grava lost. Se o
+//        lider do comando, ele so sinaliza o grupo enquanto o ve vivo desde a colheita (no maximo a cada 100 ms) e nunca depois
+//        de ve-lo vazio; no prazo grava o state e sai, mesmo com um descendente de fora do grupo segurando os pipes. Se o
 //        trabalhador se perdeu (sumiu, zumbi ou outro inicio) ou o prazo passou ha 10 s, quem espera encerra os grupos gravados em
 //        job.json, so com a identidade conferida em /proc (existe, lidera o grupo, mesmo inicio); com um trabalhador vivo que nao
 //        confere, nem o comando e sinalizado. Estados: running (envelope acima), killed (encerrado) e lost (identidade nao
@@ -828,10 +828,10 @@ function runWait(argv, platform, { now, procRoot }) {
 
 const groupAlive = (pid) => { try { globalThis.process.kill(-pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; } };
 
-// Prazo vencido no proprio trabalhador: SIGTERM no grupo do comando e, KILL_MS depois, SIGKILL no que restar. Colhido o
-// lider (reaped), o pid dele esta livre e pode nomear o grupo de outro: nenhum sinal mais, nem o SIGKILL pendente.
-function expireCommand(pid, reaped, ended) {
-  if (reaped()) {
+// Prazo vencido no proprio trabalhador: SIGTERM no grupo do comando e, KILL_MS depois, SIGKILL no que restar. So enquanto
+// o grupo ainda e o do comando (ours, ver runCommand).
+function expireCommand(pid, ours, ended) {
+  if (!ours()) {
     ended();
     return;
   }
@@ -843,7 +843,7 @@ function expireCommand(pid, reaped, ended) {
   signalGroup(pid, 'SIGTERM');
   const killAt = Date.now() + KILL_MS;
   const check = () => {
-    if (reaped() || !groupAlive(pid)) ended();
+    if (!ours()) ended();
     else if (Date.now() < killAt) setTimeout(check, 100);
     else {
       signalGroup(pid, 'SIGKILL');
@@ -854,8 +854,7 @@ function expireCommand(pid, reaped, ended) {
 }
 
 // O comando do trabalhador, em grupo proprio, com o resultado no formato do spawnSync do caminho bloqueante e o mesmo
-// limite por fluxo. Vencido deadlineAt antes do close, encerra o grupo e chama onGiveUp com o state a gravar, sem resolver;
-// o mesmo quando o limite estoura depois de o lider ter sido colhido.
+// limite por fluxo. Vencido deadlineAt antes do close, encerra o grupo e chama onGiveUp com o state a gravar, sem resolver.
 export function runCommand({ file, args, windowsVerbatimArguments }, { cwd, env, deadlineAt, onSpawn, onGiveUp, maxBuffer = MAX_BUFFER }) {
   return new Promise((resolve, reject) => {
     let child;
@@ -867,14 +866,28 @@ export function runCommand({ file, args, windowsVerbatimArguments }, { cwd, env,
     }
     let error;
     let timer;
-    let reaped = false; // o lider ja foi colhido: nenhum sinal por grupo sai mais
-    let abandoned = false; // prazo vencido ou saida cortada sem o lider: a promessa nao resolve
+    let expired = false; // prazo vencido: a promessa nao resolve mais
+    // O pid P do lider nomeia o grupo do comando. Depois de colhido o lider, P so continua reservado enquanto o grupo P
+    // existe (kernel/pid.c do Linux; fork no POSIX): o grupo so e sinalizado se foi visto vivo desde a colheita, no maximo a
+    // cada 100 ms, e nunca mais depois da primeira vez em que estiver vazio.
+    let reaped = false;
+    let groupHeld = true;
+    let watch;
+    const ours = () => {
+      if (!reaped) return true;
+      if (groupHeld && !groupAlive(child.pid)) {
+        groupHeld = false;
+        clearInterval(watch);
+      }
+      return groupHeld;
+    };
     const closePipes = () => {
       child.stdout?.destroy();
       child.stderr?.destroy();
     };
     const giveUp = (patch) => {
       clearTimeout(timer);
+      clearInterval(watch);
       closePipes();
       onGiveUp(patch);
     };
@@ -886,24 +899,26 @@ export function runCommand({ file, args, windowsVerbatimArguments }, { cwd, env,
         chunks.push(chunk);
         size += chunk.length;
         if (size <= maxBuffer) return;
-        if (!reaped) {
-          signalGroup(child.pid, 'SIGTERM');
-          closePipes();
-        } else if (!abandoned) {
-          abandoned = true;
-          giveUp({ state: 'lost', reason: 'output limit' });
-        }
+        if (ours()) signalGroup(child.pid, 'SIGTERM');
+        closePipes(); // o 'close' chega e a linha sai como no spawnSync
       });
       return chunks;
     });
     const done = (status) => {
-      if (abandoned) return;
+      if (expired) return;
       clearTimeout(timer); // depois do close o trabalhador nao envia mais sinal
+      clearInterval(watch);
       resolve({ error, status: error ? null : status, stdout: Buffer.concat(out), stderr: Buffer.concat(err) });
     };
     child.on('error', (e) => { error = e; if (child.pid === undefined) done(null); });
     // 'close' espera os pipes, que um descendente pode segurar; 'exit' diz que o lider foi colhido.
-    child.on('exit', () => { reaped = true; });
+    child.on('exit', () => {
+      reaped = true;
+      if (ours()) {
+        watch = setInterval(ours, 100);
+        watch.unref();
+      }
+    });
     child.on('close', done);
     if (child.pid === undefined) return;
     try {
@@ -914,8 +929,8 @@ export function runCommand({ file, args, windowsVerbatimArguments }, { cwd, env,
       return;
     }
     timer = setTimeout(() => {
-      abandoned = true;
-      expireCommand(child.pid, () => reaped, () => giveUp({ state: 'killed', reason: 'deadline' }));
+      expired = true;
+      expireCommand(child.pid, ours, () => giveUp({ state: 'killed', reason: 'deadline' }));
     }, Math.max(0, deadlineAt - Date.now()));
   });
 }
