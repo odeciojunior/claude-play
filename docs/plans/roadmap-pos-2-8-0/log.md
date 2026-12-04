@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E102 | Tokens informados, último valor: spec 89253, plano 118641, implementação 109280 e 131325, revisão 110427; volta 2.10.5 com G1 3359/3357/0/2 em 5a88172 | `5a88172` |
+| 2026-12-03 | E102 | Pré-merge verde na árvore 3ceaf5b: G2, G4, G6 e G10 (3363 testes, 0 falhas, 8 pulados); roadmap-release.js em 286255 LF (+82, teto 286293); merge reusa a medida | `3a58a24` |
+| 2026-12-03 | E102 | Revisão das tarefas (sonnet): sem defeito no código; operator.md falso em dois pontos, saída do C2 e asserção do AC1, corrigidos | `4c41fea` |
 | 2026-12-03 | E102 | E102 execution started: plano de 4 tarefas; spec 89253 tokens, plano 118641 tokens | `docs/plans/pos-2-8-0-E102/plan.md` |
 | 2026-12-03 | E102 | E102 spec started no branch e102-base-gravada | `ea2991b` |
 | 2026-12-03 | - | strategy v1.11: reabre com a fase F (E102) a pedido direto do dono (DEC-070) | `docs/plans/2026-11-30-roadmap-pos-2-8-0.md` |
