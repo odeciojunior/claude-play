@@ -38,7 +38,7 @@ Estratégia v1.11 -- 2026-12-03
 | E99 | publicado | `docs/plans/pos-2-8-0-E99/spec.md`, `44daa23`, `43c2272`, `b94f026` | - |
 | E100 | publicado | `e100-runner`, `02eda7f`, `8edbac1` | - |
 | E101 | publicado | `docs/plans/pos-2-8-0-E101/spec.md`, `docs/plans/pos-2-8-0-E101/plan.md`, `1ae978b`, `c5da5a9` | - |
-| E102 | nao-iniciado | - | Escrever spec e plano |
+| E102 | spec | `docs/plans/pos-2-8-0-E102/spec.md` | Escrever spec e plano |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -72,6 +72,7 @@ Estratégia v1.11 -- 2026-12-03
 | volta/productivity-tools-2.10.1 | viva | No remoto; volta da 2.10.0: conteúdo de 8edbac1 (2.9.0) numerado 2.10.1, G1 verde em 39c3544 |
 | release/pos-2.8.0 | viva | Só local (DEC-053); 2.9.0 de 8edbac1, 2.10.0 de b94f026 e 2.10.2 de c5da5a9; igual a main depois do envio da v1.10 (DEC-066); apagar ao abrir o próximo roadmap |
 | volta/productivity-tools-2.10.3 | viva | No remoto; volta da 2.10.2: conteúdo de 42ccd19 (2.10.0) numerado 2.10.3, G1 verde em bd882ad |
+| e102-base-gravada | viva | E102: medida antecipada usa o run-record baseline (DEC-070) |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |

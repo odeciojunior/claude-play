@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E102 | E102 spec started no branch e102-base-gravada | `ea2991b` |
 | 2026-12-03 | - | strategy v1.11: reabre com a fase F (E102) a pedido direto do dono (DEC-070) | `docs/plans/2026-11-30-roadmap-pos-2-8-0.md` |
 | 2026-12-03 | E99 | DEC-065 substituída por DEC-070; 1 pendência retirada | `decisions.md` |
 | 2026-12-03 | E99 | DEC-067 substituída por DEC-070 | `decisions.md` |
