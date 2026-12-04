@@ -55,6 +55,7 @@ Estratégia v1.1 -- 2026-12-04
 - (executor) implementer.md diz 'full suite once' sem nomear o comando nem a trava; neste repositório a suíte inclui testes que usam a porta fixa do sandbox
 - (dono) E111: sonda no Git Bash de uma sessão do Claude Code no Windows (wait-max destacado sobrevive?); até lá o win32 bloqueia como hoje
 - (dono) E109 (DEC-018, tabela de roteamento): esforço da revisão do card no nível Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent
+- (dono) E105: sessões pagas da sonda pedem login numa configuração descartável; a DEC-032 valia só para o E104 (cópia já apagada). Falta sua autorização (copiar o token da sessão de novo, ou fazer o login em pessoa)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
