@@ -35,7 +35,7 @@ Entrega os cards **E103** e **E108** a **E117** do roadmap pós-2.10.4 e as corr
 - **Revisor (E110):** quando o `treeHash` é o da árvore do commit medido e a saída mostra ao menos um teste executado, o `task-reviewer` confia na captura e reexecuta no máximo a checagem estreita. Uma tarefa retomada continua sendo reexecutada.
 - **Implementador (E110, E116):** roda o teste direcionado no ciclo vermelho-verde e a suíte completa uma vez; lê arquivo grande por trechos, não relê o que já leu, prefere Edit a Write e aponta a linha de captura no relatório em vez de colar a saída.
 - **Stdin (E110):** os agentes com Bash leem a entrada de `/dev/null` e guardam scripts descartáveis em `.pt-review/` ou fora da árvore.
-- **Espera em fatias (E111):** o `capture.mjs run` ganha `--wait-max <s>` (1 a 280) e `--total-max <s>` (padrão 3600), e há o subcomando `wait --id`. Se o comando não termina no limite, sai um envelope sem `digest`, com exit 3, que não vale como resultado; um trabalho encerrado pelo prazo ou dado por perdido sai com 4. O `run` encerra trabalhos com o prazo vencido e o `prune --task-prefix` encerra os das pastas que apaga, com a identidade do processo conferida. Sem `--wait-max`, o `run` continua bloqueando como antes. No Windows, com `PT_CAPTURE_DETACH=0` ou sem `/proc`, a opção é aceita e ignorada. Os agentes e os workflows do plugin não passam a opção sozinhos.
+- **Espera em fatias (E111):** o `capture.mjs run` ganha `--wait-max <s>` (1 a 280) e `--total-max <s>` (padrão 3600), e há o subcomando `wait --id`. Se o comando não termina no limite, sai um envelope sem `digest`, com exit 3, que não vale como resultado; um trabalho encerrado pelo prazo ou dado por perdido sai com 4. O `run` encerra trabalhos com o prazo vencido e o `prune --task-prefix` encerra os das pastas que apaga, com a identidade do processo conferida. Sem `--wait-max`, o `run` continua bloqueando como antes. No Windows, com `PT_CAPTURE_DETACH=0` ou sem `/proc` legível (em qualquer sistema), a opção é aceita e ignorada. Os agentes e os workflows do plugin não passam a opção sozinhos.
 - **Tarefa grande (E116):** o `plan-tool check` avisa (`task-too-big`) quando uma tarefa com arquivos tem mais de 5 critérios em `covers` ou mais de 5 checagens. É só aviso.
 
 ### Preflight (E112)
@@ -46,7 +46,7 @@ Entrega os cards **E103** e **E108** a **E117** do roadmap pós-2.10.4 e as corr
 
 ### Vitest (E115)
 
-- Num gate de testes, uma execução verde e única do vitest (exit 0, nenhum teste falhou, nenhuma suíte ou erro não tratado, sem resumo do `node --test` junto) passa a entregar `failedNames: []`, e o gate usa os totais do extrato.
+- Num gate de testes, uma execução verde e única do vitest (exit 0, nenhum teste falhou, nenhuma suíte ou erro não tratado, sem resumo do `node --test` junto) passa a entregar `failedNames: []`, e o gate usa os totais do extrato; um gate com `ignoreFailuresWhenChanged` continua com os números do agente.
 - Em qualquer outro caso `failedNames` é `null` e valem os números do agente, como antes. Os nomes dos testes que falharam não são lidos.
 - O `test-extract.mjs removed` só confirma um teste removido quando a saída gravada é do `node --test`; nas demais, o par fica não verificado.
 
@@ -88,4 +88,6 @@ Prefira corrigir adiante numa `2.11.x`. Em último caso há a branch `volta/prod
 - No `--wait-max`, um descendente fora do grupo do comando sobrevive ao prazo total, e membros do grupo podem restar se o trabalhador morrer depois do líder.
 - No `explain`, um apóstrofo encerra um caminho na limpeza, e um nome final com espaço deixa a cauda à mostra.
 - Um gate vitest verde com outro runner na mesma captura conta só o vitest.
+- Os agentes passam a acrescentar `< /dev/null` aos comandos; não foi medido se o comando assim composto ainda casa com as regras de permissão em `acceptEdits`, então pode surgir pedido ou negação de permissão no meio de uma entrega.
+- Duas corridas raras na espera em fatias: se o trabalhador demorar mais de 10 s para arrancar, o `wait` pode dar o trabalho por encerrado com o comando ainda por rodar; um `prune --task-prefix` que caia entre o início do comando e o registro dele pode deixar o comando órfão.
 - O conselho de reverter commits de uma tarefa já commitada (no `roadmap-release.js` e no `operator.md`) não faz a tarefa voltar a rodar.
