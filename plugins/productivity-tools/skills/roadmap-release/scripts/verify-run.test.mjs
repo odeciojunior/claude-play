@@ -1379,3 +1379,75 @@ test('E113: explain caps its lists and keeps the line under 8000 characters, cut
     assert.deepEqual(kept, kept.map((_, i) => i));
   });
 });
+
+// A delivery in Agent mode: no Workflow launch, two direct subagents of 10 and 30 minutes.
+function agentMode(x) {
+  put(join(x.dir, `${SID}.jsonl`), jsonl([
+    prompted('09:00:00', x),
+    ...timedOut('09:30:00', 'tuBefore', '[fab] main before', 500),
+    asks('09:59:00', 'tuAgent', 'Agent', { prompt: '[fab] SECRETPROMPT' }),
+    answer('09:59:01', 'tuAgent', { status: 'async_launched', agentId: 'c1' }),
+    '{"type":"user",',
+    ...timedOut('10:20:00', 'tuMain', planted(x, 'main'), 1000),
+    ...timedOut('10:40:00', 'tuAfter', '[fab] main after', 700),
+  ]));
+  const sub = join(x.dir, SID, 'subagents');
+  agent(sub, 'c1', [prompted('10:00:00', x), ...timedOut('10:02:00', 'tuC1', planted(x, 'bash'), 2000), says('10:10:00', 'm1')], { description: planted(x, 'desc'), agentType: planted(x, 'type') });
+  agent(sub, 'c2', [prompted('10:05:00', x), '{broken', says('10:35:00', 'm2')], { description: planted(x, 'latest'), agentType: 'general-purpose' });
+  agent(join(sub, 'workflows', 'wf_faborphan'), 'w1', [prompted('08:00:00', x), ...timedOut('08:30:00', 'tuW', '[fab] workflow agent', 9), says('11:30:00', 'm3')]);
+  put(join(x.dir, `${SID2}.jsonl`), jsonl([...timedOut('12:00:00', 'tuClean', '[fab] clean session', 1)]));
+}
+
+test('E113 AC1: explain summarizes the direct subagents of a session in Agent mode', () => {
+  tree((x) => {
+    agentMode(x);
+    const r = explained(x);
+    assert.deepEqual(r.json.run, { id: null, workflow: 'agent-mode', launchedAt: at('10:00:00'), endedAt: at('10:35:00'), minutes: 35, agents: 2 });
+    assert.deepEqual(r.json.phase, { phase: null, label: cleaned('latest') });
+    assert.deepEqual(r.json.cause, { kind: 'agent-mode', status: null });
+    assert.deepEqual(r.json.open, []);
+    assert.deepEqual(r.json.longest, [
+      { label: cleaned('latest'), agentType: 'general-purpose', minutes: 30, requests: 1 },
+      { label: cleaned('desc'), agentType: cleaned('type'), minutes: 10, requests: 2 },
+    ]);
+    assert.deepEqual(r.json.timeouts, [
+      { agent: 'main', description: cleaned('main'), timeoutMs: 1000, afterMs: 1000 },
+      { agent: cleaned('desc'), description: cleaned('bash'), timeoutMs: 2000, afterMs: 2000 },
+    ]);
+    assert.doesNotMatch(r.stdout, NOTHING_PRIVATE);
+    assert.equal(r.stdout.includes(JSON.stringify(homedir()).slice(1, -1)), false);
+  });
+});
+
+test('E113: explain in Agent mode refuses --run and a session without Workflow or subagent', () => {
+  tree((x) => {
+    agentMode(x);
+    for (const args of [['--session', SID, '--run', 'wf_faborphan'], ['--run', 'wf_faborphan'], ['--session', SID2]]) {
+      const r = explain(x, ['--root', x.root, '--cwd', x.cwd, ...args]);
+      assert.equal(r.exit, 2, r.stdout);
+      assert.deepEqual(Object.keys(r.json), ['tool', 'mode', 'error']);
+      assert.doesNotMatch(r.stdout, /zebraquux|vx-/);
+    }
+  });
+});
+
+test('E113: explain in Agent mode keeps the line under 8000 characters', () => {
+  tree((x) => {
+    put(join(x.dir, `${SID}.jsonl`), '');
+    for (let i = 0; i < 15; i++) {
+      const id = `d${String(i).padStart(2, '0')}`;
+      agent(join(x.dir, SID, 'subagents'), id, [
+        ...timedOut('10:01:00', `tu${id}x`, 't'.repeat(300), 2 * i),
+        ...timedOut('10:02:00', `tu${id}y`, 't'.repeat(300), 2 * i + 1),
+        says('10:30:00', `m${id}`),
+      ], { description: 'd'.repeat(300), agentType: 'a'.repeat(300) });
+    }
+    const r = explained(x);
+    assert.ok(r.stdout.length < 8000, String(r.stdout.length));
+    assert.equal(r.json.run.agents, 15);
+    assert.equal(r.json.longest.length, 5);
+    const kept = r.json.timeouts.map((t) => t.afterMs);
+    assert.ok(kept.length > 0 && kept.length <= 20, String(kept.length));
+    assert.deepEqual(kept, kept.map((_, i) => i));
+  });
+});

@@ -33,6 +33,9 @@
 //     Every text from a transcript loses --cwd, its basename, the project folder name, the home folder and absolute paths (<redacted>),
 //     and is cut at 120 characters (error at 300). At most 5 longest, 20 timeouts, 10 open, 10 failKinds, 10 actions; while the line
 //     would reach 8000 characters, items leave the end of timeouts, then actions, failKinds and open.
+//     A session without a Workflow launch (Agent mode) is summarized from its direct subagents: run { id: null, workflow: 'agent-mode' }
+//     with the dates of their spans, phase { phase: null, label: description of the latest one }, cause { kind: 'agent-mode', status: null },
+//     open empty. --run in such a session, or a session with neither a Workflow run nor a direct subagent, is refused.
 //     Exit 0 with the summary; exit 2 with { tool, mode, error } (fixed texts, no paths) on a bad argument or nothing found.
 //
 // The group is idempotent by nonce (DEC-714): before any step a marker <git dir>/verify-run/<fnv1a(nonce)>.json is created with flag wx
@@ -517,7 +520,7 @@ function pickSession(root, project, flags) {
   const newest = sessions.map((s) => ({ s, t: spanOf(readJsonl(s.file))?.max ?? 0 })).sort((a, b) => b.t - a.t);
   for (const { s } of newest) {
     const picked = open(s);
-    if (flags.run ? hasRun(picked.runs, flags.run) : picked.runs.length || listAgents(s.dir).length) return picked;
+    if (flags.run ? hasRun(picked.runs, flags.run) : picked.runs.length || listAgents(s.dir).some((a) => !a.workflow)) return picked;
   }
   return { error: flags.run ? 'the run was not found' : 'no session with a workflow run or a subagent was found' };
 }
@@ -573,6 +576,23 @@ function explainRun({ session, lines }, run, clean) {
   };
 }
 
+// A session without a Workflow launch (a delivery in Agent mode): its direct subagents stand for the run.
+function explainAgents({ lines }, agents, clean) {
+  const spans = agents.map((a) => a.span).filter(Boolean);
+  const from = spans.length ? Math.min(...spans.map((s) => s.min)) : null;
+  const to = lastTime(spans);
+  const latest = agents.filter((a) => a.span).sort((a, b) => a.span.max - b.span.max).at(-1);
+  const nameOf = (a) => a.meta.description ?? a.id;
+  return {
+    run: { id: null, workflow: 'agent-mode', launchedAt: isoOf(from), endedAt: isoOf(to), minutes: minutesOf(from, to), agents: agents.length },
+    phase: { phase: null, label: clean(latest?.meta.description) },
+    cause: { kind: 'agent-mode', status: null },
+    open: [],
+    longest: longestOf(agents, nameOf, clean),
+    timeouts: timeoutList(lines, [from, to], agents, nameOf, clean),
+  };
+}
+
 // Drops items from the end of the lists, in this order, until the signed line is under LINE_CHARS.
 function fitLine(result) {
   const tooLong = () => JSON.stringify({ ...result, digest: signDigest(result) }).length + 1 >= LINE_CHARS;
@@ -596,8 +616,11 @@ function explain(argv, { env = process.env, platform = process.platform } = {}) 
     const run = flags.run
       ? picked.runs.find((r) => r.runId === flags.run)
       : [...picked.runs].sort((a, b) => (a.launchedAt ?? 0) - (b.launchedAt ?? 0)).at(-1);
-    if (!run) return { error: flags.run ? 'the run was not found' : 'the session has no Workflow run' };
-    return { result: fitLine({ tool: TOOL, mode: 'explain', ...explainRun(picked, run, clean) }) };
+    if (!run && flags.run) return { error: 'the run was not found' };
+    const direct = run ? [] : listAgents(picked.session.dir).filter((a) => !a.workflow).map(measured);
+    if (!run && !direct.length) return { error: 'the session has no Workflow run and no subagent' };
+    const summary = run ? explainRun(picked, run, clean) : explainAgents(picked, direct, clean);
+    return { result: fitLine({ tool: TOOL, mode: 'explain', ...summary }) };
   } catch {
     return { error: 'the transcripts could not be read' };
   }
