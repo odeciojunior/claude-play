@@ -1,9 +1,10 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. E104: terminar o lote pago (DEC-025, DEC-031, DEC-032), apagar a cópia de login e escrever o relatório. Runs: executor. Approves: dono delegado. Depends on: E104 Parte 1.
-2. E115, E111 e E113: implementar, revisar e integrar nessa ordem; depois E112 e E116. Runs: executor. Approves: dono delegado. Depends on: E103, E109, E110.
-3. Spec do E119 (DEC-008) e E105 (sonda, DEC-026) e E107 (agente de decisões). Runs: executor. Approves: dono delegado. Depends on: E103.
+1. Integrar E105 (depois das duas revisoes) e bloquear no login do dono
+2. Corrigir e integrar E111; depois spec/plano/execucao do E116
+3. Executar e integrar E112
+4. Com E105, E111, E112 e E116 resolvidos: preparar a candidata do E118 (publicacao so com o dono)
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
