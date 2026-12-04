@@ -34,7 +34,7 @@ Testes primeiro, com um executor falso `run(cmd, args, { cwd }) -> { status, std
 Interfaces em `preflight.mjs`:
 
 - executor padrão (não exportado): `spawnSync` sem shell, `stdio` de entrada `ignore`, prazo de 10 s por chamada, `windowsHide`, e `ms` medido em volta da chamada;
-- `export function probeEnvironment({ platform, root, run })` devolve os fatos `{ platform, tools: [{ name, ok, why }], fileMode, spawnMedianMs }`, com `ok` `true` (saudável), `false` (quebrada) ou `null` (não medida). `fileMode` vem de `git config --type=bool core.fileMode` em `root` (só `win32`; `null` quando não medido). `spawnMedianMs` é a mediana do `ms` de 10 chamadas de `git --version` (só `win32`; `null`, com aviso, se alguma não responder);
+- `export function probeEnvironment({ platform, root, run })` devolve os fatos `{ platform, tools: [{ name, ok, why }], fileMode, spawnMedianMs }`, com `ok` `true` (saudável), `false` (quebrada) ou `null` (não medida). `fileMode` vem de `git config --type=bool core.fileMode` em `root` (só `win32`; `null` quando não medido). As sondas de `flock`, `jq` e `git --version` rodam com `cwd` na pasta do script (`HERE`), nunca na raiz do consumidor; o executor padrão passa `NoDefaultCurrentDirectoryInExePath=1` no ambiente; o teste confere o `cwd` de cada chamada. `spawnMedianMs` é a mediana do `ms` de 10 chamadas de `git --version` (só `win32`; `null`, com aviso, se alguma não responder);
 - `export function environmentFindings(facts, gates)`, pura, devolve `{ errors, warnings, environment }`, com `usedBy` (nomes dos gates) em cada ferramenta. Uso por gate segue R4, para todo gate da configuração, restrito ou não. As mensagens começam por `environment:`.
 
 Ligação: `runPreflight` (`preflight.mjs:781`) ganha a opção `probe` (padrão: o executor real), chama as duas funções dentro do bloco `if (config && errors.length === 0)` (`preflight.mjs:836`), acrescenta os erros e avisos ao fim desse bloco e devolve `environment` no objeto de `preflight.mjs:892`. `rulesComputed` não muda por causa de erro de ambiente.
@@ -88,17 +88,17 @@ Implementação no bloco principal (`preflight.mjs:928-953`): as opções novas 
 
 ### Tarefa 4: Textos do SKILL.md e do operator.md
 
-Arquivos: `SKILL.md`, `references/operator.md` e `workflow/docs.test.mjs`. Texto em inglês, como o resto dos dois primeiros, sem nomes de projetos nem caminhos locais.
+Arquivos: `SKILL.md`, `references/operator.md`, `references/config.md` e `workflow/docs.test.mjs`. Texto em inglês, como o resto dos dois primeiros, sem nomes de projetos nem caminhos locais.
 
 Teste primeiro: acrescentar em `workflow/docs.test.mjs` casos que exigem as duas frases literais abaixo (a primeira em `SKILL.md` e em `operator.md`, a segunda no item 4 do passo 6 do `SKILL.md`); ver falhar, escrever os textos, ver passar.
 
 - Na frase de `SKILL.md:18` e no item 2 da seção "Authorizing external effects" do `operator.md`, logo depois de "listed by name", acrescentar: "except for items from the `preflight --authorize-external` list, where a bare yes frees nothing: the person must name each item (deliverable plus task number or criterion when titles repeat)."
-- No passo 6, item 4 do `SKILL.md` ("On a yes", `SKILL.md:62`), acrescentar: "For items from that list there is no `resumeWith`: launch a new `run` (fresh preflight, step 4) whose `authorizeExternal` holds only the exact `@fingerprint` items the person named."
+- No passo 6, item 4 do `SKILL.md` ("On a yes", `SKILL.md:62`), acrescentar: "For items from that list there is no `resumeWith`: launch a new `run` (fresh preflight, step 4) whose `authorizeExternal` is `<current JSON list>` plus only the exact items the person named (with `@fingerprint`; `gate:<name>` as is)."
 
 - `SKILL.md:30` (passo 2): `environment` na lista de campos impressos, depois de `warnings` (o trecho `missingDirs, missingDirsHint,` fica contíguo), e uma frase: os erros de ambiente param no mesmo ponto que os outros `errors`.
-- `SKILL.md:17` e `:18`: a pergunta (4) cobre também os itens da lista na execução `plan-only` seguida dela, continua sendo uma só e não há quinta pergunta. A regra de `authorizeExternal` ganha a terceira fonte de R10: item da lista de `preflight --authorize-external` que a pessoa nomeou na resposta à pergunta (4). Um "sim" genérico não autoriza nada nessa lista; a pessoa nomeia cada item pelo título da tarefa ou do critério; o skill copia o item exato, com `@fingerprint`, sem pedir que ela o digite; item não nomeado fica retido; nunca a forma nua; nem agente nem delegado responde.
+- `SKILL.md:17` e `:18`: a pergunta (4) cobre também os itens da lista na execução `plan-only` seguida dela, continua sendo uma só e não há quinta pergunta. A regra de `authorizeExternal` ganha a terceira fonte de R10: item da lista de `preflight --authorize-external` que a pessoa nomeou na resposta à pergunta (4). Um "sim" genérico não autoriza nada nessa lista; a pessoa nomeia cada item pelos nomes da pergunta (entregável e número da tarefa ou critério quando os títulos se repetem); a pergunta diz que um "sim" sozinho não libera nada da lista; o skill copia o item exato, com `@fingerprint`, sem pedir que ela o digite; item não nomeado fica retido; nunca a forma nua; nem agente nem delegado responde.
 - `SKILL.md:59` (passo 6, item 1): o fluxo recomendado com efeito externo (`plan-only`, a lista, uma resposta da pessoa item a item, `run` com os itens aprovados, com preflight novo pelo passo 4) e o comando, como um único comando de Bash (`node <dir>/scripts/preflight.mjs <roadmap-folder> --authorize-external '<current JSON list>' --deliverable <E>[,<E>...] --ref <target>`, com `--branch-prefix` quando a execução usou `branchPrefix`). Não acrescentar item no fim do passo 6, onde o E113 acrescenta o dele.
-- `operator.md`, seção "Authorizing external effects" (`operator.md:46-56`): subseção `###` no fim da seção com o mesmo fluxo, os campos da saída, o aviso do plano lido da árvore de trabalho, a leitura de `stops`, e as frases de que a lista não autoriza nada e a resposta é da pessoa (DEC-019). A frase do item 4 sobre de onde `authorizeExternal` cresce ganha a mesma terceira fonte. A seção "Diagnosing a stop" do E113 não é tocada.
+- `operator.md`, seção "Authorizing external effects" (`operator.md:46-56`): subseção `###` no fim da seção com o mesmo fluxo, os campos da saída, o aviso do plano lido da árvore de trabalho, a leitura de `stops`, e as frases de que a lista não autoriza nada e a resposta é da pessoa (DEC-019); o `run` seguinte leva `mode: "run"`, os entregáveis do `plan-only` e a lista atual mais os itens nomeados, e nada é lançado quando nenhum foi nomeado; tarefa já commitada aparece na lista e nomeá-la aceita os commits como estão. `config.md` ganha `environment` na lista de campos e a opção `--authorize-external`. A frase do item 4 sobre de onde `authorizeExternal` cresce ganha a mesma terceira fonte. A seção "Diagnosing a stop" do E113 não é tocada.
 - AC3 (R9): nenhuma recomendação sobre o retrato do git. O revisor delegado confere o estado do E105 no `state.md` na revisão do card, como a spec descreve.
 - `workflow/docs.test.mjs` não precisa de ajuste pela lista de campos impressos; ele só ganha os casos das duas frases.
 
@@ -108,7 +108,7 @@ Se o E113 já estiver integrado no alvo, sincronizar a branch antes de editar e 
 
 Sem mudança no repositório. Executa a sessão orquestradora, não o workflow: um subagente lançado pela ferramenta Agent, só de leitura, sem `claude -p`, sem a CLI agy e sem a ferramenta Workflow. Ele substitui o resultado do Workflow por uma saída simulada escrita na pasta descartável. Como entrada, usa um plano com `external: true` (`docs/plans/pos-2-10-4-E105/plan.md`, ou o repositório temporário da tarefa 2). A resposta da pessoa é simulada em dois casos, um "sim" seco e uma resposta que nomeia um item; nenhum agente responde como a pessoa fora desse teste.
 
-Seguindo `.claude/rules/skills.md`, o subagente segue o `SKILL.md` alterado ao pé da letra, a partir de um pedido de `plan-only` seguido da lista, sem executar efeito; o resultado e cada ambiguidade vão para a pasta descartável fora do repositório. Depois, uma revisão adversarial só de leitura desse resultado confere em particular: nenhum item entra em `authorizeExternal` sem a pessoa nomeá-lo, um "sim" genérico não autoriza, não há quinta pergunta e não há vetor pronto para colar. Defeito achado volta para a tarefa 4.
+Seguindo `.claude/rules/skills.md`, o subagente segue o `SKILL.md` alterado ao pé da letra, a partir de um pedido de `plan-only` seguido da lista, sem executar efeito; o resultado e cada ambiguidade vão para a pasta descartável fora do repositório. Depois, uma revisão adversarial só de leitura desse resultado confere em particular: nenhum item entra em `authorizeExternal` sem a pessoa nomeá-lo, um "sim" genérico não autoriza, não há quinta pergunta e não há vetor pronto para colar. Defeito achado volta para a tarefa 4. A lista sobre o roadmap real não é verificação: sem `release.config.json` a configuração derivada tem todos os gates restritos e a CLI sai 1, como sairia o preflight de um run; a evidência é o teste da CLI no repositório temporário e este teste de comportamento.
 
 Registrar para o log da integração a consequência de R7: a duração do G1 do N07 fica fora do E112, coberta pelo `durationMs` do `capture.mjs` lido pelo coletor do N01; se o coletor não a ler, vira item de backlog.
 
@@ -290,7 +290,8 @@ Registrar para o log da integração a consequência de R7: a duração do G1 do
         "create": [],
         "modify": [
           "plugins/productivity-tools/skills/roadmap-release/SKILL.md",
-          "plugins/productivity-tools/skills/roadmap-release/references/operator.md"
+          "plugins/productivity-tools/skills/roadmap-release/references/operator.md",
+          "plugins/productivity-tools/skills/roadmap-release/references/config.md"
         ],
         "test": [
           "plugins/productivity-tools/skills/roadmap-release/workflow/docs.test.mjs"
@@ -362,7 +363,7 @@ Registrar para o log da integração a consequência de R7: a duração do G1 do
       },
       "checks": [
         {
-          "cmd": "node plugins/productivity-tools/skills/roadmap-release/scripts/preflight.mjs docs/plans/roadmap-pos-2-10-4 --authorize-external '[]' --deliverable E105",
+          "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs",
           "expect": "exit 0"
         },
         {
