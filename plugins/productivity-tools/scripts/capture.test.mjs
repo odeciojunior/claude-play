@@ -1447,6 +1447,68 @@ test('E96 C6: links inside .pt-review, or as its .gitignore, are never followed 
   });
 });
 
+test('E101: sweep não segue nem apaga link de pasta dentro de pt-evidence (--older-than e --task-prefix)', () => {
+  for (const mode of [['--older-than', '1'], ['--task-prefix', 'E41-']]) {
+    withRepo((repo) => {
+      const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'capture-outside-'));
+      try {
+        const old = putOld(outside, 'keep.txt', 'x', 20);
+        const root = path.join(repo, '.git', 'pt-evidence');
+        fs.mkdirSync(root, { recursive: true });
+        const link = path.join(root, 'E41-T1');
+        fs.symlinkSync(outside, link, 'junction');
+        const r = runCli(['prune', ...mode, '--cwd', fwd(repo)]);
+        assert.equal(r.code, 0, r.stderr + r.stdout);
+        const o = JSON.parse(r.stdout);
+        assert.equal(fs.existsSync(old), true, mode[0]);
+        assert.equal(fs.lstatSync(link).isSymbolicLink(), true, mode[0]);
+        assert.deepEqual(o.removed, [], mode[0]);
+        assert.deepEqual(o.swept ?? [], [], mode[0]);
+      } finally {
+        fs.rmSync(outside, { recursive: true, force: true });
+      }
+    });
+  }
+});
+
+for (const at of [['.git', 'pt-evidence', 'review'], ['.pt-review']]) {
+  test(`E101: prune --task-prefix não segue ${at.join('/')} quando é um link de pasta`, () => {
+    withRepo((repo) => {
+      const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'capture-outside-'));
+      try {
+        const file = put(outside, 'E41-T1.diff');
+        const link = path.join(repo, ...at);
+        fs.mkdirSync(path.dirname(link), { recursive: true });
+        fs.symlinkSync(outside, link, 'junction');
+        const r = runCli(['prune', '--task-prefix', 'E41-', '--cwd', fwd(repo)]);
+        assert.equal(r.code, 0, r.stderr + r.stdout);
+        const o = JSON.parse(r.stdout);
+        assert.equal(fs.existsSync(file), true);
+        assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
+        assert.deepEqual(o.removedReview, []);
+        assert.deepEqual(o.removed, []);
+        assert.deepEqual(o.swept, []);
+      } finally {
+        fs.rmSync(outside, { recursive: true, force: true });
+      }
+    });
+  });
+}
+
+test('E101: pt-evidence que é um link continua varrido pela raiz', () => {
+  withRepo((repo) => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'capture-outside-'));
+    try {
+      const old = putOld(outside, 'E41-T1/old.txt', 'x', 20);
+      fs.symlinkSync(outside, path.join(repo, '.git', 'pt-evidence'), 'junction');
+      assert.deepEqual(olderThanOne(repo).o.removed, ['E41-T1/old.txt']);
+      assert.equal(fs.existsSync(old), false);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
 test('E96: prune --older-than without a work tree (cwd inside .git) changes nothing in .pt-review', () => {
   withRepo((repo) => {
     const tree = path.join(repo, '.pt-review');

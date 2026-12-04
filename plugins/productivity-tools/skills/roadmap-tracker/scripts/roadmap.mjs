@@ -1329,9 +1329,21 @@ const COMMANDS = {
     let dup;
     if (act === undefined) dup = mine.find(sameText);
     else {
-      // Rows older than the deliverable's first marked row were written without --act: the same text is the same ruling. They stay unmarked, so every other one is still found.
-      const first = mine.findIndex((r) => /\[[A-Za-z0-9_.-]+\]$/.test(stripScope(r.cells[3])));
-      dup = mine.find((r) => stripScope(r.cells[3]) === base + marker) || mine.slice(0, first < 0 ? mine.length : first).find(sameText);
+      // An unmarked row, in any position, is the same ruling when the text is the same, or when it is a cut one (<body> [...] <source>)
+      // with the same suffix whose body starts with the new body (40+ characters) up to a word boundary. It stays unmarked.
+      const unmarked = mine.filter((r) => !/\[[A-Za-z0-9_.-]+\]$/.test(stripScope(r.cells[3])));
+      const cut = (s) => {
+        const t = withPeriod(stripScope(s));
+        const at = t.lastIndexOf(' [...] ');
+        return at < 0 ? null : { body: t.slice(0, at), suffix: t.slice(at) };
+      };
+      const fresh = cut(base);
+      const sameCut = (r) => {
+        const old = cut(r.cells[3]);
+        return old !== null && old.suffix === fresh.suffix && `${old.body} `.startsWith(`${fresh.body} `);
+      };
+      dup = mine.find((r) => stripScope(r.cells[3]) === base + marker) || unmarked.find(sameText)
+        || (fresh && fresh.body.length >= 40 ? unmarked.find(sameCut) : undefined);
     }
     if (dup) {
       ctx.result = { id: dup.cells[0], existing: true };
