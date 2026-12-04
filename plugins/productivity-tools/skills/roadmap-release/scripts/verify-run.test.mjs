@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, realpathSync, readFileSync, utimesSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { tmpdir, homedir } from 'node:os';
+import { join, dirname, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync, spawn } from 'node:child_process';
 import { canon, fnv1a } from '../../../lib/plan-digest.mjs';
@@ -1139,4 +1139,243 @@ test('E41 T8: an invalid slice exits 2, an out-of-range slice names the slice co
   assert.equal('slice' in plain.json, false);
   assert.ok(outDigest(plain.json));
   assert.deepEqual(Object.keys(plain.json).slice(0, 4), ['tool', 'mode', 'nonce', 'exits']);
+});
+
+// ---- E113: explain, over synthetic transcript trees ----
+
+const SID = '00000000-0000-4000-8000-000000000001';
+const SID2 = '00000000-0000-4000-8000-000000000002';
+const at = (hms) => `2026-01-15T${hms}.000Z`;
+const jsonl = (lines) => lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\r\n') + '\r\n';
+const put = (file, text) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
+
+function tree(fn) {
+  const tmp = mkdtempSync(join(tmpdir(), 'vx-'));
+  try {
+    const root = join(tmp, 'cfg', 'projects');
+    const cwd = join(tmp, 'work', 'zebraquux-repo');
+    const project = resolve(cwd).replace(/[^A-Za-z0-9]/g, '-');
+    mkdirSync(root, { recursive: true });
+    return fn({ tmp, root, cwd, project, dir: join(root, project) });
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+// CLAUDE_CONFIG_DIR is never inherited: no test may read the transcripts of this machine.
+function explain(x, args = ['--root', x.root, '--cwd', x.cwd]) {
+  const env = { ...process.env };
+  delete env.CLAUDE_CONFIG_DIR;
+  env.CLAUDE_CONFIG_DIR = join(x.tmp, 'cfg');
+  const r = spawnSync(process.execPath, [SCRIPT, 'explain', ...args], { encoding: 'utf8', env });
+  let json = null;
+  try { json = JSON.parse(r.stdout); } catch { /* not JSON */ }
+  return { exit: r.status, stdout: r.stdout, json };
+}
+const explained = (x, args) => {
+  const r = explain(x, args);
+  assert.equal(r.exit, 0, r.stdout);
+  assert.equal(r.json.tool, 'verify-run');
+  assert.equal(r.json.mode, 'explain');
+  assert.ok(outDigest(r.json), r.stdout);
+  return r;
+};
+
+// Every kind of text the cleaner has to remove, and the exact form that must be left.
+const planted = (x, tag) => [tag, x.cwd, basename(x.cwd), x.project, homedir(), '/etc/fab/x', '~/fab/y',
+  ['C:', 'fab', 'z'].join(String.fromCharCode(92)), 'D:/fab/w', String.fromCharCode(92, 92) + 'srv' + String.fromCharCode(92) + 'share', 'end'].join(' ');
+const cleaned = (tag) => [tag, ...Array(9).fill('<redacted>'), 'end'].join(' ');
+const NOTHING_PRIVATE = /SECRET|zebraquux|fab\/|srv|share/;
+
+const asks = (hms, id, name, input, usage = { output_tokens: 1 }) => ({ type: 'assistant', timestamp: at(hms), message: { id: `msg_${id}`, model: 'claude-sonnet-4-5', usage, content: [{ type: 'tool_use', id, name, input }] } });
+const answer = (hms, id, toolUseResult) => ({ type: 'user', timestamp: at(hms), message: { content: [{ type: 'tool_result', tool_use_id: id, content: '[fab] SECRETOUTPUT' }] }, toolUseResult });
+const says = (hms, id) => ({ type: 'assistant', timestamp: at(hms), message: { id, model: 'claude-sonnet-4-5', usage: { output_tokens: 1 }, content: [{ type: 'text', text: '[fab] SECRETSAID' }] } });
+const prompted = (hms, x) => ({ type: 'user', timestamp: at(hms), cwd: x.cwd, gitBranch: 'SECRETBRANCH', message: { content: '[fab] SECRETPROMPT' } });
+const launch = (hms, id, runId, workflowName) => [asks(hms, id, 'Workflow', { name: 'fab' }), answer(hms, id, { status: 'async_launched', runId, workflowName })];
+const ends = (hms, id, status, result) => ({ type: 'user', timestamp: at(hms), message: { content: `<task-notification>\n<tool-use-id>${id}</tool-use-id>\n<status>${status}</status>\n${result === undefined ? '' : `<result>${result}</result>\n`}</task-notification>` } });
+const timedOut = (hms, id, description, ms) => [asks(hms, id, 'Bash', { command: '[fab] SECRETCOMMAND', description, timeout: ms }), answer(hms, id, { timedOutAfterMs: ms })];
+
+function agent(dir, id, lines, meta) {
+  put(join(dir, `agent-${id}.jsonl`), jsonl(lines));
+  if (meta) put(join(dir, `agent-${id}.meta.json`), JSON.stringify(meta));
+}
+const runDirOf = (x, runId, sid = SID) => join(x.dir, sid, 'subagents', 'workflows', runId);
+const started = (agentId, label, phase) => ({ type: 'started', agentId, key: 'k', label, phase });
+const finished = (agentId) => ({ type: 'result', agentId, result: { note: '[fab] SECRETRESULT' } });
+
+// A stopped run: a1 (5 min) and a2 (20 min) finished, a3 (10 min) left open; a newer session that only ran Bash.
+function stopped(x, { end, workflowName = 'fab-release' } = {}) {
+  const result = JSON.stringify({
+    status: planted(x, 'status'),
+    results: [{ id: 'E1', failKind: planted(x, 'failkind') }, { id: 'E2' }],
+    operatorActions: [{ kind: 'gate', deliverable: planted(x, 'deliv'), what: '[fab] SECRETWHAT' }],
+    error: `${planted(x, 'err')} ${'y'.repeat(400)}`,
+  });
+  put(join(x.dir, `${SID}.jsonl`), jsonl([
+    prompted('09:00:00', x),
+    ...timedOut('09:50:00', 'tuBefore', '[fab] main before', 500),
+    asks('09:55:00', 'tuAgent', 'Agent', { prompt: '[fab] SECRETPROMPT' }),
+    ...launch('10:00:00', 'tuRun', 'wf_fab01', workflowName),
+    '{"type":"user","message":',
+    ...timedOut('10:10:00', 'tuMain', '[fab] main slow', 1000),
+    ...(end === null ? [] : [end ?? ends('10:30:00', 'tuRun', 'completed', result)]),
+  ]));
+  const run = runDirOf(x, 'wf_fab01');
+  agent(run, 'a1', [prompted('10:01:00', x), says('10:02:00', 'm1'), says('10:06:00', 'm2')], { description: `${'x'.repeat(100)} ${x.cwd} tail`, agentType: 'fab-implementer' });
+  agent(run, 'a2', [prompted('10:02:00', x), ...timedOut('10:03:00', 'tuA2', planted(x, 'bash'), 2000), '{broken', says('10:22:00', 'm3')], { description: planted(x, 'desc'), agentType: planted(x, 'type') });
+  agent(run, 'a3', [prompted('10:05:00', x), says('10:15:00', 'm4')]);
+  put(join(run, 'journal.jsonl'), jsonl([
+    started('a1', 'fab-one', 'Plan'), started('a2', 'fab-two', 'Implement'), finished('a1'), '{"type":"started",', finished('a2'),
+    started('a3', planted(x, 'label'), planted(x, 'phase')),
+  ]));
+  put(join(x.dir, `${SID2}.jsonl`), jsonl([...timedOut('12:00:00', 'tuClean', '[fab] clean session', 1)]));
+}
+
+const LONG_DESCRIPTION = `${'x'.repeat(100)} <redacted> tail`;
+const longestOf = (x) => [
+  { label: cleaned('desc'), agentType: cleaned('type'), minutes: 20, requests: 2 },
+  { label: cleaned('label'), agentType: null, minutes: 10, requests: 1 },
+  { label: LONG_DESCRIPTION, agentType: 'fab-implementer', minutes: 5, requests: 2 },
+];
+
+test('E113 AC1: explain summarizes the run, phase, cause, open and longest agents and timeouts of a stopped run', () => {
+  tree((x) => {
+    stopped(x, { workflowName: planted(x, 'wfname') });
+    const r = explained(x);
+    assert.deepEqual(Object.keys(r.json), ['tool', 'mode', 'run', 'phase', 'cause', 'open', 'longest', 'timeouts', 'digest']);
+    assert.deepEqual(r.json.run, { id: 'wf_fab01', workflow: cleaned('wfname'), launchedAt: at('10:00:00'), endedAt: at('10:30:00'), minutes: 30, agents: 3 });
+    assert.deepEqual(r.json.phase, { phase: cleaned('phase'), label: cleaned('label') });
+    assert.deepEqual(r.json.cause, {
+      kind: 'result',
+      status: cleaned('status'),
+      failKinds: [{ id: 'E1', failKind: cleaned('failkind') }],
+      actions: [{ kind: 'gate', deliverable: cleaned('deliv') }],
+      error: `${cleaned('err')} ${'y'.repeat(400)}`.slice(0, 300),
+    });
+    assert.deepEqual(r.json.open, [cleaned('label')]);
+    assert.deepEqual(r.json.longest, longestOf(x));
+    assert.deepEqual(r.json.timeouts, [
+      { agent: 'main', description: '[fab] main slow', timeoutMs: 1000, afterMs: 1000 },
+      { agent: cleaned('desc'), description: cleaned('bash'), timeoutMs: 2000, afterMs: 2000 },
+    ]);
+    assert.doesNotMatch(r.stdout, NOTHING_PRIVATE);
+    for (const secret of [x.cwd, x.project, homedir(), x.tmp]) {
+      assert.equal(r.stdout.includes(JSON.stringify(secret).slice(1, -1)), false, secret);
+    }
+  });
+});
+
+test('E113: explain without a notification reports no-end, the open agents and the last time of the agents', () => {
+  tree((x) => {
+    stopped(x, { end: null });
+    const r = explained(x);
+    assert.deepEqual(r.json.cause, { kind: 'no-end', status: null });
+    assert.deepEqual(r.json.open, [cleaned('label')]);
+    assert.equal(r.json.run.endedAt, at('10:22:00'));
+    assert.equal(r.json.run.minutes, 22);
+    assert.equal(r.json.run.workflow, 'fab-release');
+    assert.deepEqual(r.json.timeouts.map((t) => t.agent), ['main', cleaned('desc')]);
+    assert.doesNotMatch(r.stdout, NOTHING_PRIVATE);
+  });
+});
+
+test('E113: explain with a result that is not JSON reports ended with the cleaned status', () => {
+  tree((x) => {
+    stopped(x, { end: ends('10:30:00', 'tuRun', planted(x, 'ended'), '[fab] SECRETBROKEN {') });
+    const r = explained(x);
+    assert.deepEqual(r.json.cause, { kind: 'ended', status: cleaned('ended') });
+    assert.equal(r.json.run.endedAt, at('10:30:00'));
+    assert.doesNotMatch(r.stdout, NOTHING_PRIVATE);
+  });
+});
+
+test('E113: explain picks the latest run, honors --run and --session, and finds a --session without the derived folder', () => {
+  tree((x) => {
+    stopped(x);
+    // an older session with two runs of its own
+    put(join(x.dir, '00000000-0000-4000-8000-000000000003.jsonl'), jsonl([
+      ...launch('08:00:00', 'tuOld', 'wf_fabold', 'fab-old'),
+      ...launch('08:30:00', 'tuNew', 'wf_fabnew', 'fab-new'),
+    ]));
+    const sid3 = '00000000-0000-4000-8000-000000000003';
+    assert.equal(explained(x).json.run.id, 'wf_fab01');
+    const bySession = explained(x, ['--root', x.root, '--cwd', x.cwd, '--session', sid3]);
+    assert.equal(bySession.json.run.id, 'wf_fabnew');
+    assert.deepEqual(bySession.json.run, { id: 'wf_fabnew', workflow: 'fab-new', launchedAt: at('08:30:00'), endedAt: null, minutes: null, agents: 0 });
+    assert.deepEqual(bySession.json.phase, { phase: null, label: null });
+    assert.equal(explained(x, ['--root', x.root, '--cwd', x.cwd, '--session', sid3, '--run', 'wf_fabold']).json.run.id, 'wf_fabold');
+    assert.equal(explained(x, ['--root', x.root, '--cwd', x.cwd, '--run', 'wf_fabold']).json.run.id, 'wf_fabold');
+    const elsewhere = join(x.tmp, 'work', 'other-place');
+    assert.equal(explained(x, ['--root', x.root, '--cwd', elsewhere, '--session', SID]).json.run.id, 'wf_fab01');
+  });
+});
+
+test('E113: explain reads $CLAUDE_CONFIG_DIR/projects by default', () => {
+  tree((x) => {
+    stopped(x);
+    assert.equal(explained(x, ['--cwd', x.cwd]).json.run.id, 'wf_fab01');
+  });
+});
+
+test('E113: explain refuses with exit 2 and a fixed text without paths', () => {
+  tree((x) => {
+    const refused = (args) => {
+      const r = explain(x, args);
+      assert.equal(r.exit, 2, r.stdout);
+      assert.deepEqual(Object.keys(r.json), ['tool', 'mode', 'error']);
+      assert.equal(r.json.mode, 'explain');
+      assert.ok(r.json.error);
+      assert.doesNotMatch(r.stdout, /zebraquux|vx-|wf_fabmissing/);
+    };
+    const base = ['--root', x.root, '--cwd', x.cwd];
+    refused(base); // no project folder
+    put(join(x.dir, `${SID}.jsonl`), jsonl([...timedOut('12:00:00', 'tuClean', '[fab] only bash', 1)]));
+    refused(base); // no session with a run or a subagent
+    stopped(x);
+    refused([...base, '--session', '00000000-0000-4000-8000-000000000009']);
+    refused([...base, '--run', 'wf_fabmissing']);
+    refused([...base, '--session', SID, '--run', 'wf_fabmissing']);
+    refused([...base, '--nope', x.cwd]);
+    refused([...base, x.cwd]);
+    refused([...base, '--session']);
+    refused(['--root', '--cwd', x.cwd]);
+    put(join(x.root, 'fab-twin', `${SID}.jsonl`), '');
+    refused([...base, '--session', SID]); // the same session in two folders
+    mkdirSync(join(runDirOf(x, 'wf_fab01'), 'agent-a9.jsonl')); // a folder where a transcript is expected
+    refused(base);
+  });
+});
+
+test('E113: explain caps its lists and keeps the line under 8000 characters, cutting timeouts from the end', () => {
+  tree((x) => {
+    const long = (c) => c.repeat(300);
+    const ids = Array.from({ length: 15 }, (_, i) => i);
+    const result = JSON.stringify({
+      status: 'needs-operator',
+      results: ids.map((i) => ({ id: `E${i}`, failKind: long('f') })),
+      operatorActions: ids.map(() => ({ kind: 'gate', deliverable: long('d') })),
+    });
+    put(join(x.dir, `${SID}.jsonl`), jsonl([...launch('10:00:00', 'tuRun', 'wf_fabbig', long('w')), ends('11:00:00', 'tuRun', 'completed', result)]));
+    const run = runDirOf(x, 'wf_fabbig');
+    for (const i of ids) {
+      const id = `b${String(i).padStart(2, '0')}`;
+      agent(run, id, [
+        ...timedOut('10:01:00', `tu${id}x`, long('t'), 2 * i),
+        ...timedOut('10:02:00', `tu${id}y`, long('t'), 2 * i + 1),
+        says('10:30:00', `m${id}`),
+      ]);
+    }
+    put(join(run, 'journal.jsonl'), jsonl(ids.map((i) => started(`b${String(i).padStart(2, '0')}`, long('l'), long('p')))));
+    const r = explained(x);
+    assert.ok(r.stdout.length < 8000, String(r.stdout.length));
+    assert.equal(r.json.run.agents, 15);
+    assert.equal(r.json.run.workflow, 'w'.repeat(120));
+    assert.equal(r.json.longest.length, 5);
+    assert.equal(r.json.open.length, 10);
+    assert.equal(r.json.cause.failKinds.length, 10);
+    assert.equal(r.json.cause.actions.length, 10);
+    const kept = r.json.timeouts.map((t) => t.afterMs);
+    assert.ok(kept.length > 0 && kept.length < 20, String(kept.length));
+    assert.deepEqual(kept, kept.map((_, i) => i));
+  });
 });
