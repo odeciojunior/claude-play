@@ -1,13 +1,13 @@
 # Diagnóstico de execução do `release/pos-2.7.0` e recomendações para o `productivity-tools`
 
 - **Data de referência:** `2026-11-29` (coleta em `2026-11-29T22:12–22:20-03:00` / `2026-11-30T01:12–01:20Z`; revisão de confirmação em `2026-11-30T01:30Z`, sem novos commits)
-- **Modo de inspeção:** estritamente somente leitura (`git --no-optional-locks` e leitura direta de disco) em `D:/projects/claude-play` e `D:/projects/claude-play-wt/*`, sem alterações em `plugins/**`, `docs/plans/**`, `tools/**` ou worktrees ativos.
+- **Modo de inspeção:** estritamente somente leitura (`git --no-optional-locks` e leitura direta de disco) em `<repo>` e `<wtRoot>/*`, sem alterações em `plugins/**`, `docs/plans/**`, `tools/**` ou worktrees ativos.
 - **HEADs observados:**
-  - `D:/projects/claude-play` (`main`): `bd516a1` (`bd516a1a9116824d76b551da742df45798777244`, `2026-11-29T09:07:52-03:00`, limpo)
-  - `D:/projects/claude-play-wt/pos-2-7-0` (`release/pos-2.7.0`): `8a23917` (`8a23917827f25ee52bfd96bd2fbd7aa9c967a084`, `2026-11-29T21:16:21-03:00`, **91 commits** à frente de `main`, limpo)
-  - `D:/projects/claude-play-wt/E63` (`e/pos-2.7.0-E63`): `f228ac0` (`f228ac00e038fd8dde656c03f59c214a377a88ac`, `2026-11-29T22:12:20-03:00`, **12 commits** à frente de `8a23917`, 8/9 tarefas commitadas, limpo) na captura inicial; na checagem de confirmação (`22:19-03:00`, mantida às `22:30-03:00`), avançou para `f243b60` (`f243b606f181f8607e44f499f5d59b4166c0d624`, `2026-11-29T22:15:43-03:00`, **14 commits** à frente de `8a23917`, 9/9 tarefas commitadas com `94a9ffa` + sync `f243b60`, limpo, ainda sem merge)
-  - `D:/projects/claude-play-wt/_tmp`: diretório vazio; nenhum outro worktree `E*` em disco.
-- **Artefatos e decisões regentes:** Estratégia `v1.3` (`D:/projects/claude-play-wt/pos-2-7-0/docs/plans/2026-11-29-roadmap-pos-2-7-0.md`, 479 linhas), pasta `docs/plans/roadmap-pos-2-7-0/` e `DEC-001` a `DEC-020` (19 vigentes; `DEC-003` substituída pela `DEC-009`), comparados ao histórico `pos-2-6-0` (`fb371ab..fb25469`) e às medições em `tools/measure/`.
+  - `<repo>` (`main`): `bd516a1` (`bd516a1a9116824d76b551da742df45798777244`, `2026-11-29T09:07:52-03:00`, limpo)
+  - `<wtRoot>/pos-2-7-0` (`release/pos-2.7.0`): `8a23917` (`8a23917827f25ee52bfd96bd2fbd7aa9c967a084`, `2026-11-29T21:16:21-03:00`, **91 commits** à frente de `main`, limpo)
+  - `<wtRoot>/E63` (`e/pos-2.7.0-E63`): `f228ac0` (`f228ac00e038fd8dde656c03f59c214a377a88ac`, `2026-11-29T22:12:20-03:00`, **12 commits** à frente de `8a23917`, 8/9 tarefas commitadas, limpo) na captura inicial; na checagem de confirmação (`22:19-03:00`, mantida às `22:30-03:00`), avançou para `f243b60` (`f243b606f181f8607e44f499f5d59b4166c0d624`, `2026-11-29T22:15:43-03:00`, **14 commits** à frente de `8a23917`, 9/9 tarefas commitadas com `94a9ffa` + sync `f243b60`, limpo, ainda sem merge)
+  - `<wtRoot>/_tmp`: diretório vazio; nenhum outro worktree `E*` em disco.
+- **Artefatos e decisões regentes:** Estratégia `v1.3` (`<wtRoot>/pos-2-7-0/docs/plans/2026-11-29-roadmap-pos-2-7-0.md`, 479 linhas), pasta `docs/plans/roadmap-pos-2-7-0/` e `DEC-001` a `DEC-020` (19 vigentes; `DEC-003` substituída pela `DEC-009`), comparados ao histórico `pos-2-6-0` (`fb371ab..fb25469`) e às medições em `tools/measure/`.
 
 ---
 
@@ -29,11 +29,11 @@
 
 | Diretório / Worktree | Branch | `HEAD` (curto / completo) | Timestamp `HEAD` | Assunto do `HEAD` | Merge-base vs. `main` | Árvore de trabalho |
 |---|---|---|---|---|---|---|
-| `D:/projects/claude-play` | `main` | `bd516a1` (`bd516a1a9116824d76b551da742df45798777244`) | `2026-11-29T09:07:52-03:00` | `docs(roadmap): remove branches integrados de inflight` | `bd516a1a...` | Limpa |
-| `D:/projects/claude-play-wt/pos-2-7-0` | `release/pos-2.7.0` | `8a23917` (`8a23917827f25ee52bfd96bd2fbd7aa9c967a084`) | `2026-11-29T21:16:21-03:00` | `docs(roadmap): DEC-020 diff de passo noCommit no revisor final agy` | `bd516a1a...` (**+91 commits**) | Limpa |
-| `D:/projects/claude-play-wt/E63` *(captura inicial)* | `e/pos-2.7.0-E63` | `f228ac0` (`f228ac00e038fd8dde656c03f59c214a377a88ac`) | `2026-11-29T22:12:20-03:00` | `fix(productivity-tools): E63 authorize-external agy só cita commits que existem` | `bd516a1a...` (**+12** sobre `8a23917`) | Limpa |
-| `D:/projects/claude-play-wt/E63` *(confirmação)* | `e/pos-2.7.0-E63` | `f243b60` (`f243b606f181f8607e44f499f5d59b4166c0d624`) | `2026-11-29T22:15:43-03:00` | `merge: release/pos-2.7.0 em e/pos-2.7.0-E63` *(após T9 `94a9ffa` às `22:15:36`)* | `bd516a1a...` (**+14** sobre `8a23917`) | Limpa |
-| `D:/projects/claude-play-wt/_tmp` | — | — | `2026-11-17 16:51:45` | — | — | Diretório vazio |
+| `<repo>` | `main` | `bd516a1` (`bd516a1a9116824d76b551da742df45798777244`) | `2026-11-29T09:07:52-03:00` | `docs(roadmap): remove branches integrados de inflight` | `bd516a1a...` | Limpa |
+| `<wtRoot>/pos-2-7-0` | `release/pos-2.7.0` | `8a23917` (`8a23917827f25ee52bfd96bd2fbd7aa9c967a084`) | `2026-11-29T21:16:21-03:00` | `docs(roadmap): DEC-020 diff de passo noCommit no revisor final agy` | `bd516a1a...` (**+91 commits**) | Limpa |
+| `<wtRoot>/E63` *(captura inicial)* | `e/pos-2.7.0-E63` | `f228ac0` (`f228ac00e038fd8dde656c03f59c214a377a88ac`) | `2026-11-29T22:12:20-03:00` | `fix(productivity-tools): E63 authorize-external agy só cita commits que existem` | `bd516a1a...` (**+12** sobre `8a23917`) | Limpa |
+| `<wtRoot>/E63` *(confirmação)* | `e/pos-2.7.0-E63` | `f243b60` (`f243b606f181f8607e44f499f5d59b4166c0d624`) | `2026-11-29T22:15:43-03:00` | `merge: release/pos-2.7.0 em e/pos-2.7.0-E63` *(após T9 `94a9ffa` às `22:15:36`)* | `bd516a1a...` (**+14** sobre `8a23917`) | Limpa |
+| `<wtRoot>/_tmp` | — | — | `2026-11-17 16:51:45` | — | — | Diretório vazio |
 
 Os worktrees de `E55–E62` e `E68` já haviam sido removidos após o respectivo merge em `release/pos-2.7.0` (`log.md:9,16,23,30,36,41,45,48,53`).
 
@@ -238,7 +238,7 @@ Até o início do `E63` (`b3b6d6f`), `state.md:30-46` acumulou **17 pendências 
 
 ## 5. Cobertura e Ressalvas
 
-- **Somente leitura estrita:** nenhuma suíte de testes (`G1`), `lint-plugin.mjs` ou `check-roadmap.mjs` foi executada dentro de `D:/projects/claude-play-wt/*` para não criar locks ou arquivos temporários; as contagens de `G1–G6` do `pos-2-7-0` provêm dos registros commitados em `log.md` e `2026-11-29-roadmap-pos-2-7-0.md` e da inspeção direta dos commits e diffs.
+- **Somente leitura estrita:** nenhuma suíte de testes (`G1`), `lint-plugin.mjs` ou `check-roadmap.mjs` foi executada dentro de `<wtRoot>/*` para não criar locks ou arquivos temporários; as contagens de `G1–G6` do `pos-2-7-0` provêm dos registros commitados em `log.md` e `2026-11-29-roadmap-pos-2-7-0.md` e da inspeção direta dos commits e diffs.
 - **Avanço simultâneo do `E63`:** o branch `e/pos-2.7.0-E63` encontrava-se ativo em sessão paralela durante a inspeção inicial (`f228ac0` às `22:12:20` com 8/9 tarefas; avançou para `f243b60` às `22:15:43` com a T9 `94a9ffa` e sync de `release/pos-2.7.0`, mantido em `f243b60` na checagem de `22:30-03:00`, ainda sem revisão final nem merge). Os entregáveis `E64–E67, E69` permanecem `nao-iniciado`.
 - **Ausência de telemetria de custo ao vivo no `pos-2-7-0`:** diferentemente das execuções isoladas em `tools/measure/` (`E11, E15, E17, E30, E35, E53`), as sessões interativas de `pos-2-7-0` não possuem extração de US$ por entregável (incluindo o custo da sessão orquestradora `opus` da `DEC-018` e a parcela de tempo da dupla execução de `G1` + `G3/G4/G6` da `DEC-016`), nem `session-metrics.mjs` grava `duration_ms` ou contagem de ferramentas não-`Agent`, razão pela qual as comparações de tempo no `pos-2-7-0` utilizam timestamps de commit (`%cI`) e os números de tokens/US$ vêm da linha de base `tools/measure/`.
 
@@ -246,30 +246,30 @@ Até o início do `E63` (`b3b6d6f`), `state.md:30-46` acumulou **17 pendências 
 
 ## 6. Fontes e Comandos de Verificação
 
-### Arquivos inspecionados (caminhos absolutos)
-- `D:/projects/claude-play-wt/pos-2-7-0/docs/plans/2026-11-29-roadmap-pos-2-7-0.md` (linhas `1-70`, `425-479`)
-- `D:/projects/claude-play-wt/pos-2-7-0/docs/plans/roadmap-pos-2-7-0/{state.md,decisions.md,log.md,roadmap.config.json,requirements.md,sources.md,critical-path.md}`
-- `D:/projects/claude-play-wt/pos-2-7-0/docs/plans/pos-2-7-0-E{55..62,68}/{spec,plan}.md` e `D:/projects/claude-play-wt/E63/docs/plans/pos-2-7-0-E63/{spec,plan}.md`
-- `D:/projects/claude-play/plugins/productivity-tools/skills/roadmap-release/SKILL.md` (`:1-65`)
-- `D:/projects/claude-play-wt/pos-2-7-0/plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js` (`:52-1607`, `:475-500`, `:2970-3140`)
-- `D:/projects/claude-play-wt/E63/plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release-agy.py` (`_pure_block`)
-- `D:/projects/claude-play/plugins/productivity-tools/scripts/embed.mjs` (`:1-45`) e `lib/routing.mjs` (`:30-53`)
-- `D:/projects/claude-play/plugins/productivity-tools/skills/roadmap-release/workflow/{size.test.mjs,discovery-slices.test.mjs}`
-- `D:/projects/claude-play/plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator.js` (`:1600-1740`) e `lib/progress-state.mjs` (`:135-170`)
-- `D:/projects/claude-play/docs/plans/roadmap-pos-2-6-0/{state.md,decisions.md,log.md,measurements.md}`, `docs/plans/pos-2-6-0-E*/{spec.md,plan.md,progress.json}` e `docs/plans/roadmap-evolucao-skills/measurements.md` (`:135-155`)
-- `D:/projects/claude-play/docs/reports/{2026-11-20-retrospectiva-evolucao-skills.md,2026-11-26-E53-revisao-final.md,2026-11-28-E53-linha-de-base-parada-retomada.md,2026-11-15-e11-linha-de-base/baseline.json,2026-11-15-e11-linha-de-base/linha-de-base.md,2026-11-24-E35-confirmacao-revisor-opus.md}`
-- `D:/projects/claude-play/tools/measure/session-metrics.mjs` (`:75-130`)
+### Arquivos inspecionados (relativos a `<repo>` e `<wtRoot>`)
+- `<wtRoot>/pos-2-7-0/docs/plans/2026-11-29-roadmap-pos-2-7-0.md` (linhas `1-70`, `425-479`)
+- `<wtRoot>/pos-2-7-0/docs/plans/roadmap-pos-2-7-0/{state.md,decisions.md,log.md,roadmap.config.json,requirements.md,sources.md,critical-path.md}`
+- `<wtRoot>/pos-2-7-0/docs/plans/pos-2-7-0-E{55..62,68}/{spec,plan}.md` e `<wtRoot>/E63/docs/plans/pos-2-7-0-E63/{spec,plan}.md`
+- `<repo>/plugins/productivity-tools/skills/roadmap-release/SKILL.md` (`:1-65`)
+- `<wtRoot>/pos-2-7-0/plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js` (`:52-1607`, `:475-500`, `:2970-3140`)
+- `<wtRoot>/E63/plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release-agy.py` (`_pure_block`)
+- `<repo>/plugins/productivity-tools/scripts/embed.mjs` (`:1-45`) e `lib/routing.mjs` (`:30-53`)
+- `<repo>/plugins/productivity-tools/skills/roadmap-release/workflow/{size.test.mjs,discovery-slices.test.mjs}`
+- `<repo>/plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator.js` (`:1600-1740`) e `lib/progress-state.mjs` (`:135-170`)
+- `<repo>/docs/plans/roadmap-pos-2-6-0/{state.md,decisions.md,log.md,measurements.md}`, `docs/plans/pos-2-6-0-E*/{spec.md,plan.md,progress.json}` e `docs/plans/roadmap-evolucao-skills/measurements.md` (`:135-155`)
+- `<repo>/docs/reports/{2026-11-20-retrospectiva-evolucao-skills.md,2026-11-26-E53-revisao-final.md,2026-11-28-E53-linha-de-base-parada-retomada.md,2026-11-15-e11-linha-de-base/baseline.json,2026-11-15-e11-linha-de-base/linha-de-base.md,2026-11-24-E35-confirmacao-revisor-opus.md}`
+- `<repo>/tools/measure/session-metrics.mjs` (`:75-130`)
 
 ### Comandos somente leitura para verificação independente
 ```powershell
-git --no-optional-locks -C D:/projects/claude-play worktree list
-git --no-optional-locks -C D:/projects/claude-play log -1 --format="%H %h %cI %s"
-git --no-optional-locks -C D:/projects/claude-play-wt/pos-2-7-0 log -1 --format="%H %h %cI %s"
-git --no-optional-locks -C D:/projects/claude-play-wt/pos-2-7-0 rev-list --count bd516a1..8a23917
-git --no-optional-locks -C D:/projects/claude-play-wt/pos-2-7-0 diff --shortstat bd516a1..8a23917 -- plugins/ tools/measure/ README.md
-git --no-optional-locks -C D:/projects/claude-play-wt/pos-2-7-0 diff --shortstat 20ce418^1...20ce418^2
-git --no-optional-locks -C D:/projects/claude-play-wt/pos-2-7-0 diff --shortstat be5f03a^1...be5f03a^2
-git --no-optional-locks -C D:/projects/claude-play-wt/E63 log -n 15 --format="%h %cI %P %s" 8a23917..HEAD
-git --no-optional-locks -C D:/projects/claude-play diff --shortstat fb371ab..bb256bc -- plugins/ tools/measure/ README.md
+git --no-optional-locks -C <repo> worktree list
+git --no-optional-locks -C <repo> log -1 --format="%H %h %cI %s"
+git --no-optional-locks -C <wtRoot>/pos-2-7-0 log -1 --format="%H %h %cI %s"
+git --no-optional-locks -C <wtRoot>/pos-2-7-0 rev-list --count bd516a1..8a23917
+git --no-optional-locks -C <wtRoot>/pos-2-7-0 diff --shortstat bd516a1..8a23917 -- plugins/ tools/measure/ README.md
+git --no-optional-locks -C <wtRoot>/pos-2-7-0 diff --shortstat 20ce418^1...20ce418^2
+git --no-optional-locks -C <wtRoot>/pos-2-7-0 diff --shortstat be5f03a^1...be5f03a^2
+git --no-optional-locks -C <wtRoot>/E63 log -n 15 --format="%h %cI %P %s" 8a23917..HEAD
+git --no-optional-locks -C <repo> diff --shortstat fb371ab..bb256bc -- plugins/ tools/measure/ README.md
 ```
 **Condição de invalidação:** qualquer novo commit em `release/pos-2.7.0` após `8a23917`, em `e/pos-2.7.0-E63` após `f243b60`, ou em `main` após `bd516a1` altera contagens de commits, tamanhos ou status de entregáveis aqui registrados.

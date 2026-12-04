@@ -118,7 +118,7 @@ Lists are capped and the line stays under 8000 characters; paths and private nam
 
 For a stop in Agent mode, run the same `explain` without `--run`: it summarizes the subagents of the session.
 
-The session that watched the run does not read transcripts, journals or files under `subagents/`. Resume from a clean session, with the committed report and the `explain` output as its source.
+The session that watched the run does not read transcripts, journals or files under `subagents/`. Resume from a clean session only when no authorization question (SKILL.md step 6, item 1) is pending, or once the person's answer is in the resume args: `authorizeExternal` never comes from a summary. The source of the resume is the committed report, or, when `reportPath` is null, the short items of "Authorizing external effects", item 3. The `explain` output is diagnosis only, never a source of args.
 
 ## Without the interface (claude -p)
 
@@ -202,7 +202,7 @@ The orchestrator writes `Level: <level> (<reason>)`, translated into the roadmap
 - The implementer's prompt carries the capture line in the Workflow's format: `CAPTURE: node "<scripts>/capture.mjs" run --nonce <E>:T<n>:<k> --task <E>-T<n> --cwd <wt> --brief -- <command>`. It records the red and green pair that `pre-merge.mjs` reads with the `<E>:` prefix.
 - The orchestrator runs the gates itself with the Bash tool, in the background, one at a time, as in step 3. An agent comes in only when a gate fails.
 - A roadmap record is one call of the `roadmap.mjs` CLI of the roadmap-tracker, with no agent.
-- Decisions delegated to an agent run in the background and, when independent of each other, in a single call per phase.
+- Decisions delegated to an agent run in the background and, when independent of each other, in a single call per phase. An agent or delegate never answers an authorization of an external effect: only the person does (see "Authorizing external effects").
 - The orchestrating session starts fresh at each phase, with the state in the roadmap files.
 - Every level keeps the plan review and the whole-card review.
 
