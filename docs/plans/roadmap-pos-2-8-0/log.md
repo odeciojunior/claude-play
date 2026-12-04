@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E99 | DEC-067 a DEC-069 recorded depois do segundo parecer do verificador: opus manteve AC3, faixa de duplicata e pendências; fable concordou nos dois primeiros; tokens 110570 e 83728 | `decisions.md` |
 | 2026-12-03 | - | DEC-066 recorded: 044c250 e a v1.10 vão ao main por push fast-forward de c5da5a9, sem tag | `decisions.md` |
 | 2026-12-03 | - | strategy v1.10: fecha a fase E e o roadmap; absorve DEC-063 a DEC-065; aprovada pelo delegado (opus) | `docs/plans/2026-11-30-roadmap-pos-2-8-0.md` |
 | 2026-12-03 | E101 | E101 criteria compared: none changed (AC1 a AC4 pelos testes no G1 de 340 s e no G10, AC5 cache 2.10.2) | `c5da5a9` |
