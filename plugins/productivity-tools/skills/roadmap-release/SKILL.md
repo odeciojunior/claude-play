@@ -10,7 +10,7 @@ allowed-tools: Workflow(productivity-tools:release-workflow)
 
 Runs one or more deliverables of a tracked roadmap through the plugin workflow `productivity-tools:release-workflow` (source: `workflow/roadmap-release.js`), then verifies the outcome with `git` itself. Action kinds, resuming and integrity alerts are in [references/operator.md](references/operator.md); the config format is in [references/config.md](references/config.md).
 
-To run from the development tree, start the session with `claude --plugin-dir <repo>/plugins/productivity-tools`: it loads the checkout's copy of the plugin instead of the cached one. Delivering without the `Workflow` tool (Agent mode) follows "Agent mode and the integration queue" in operator.md.
+To run from the development tree, start the session with `claude --plugin-dir <repo>/plugins/productivity-tools`: it loads the checkout's copy of the plugin instead of the cached one. A delivery made with subagents instead of this skill (Agent mode) does not use the steps below: its orchestrator follows "Agent mode and the integration queue" in operator.md.
 
 ## Rules
 
