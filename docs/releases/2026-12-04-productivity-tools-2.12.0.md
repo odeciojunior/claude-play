@@ -4,7 +4,7 @@ Data: 2026-12-04. Sobre a 2.11.0.
 
 Entrega os cards **E119** e **E120** do roadmap pós-2.10.4. É a primeira versão do roadmap que muda o `roadmap-release.js`: o trecho de spec e plano passa a um workflow filho, e as leituras fatiadas saem em paralelo.
 
-**Pede Claude Code 2.1.332 ou mais recente.** O lançamento de reserva pelo caminho do script saiu.
+**Pede Claude Code 2.1.332 ou mais recente.** É a versão em que a sonda viu a composição de workflows funcionar; se uma versão anterior também serve, não foi medido. O lançamento de reserva pelo caminho do script saiu.
 
 ## Antes e depois de atualizar
 
@@ -33,7 +33,7 @@ Entrega os cards **E119** e **E120** do roadmap pós-2.10.4. É a primeira vers�
 ## Compatibilidade
 
 - `compatibility` do skill `roadmap-release`: Claude Code 2.1.332 ou mais recente.
-- O `plugin.json` passa a listar três workflows.
+- O `plugin.json` passa a listar três workflows. **O filho `release-specplan` fica visível para quem usa o plugin:** aparece como comando `/productivity-tools:release-specplan`, como workflow que dá para lançar e como skill listado em toda sessão (medido numa sonda com um plugin descartável; um plugin não tem como esconder um workflow). Não o lance direto: sem o pai ele devolve `status: "error"` sem despachar agente. Para bloquear o lançamento direto, use uma regra de negação `Workflow(productivity-tools:release-specplan)`; na sonda, a regra não afetou a chamada pelo pai.
 - Os formatos `spec/1` e `plan/1`, o checker do roadmap, o `coordinator.js` e os args do `roadmap-release` não mudam.
 - O arnês de medição do repositório (`tools/measure`, fora do pacote) passa a ler pai e filho e recusa um plugin sem o `release-specplan.js`.
 
@@ -47,7 +47,8 @@ Prefira corrigir adiante numa `2.12.x`. Em último caso há a branch `volta/prod
 
 ## Limites conhecidos
 
-- A chamada do filho nunca rodou no runtime real pelo plugin instalado do marketplace; a conferência no cenário fixo, com parada e retomada, é a primeira. Também não foi medido se um workflow lançado por caminho alcança o filho pelo nome.
+- O `release-specplan` nunca rodou no runtime real. A composição de workflows só foi sondada em modo sem interface, com um plugin descartável carregado por `--plugin-dir`. A conferência no cenário fixo, com parada e retomada, depois da publicação, é a primeira execução real.
+- Não foram medidos o diálogo de aprovação do filho na interface interativa (o `SKILL.md` libera só o pai) nem se um workflow lançado por caminho alcança o filho pelo nome.
 - Não foi medido o limite de agentes simultâneos nem o efeito das fatias em paralelo sobre o limite de taxa. A guarda é a repetição por fatia.
 - Se o orçamento de tokens acabar no meio das fatias da descoberta, a execução para como `slice k: no answer` e a causa real não aparece.
 - O filho recebe as instruções montadas na chamada. Com mais de um entregável em andamento, uma atualização da linha de base feita por um merge durante a spec ou o plano de outro não aparece na linha "gates at the base of the target" desses prompts.
