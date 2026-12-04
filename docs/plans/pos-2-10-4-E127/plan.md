@@ -71,11 +71,11 @@ Commit: `feat(plan-coordinator): varredura de retomada com um git status (E127)`
 
 ### Tarefa 4: fatias do estado assinado em paralelo
 
-Arquivos: `PC/workflow/coordinator.js` e `PC/workflow/flow.test.mjs`.
+Arquivos: `PC/workflow/coordinator.js`, `PC/workflow/flow.test.mjs` e `PC/workflow/slices.test.mjs`.
 
 `readSigned` (`coordinator.js:1389-1419`): o laço de três tentativas de uma fatia (`:1395-1407`) vira uma função de `k` e do nonce da primeira tentativa, com os mesmos rótulos, modelos e esforços. A fatia 0 é lida sozinha. Com `slices` maior que 1, os nonces das fatias 1..n-1 saem de `sliceNonce()` (`:1348`) de forma síncrona em k crescente antes do primeiro `await`, e as fatias vão num único `parallel(...)`. Resultado nulo conta como falha `slice k: no answer`; havendo falhas, devolve o motivo da de menor k; a rodada de releitura (`:1391`) não muda. Com uma fatia só, nenhum `parallel` com chamadas.
 
-Teste em `flow.test.mjs`, sobre o estado grande de `:636-650`: `read-slice1..n-1` no mesmo `par` não nulo, `read-slice0` com `par` nulo e `seq` menor. Os testes `:396-398` e `PC/workflow/slices.test.mjs` passam sem mudança.
+Teste em `flow.test.mjs`, sobre o estado grande de `:636-650`: `read-slice1..n-1` no mesmo `par` não nulo, `read-slice0` com `par` nulo e `seq` menor. Os testes `:396-398` passam sem mudança. Em `PC/workflow/slices.test.mjs`, só a ordem esperada do teste da fatia resumida (`:261`) muda para `[...Array.from({ length: total }, (_, k) => k), K]`, porque a repetição de K sai depois das primeiras tentativas de todas as fatias (DEC-037, DEC-047); as outras asserções dele ficam.
 
 Commit: `feat(plan-coordinator): fatias do estado lidas em paralelo (E127)`.
 
@@ -199,7 +199,7 @@ Sem mudança de código. Rodar a suíte inteira, o `embed.mjs --check` dos 5 alv
       "files": {
         "create": [],
         "modify": ["plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator.js"],
-        "test": ["plugins/productivity-tools/skills/plan-coordinator/workflow/flow.test.mjs"]
+        "test": ["plugins/productivity-tools/skills/plan-coordinator/workflow/flow.test.mjs", "plugins/productivity-tools/skills/plan-coordinator/workflow/slices.test.mjs"]
       },
       "writes": [],
       "score": { "ambiguity": 0, "reasoning": 1, "blast": 1, "verifiability": 0 },
