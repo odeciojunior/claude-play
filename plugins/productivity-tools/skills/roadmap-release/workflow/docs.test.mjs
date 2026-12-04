@@ -60,6 +60,16 @@ test('operator.md lists the new action kinds', () => {
   assert.match(row, /not in `?resumeWith`?|outside `?resumeWith`?|never in `?resumeWith`?/i);
 });
 
+test('E123: operator.md and SKILL.md describe stale-evidence', () => {
+  const row = operatorMd.split('\n').find((l) => l.startsWith('| `stale-evidence` |'));
+  assert.ok(row, 'stale-evidence row');
+  assert.ok(row.includes('external state refreshed'));
+  assert.match(row, /only after the person confirms/i);
+  assert.match(skillMd, /stale-evidence/);
+  assert.match(skillMd, /external state refreshed/);
+  assert.match(skillMd, /person confirms/);
+});
+
 test('SKILL.md step 2 keeps DEC-218 with the owner-resume exception', () => {
   const m = /\n2\. \*\*Preflight\.\*\*[\s\S]*?\n3\. \*\*/.exec(skillMd);
   assert.ok(m, 'step 2');
