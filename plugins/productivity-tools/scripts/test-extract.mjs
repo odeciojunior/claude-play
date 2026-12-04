@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Extrator deterministico da saida do node:test (TAP e spec) e do resumo do vitest, com o ANSI removido antes de decidir o formato.
+// Extrator deterministico da saida do node:test (TAP e spec) e do vitest, com o ANSI removido antes de decidir o formato.
 // Formato e contagens saem da ultima linha de resumo valida (runnerSummary).
-// Puro: o exit vem de quem chama. No vitest failedNames e null porque os nomes nao sao lidos.
+// Puro: o exit vem de quem chama. No vitest failedNames e [] numa execucao verde e unica, e null em qualquer outro caso: os nomes que falharam nao sao lidos (vitestNames).
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -63,6 +63,12 @@ function specNames(lines) {
 }
 
 const VITEST_TESTS = /^\s*Tests\s+(.+?)\s+\((\d+)\)\s*$/;
+const VITEST_FILES = /^\s*Test Files\s+.+\(\d+\)\s*$/;
+// Falhas que a linha Tests nao conta: com uma delas na saida nao ha lista.
+const VITEST_UNCOUNTED = /^\s*⎯+\s*(?:Failed Suites|Unhandled Errors)(?:\s+\d+)?\s*⎯+\s*$/;
+const VITEST_ERRORS = /^\s*Errors\s+\d+\s+errors?\s*$/;
+// Cabecalho de uma execucao do vitest (RUN ou DEV seguido da versao).
+const VITEST_RUN = /^\s*(?:RUN|DEV)\s+v\d/;
 
 // Contagens de uma linha Tests; todo e expected fail nao entram.
 function vitestSummary(line) {
@@ -74,6 +80,17 @@ function vitestSummary(line) {
     if (p) counts[keys[p[2]]] = Number(p[1]);
   }
   return counts;
+}
+
+// Lista vazia so quando a saida e de uma unica execucao verde do vitest: exit 0, nenhum teste falhou, nenhuma falha que a linha Tests nao conta
+// e nenhum resumo do node. Com exit diferente de 0 ou teste que falhou devolve null: o texto nao prova que os nomes lidos explicam o exit.
+function vitestNames(lines, counts, exit) {
+  if (exit !== 0 || counts.fail !== 0) return null;
+  if (lines.some((l) => VITEST_UNCOUNTED.test(l) || VITEST_ERRORS.test(l))) return null;
+  const count = (re) => lines.filter((l) => re.test(l)).length;
+  if (count(VITEST_TESTS) > 1 || count(VITEST_FILES) > 1 || count(VITEST_RUN) > 1) return null;
+  if (nodeBlocks(lines).length > 0) return null;
+  return [];
 }
 
 // Blocos do resumo do node, na ordem das linhas: "<prefixo> tests N" em coluna 0 e as linhas contiguas do mesmo prefixo.
@@ -163,7 +180,7 @@ export function extractTests(text, exit) {
     return { format: 'unknown', exit, total: null, pass: null, fail: null, skipped: null, failedNames: [] };
   }
   const { format, counts } = found;
-  if (format === 'vitest') return { format, exit, ...counts, failedNames: null };
+  if (format === 'vitest') return { format, exit, ...counts, failedNames: vitestNames(lines, counts, exit) };
   const names = format === 'node-tap' ? tapNames(lines) : specNames(lines);
   return { format, exit, ...counts, failedNames: [...new Set(names)].sort() };
 }
@@ -389,7 +406,10 @@ async function removedCommand(args) {
     if ('gate' in e) cur.gated = true;
     pairs.set(key, cur);
   }
-  const running = new Set(allTestNames(outBuf.toString('utf8')).map(nameKey));
+  const outText = outBuf.toString('utf8');
+  // So o node --test lista os testes que rodaram (allTestNames); em outra saida a checagem abaixo nao vale (spec, R6).
+  const listsRunning = ['node-tap', 'node-spec'].includes(runnerSummary(stripAnsi(outText).split(/\r?\n/))?.format);
+  const running = new Set(allTestNames(outText).map(nameKey));
   const show = cachedShow(opt.cwd);
   let verified = 0;
   const unverified = [];
@@ -404,6 +424,7 @@ async function removedCommand(args) {
     if (!TEST_CALL.test(before.slice(0, hits[0]))) { bad('o literal não é o 1º argumento de test( ou it('); continue; }
     const after = show(`HEAD:${p.file}`);
     if (after !== null && literalHits(after, p.name).length > 0) { bad('o nome continua no arquivo em HEAD'); continue; }
+    if (!listsRunning) { bad('a saída gravada não lista os testes que rodam (só node --test lista)'); continue; }
     if (running.has(nameKey(p.name))) { bad('o teste ainda roda na saída da branch'); continue; }
     verified++;
   }
