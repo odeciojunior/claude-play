@@ -1439,6 +1439,7 @@ function maxPar(c, a) {
 // </pure>
 
 // ---------------------------------------------------------------- args and config
+const STEP = 'productivity-tools:workflow-step', REVIEWER = 'productivity-tools:workflow-reviewer'
 // runToken comes fresh from each preflight. On a resume the runtime returns cached results for the unchanged prefix of agent() calls: the token, in the
 // first agent call (the early measure when it runs, then the discovery read), makes every call differ on every invocation. It never goes back into resume args.
 const { runToken: RUN_TOKEN_ARG, ...A } = args || {}
@@ -1723,7 +1724,7 @@ When a step says skipped=true, return only that and do nothing else.
 Return skipped=false, integrationWorktree, headSha, clean, gates.
 PROJECT:
 ${PROJECT}`,
-    { label: 'preflight-early', phase: 'Preflight', schema: S_EARLY, model: 'sonnet', effort: 'medium' })
+    { agentType: STEP, label: 'preflight-early', phase: 'Preflight', schema: S_EARLY, model: 'sonnet', effort: 'medium' })
   // Anything but a measure of the own worktree counts as not measured: the preflight measures as usual.
   if (r && r.skipped === false && isOwnWorktree(r.integrationWorktree, WT)) {
     const { skipped, integrationWorktree, ...measure } = r
@@ -1766,7 +1767,7 @@ Items:
 ${disc.donot.map(d => `  * ${d}`).join('\n')}
 Cards:
 ${disc.cards.map(c => `  * ${c.id}: ${c.title || ''}${(c.acceptance || []).length ? ' | criteria: ' + c.acceptance.map(a => a.text).join(' / ') : ''}`).join('\n')}`,
-    { label: 'discovery-donot', phase: 'Discovery', schema: { type: 'object', properties: { donotHolds: { type: 'array', items: { type: 'object', properties: { text: STR, affects: STRS }, required: ['text', 'affects'] } } }, required: ['donotHolds'] }, model: 'sonnet', effort: 'medium' })
+    { agentType: STEP, label: 'discovery-donot', phase: 'Discovery', schema: { type: 'object', properties: { donotHolds: { type: 'array', items: { type: 'object', properties: { text: STR, affects: STRS }, required: ['text', 'affects'] } } }, required: ['donotHolds'] }, model: 'sonnet', effort: 'medium' })
   if (!dn || !Array.isArray(dn.donotHolds)) return { status: 'error', error: 'discovery failed: the do-not check returned nothing' }
   disc.donotHolds = dn.donotHolds
 }
@@ -1911,7 +1912,7 @@ PREFLIGHT (once per run). ${MODE === 'plan-only' ? 'plan-only mode: do only step
 4. ${SKIP || `Only if step 2 did not stop. BASELINE in the integration worktree. First run: node "${RR}" baseline "${REPO}" ${TARGET} ${GATES_KEY} ${order.map(id => `${PREFIX}${id}:${artifactPaths(disc.roadmapSlug, id).dir}`).join(' ')}. If it prints JSON, that is recorded: skip only the gate measurement. Always, BEFORE any command: clean (git status --porcelain empty) and headSha (the full output of git rev-parse HEAD, 40 hex). Install first in both cases${INSTALL ? ` (${INSTALL})` : ' (nothing to install)'}. Then, unless recorded, measure every gate. ${measureTxt(GATES, i => gateNonce('preflight', i), '"<integration worktree>"', 'preflight-gates')}`}
 5. envFacts (short, factual): available shells, presence and version of the tools the gates need, measured peculiarities (e.g. CRLF, scripts that require bash).
 Return ok, errorKind, error, integrationWorktree, targetHead (git rev-parse HEAD of the integration worktree), clean, envFacts${SKIP ? '' : `, recorded (raw stdout of step 4's first command, verbatim, as a string; then no baseline) or baseline { headSha, clean, gates } (none when step 2 stopped)`}.`,
-  { label: 'preflight', phase: 'Preflight', schema: S_PRE, model: 'sonnet', effort: 'medium' })
+  { agentType: STEP, label: 'preflight', phase: 'Preflight', schema: S_PRE, model: 'sonnet', effort: 'medium' })
 const rawHead = pre && pre.targetHead
 if (pre) pre.targetHead = fullRef(pre.targetHead)
 // The early measure wins over whatever the preflight returns. Rejected record: no baseline (stop).
@@ -1961,7 +1962,7 @@ const gateOnce = (g, dir, label, ph, range) => withLocks(g.locks, () => agent(`$
 MEASURE the gates below in ${dir} (fix nothing). ${lockNote(g.locks)} First, BEFORE any command: clean (git status --porcelain empty; line-ending-only differences: git checkout -- <file>) and headSha (the full output of git rev-parse HEAD, 40 hex). Install first if a dependency manifest changed${INSTALL ? ` (${INSTALL})` : ''}.
 ${measureTxt(g.defs, i => gateNonce(label, i), shq(dir), gateTask(label))}
 Also return changedFiles = git diff --name-only ${range}, and in log the relevant part of each failing output.`,
-  { label, phase: ph, schema: S_MEASURE, model: 'sonnet', effort: 'medium' }))
+  { agentType: STEP, label, phase: ph, schema: S_MEASURE, model: 'sonnet', effort: 'medium' }))
 // An invalid measure (null agent, dirty tree, wrong commit, exit and names disagreeing) is retried once and then counts as an infra failure, never as green.
 const measuredGroup = async (g, dir, label, ph, exp, range) => {
   for (const suffix of ['', '-retry']) {
@@ -2113,7 +2114,7 @@ Never write or quote a credential, token or key from the owner instruction in an
 
 ${run ? `Run first: ${run} (ignore a failure).\n\n` : ''}Write ${AP.reviews} on the branch ${br}, in the language of the roadmap, with the review log (if that file already exists, keep all it holds and add this run; never remove or rewrite an earlier record): per stage or task, the rounds (round number, reviewer model, tier of the fix that preceded it), the critical/important issues with category and description, the count of minor ones, unresolved items and accepted risks, plus concerns, gates and the human inputs (what, blq, workaround, blocking)${ranTxt}${cutsTxt}. Transcribe faithfully; do not summarize blocking issues. Data: ${JSON.stringify({ reviews: out.reviews, acceptedRisks: out.acceptedRisks, concerns: out.concerns, gates: out.gates, tasks: out.tasks, humanInputs: human, failure: out.error || null, ...(out.externalRun.length ? { externalRun: out.externalRun } : {}), ...(out.recordCuts.length ? { recordCuts: out.recordCuts } : {}) })}
 Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from ? ` Return head (git rev-parse HEAD) and files (git diff --name-only ${from}..HEAD).` : ''}`,
-      { label: `${E}:review-log${tag ? '-' + tag : ''}`, phase: 'Plan', model: 'sonnet', effort: 'medium', ...(from && { schema: S_LOGHEAD }) })
+      { agentType: STEP, label: `${E}:review-log${tag ? '-' + tag : ''}`, phase: 'Plan', model: 'sonnet', effort: 'medium', ...(from && { schema: S_LOGHEAD }) })
     if (w == null) out.concerns.push(`review log${tag ? ' (' + tag + ')' : ''} not written: null agent`), op('docs', E, 'review log not written', `Write it on ${br}`, null)
     return w
   }
@@ -2127,7 +2128,7 @@ Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from 
   }
   // Human acts and accepted risks of an earlier run live only in the persisted files; resume reads them here.
   const readPersistedLog = (dir, ph) => agent(`Read-only. In "${dir}" read ${AP.reviews} (the review log), ${AP.spec} (the spec) and ${AP.plan} (the plan). found = true only if at least one of those files was read. acceptedRisks = every accepted risk listed in the review log (stage, severity, category, description, file when given); an accepted risk is an item the log lists as accepted, never a finding that was fixed or that only appears as an issue of a round; empty list when none. humanInputs = every item of the "Depends on human input" section of the spec plus every human input listed in the review log (what, blq when named, workaround, blocking), one entry per distinct item; empty list when there are none. ac = every row of the "Acceptance criteria evidence" section of the plan (ac = the criterion id alone; kind = test, smoke, integration, human or blocked; blq when named); empty list when the plan or the section is absent. externalRun = every line of the "External effects run" section of the review log (item, title, command, status, exit, reviewed, each only when written), one entry per distinct item and command; empty list when the section is absent. Transcribe faithfully, do not invent.`,
-    { label: `${E}:resume-review-log`, phase: ph, schema: S_RESUMELOG, model: 'sonnet', effort: 'medium' })
+    { agentType: STEP, label: `${E}:resume-review-log`, phase: ph, schema: S_RESUMELOG, model: 'sonnet', effort: 'medium' })
   const restoreFromLog = (rl, unsettled = []) => {
     const strip = h => unsettled.reduce((x, item) => ({ ...x, what: String(x.what || '').replace(` [${RAN_MARK}: ${item}]`, '') }), h)
     human.push(...missingFrom(human, (rl.humanInputs || []).map(strip), humanKey))
@@ -2149,7 +2150,7 @@ Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from 
 1. mkdir -p "${dir}"; git -C "${wt}" diff --binary HEAD > "${dir}/${stage}.patch"; git -C "${wt}" ls-files --others --exclude-standard > "${dir}/${stage}-untracked.txt" and copy those files into "${dir}/${stage}-untracked/".
 2. git -C "${wt}" reset --hard HEAD; git -C "${wt}" clean -fd.
 3. Return ok, head (git rev-parse HEAD), clean (status --porcelain empty), leftovers.`,
-      { label: `${E}:clean-${stage}`, phase: 'Setup', schema: S_ROLLBACK, model: 'haiku', effort: 'low' })
+      { agentType: STEP, label: `${E}:clean-${stage}`, phase: 'Setup', schema: S_ROLLBACK, model: 'haiku', effort: 'low' })
     if (!r || !r.ok || r.clean === false) return false
     out.concerns.push(`resume: uncommitted files from a previous run were discarded; patch in ${dir}`)
     return true
@@ -2164,7 +2165,7 @@ Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from 
     const cr = await agent(`${C()}
 
 Review (read-only) the conflict resolutions of the merge ${sha} in ${dir}: git -C "${dir}" show --cc ${sha}. Blocks (defeito): a part of one of the branches lost, duplicated code, a generated file resolved by hand, inconsistent counts in docs. Measure headSha, clean, commitsInRange=1.`,
-      { label, phase: 'Merge', schema: S_REVIEW, model: 'opus', effort: 'high' })
+      { agentType: REVIEWER, label, phase: 'Merge', schema: S_REVIEW, model: 'opus', effort: 'high' })
     if (!cr) return { ok: false, kind: 'infra', why: 'conflict resolution review: null agent' }
     out.reviews.push({ stage: label, rounds: [{ round: 1, reviewModel: 'opus', fixTier: null }], ...compact(cr.issues), unresolved: blocking(cr) })
     if (blocking(cr).filter(i => isHard(i, blqIds)).length) return { ok: false, kind: 'conteudo', why: `conflict resolution rejected: ${fmt(blocking(cr))}` }
@@ -2188,7 +2189,7 @@ Review (read-only) the conflict resolutions of the merge ${sha} in ${dir}: git -
 
 Integration worktree ${INTWT} (branch ${TARGET}). Risks were accepted during the merge of ${E}. Add them to the accepted risks of its review log on ${TARGET}, ${AP.reviews} (create it if there is none), keeping everything the file holds: ${JSON.stringify(fresh)}
 Commit only that file ("${E}: accepted merge-stage risks"). Return head (git rev-parse HEAD after the commit) and commit.`,
-      { label: `${E}:merge-risks`, phase: 'Merge', schema: S_LOGGED, model: 'sonnet', effort: 'medium' })
+      { agentType: STEP, label: `${E}:merge-risks`, phase: 'Merge', schema: S_LOGGED, model: 'sonnet', effort: 'medium' })
     if (!w || !w.head) { out.concerns.push(`merge-stage accepted risks not committed to the review log: ${fresh.map(fmtRisk).join('; ')}`); return exp }
     return fullRef(w.head)
   }
@@ -2201,7 +2202,7 @@ Commit only that file ("${E}: accepted merge-stage risks"). Return head (git rev
 
 Integration worktree ${INTWT} (branch ${TARGET}). In the section "External effects run" of the review log of ${E} on ${TARGET}, ${AP.reviews} (create the section, or the file if there is none), add one line per entry (item, command, exit) that is not there yet, keeping everything the file holds: ${JSON.stringify(ran)}
 Commit only that file ("${E}: external effects of the acceptance evidence"). Return head (git rev-parse HEAD after the commit) and commit.`,
-      { label: `${E}:merge-effects`, phase: 'Merge', schema: S_LOGGED, model: 'sonnet', effort: 'medium' })
+      { agentType: STEP, label: `${E}:merge-effects`, phase: 'Merge', schema: S_LOGGED, model: 'sonnet', effort: 'medium' })
     if (!w || !w.head) { out.concerns.push(`external effects not committed to the review log, so a resume of this merge would not know they ran: ${ran.map(e => e.item).join(', ')}`); return exp }
     return fullRef(w.head)
   }
@@ -2236,7 +2237,7 @@ Fix on ${TARGET} with a test and commit "${E} merge-fix: ...". Do not mask failu
       const rr = await agent(`${Cn()}
 
 Review (read-only) the post-merge fix: git -C "${INTWT}" diff ${preFix}..HEAD. Blocks (defeito): masking a test, relaxing an assertion, skipping a suite, introducing a defect, an edit to the spec or the plan. Measure headSha, clean, commitsInRange.`,
-        { label: `${E}:merge-fix-review`, phase: 'Merge', schema: S_REVIEW, model: 'opus', effort: 'medium' })
+        { agentType: REVIEWER, label: `${E}:merge-fix-review`, phase: 'Merge', schema: S_REVIEW, model: 'opus', effort: 'medium' })
       if (!rr || blocking(rr).filter(i => isHard(i, blqIds)).length) return onBad(`post-merge fix rejected: ${rr ? fmt(blocking(rr)) : 'null agent'}`, rr ? 'conteudo' : 'infra')
       const riskFrom = out.acceptedRisks.length
       acceptRisks('merge-fix', blocking(rr))
@@ -2278,12 +2279,12 @@ ${docsMaybe.map(c => '- ' + c).join('\n')}
 ` : ''}Never record a human act (acceptance, go/no-go, credentials) as done.
 3. ${NO_REVISION}
 4. Return in runs, for each command you ran: command (the exact text), exit and stdout (the whole output). Then commit the files of item 1 and of ${RM}, adding only them (never git add -A), with "docs: ${E} on ${TARGET}" and the trailer "${TRAILER}", and return the commit hash in commit.${k ? `\nFIX ROUND. The independent measurement found: ${JSON.stringify(docsMeasure)}. Fix what it lists${DOCS.measure ? ' (measureOk must be true)' : ''}; the commands above are only those that still lack a good result.` : ''}`,
-        { label: `${E}:docs${k + 1}`, phase: 'Docs', schema: S_DOCS, model: 'sonnet', effort: 'medium' })
+        { agentType: STEP, label: `${E}:docs${k + 1}`, phase: 'Docs', schema: S_DOCS, model: 'sonnet', effort: 'medium' })
       // The roadmap read-back is code (verify-run read) and runs after the measurement program, so a dirtying measurement shows; only DOCS.measure still needs a model.
       const mm = !DOCS.measure ? {} : await agent(`MEASUREMENT (read-only) in the worktree "${INTWT}": write this Node program to "${WT}/_tmp/${E}-docs-measure.cjs", run exactly: cd "${INTWT}" && node "${WT}/_tmp/${E}-docs-measure.cjs", delete the file and return its JSON as measureOk (ok) and measureDetails (details):
 ${DOCS.measure}
 ${BASH_ONLY}`,
-        { label: `${E}:docs-measure${k + 1}`, phase: 'Docs', schema: S_DOCMEAS, model: 'haiku', effort: 'low' })
+        { agentType: STEP, label: `${E}:docs-measure${k + 1}`, phase: 'Docs', schema: S_DOCMEAS, model: 'haiku', effort: 'low' })
       const rd = mm ? await readBack(E, `${E}:docs-read${k + 1}`, 'Docs', INTWT, absFolder, docPiece) : null
       meas = rd && mm ? { ...rd, measureOk: mm.measureOk, measureDetails: mm.measureDetails } : null
       if (docs && meas) {
@@ -2318,7 +2319,7 @@ ${BASH_ONLY}`,
       op('docs', E, `docs or roadmap inconsistent after the merge of ${E}: ${JSON.stringify(result.docsMeasure)}`, 'Fix the record and run the roadmap checker on the target', null)
     }
     const cl = await agent(`CLEANUP of deliverable ${E}: run once: node "${VERIFY_RUN}" procs ${encArg({ nonce: `${RUN_TAG}:${E}:procs`, wt, ports: [port, port + 9] })} and put in leftovers each pid of its failed and each item of its unchecked; stop any service you find that was started for ${E}; FIRST: if ${wt} still exists and git -C "${wt}" status --porcelain is not empty, a patch is needed: mkdir -p "${WT}/_tmp/${E}-dirty", save it (git -C "${wt}" diff --binary HEAD > "${WT}/_tmp/${E}-dirty/cleanup.patch", plus the untracked files list and copies) and confirm the file was written; if it cannot be written, do not remove the worktree and list it in leftovers. Then, when no patch was needed, or only after the patch was written: git -C "${REPO}" worktree remove --force "${wt}"; delete "${WT}/_tmp/${E}-"* (the dash is part of the pattern: it must not touch other deliverables such as ${E}0), except every folder whose name ends with -dirty; ${A.keepBranches ? 'keep the branch' : `git -C "${INTWT}" branch -d ${br} (only if merged)`}. List in leftovers what you could not remove.`,
-      { label: `${E}:cleanup`, phase: 'Merge', schema: S_CLEAN, model: 'haiku', effort: 'low' })
+      { agentType: STEP, label: `${E}:cleanup`, phase: 'Merge', schema: S_CLEAN, model: 'haiku', effort: 'low' })
     if (!cl || !cl.ok || (cl.leftovers || []).length) out.concerns.push(`incomplete cleanup: ${cl ? (cl.leftovers || []).join(', ') : 'null agent'}`)
     const pr = await safe(() => agent(runPrompt(`node "${pluginRootOf(A.trackerCli)}/scripts/capture.mjs" prune --task-prefix ${shq(`${E}-`)} --cwd ${shq(INTWT)}`),
       { agentType: 'productivity-tools:script-runner', label: `${E}:prune-evidence`, phase: 'Merge', schema: S_RUN, model: 'haiku', effort: 'low' }))
@@ -2332,7 +2333,7 @@ ${BASH_ONLY}`,
     const cmd = postMergeFixArgs(mergeSha, RM, DOCS_PATHS).map(a => (/[%:!]/.test(a) ? `'${a}'` : a)).join(' ')
     const pr = await agent(`Read-only. Run exactly: git -C "${INTWT}" ${cmd}
 rangeOk = true only if that command exited 0. commits = one { sha, subject } per output line (tab-separated), in order, none filtered out; empty list when there is no output.`,
-      { label: `${E}:merge-fix-probe`, phase: 'Merge', schema: S_FIXES, model: 'haiku', effort: 'low' })
+      { agentType: STEP, label: `${E}:merge-fix-probe`, phase: 'Merge', schema: S_FIXES, model: 'haiku', effort: 'low' })
     if (!pr || pr.rangeOk !== true) return markBroken(`the probe for commits after the merge ${mergeSha} did not confirm a valid range`, 'infra')
     const commits = postMergeFixes(pr.commits, E)
     if (!commits.length) return null
@@ -2340,7 +2341,7 @@ rangeOk = true only if that command exited 0. commits = one { sha, subject } per
     const rv = await agent(`${C()}
 
 Review (read-only) the commits that sit on ${TARGET} after the merge ${mergeSha} of ${E}, never reviewed: ${names}. Read each one with git -C "${INTWT}" show <sha>, then the files they touch as they are at HEAD. Judge the NET STATE AT HEAD of those commits: a defect reverted or corrected by a later commit of this list does not block; report only what remains at HEAD. Changes of other deliverables in those files are not under review. Blocks (defeito): masking a test, relaxing an assertion, skipping a suite, editing the baseline, introducing a defect. Measure headSha, clean, commitsInRange (how many of the listed commits you actually read).`,
-      { label: `${E}:resume-fix-review`, phase: 'Merge', schema: S_REVIEW, model: 'opus', effort: 'high' })
+      { agentType: REVIEWER, label: `${E}:resume-fix-review`, phase: 'Merge', schema: S_REVIEW, model: 'opus', effort: 'high' })
     if (!rv) return markBroken(`the review of the commits after the merge returned nothing: ${names}`, 'infra', `Run again with deliverables:["${E}"] to repeat the review. Commits: ${names}`)
     const hard = reviewTruth(rv, commits.length, `the ${commits.length} commits listed after ${mergeSha}`).filter(i => isHard(i, blqIds))
     if (hard.length) return markBroken(`the commits after the merge were rejected: ${fmt(hard)}; commits: ${names}`, 'conteudo', `Correct the problem on ${TARGET} with a later commit, or revert the commits (git -C "${INTWT}" revert <sha>), then run again with deliverables:["${E}"]. The review judges the net state at HEAD, so a defect reverted or corrected later no longer blocks. Commits: ${names}`)
@@ -2367,7 +2368,7 @@ Review (read-only) the commits that sit on ${TARGET} after the merge ${mergeSha}
       // out.brM is null on resume, so the count floor uses a baseline that already holds the merge: measure what the merge did to the tests.
       const integWt = `${WT}/_tmp/${E}-integrity-wt`
       const integ = TEST_INTEGRITY ? await agent(`Measurement; changes no branch. First, ignoring errors: git -C "${REPO}" worktree remove --force "${integWt}". Then git -C "${REPO}" worktree add --detach "${integWt}" ${card.mergeSha}. Write this Node program to ${WT}/_tmp/${E}-integrity.cjs, run exactly: cd "${integWt}" && node "${WT}/_tmp/${E}-integrity.cjs" "${card.mergeSha}^1" (with HEAD at the merge it measures ${card.mergeSha}^1..${card.mergeSha}). Always, even if the program fails: delete the file and run git -C "${REPO}" worktree remove --force "${integWt}". Return the fields of the printed JSON. If the program fails, do not invent numbers: return removedAsserts=-1 and zero for the others:\n${TEST_INTEGRITY}\n`,
-        { label: `${E}:resume-test-integrity`, phase: 'Merge', schema: S_INTEG, model: 'haiku', effort: 'low' }) : null
+        { agentType: STEP, label: `${E}:resume-test-integrity`, phase: 'Merge', schema: S_INTEG, model: 'haiku', effort: 'low' }) : null
       if (!integ || integ.removedAsserts < 0) out.concerns.push(`resume: the test-count floor was not verified for the merge ${card.mergeSha} (test integrity ${TEST_INTEGRITY ? 'not measured' : 'disabled'})`)
       // Deleted test files are discounted only through the line test-extract signs for this exact merge (declared in removedTests and verified).
       let covered = [], declNote = ''
@@ -2423,7 +2424,7 @@ SETUP of deliverable ${E} (mechanical; do not change tracked files).
 4. Measure the previous version's work on the branch, read-only: git -C "${wt}" log --format=%s ${TARGET}..HEAD; taskCommits = how many of those subjects match ^${E} T(\\d+): ; committedTasks = their distinct task numbers, ascending; nativeSpec / nativePlan = whether ${AP.spec} / ${AP.plan} exists in ${wt} on this branch.
 5. record = the raw stdout of: node "${RR}" key "${wt}" ${AP.dir} (empty when it fails).
 Return ok (true only if baseCommit and head are not empty), worktree, branch, baseCommit, head, reused, clean, taskCommits, committedTasks, nativeSpec, nativePlan, record.`,
-    { label: `${E}:setup`, phase: 'Setup', schema: S_SETUP, model: 'haiku', effort: 'low' }))
+    { agentType: STEP, label: `${E}:setup`, phase: 'Setup', schema: S_SETUP, model: 'haiku', effort: 'low' }))
   if (!setup || !setup.ok || !setup.baseCommit) return fail('infra', `setup failed: ${setup ? setup.error : 'null agent'}`)
   setupOk = true
   const { key: K0, why: keyWhy } = await readKey(setup.record, 'record', 'Setup')
@@ -2517,7 +2518,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
   const marksTxt = externalNs.length ? ` Marks of the external tasks: for each n of [${externalNs.join(', ')}], take the newest commit in ${TARGET}..HEAD whose subject starts with "${TN} launching", "${TN} started", "${TN} awaiting person:", "${TN} awaiting person (effect may have run):", "${TN} awaiting person (effect unknown):", "${TN}: external effect completed" or "${TN}: external effect not applicable". launchOpen = the n whose newest such commit starts "${TN} launching", "${TN} started", "${TN} awaiting person (effect unknown):" or "${TN} awaiting person: external effect did not complete"; ranFailed = { n, sha: that commit's %H } for each n whose newest such commit starts "${ranFailedMark('<n>')}"; effectCompleted = the n whose newest such commit starts "${TN}: external effect completed"; effectMayHaveRun = the n whose newest such commit starts "${TN} awaiting person (effect may have run):" or "${TN} awaiting person: a fix round needs a person" (empty lists when none).` : ''
   const withPrep = first => { const c = prepRun(); if (c.length <= CMD_CAP) return `${first} (ignore a failure), then, as a separate command: ${c}`; out.concerns.push(`run record: prep file left out, the prep command had ${c.length} characters, above CMD_CAP; the next run measures the baseline again`); return first }
   const prog = await agent(`Run first: ${specSkip && planSkip ? prepRun() : withPrep(recAt('spec,plan'))} (ignore a failure). Then, read-only: In the worktree ${wt}: head = git rev-parse HEAD; clean = git status --porcelain empty; done = for each n in [${plan.tasks.map(t => t.n).join(', ')}], if git log --reverse --format=%H --grep "^${TN}:" ${TARGET}..HEAD finds commits: { n, firstParent: parent of the first of those commits, last: the last one }; awaitingPerson = every n of [${plan.tasks.map(t => t.n).join(', ')}] with a commit in ${TARGET}..HEAD whose subject starts "${TN} awaiting person:" and whose newest such commit is newer than every commit there with a subject starting "${TN}: external effect not applicable", "${TN}: external effect completed" or "${TN}: resumed after awaiting person"; any other "${TN}:" commit does not count (empty list when none).${marksTxt} ${ONE_CMD}`,
-    { label: `${E}:progress`, phase: 'Implementation', schema: externalNs.length ? S_PROGRESS_EXT : S_PROGRESS, model: externalNs.length ? 'sonnet' : 'haiku', effort: externalNs.length ? 'medium' : 'low' })
+    { agentType: STEP, label: `${E}:progress`, phase: 'Implementation', schema: externalNs.length ? S_PROGRESS_EXT : S_PROGRESS, model: externalNs.length ? 'sonnet' : 'haiku', effort: externalNs.length ? 'medium' : 'low' })
   if (!prog) return fail('infra', 'progress read: null agent')
   if (!prog.clean && !(await sanitize('tasks'))) return fail('infra', `worktree ${wt} is still dirty after the automatic cleanup`)
   // A task stopped for a person has commits but not its effect: it is a gap, so it runs again under the normal authorization rules.
@@ -2575,7 +2576,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     const subject = fromFix ? `${mayHaveRunMark(t.n)}: a fix round needs a person` : `${E} T${t.n} awaiting person (effect unknown): the implementer needs a person`
     // Without this mark a resume finds the task's commits and takes it for done.
     const mark = await safe(() => agent(`Only in the worktree ${wt} (branch ${br}): git -C "${wt}" reset -q; git -C "${wt}" commit --allow-empty -m "${subject}". Change nothing else. Return ok = true only if that commit is now HEAD.`,
-      { label: `${E}:t${t.n}:awaiting-person`, phase: 'Implementation', schema: S_MARK, model: 'haiku', effort: 'low' }))
+      { agentType: STEP, label: `${E}:t${t.n}:awaiting-person`, phase: 'Implementation', schema: S_MARK, model: 'haiku', effort: 'low' }))
     const markWarn = mark && mark.ok ? '' : ` WARNING: the mark commit could not be written, ${fromFix ? 'so a resume would count this task as done' : 'so a resume will stop and ask, because the launch stays open'}: before running again, add an empty commit on ${br} with the subject "${subject}"`
     const state = fromFix ? 'a fix round needs a person first; the implementer reported the external effect done or not applicable' :'its implementer stopped for a person and it is not known whether the external effect started'
     const check = `Check whether the effect already happened before repeating it (externalDedupe: ${t.externalDedupe || 'none declared'}). `
@@ -2589,7 +2590,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
   const closeSubject = (t, wasAwaiting, na) => (t.external === false ? `${E} T${t.n}: resumed after awaiting person` : `${effectDone(t.n, na)}${wasAwaiting ? ', clears the awaiting-person mark' : ''}`)
   const closeEffect = async (t, wasAwaiting, na) => {
     const r = await safe(() => agent(`Only in the worktree ${wt} (branch ${br}): git -C "${wt}" reset -q; git -C "${wt}" commit --allow-empty -m "${closeSubject(t, wasAwaiting, na)}". Change nothing else. Return ok = true only if that commit is now HEAD.`,
-      { label: `${E}:t${t.n}:${wasAwaiting ? 'clear-awaiting' : 'effect-completed'}`, phase: 'Implementation', schema: S_MARK, model: 'haiku', effort: 'low' }))
+      { agentType: STEP, label: `${E}:t${t.n}:${wasAwaiting ? 'clear-awaiting' : 'effect-completed'}`, phase: 'Implementation', schema: S_MARK, model: 'haiku', effort: 'low' }))
     const ok = !!(r && r.ok)
     if (!ok) out.concerns.push(wasAwaiting
       ? `T${t.n}: the awaiting-person mark was not cleared, so a later resume would launch this task again: before running again, add an empty commit on ${br} with the subject "${closeSubject(t, false, na)}"`
@@ -2636,7 +2637,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
         if (!RUN_TOKEN) return fail('infra', `task ${t.n}: no runToken, so every read of this invocation may be a cached result of an earlier one (the run token is in the discovery read) that cannot see an open launch mark; the external task was not started. Run preflight again and pass its runToken`)
         // Durable proof that the effect may have started, written before it can start: without it the implementer does not run.
         const m = await safe(() => agent(`Only in the worktree ${wt} (branch ${br}): git -C "${wt}" reset -q; git -C "${wt}" commit --allow-empty -m "${launchSubject(t.n)}". Change nothing else. Return ok = true only if that commit is now HEAD, and head = git -C "${wt}" rev-parse HEAD.`,
-          { label: `${E}:t${t.n}:launching`, phase: 'Implementation', schema: S_LAUNCH, model: 'haiku', effort: 'low' }))
+          { agentType: STEP, label: `${E}:t${t.n}:launching`, phase: 'Implementation', schema: S_LAUNCH, model: 'haiku', effort: 'low' }))
         if (!m || !m.ok || !m.head) return fail('infra', `task ${t.n}: the launch mark could not be written, so the external task was not started`)
         SPENT.push(RegExp(`^${E}:T${t.n}(@\\w+)?#`))
         if (!earlier) { start = m.head; startedInRange = 1 }  // the marks are not this task's commits
@@ -2717,7 +2718,7 @@ ${fmt(iss)}`, { label: `${E}:t${t.n}:${kind}-fix${k}`, phase: 'Implementation', 
 
 Bring the target state into the branch: headBefore = git -C "${wt}" rev-parse HEAD; git -C "${wt}" merge --no-ff ${ref} -m "${E}: sync with ${TARGET}". Conflicts: keep both parts.${conflictTxt} Do not use any shared resource. Nothing to merge: ok=true without a commit.
 Return ok (false if a conflict stayed unresolved; then git merge --abort), head, conflictsResolved, details, targetTip = git -C "${wt}" rev-parse ${ref}, deltaFiles = git -C "${wt}" diff --name-only ${from}..${ref} (empty when nothing came in), record = the raw stdout of node "${RR}" key "${wt}" ${AP.dir} run after the merge (empty when it fails).`,
-    { label, phase: 'Final review', schema: S_SYNC, model: 'sonnet', effort: 'medium' })
+    { agentType: STEP, label, phase: 'Final review', schema: S_SYNC, model: 'sonnet', effort: 'medium' })
   // Sync with the last validated tip.
   let syncAt = lastGood
   let myBase = snapshotBase()  // baseline of syncAt (captured with it, no await between)
@@ -2783,7 +2784,7 @@ ${lockNote(TASK_LOCKS)} Fix nothing. In the worktree ${wt}:
 2. ${BEFORE_EVIDENCE.length ? `Bring the state up, in order: ${BEFORE_EVIDENCE.map(c => `"${c}"`).join('; ')}. beforeOk=true only if every command exited 0.` : 'No state to prepare (beforeOk=true).'}
 3. Run each command below in the resulting state and return results [{ac, command, exit, log (excerpt)}], in order, copying ac and command verbatim from its line ("<ac>: <command>"). Run each line as written; never read prose into it. A line joined by && is one line: run it whole, in one call (exception to one simple command per call). A line that is not one shell command (two joined by a word such as "and" or "e"): do not run it; return exit 2 and why in log. Lines:
 ${rows.map(p => `${p.ac}: ${p.command}`).join('\n') || '(none)'}${rows.some(p => p.external !== false) ? `\nThe person AUTHORIZED the external effect of these criteria; for each one, first apply its duplicate check: ${rows.filter(p => p.external !== false).map(p => `${p.ac}: ${p.externalDedupe || 'none declared'}`).join('; ')}` : ''}`,
-      { label, phase: 'Gates', schema: S_EVID, model: 'sonnet', effort: 'medium' }))
+      { agentType: STEP, label, phase: 'Gates', schema: S_EVID, model: 'sonnet', effort: 'medium' }))
     let ev = await once(`${E}:evidence${++evRound}`)
     if (!validEv(ev)) ev = await once(`${E}:evidence${evRound}-retry`)
     if (!validEv(ev)) return { ok: false, infra: true, summary: 'evidence measurement null, with a dirty tree, at the wrong commit or with the state preparation failing' }
@@ -2864,7 +2865,7 @@ Root cause, a fix with a test when it is a defect, run the failed gate again and
       const rr = await agent(`${C()}
 
 Review (read-only) the gates fix: git -C "${wt}" diff ${preFix}..HEAD. Blocks (defeito): a fix that masks a test, relaxes an assertion, skips a suite, edits the baseline or introduces a defect, an edit to the spec or the plan. Measure headSha, clean, commitsInRange (git rev-list --count ${preFix}..HEAD).`,
-        { label: `${E}:${tag}gates-fix${k + 1}-review`, phase: 'Gates', schema: S_REVIEW, model: 'opus', effort: 'medium' })
+        { agentType: REVIEWER, label: `${E}:${tag}gates-fix${k + 1}-review`, phase: 'Gates', schema: S_REVIEW, model: 'opus', effort: 'medium' })
       if (!rr) return { ok: false, kind: 'infra', msg: 'gates fix review: null agent' }
       if (blocking(rr).filter(i => isHard(i, blqIds)).length) return { ok: false, kind: 'conteudo', msg: `gates fix rejected: ${fmt(blocking(rr))}` }
       acceptRisks(`${tag}gates-fix${k + 1}`, blocking(rr))
@@ -2890,7 +2891,7 @@ Review (read-only) the gates fix: git -C "${wt}" diff ${preFix}..HEAD. Blocks (d
     if (integBroken) return { ok: false, kind: 'infra', why: `integration worktree compromised: ${integBroken}` }
     if (typeof budget !== 'undefined' && budget.total && budget.remaining() < 80000) return { ok: false, kind: 'infra', why: 'remaining budget too low to validate and document the merge' }
     const probe = await agent(`Read-only. head = git -C "${INTWT}" rev-parse HEAD; clean = git -C "${INTWT}" status --porcelain empty; branchHasTarget = git -C "${REPO}" merge-base --is-ancestor ${TARGET} ${br} (exit 0); branchMerged = git -C "${REPO}" merge-base --is-ancestor ${br} ${TARGET}.`,
-      { label: `${E}:pre-merge`, phase: 'Merge', schema: S_PROBE, model: 'haiku', effort: 'low' })
+      { agentType: STEP, label: `${E}:pre-merge`, phase: 'Merge', schema: S_PROBE, model: 'haiku', effort: 'low' })
     if (!probe) return { ok: false, kind: 'infra', why: 'pre-merge probe: null agent' }
     if (!probe.clean) {
       integBroken = `integration worktree ${INTWT} dirty before the merge of ${E}`
@@ -2914,7 +2915,7 @@ Review (read-only) the gates fix: git -C "${wt}" diff ${preFix}..HEAD. Blocks (d
 LATE-SYNC REVIEW (read-only). Other deliverables landed on ${TARGET} after the last sync of this branch. Review ONLY what they brought: git -C "${wt}" diff ${prevSync}..${rs.targetTip || TARGET}, against this branch (spec ${spec.specPath}, ${cardRef}).
 Blocks (defeito): a contract of the incoming change that this branch breaks or that breaks this branch (callers, schemas, permissions, generated files), a criterion of the card no longer proved, a duplicated or conflicting definition${prev ? ', an edit to the spec or the plan made by a fix round' : ''}.${prev ? `\nPrevious issues (verify them; ${repeatRule()}):\n${prev}` : ''}
 Measure: headSha, clean, commitsInRange=0 is fine here.`,
-            { label: `${E}:delta-review${round}`, phase: 'Merge', schema: S_REVIEW, model: 'opus', effort: 'high' }),
+            { agentType: REVIEWER, label: `${E}:delta-review${round}`, phase: 'Merge', schema: S_REVIEW, model: 'opus', effort: 'high' }),
           (iss, k, tier) => withLocks(planLocks, () => implAgent(`${C()}
 
 Fix the late-sync review problems below on the branch ${br} (worktree ${wt}), with tests, and commit "${E} resync-fix: ...". ${lockNote(planLocks)} ${noSpecEdit()}
@@ -2932,7 +2933,7 @@ ${fmt(iss)}`, { label: `${E}:delta-fix${k}`, phase: 'Merge', model: tier, effort
     }
     if (probe.branchMerged) {
       const loc = await agent(`Read-only. Run: git -C "${INTWT}" rev-list --first-parent --reverse --ancestry-path ${br}..HEAD. mergeSha = the first line of its output (empty when none); rangeOk = true only if the command exited 0; secondParent = git -C "${INTWT}" rev-parse <mergeSha>^2 (empty when it has none); branchTip = git -C "${INTWT}" rev-parse ${br}.`,
-        { label: `${E}:merge-locate`, phase: 'Merge', schema: S_LOCATE, model: 'haiku', effort: 'low' })
+        { agentType: STEP, label: `${E}:merge-locate`, phase: 'Merge', schema: S_LOCATE, model: 'haiku', effort: 'low' })
       if (!loc || loc.rangeOk !== true || !loc.mergeSha || !loc.secondParent || !gateShaMatch(loc.secondParent, loc.branchTip)) return markBroken(`the branch ${br} is on ${TARGET} but its merge commit could not be located`, 'infra')
       const badFix = await reviewFixesAfterMerge(loc.mergeSha)
       if (badFix) return badFix
@@ -2940,8 +2941,8 @@ ${fmt(iss)}`, { label: `${E}:delta-fix${k}`, phase: 'Merge', model: tier, effort
     }
     const rollback = async (why, kind = 'conteudo') => {
       const rbPrompt = `ROLLBACK in the integration worktree ${INTWT} (branch ${TARGET}): git merge --abort (if a merge is in progress); git reset --hard ${preSha}; then head = git rev-parse HEAD; clean = git status --porcelain empty; leftovers = files still dirty.`
-      let rb = await agent(rbPrompt, { label: `${E}:rollback`, phase: 'Merge', schema: S_ROLLBACK, model: 'haiku', effort: 'low' })
-      if (!rb) rb = await agent(rbPrompt, { label: `${E}:rollback-retry`, phase: 'Merge', schema: S_ROLLBACK, model: 'haiku', effort: 'low' })
+      let rb = await agent(rbPrompt, { agentType: STEP, label: `${E}:rollback`, phase: 'Merge', schema: S_ROLLBACK, model: 'haiku', effort: 'low' })
+      if (!rb) rb = await agent(rbPrompt, { agentType: STEP, label: `${E}:rollback-retry`, phase: 'Merge', schema: S_ROLLBACK, model: 'haiku', effort: 'low' })
       if (!rb || !rb.ok || !gateShaMatch(rb.head, preSha) || rb.clean === false) {
         integBroken = `the rollback of ${E} did not confirm ${TARGET} at ${preSha} and clean (${rb ? JSON.stringify({ head: rb.head, leftovers: rb.leftovers }) : 'null agent'})`
         op('integration', E, integBroken, `Restore it by hand: git -C "${INTWT}" reset --hard ${preSha} and confirm a clean git status`, { ...A, deliverables: order.filter(x => x !== E) })
@@ -2952,7 +2953,7 @@ ${fmt(iss)}`, { label: `${E}:delta-fix${k}`, phase: 'Merge', model: tier, effort
 
 MERGE STAGE of deliverable ${E} in the integration worktree ${INTWT} (branch ${TARGET}).${FOREIGN ? ` The operator authorized ${FOREIGN_ITEM}: this merge may be done in that checkout.` : ''} Run: git merge --no-ff ${br} -m "merge: ${E} in ${TARGET}". Conflicts: keep both parts.${conflictTxt} Do not use any shared resource.
 Return mergeCommit (git rev-parse HEAD after the commit), firstParent (git rev-parse HEAD^1), secondParent (git rev-parse HEAD^2), conflicts (how many files), clean (status --porcelain empty at the end), details. If you cannot finish, git merge --abort.`,
-      { label: `${E}:merge`, phase: 'Merge', schema: S_MERGE, model: 'sonnet', effort: 'medium' })
+      { agentType: STEP, label: `${E}:merge`, phase: 'Merge', schema: S_MERGE, model: 'sonnet', effort: 'medium' })
     const rawMc = mg && typeof mg.mergeCommit === 'string' ? mg.mergeCommit.trim() : ''
     if (mg) mg.mergeCommit = fullRef(mg.mergeCommit)
     const badMc = !!mg && !mg.mergeCommit && !!rawMc
@@ -3081,7 +3082,7 @@ Authorizations given for this run: ${JSON.stringify(AUTH.items)}
 External effects authorized and run: ${JSON.stringify(ranList)}${ranList.some(e => e.reviewed === false) ?'\nAn entry with reviewed=false ran, or its implementer reported it done, but its task has not passed review in this run (it may not have been reviewed yet): say so, and still never ask for that effect again.' : ''}
 Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs; the merge of ${TARGET} into ${INTEG} and the push ${disc.mergePush ? `follow ${disc.mergePush} (this run did neither)` : 'are only for the owner to decide'}; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated && !CFG.locks?.length ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
 Be factual. List an action to take only from Operator actions and the open human items of the results (human, criteria left open): never invent an action or resume args. An effect listed as authorized and run already happened: never ask for it again. A human item marked "[${RAN_MARK}: ...]" names such an effect: report it as already done and never offer that authorization as an action; any other need the item states stays open. Never state where an external effect came from (this run, an earlier run, a given task) unless the data above or a file you read proves it; otherwise say the origin of an external effect is unknown. Return the report text.`,
-  { label: 'report', phase: 'Report', schema: { type: 'object', properties: { report: STR, truthStdout: STR }, required: checkCmd ? ['report', 'truthStdout'] : ['report'] }, model: 'sonnet', effort: 'medium' })))
+  { agentType: STEP, label: 'report', phase: 'Report', schema: { type: 'object', properties: { report: STR, truthStdout: STR }, required: checkCmd ? ['report', 'truthStdout'] : ['report'] }, model: 'sonnet', effort: 'medium' })))
 const report = rep && typeof rep === 'object' ? rep.report : rep
 // The confirmed check gives the truth and the divergences; anything else is the null git truth agent.
 let truth = null

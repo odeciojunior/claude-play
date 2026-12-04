@@ -80,6 +80,8 @@ The list authorizes nothing, writes nothing and gives no args to run: the answer
 
 ## Launch and discovery
 
+After installing or updating the plugin, run `/reload-plugins` or restart the session before launching the workflow or the agents; without that, the first call typed with a new agent may fail.
+
 Launching by name loads the cache copy of `workflow/roadmap-release.js` (in the plugin's version folder), not the marketplace clone; this was measured in one headless session (CLI 2.1.332, productivity-tools 2.6.0 installed from git). Preflight measures both copies and warns when they differ. A clone over 524.288 bytes (512 KiB) then adds a second warning, not an error; the cache copy, or any other file in `plugin.json` `workflows`, over that limit is an error.
 
 Do not commit to the base branch (nor the target) while roadmap-release runs. The discovery reads them in several slices, each one a new read of git, so a commit in between loses it, and a lost discovery costs about 23 agents and 250 thousand tokens. When a slice is asked past the new count, the error says that the discovery changed and, unless it was read from the working tree, names the branch and its SHA. Run again.
@@ -122,6 +124,8 @@ Lists are capped and the line stays under 8000 characters; paths and private nam
 For a stop in Agent mode, run the same `explain` without `--run`: it summarizes the subagents of the session.
 
 The session that watched the run does not read transcripts, journals or files under `subagents/`. Resume from a clean session only when no authorization question (SKILL.md step 6, item 1) is pending, or once the person's answer is in the resume args: `authorizeExternal` never comes from a summary. The source of the resume is the committed report, or, when `reportPath` is null, the short items of "Authorizing external effects", item 3. The `explain` output is diagnosis only, never a source of args.
+
+Right after a plugin update, a stop with "null preflight agent" (action `preflight:other`) or "the do-not check returned nothing" (a discovery error), or a run rejected in the Preflight phase, may mean that the session has not loaded the new agents: run `/reload-plugins` or restart the session before running again.
 
 ## Without the interface (claude -p)
 
@@ -185,7 +189,7 @@ In every level, `productivity-tools:spec-author` runs with the agent default (op
 
 The whole-card review runs on opus with high effort in every level. Lowering it in Light needs a measurement and the person's decision.
 
-No agent of this plugin reviews plans. The plan review is a read-only review of the plan against the spec and the card, on opus with medium effort, through the Agent tool with no `subagent_type`.
+The plan review is a read-only review of the plan against the spec and the card, through the Agent tool with `subagent_type` `productivity-tools:workflow-reviewer`, with `model: opus` and `effort: medium` in the call (the agent fixes neither). Its prompt names the files it checks: the plan, the spec, the file that holds the card (with the card id), the roadmap's `decisions.md` and the project's rules files (`CLAUDE.md` and any file under `.claude/rules/` that covers the plan's files), for the test commands and the conventions (the agent does not load `CLAUDE.md`). The prompt also asks for each finding with a severity (`critical`, `important` or `minor`), a category (`defeito`, `decisao`, `ambiente`, `fora-do-escopo` or `pelo-plano`), the file and what to change, and says that a `minor` finding never blocks, that a `critical` or `important` `defeito` or `decisao` finding blocks, and so does a `critical` one of another category, except an `ambiente` one that cites a registered blocker.
 
 Classify in this order and stop at the first rule that matches:
 
@@ -201,7 +205,7 @@ The orchestrator writes `Level: <level> (<reason>)`, translated into the roadmap
 
 ### Rules for every level
 
-- Each role runs on its plugin agent through the Agent tool, never `general-purpose`. The only exception is the plan review described under Levels.
+- Each role runs on its plugin agent through the Agent tool, never `general-purpose`.
 - The implementer's prompt carries the capture line in the Workflow's format: `CAPTURE: node "<scripts>/capture.mjs" run --nonce <E>:T<n>:<k> --task <E>-T<n> --cwd <wt> --brief -- <command>`. It records the red and green pair that `pre-merge.mjs` reads with the `<E>:` prefix.
 - The orchestrator runs the gates itself with the Bash tool, in the background, one at a time, as in step 3. An agent comes in only when a gate fails.
 - A roadmap record is one call of the `roadmap.mjs` CLI of the roadmap-tracker, with no agent.

@@ -716,6 +716,7 @@ if (!args || args.childOf !== 'release-workflow') return { status: 'error', erro
 const { A, E, card, cardAc, cardRef, noteE, execNote, blqIds, wt, br, WT, RM, AP, pluginRoot, TARGET, NO_ASK, ONE_CMD, BASH_RUN, OWNER_DEC, DECIDE, TRAILER, RUN_TAG, LANG, TASK_LOCKS, MAXFIX, K0, keyWhy } = args
 const setup = { nativeSpec: args.nativeSpec, nativePlan: args.nativePlan, committedTasks: args.committedTasks }
 const C = () => args.briefC, Cn = () => args.briefCn, Cs = () => args.briefCs  // the briefings as the parent built them at the call
+const STEP = 'productivity-tools:workflow-step', REVIEWER = 'productivity-tools:workflow-reviewer'
 
 // ---------------------------------------------------------------- schemas and script runner: the text of the parent (split.test.mjs)
 const STR = { type: 'string' }, INT = { type: 'integer' }, BOOL = { type: 'boolean' }
@@ -803,7 +804,7 @@ COMMIT of the ${kind} of deliverable ${E} (mechanical). Only the file ${file} ma
 4. Only when step 3 printed the path: git -C "${wt}" commit -F "${msgFile}"
 5. Delete "${msgFile}". After the steps return head = the output of git -C "${wt}" rev-parse HEAD, commit = the same hash when a commit was made (empty when none), pending = the output of git -C "${wt}" status --porcelain -- ${file} (empty when clean)${tail}. ok is false, with error, when a command failed.
 ${ONE_CMD} ${NO_ASK}`,
-      { label: `${E}:${kind}-commit${k}`, phase, schema: S_COMMITTED, model, effort: model === 'haiku' ? 'low' : 'medium' })
+      { agentType: STEP, label: `${E}:${kind}-commit${k}`, phase, schema: S_COMMITTED, model, effort: model === 'haiku' ? 'low' : 'medium' })
   }
   // An empty commit with the file still pending is committed once more in sonnet; unmeasured counts as pending.
   const commitChecked = async (kind, file, phase, tail) => {
@@ -896,7 +897,7 @@ Review (read-only) the spec ${wt}/${AP.spec} of deliverable ${E} against the ${c
 Blocks: an acceptance criterion of the card missing or altered (defeito); a REQ not met (defeito); an autonomous decision that contradicts a registered decision, or a canonical gate changed (decisao, critical); a ruling that records a decision as the owner's, or one against a registered decision or gate that lost its contradicts without a roadmap-tracker DEC cited in the owner instruction (decisao, critical); scope outside the card (defeito); a violation of the "do not" block (decisao, critical); invented human data (defeito); a human input marked blocking without need, or a blocking one handled as a placeholder (defeito); a design or autonomous decision that leaves an external effect the card requires to the workflow, the operator or a later stage instead of a task of the plan, except merging the target into the integration branch and pushing it, which are the owner's (a criterion that needs them is a human act) (defeito); a design or autonomous decision that has a task of the plan, or an external effect of the design, run after the merge, in the integration worktree or in the target (defeito); a design that is not viable in the current code (defeito; check the code).${prev ? `\nIssues from the previous round (${repeatRule()}):\n${prev}` : ''}
 Measure: headSha, clean (status --porcelain empty), ${R_COUNT}.
 ${NO_ASK}`,
-      { label: `${E}:spec-review${round}`, phase: 'Spec', schema: S_REVIEW, model: 'opus', effort: 'medium' }),
+      { agentType: REVIEWER, label: `${E}:spec-review${round}`, phase: 'Spec', schema: S_REVIEW, model: 'opus', effort: 'medium' }),
     async (iss, k, tier) => {
       const fx = await agent(`${C()}
 
@@ -905,7 +906,7 @@ ${fmt(iss)}
 Return specPath, slug (without the ID), decisions (full list), humanInputs (full list).
 The spec ends with a json data block in the spec/1 schema, which must stay valid: run node "${specTool}" check "${specAbs}" --roadmap "${rmAbs}" before the commit, one simple command per call. Rulings are read from that block, never from your answer.
 ${NO_ASK}`,
-        { label: `${E}:spec-fix${k}`, phase: 'Spec', schema: S_SPEC, model: tier, effort: effortFor(tier) })
+        { agentType: STEP, label: `${E}:spec-fix${k}`, phase: 'Spec', schema: S_SPEC, model: tier, effort: effortFor(tier) })
       if (!fx) return null
       const again = await loadSpec()
       if (!again.ok) { loadErr = again.why; return null }
@@ -984,7 +985,7 @@ ${NO_ASK}`,
 RESTORE of the plan of deliverable ${E} (mechanical). ${cmd}
 Return ok = true only if it succeeded; head = the output of git -C "${wt}" rev-parse HEAD.
 ${NO_ASK}`,
-      { label: `${E}:plan-commit`, phase: 'Plan', schema: S_COMMITTED, model: 'haiku', effort: 'low' })
+      { agentType: STEP, label: `${E}:plan-commit`, phase: 'Plan', schema: S_COMMITTED, model: 'haiku', effort: 'low' })
     const list = diffs.join('; ')
     op('plan-frozen-tasks', E, `${who} for ${E} rewrote task(s) already committed on ${br}${tries}: ${list}`,
       `${hint} (committed: ${committedTasks.join(', ')}), or revert those task commits on ${br} first. The plan file ${AP.plan} was restored to its committed version${restored && restored.ok ? '' : ' (WARNING: the restore could not be confirmed; check git status in the worktree)'}; no task ran`,
@@ -1076,7 +1077,7 @@ Blocks (defeito): an acceptance criterion with no task or no test; a task with n
 THE TASKS THE CODE ACTS ON (read by the script from the plan-tool emit, whose integrity digest it checked; these external and noCommit flags and the files lists decide what is held and how many commits a task must leave, so compare each one with the plan file, and a flag or list that differs from the file is a defect): ${JSON.stringify({ tasks: plan.tasks })}${prev ? `\nIssues from the previous round (${repeatRule()}):\n${prev}` : ''}${RM_CLAUSE()}
 Measure: headSha, clean, ${R_COUNT}, measuredPlanBlob = the output of git -C "${wt}" rev-parse "HEAD:${plan.planPath}", run by you; do not copy it from the plan load.
 ${NO_ASK}`,
-      { label: `${E}:plan-review${round}`, phase: 'Plan', schema: S_PLANREVIEW, model: 'opus', effort: 'medium' }),
+      { agentType: REVIEWER, label: `${E}:plan-review${round}`, phase: 'Plan', schema: S_PLANREVIEW, model: 'opus', effort: 'medium' }),
     async (iss, k, tier) => {
       const fx = await agent(`${C()}
 
@@ -1086,7 +1087,7 @@ Every ac of the evidence list is ONLY the criterion id (e.g. AC1), nothing else;
 Return planPath, planBlob (output of git rev-parse HEAD:<planPath>, measured after the commit), roadmapHeader, ac (full list, each command copied verbatim from the file with a table-escaped \\| written as |, with external and externalDedupe) and tasks (full list, with files copied from the plan, noCommit (same rule as the plan stage), tier, reviewTier, needsLock, external and externalDedupe).
 The plan ends with a json data block in the plan/1 schema, which must stay valid: run node "${planTool}" check "${planAbs}" --spec "${specAbs}" before the commit, one simple command per call. Tasks and evidence rows are read from that block, never from your answer.
 ${NO_ASK}`,
-        { label: `${E}:plan-fix${k}`, phase: 'Plan', model: tier, effort: effortFor(tier) })
+        { agentType: STEP, label: `${E}:plan-fix${k}`, phase: 'Plan', model: tier, effort: effortFor(tier) })
       if (!fx) return null
       const again = await loadPlan()
       if (!again.ok) { planLoadErr = again; return null }

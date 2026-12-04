@@ -344,6 +344,23 @@ test('E112: config.md names the environment field and the authorization list opt
   assert.ok(line.endsWith('With `--authorize-external \'<current JSON list>\' --deliverable <E>[,<E>...]` it runs no permission preflight and prints only the list of authorizations, which authorizes nothing (operator.md, "The list before the run").'));
 });
 
+test('E124: operator.md reviews the plan on workflow-reviewer', () => {
+  const agentMode = section(operatorMd, '## Agent mode and the integration queue');
+  const review = agentMode.split('\n').find((l) => l.startsWith('The plan review is a read-only review'));
+  assert.ok(review, 'Agent mode has the plan review paragraph');
+  assert.ok(review.includes('of the plan against the spec and the card, through the Agent tool with `subagent_type` `productivity-tools:workflow-reviewer`, with `model: opus` and `effort: medium` in the call (the agent fixes neither).'));
+  assert.ok(review.includes('Its prompt names the files it checks: the plan, the spec, the file that holds the card (with the card id), the roadmap\'s `decisions.md` and the project\'s rules files (`CLAUDE.md` and any file under `.claude/rules/` that covers the plan\'s files), for the test commands and the conventions (the agent does not load `CLAUDE.md`).'));
+  assert.ok(review.includes('The prompt also asks for each finding with a severity (`critical`, `important` or `minor`), a category (`defeito`, `decisao`, `ambiente`, `fora-do-escopo` or `pelo-plano`), the file and what to change, and says that a `minor` finding never blocks, that a `critical` or `important` `defeito` or `decisao` finding blocks, and so does a `critical` one of another category, except an `ambiente` one that cites a registered blocker.'));
+  for (const gone of ['with no `subagent_type`', 'No agent of this plugin reviews plans', 'The only exception is the plan review']) {
+    assert.ok(!operatorMd.includes(gone), gone);
+  }
+  assert.ok(agentMode.split('\n').includes('- Each role runs on its plugin agent through the Agent tool, never `general-purpose`.'));
+  const launch = section(operatorMd, '## Launch and discovery');
+  assert.ok(launch.includes('After installing or updating the plugin, run `/reload-plugins` or restart the session before launching the workflow or the agents; without that, the first call typed with a new agent may fail.'));
+  const diagnosis = section(operatorMd, '## Diagnosing a stop');
+  assert.ok(diagnosis.includes('Right after a plugin update, a stop with "null preflight agent" (action `preflight:other`) or "the do-not check returned nothing" (a discovery error), or a run rejected in the Preflight phase, may mean that the session has not loaded the new agents: run `/reload-plugins` or restart the session before running again.'));
+});
+
 test('E112 AC3: operator.md recommends includeGitInstructions false in the launching session', () => {
   const s = section(operatorMd, '## Launch and discovery');
   assert.match(s, /session that launches the workflow/);
