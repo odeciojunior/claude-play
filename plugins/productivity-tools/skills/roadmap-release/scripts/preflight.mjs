@@ -1141,15 +1141,42 @@ function discoverCli(argv) {
   return out({ tool: 'release-discovery', nonce: opts.nonce, digest: fnv1a(JSON.stringify(canon({ nonce: opts.nonce, data }))), data }, 0);
 }
 
+// The options of the list of authorizations: the last three mean nothing without the first.
+const LIST_FLAGS = ['--authorize-external', '--deliverable', '--plan-ref', '--branch-prefix'];
+const USAGE = 'usage: node preflight.mjs <roadmap-folder> [--ref <target-branch>] [--base <base-branch>] [--declare-permissions "<text>"] [--forget-permissions] [--wt-root <path>]\n'
+  + '   or: node preflight.mjs <roadmap-folder> --authorize-external <json list> --deliverable <E>[,<E>...] [--plan-ref <rev>] [--branch-prefix <p>] [--ref <target-branch>]';
+const flagValue = (v) => (v === undefined || v.startsWith('--') ? null : v);
+
+// args = what is left of the command line; flags = the list options given, each with its value or null.
+async function authorizationsCli({ args, flags, ref, refMissing, declaring }) {
+  // No process.exit: the list must be flushed before the process ends.
+  const out = (obj, code) => { process.exitCode = code; process.stdout.write(`${JSON.stringify(obj, null, 2)}\n`); };
+  try {
+    if (declaring) throw new Error('--authorize-external only reads: it does not go with --declare-permissions or --forget-permissions');
+    const bare = [...(refMissing ? ['--ref'] : []), ...Object.keys(flags).filter((f) => flags[f] === null)];
+    if (bare.length) throw new Error(`${bare.join(', ')} needs a value`);
+    if (args.length !== 1) throw new Error(args.length ? `unexpected argument(s): ${args.slice(1).join(' ')}` : 'the roadmap folder is required');
+    let current;
+    try { current = JSON.parse(flags['--authorize-external']); } catch (e) { throw new Error(`--authorize-external is not JSON: ${e.message}`); }
+    const deliverables = (flags['--deliverable'] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    out(await listAuthorizations(args[0], { current, deliverables, planRef: flags['--plan-ref'] ?? null, branchPrefix: flags['--branch-prefix'], ref }), 0);
+  } catch (e) {
+    out({ tool: 'release-authorizations', error: e.message }, 1);
+  }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv[2] === 'discover') discoverCli(process.argv.slice(3));
 else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
+  // Read before anything is taken out: a flag swallowed as the value of another one still asked for the list.
+  const listing = argv.includes('--authorize-external');
   const ri = argv.indexOf('--ref');
   const ref = ri >= 0 ? argv[ri + 1] : null;
+  const refMissing = ri >= 0 && flagValue(ref) === null;
   if (ri >= 0) argv.splice(ri, 2);
   const di = argv.indexOf('--declare-permissions');
   // A flag of this script is never the text of a declaration whose text is missing: it would be stored, and the flag ignored.
-  const text = di >= 0 && !['--declare-permissions', '--forget-permissions', '--ref', '--base', '--wt-root'].includes(argv[di + 1]) ? argv[di + 1] : undefined;
+  const text = di >= 0 && !['--declare-permissions', '--forget-permissions', '--ref', '--base', '--wt-root', ...LIST_FLAGS].includes(argv[di + 1]) ? argv[di + 1] : undefined;
   const declarePermissions = di >= 0 ? (text ?? '') : null;
   if (di >= 0) argv.splice(di, text === undefined ? 1 : 2);
   const fi = argv.indexOf('--forget-permissions');
@@ -1160,12 +1187,22 @@ else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.me
   const bi = argv.indexOf('--base');
   const base = bi >= 0 ? (argv[bi + 1] ?? null) : null;
   if (bi >= 0) argv.splice(bi, 2);
-  const folder = argv[0];
-  if (!folder) {
-    console.error('usage: node preflight.mjs <roadmap-folder> [--ref <target-branch>] [--base <base-branch>] [--declare-permissions "<text>"] [--forget-permissions] [--wt-root <path>]');
-    process.exit(2);
+  const flags = {};
+  for (const flag of LIST_FLAGS) {
+    const i = argv.indexOf(flag);
+    if (i < 0) continue;
+    flags[flag] = flagValue(argv[i + 1]);
+    argv.splice(i, flags[flag] === null ? 1 : 2);
   }
-  const result = runPreflight(folder, { ref, base, declarePermissions, forgetPermissions: fi >= 0, wtRoot: wtRoot || null });
-  console.log(JSON.stringify(result, null, 2));
-  process.exit(result.errors.length ? 1 : 0);
+  if (listing) authorizationsCli({ args: argv, flags, ref, refMissing, declaring: di >= 0 || fi >= 0 });
+  else {
+    const folder = argv[0];
+    if (!folder || Object.keys(flags).length) {
+      console.error(USAGE);
+      process.exit(2);
+    }
+    const result = runPreflight(folder, { ref, base, declarePermissions, forgetPermissions: fi >= 0, wtRoot: wtRoot || null });
+    console.log(JSON.stringify(result, null, 2));
+    process.exit(result.errors.length ? 1 : 0);
+  }
 }

@@ -2493,3 +2493,101 @@ test('E112: an external row whose ac does not name a criterion of the card gives
   assert.deepEqual(itemsOf(out), [`E1:AC1@${fpOf(blobAt(root, 'feat/E1'))}`]);
   assert.ok(warned(out, /^E1: .*"release smoke".*does not name a criterion/), out.warnings.join('\n'));
 });
+
+// ---- E112 T3: --authorize-external on the command line ----
+function listCli(...args) {
+  const env = { ...process.env, HOME: mkdtempSync(join(tmpdir(), 'home-')), USERPROFILE: mkdtempSync(join(tmpdir(), 'home-')) };
+  delete env.CLAUDE_CONFIG_DIR;
+  const r = spawnSync(process.execPath, [PF_CLI, ...args], { encoding: 'utf8', env });
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr, json: r.stdout.trim() ? JSON.parse(r.stdout) : null };
+}
+const ASK = ['--authorize-external', '[]', '--deliverable', 'E1'];
+// A refusal: exit 1, only the tool and the reason, no list.
+function assertRefused(r, re, label) {
+  assert.equal(r.status, 1, `${label}: ${r.stdout}${r.stderr}`);
+  assert.deepEqual(Object.keys(r.json), ['tool', 'error'], label);
+  assert.equal(r.json.tool, 'release-authorizations');
+  assert.match(r.json.error, re, label);
+}
+
+test('E112 AC2: the command prints the list and exits 0 without running the permission preflight', () => {
+  const { root, dir } = listRepo();
+  const fp = fpOf(blobAt(root, 'refs/heads/feat/E1'));
+  const r = listCli(dir, ...ASK);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.json.tool, 'release-authorizations');
+  assert.deepEqual(itemsOf(r.json), [`E1:T2@${fp}`, `E1:AC1@${fp}`]);
+  assert.deepEqual(Object.keys(r.json), ['tool', 'authorizes', 'deliverables', 'gates', 'warnings']);
+  assertAuthorizesNothing(r.json);
+  const held = listCli(dir, '--authorize-external', JSON.stringify([`E1:T2@${fp}`, 'gate:g2']), '--deliverable', 'E1');
+  assert.deepEqual(itemsOf(held.json), [`E1:AC1@${fp}`]);
+  assert.deepEqual(held.json.gates, []);
+});
+
+test('E112 AC2: --deliverable takes several ids, and --branch-prefix, --plan-ref and --ref reach the list', () => {
+  const { root, dir } = listRepo({ branch: 'work/E1' });
+  const fp = fpOf(blobAt(root, 'refs/heads/work/E1'));
+  const both = listCli(dir, '--authorize-external', '[]', '--deliverable', 'E1,E2', '--branch-prefix', 'work/');
+  assert.deepEqual(both.json.deliverables.map((d) => [d.id, d.planSource, d.fingerprint]), [['E1', 'refs/heads/work/E1', fp], ['E2', null, null]]);
+  const given = listCli(dir, ...ASK, '--plan-ref', 'work/E1');
+  assert.deepEqual([given.json.deliverables[0].planSource, given.json.deliverables[0].fingerprint], ['work/E1', fp]);
+  commitOn(root, 'rel', 'docs/plans/roadmap-x/release.config.json', JSON.stringify({ projectContext: '', install: '', locks: [], gates: [LINT, { name: 'ship', cmd: 'make ship', kind: 'exit', restricted: true }] }));
+  assert.deepEqual(listCli('--ref', 'rel', dir, ...ASK).json.gates.map((g) => g.name), ['ship']);
+  assertRefused(listCli(dir, ...ASK, '--plan-ref', 'no-such-rev'), /--plan-ref does not resolve/, 'plan-ref');
+});
+
+test('E112 AC2: without --deliverable the command refuses and gives no list', () => {
+  const { dir } = listRepo();
+  assertRefused(listCli(dir, '--authorize-external', '[]'), /at least one deliverable/, 'absent');
+  assertRefused(listCli(dir, '--authorize-external', '[]', '--deliverable', ','), /at least one deliverable/, 'empty');
+});
+
+test('E112 C3: a missing, malformed or invalid current list is refused', () => {
+  const { dir } = listRepo();
+  assertRefused(listCli(dir, '--deliverable', 'E1', '--authorize-external'), /--authorize-external needs a value/, 'last');
+  assertRefused(listCli(dir, '--authorize-external', '--deliverable', 'E1'), /--authorize-external needs a value/, 'before a flag');
+  assertRefused(listCli(dir, '--authorize-external', 'E1:T2', '--deliverable', 'E1'), /--authorize-external is not JSON/, 'not JSON');
+  assertRefused(listCli(dir, '--authorize-external', '["E1:X"]', '--deliverable', 'E1'), /^authorizeExternal item not recognized: "E1:X"$/, 'item');
+});
+
+test('E112: a flag without its value, a repeated or extra argument and a missing folder are refused', () => {
+  const { dir } = listRepo();
+  for (const [args, re] of [
+    [[dir, '--authorize-external', '[]', '--deliverable'], /--deliverable needs a value/],
+    [[dir, ...ASK, '--plan-ref'], /--plan-ref needs a value/],
+    [[dir, ...ASK, '--branch-prefix'], /--branch-prefix needs a value/],
+    [[dir, ...ASK, '--ref'], /--ref needs a value/],
+    [[dir, '--ref', ...ASK], /--ref needs a value/],
+    [[dir, ...ASK, '--deliverable', 'E2'], /unexpected argument/],
+    [[dir, 'E2', ...ASK], /unexpected argument/],
+    [ASK, /roadmap folder is required/],
+    [[dir, '--authorize-external', '[]', '--deliverable', 'E9'], /not a card of the roadmap: E9/],
+  ]) assertRefused(listCli(...args), re, args.join(' '));
+});
+
+test('E112: next to --declare-permissions or --forget-permissions the command is refused and no declaration is stored or removed', () => {
+  const { root, dir } = listRepo();
+  const file = join(root, '.git', DECL_FILE);
+  for (const extra of [['--declare-permissions', 'granted'], ['--declare-permissions'], ['--forget-permissions']]) {
+    assertRefused(listCli(dir, ...ASK, ...extra), /does not go with --declare-permissions or --forget-permissions/, extra.join(' '));
+    assert.equal(existsSync(file), false, extra.join(' '));
+  }
+  writeFileSync(file, 'kept');
+  assertRefused(listCli(dir, '--forget-permissions', ...ASK), /does not go with/, 'forget');
+  assertRefused(listCli(dir, '--declare-permissions', ...ASK), /does not go with/, 'declare before the list');
+  assert.equal(readFileSync(file, 'utf8'), 'kept');
+});
+
+test('E112: --deliverable, --plan-ref or --branch-prefix without --authorize-external is a usage error and no preflight runs', () => {
+  const { root, dir } = listRepo();
+  for (const extra of [['--deliverable', 'E1'], ['--plan-ref', 'main'], ['--branch-prefix', 'work/']]) {
+    const r = listCli(dir, ...extra, '--declare-permissions', 'granted');
+    assert.equal(r.status, 2, extra.join(' '));
+    assert.equal(r.stdout, '', extra.join(' '));
+    assert.match(r.stderr, /--authorize-external <json list> --deliverable/, extra.join(' '));
+    assert.equal(existsSync(join(root, '.git', DECL_FILE)), false);
+  }
+  const swallowed = listCli(dir, '--declare-permissions', '--branch-prefix', 'x');
+  assert.equal(swallowed.status, 2);
+  assert.equal(existsSync(join(root, '.git', DECL_FILE)), false);
+});
