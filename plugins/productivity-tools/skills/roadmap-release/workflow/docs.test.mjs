@@ -263,7 +263,7 @@ test('E113 F1: config.md lists explain among the uses of the verify-run rule', (
 });
 
 const BARE_YES = 'except for items from the `preflight --authorize-external` list, where a bare yes frees nothing: the person must name each item (deliverable plus task number or criterion when titles repeat).';
-const NO_RESUME_WITH = 'For items from that list there is no `resumeWith`: launch a new `run` (fresh preflight, step 4) whose `authorizeExternal` is `<current JSON list>` plus only the exact items the person named (with `@fingerprint`; `gate:<name>` as is).';
+const NO_RESUME_WITH = 'For items from that list there is no `resumeWith`: launch a new run (fresh preflight, step 4) with `mode: "run"` and the `deliverables` of the `plan-only`, whose `authorizeExternal` is `<current JSON list>` plus only the exact items the person named (with `@fingerprint`; `gate:<name>` as is).';
 
 test('E112 AC2: SKILL.md and operator.md say a bare yes frees nothing of the authorization list', () => {
   const rule = skillMd.split('\n').find((l) => l.startsWith('- `authorizeExternal` grows only by the person\'s answer.'));
@@ -298,7 +298,15 @@ test('E112: operator.md says what the run after the list carries, and that commi
   const s = section(operatorMd, '## Authorizing external effects');
   const list = s.slice(s.indexOf('### The list before the run'));
   assert.ok(list.includes('These items have no `resumeWith`: launch a new run with a fresh preflight (SKILL.md step 4), with `mode: "run"`, the `deliverables` of the `plan-only` and an `authorizeExternal` that is `<current JSON list>` plus only the exact items and gates they named now. When they named none, launch nothing for the list and say so in the report.'));
-  assert.ok(list.includes('A task already committed on its branch is listed too: it will not run again, and naming it accepts its commits as they are; if the effect must not stand or never happened, revert those commits first.'));
+  assert.ok(list.includes('A task that already has commits on its branch is listed too, and naming it does not settle what the run does with it: the newest mark decides (table in "Known limits"). When it is `E<n> T<m> awaiting person: confirmed not run`, the run launches the effect again once the item is named. When it is an open launch or a doubt (`launching`, `started`, or `awaiting person (effect unknown)` other than `ran and failed`), the run stops and asks whatever was named; after `ran and failed` it asks for its own `#<sha>` item. Otherwise the run counts the task as done and does not run it, and naming it accepts its commits as they are. A revert does not make it run: the reverted task still counts as done. In the question, say that such a task is already committed and give these outcomes; if its effect must not stand, or must still run, do not name it and let the run ask, with what it found on the branch.'));
+  assert.ok(!list.includes('revert those commits first'));
+});
+
+test('E112: step 6 item 6 of SKILL.md never takes the items of the list in their bare form', () => {
+  const step = skillMd.slice(skillMd.indexOf('\n6. **Report.**'));
+  const line = step.split('\n').find((l) => l.startsWith('   6. **No source.**'));
+  assert.ok(line, 'step 6 has the No source item');
+  assert.ok(line.includes('If the names are lost too, resume without new items. This does not apply to items of the `preflight --authorize-external` list: run that command again and copy the exact items the person named; never their bare form. Details: operator.md item 3.'));
 });
 
 test('E112: config.md names the environment field and the authorization list option', () => {
