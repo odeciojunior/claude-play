@@ -196,6 +196,8 @@ test('2.0.1 AC2: both persist steps hand back fullRef of the head they read', ()
 
 // ---- E81 AC1: reviews.md gravado depois dos portões, e o merge valida a cabeça com o log
 const LOG_HEAD = FULL('c7');
+// E122 T6: the concerns without the lines that say why a spec or plan review was not reused.
+const butNotReused = (concerns) => concerns.filter((c) => !/^(spec|plan) review not reused: /.test(c));
 const OWN = ['docs/plans/x-E1/reviews.md', 'docs/plans/x-E1/run.json'];
 // pre-merge sem sync tardio; o log devolve `answer` e o merge declara `second` como segundo pai
 const finalLog = (answer, second) => (l) => (l === 'E1:pre-merge' ? { head: 'abc1234', clean: true, branchHasTarget: true, branchMerged: false }
@@ -215,7 +217,7 @@ test('E81 AC1: o log final vem depois dos portões, traz o resumo medido e o mer
   assert.ok(log.prompt.includes(`git diff --name-only ${FULL('a2')}..HEAD`), 'files desde a cabeça medida');
   assert.deepEqual(log.opts.schema.required, ['head', 'files']);
   assert.equal(r.results[0].merged, true, r.results[0].error);
-  assert.deepEqual(r.results[0].concerns, []);
+  assert.deepEqual(butNotReused(r.results[0].concerns), []);
 });
 
 test('E81 AC1: um log final que muda um arquivo fora da pasta do entregável termina conteudo, sem merge', async () => {

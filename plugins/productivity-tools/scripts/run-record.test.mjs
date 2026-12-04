@@ -6,10 +6,12 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, exist
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { canon, fnv1a } from '../lib/plan-digest.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'run-record.mjs');
 const DIR = 'docs/plans/x-E9/';
 const TRAILER = 'Co-Authored-By: Claude <noreply@anthropic.com>';
+const VERSION = JSON.parse(readFileSync(join(dirname(SCRIPT), '..', '.claude-plugin', 'plugin.json'), 'utf8')).version;
 
 const git = (repo, ...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
 const rr = (...a) => execFileSync(process.execPath, [SCRIPT, ...a], { encoding: 'utf8' });
@@ -67,9 +69,89 @@ test('run-record approve merges stages and keeps prep', () => {
     rr('approve', repo, DIR, 'E9', 'final', 'tip1', payload({ trailer: TRAILER }));
     const run = readRun(repo);
     const k = JSON.parse(rr('key', repo, DIR));
-    assert.deepEqual(run.final, { spec: k.spec, plan: k.plan, tree: k.tree, target: 'tip1' });
+    assert.deepEqual(run.final, { spec: k.spec, plan: k.plan, tree: k.tree, target: 'tip1', version: VERSION });
     assert.ok(run.spec && run.plan);
     assert.deepEqual(run.prep, PREP);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('E122: key prints the plugin version and approve records it in final', () => {
+  const repo = makeRepo();
+  try {
+    assert.match(VERSION, /^\d+\.\d+\.\d+/);
+    assert.equal(JSON.parse(rr('key', repo, DIR)).version, VERSION);
+    rr('approve', repo, DIR, 'E9', 'final', '-', payload({ trailer: TRAILER }));
+    assert.equal(readRun(repo).final.version, VERSION);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('E122: key signs everything it prints, and a changed character in any field breaks the check', () => {
+  const repo = makeRepo();
+  try {
+    const signed = ({ digest, ...rest }) => digest === fnv1a(JSON.stringify(canon(rest)));
+    // troca o primeiro caractere do primeiro texto achado no valor; null vira texto
+    const mutate = (v) => {
+      if (typeof v === 'string') return `${v[0] === 'x' ? 'y' : 'x'}${v.slice(1)}`;
+      if (v === null) return 'x';
+      const [k] = Object.keys(v);
+      return { ...v, [k]: mutate(v[k]) };
+    };
+    const check = () => {
+      const out = JSON.parse(rr('key', repo, DIR));
+      assert.deepEqual(Object.keys(out), ['recorded', 'spec', 'plan', 'tree', 'version', 'digest']);
+      assert.ok(signed(out));
+      for (const f of Object.keys(out)) assert.ok(!signed({ ...out, [f]: mutate(out[f]) }), f);
+      return out;
+    };
+    assert.equal(check().recorded, null);
+    rr('approve', repo, DIR, 'E9', 'spec', '-', payload({ trailer: TRAILER }));
+    assert.equal(check().recorded.schema, 'run/1');
+    // o digest e so da saida de key: o run.json commitado nao o leva
+    assert.ok(!('digest' in readRun(repo)));
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('E122: approve with at records the tree of that commit; without at, the tree of HEAD', () => {
+  const repo = makeRepo();
+  try {
+    commitFile(repo, `${DIR}reviews.md`, 'log\n');
+    const at = git(repo, 'rev-parse', 'HEAD');
+    const atTree = JSON.parse(rr('key', repo, DIR)).tree;
+    commitFile(repo, 'later.txt', 'z\n');
+    const headTree = JSON.parse(rr('key', repo, DIR)).tree;
+    assert.notEqual(headTree, atTree);
+    rr('approve', repo, DIR, 'E9', 'final', 'tip1', payload({ at, trailer: TRAILER }));
+    const withAt = readRun(repo);
+    assert.equal(withAt.final.tree, atTree);
+    assert.notEqual(withAt.final.tree, headTree);
+    assert.equal(withAt.final.target, 'tip1');
+    assert.ok(!('at' in withAt) && !('at' in withAt.final));
+    rr('approve', repo, DIR, 'E9', 'final', 'tip1', payload({ trailer: TRAILER }));
+    assert.equal(readRun(repo).final.tree, headTree);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('E122: approve refuses a bad at, with no new commit and run.json untouched', () => {
+  const repo = makeRepo();
+  try {
+    const head = git(repo, 'rev-parse', 'HEAD');
+    const side = git(repo, 'commit-tree', `${head}^{tree}`, '-p', head, '-m', 'side');
+    rr('approve', repo, DIR, 'E9', 'spec', '-', payload({ trailer: TRAILER }));
+    const file = join(repo, DIR, 'run.json');
+    const before = [git(repo, 'rev-parse', 'HEAD'), readFileSync(file, 'utf8'), git(repo, 'status', '--porcelain')];
+    const bad = {
+      'not 40 hex digits': head.slice(0, 12),
+      'a ref name': 'HEAD',
+      'an empty value': '',
+      'no such commit': '0123456789'.repeat(4),
+      'not an ancestor of HEAD': side,
+    };
+    for (const [why, at] of Object.entries(bad)) {
+      const r = spawnSync(process.execPath, [SCRIPT, 'approve', repo, DIR, 'E9', 'final', 'tip1', payload({ at, trailer: TRAILER })], { encoding: 'utf8' });
+      assert.notEqual(r.status, 0, why);
+      assert.match(r.stderr, /^invalid at/, why);
+      assert.deepEqual([git(repo, 'rev-parse', 'HEAD'), readFileSync(file, 'utf8'), git(repo, 'status', '--porcelain')], before, why);
+    }
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 

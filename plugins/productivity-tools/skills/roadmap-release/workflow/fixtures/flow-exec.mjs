@@ -139,7 +139,7 @@ export const readOf = (p, raw) => {
   return buildRead({ status: o(raw.status), brief: o(raw.brief), pending: o(raw.pendingDecisions), head: o(raw.head), porcelain: o(raw.porcelain) }, p.deliverable);
 };
 export const readStdout = (prompt, raw) => { const p = verifyArg(prompt, 'read'); return sliceStdout({ tool: 'verify-run', mode: 'read', nonce: p.nonce }, JSON.stringify(canon(readOf(p, raw))), p.slice === undefined ? 0 : p.slice); };
-export const isRead = (l) => /(:status-.*-read|:docs-read\d)(-slice\d+)?(-retry\d)?$/.test(l);
+export const isRead = (l) => /(:status-.*-read|:docs-read\d|:docs-base-read)(-slice\d+)?(-retry\d)?$/.test(l);
 export function makeRecordMock(cardsOf) {
   const st = {};
   let decN = 900;
@@ -263,6 +263,8 @@ export async function exec({ cards, over, deliverables, config = {}, args = {}, 
     const gatesCfg = config.gates || GATES;
     if (v && typeof v === 'object' && Array.isArray(v.gates)) v = withCapture(prompt, v, gatesCfg);
     else if (v && typeof v === 'object' && o.label === 'preflight' && v.baseline && !v.recorded) v = { ...v, baseline: withCapture(prompt, v.baseline, gatesCfg) };
+    // E122: setup and sync always carry the signed output of run-record key; an answer that names none gets one with no record.
+    if (/:(setup|sync)$/.test(o.label) && v && typeof v === 'object' && !('record' in v)) v = { ...v, record: signedOut({ recorded: null, spec: SB, plan: B1, tree: 't1', version: '9.9.9' }) };
     const id = (/^(E\d+):/.exec(o.label) || [])[1];
     if (/:plan(-fix\d+)?$/.test(o.label) && v && typeof v === 'object' && Array.isArray(v.tasks) && v.tasks.length) { planOf[id] = v; return 'plan written'; }
     // The workflow only trusts a full 40-hex headSha on an evidence measure; the fixtures name short commits.
@@ -306,10 +308,11 @@ export async function exec({ cards, over, deliverables, config = {}, args = {}, 
     if (/spec-review|:t\d+:(spec|quality)|:final-/.test(l)) return { issues: [], headSha: 'a1', clean: true, commitsInRange: 2 };
     if (/:impl$/.test(l)) return { status: 'DONE', summary: 's', checks: [{ command: 'x', output: 'y', exit: 0 }] };
     if (/:status-.*-read(-slice\d+)?(-retry\d)?$/.test(l)) return { exit: 0, stdout: readStdout(prompt, recMock.read(E)) };
-    if (/:docs-read\d(-slice\d+)?(-retry\d)?$/.test(l)) return { exit: 0, stdout: readStdout(prompt, { ...recMock.read(E), head: 'm2' }) };
+    if (/:docs(-read\d|-base-read)(-slice\d+)?(-retry\d)?$/.test(l)) return { exit: 0, stdout: readStdout(prompt, { ...recMock.read(E), head: 'm2' }) };
     if (/:status-/.test(l)) return { exit: 0, stdout: groupStdout(prompt, recMock.run(prompt, E).runs) };
     if (/:progress$/.test(l)) return { head: 'h0', clean: true, done: [] };
     if (/:sync$/.test(l)) return { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'abc1234', deltaFiles: [] };
+    if (/:(record|sync)-key-r\d+$/.test(l)) return { exit: 1, stdout: '' };
     if (/:resync$/.test(l)) return { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'def5678', deltaFiles: ['src/x.js'] };
     if (/test-integrity$/.test(l)) return { deletedTests: [], removedAsserts: 0, skipsAdded: 0, prodChanged: 1, assertsAdded: 1 };
     if (/:reread-g\d+(-retry\d)?$/.test(l)) return lineRefusal(prompt);

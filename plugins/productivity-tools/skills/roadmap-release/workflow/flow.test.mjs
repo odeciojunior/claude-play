@@ -528,6 +528,8 @@ const probeWith = (commits, extra = {}) => (l) => (/:merge-fix-probe$/.test(l) ?
 const e1Of = (r) => r.results.find((x) => x.id === 'E1');
 const reviewOf = (over) => (l) => (/:resume-fix-review$/.test(l) ? { issues: [], headSha: 'e9', clean: true, commitsInRange: 2, ...over } : undefined);
 const both = (...fs) => (l, p, o) => { for (const f of fs) { const v = f(l, p, o); if (v !== undefined) return v; } return undefined; };
+// E122 T6: the concerns without the lines that say why a spec or plan review was not reused.
+const butNotReused = (concerns) => concerns.filter((c) => !/^(spec|plan) review not reused: /.test(c));
 
 test('finish-merge: a fix commit with a non-prefixed subject is reviewed; the probe does not filter by subject', async () => {
   const { r, labels, calls } = await resume(probeWith([{ sha: 'f7', subject: 'hotfix the parser' }]));
@@ -3253,7 +3255,7 @@ test('recordCommands: bloqueio que afeta outros entregáveis é erro de fechamen
 // ---- recordVerdict
 const okOut = (command, result = {}, changed = ['state.md']) => JSON.stringify({ tool: 'roadmap', command, folder: 'f', changed, result, errors: [], warnings: [], summary: { errors: 0, warnings: 0, exitCode: 0 } });
 const panelOut = (word, { label = '', note = '' } = {}) => okOut('status', { panel: [{ id: 'E1', segments: [{ label, word, position: 3, note }], evidence: '', next: '' }] }, []);
-const briefOut = (errors = 0) => okOut('brief', { checker: { errors, warnings: 0, stale: false } }, []);
+const briefOut = (errors = 0, errorCodes) => okOut('brief', { checker: { errors, warnings: 0, stale: false, ...(errorCodes ? { errorCodes } : {}) } }, []);
 const pendOut = (ids) => okOut('pending-decisions', { decisions: ids.map((id) => ({ id })) }, []);
 const VX = () => {
   const expected = PU.recordCommands({ ...RC, decisions: [{ text: 'Usar X.', scope: 'local' }] }).commands;
@@ -3485,7 +3487,7 @@ test('AC2 registro de plano e executando pela CLI', async () => {
   assert.doesNotMatch(plan, /inflight-add/);
   for (const c of [...statusPrompts(po.calls), ...statusPrompts(full.calls)]) assert.doesNotMatch(plain(c.prompt), /roadmap-tracker(?!\/scripts\/roadmap\.mjs)/, c.label);
   assert.equal(full.r.results[0].merged, true);
-  assert.deepEqual(full.r.results[0].concerns, []);
+  assert.deepEqual(butNotReused(full.r.results[0].concerns), []);
 });
 
 test('AC3 releitura com outra palavra reprova por código', async () => {
@@ -3605,7 +3607,7 @@ test('E10 AC3: a group payload over 28000 characters runs in chunks and renumber
   assert.match(all[0], /inflight-add/);
   assert.ok(labels.indexOf('E1:status-d-part2') < labels.indexOf('E1:status-d-read'), 'every chunk runs before the re-read');
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(r.results[0].concerns, [], 'the renumbered runs pass the verdict');
+  assert.deepEqual(butNotReused(r.results[0].concerns), [], 'the renumbered runs pass the verdict');
 });
 
 test('E10 AC3: a failed chunk stops the next ones', async () => {
@@ -3716,7 +3718,7 @@ test('textos longos não viram concern', async () => {
     for (const m of cmd.matchAll(new RegExp(`--(?:decision|text|what|note|next) ${SHQ_VALUE}`, 'g'))) { const v = m[1] ?? m[2]; seen++; assert.ok(v.length <= 300, `${cmd.slice(0, 60)} (${v.length})`); }
   }
   assert.ok(seen >= 4);
-  assert.ok(!r.results[0].concerns.some((x) => /record/.test(x)));
+  assert.ok(!butNotReused(r.results[0].concerns).some((x) => /record/.test(x)));
   const rl = calls.filter((c) => /review-log/.test(c.label)).map((c) => c.prompt).join('\n');
   assert.match(rl, /Textos cortados no registro/);
   assert.ok(rl.includes(long('decisao').replace(/\s+/g, ' ')));
@@ -3731,7 +3733,7 @@ test('retomada não repete log: a palavra já gravada tira set-status e log, e o
   assert.doesNotMatch(p, /roadmap\.mjs" log /);
   assert.match(p, /add-decision/);
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(r.results[0].concerns, []);
+  assert.deepEqual(butNotReused(r.results[0].concerns), []);
   const wrong = await exec({ cards: [card('E1', { status: 'd' })], deliverables: ['E1'], over: (l) => (/:status-.*-read$/.test(l) ? readWith('c') : undefined) });
   assert.ok(wrong.r.results[0].concerns.some((x) => /"executing" roadmap record failed/.test(x)));
 });
@@ -3903,6 +3905,139 @@ test('recordVerdict: reprova worktree sujo na releitura (o agente não comitou)'
   const v = VX();
   v.read.porcelain = '\n';
   assert.equal(PU.recordVerdict(v).ok, true);
+});
+
+// ---- E122 T7: only a checker error that the baseline does not hold fails a record
+const judged = (errors, codes, checkerBase) => {
+  const v = VX();
+  v.read.brief = briefOut(errors, codes);
+  return PU.recordVerdict({ ...v, checkerBase });
+};
+
+test('E122 T7 recordVerdict: with a baseline only a new checker error fails, and the failure names the new code', () => {
+  const base = { errors: 2, errorCodes: ['old-a', 'old-b'] };
+  assert.deepEqual(judged(2, ['old-a', 'old-b'], base).failures, []);
+  assert.deepEqual(judged(1, ['old-b'], base).failures, [], 'a lower count with no new code passes');
+  assert.deepEqual(judged(0, [], base).failures, []);
+  assert.deepEqual(judged(3, ['old-a', 'old-b'], base).failures, ['checker reports 3 error(s), baseline 2']);
+  assert.deepEqual(judged(2, ['old-a', 'fresh'], base).failures, ['checker reports 2 error(s), baseline 2; new code(s): fresh']);
+  assert.deepEqual(judged(1, ['fresh'], base).failures, ['checker reports 1 error(s), baseline 2; new code(s): fresh']);
+  assert.deepEqual(judged(2, ['old-a', 'old-b'], null).failures, ['checker reports 2 error(s)'], 'no baseline: the rule of today');
+  assert.deepEqual(judged(0, [], null).failures, []);
+  const bare = VX();
+  bare.read.brief = okOut('brief', { checker: { errors: '2' } }, []);
+  assert.match(PU.recordVerdict({ ...bare, checkerBase: base }).failures.join('\n'), /no numeric result\.checker\.errors/);
+});
+
+test('E122 T7 C4: with the code list cut at 10 the count and the visible codes decide', () => {
+  const codes = Array.from({ length: 10 }, (_, i) => 'old-' + i);
+  const base = { errors: 14, errorCodes: codes };
+  assert.deepEqual(judged(14, codes, base).failures, []);
+  assert.deepEqual(judged(15, codes, base).failures, ['checker reports 15 error(s), baseline 14']);
+  assert.deepEqual(judged(14, [...codes.slice(0, 9), 'fresh'], base).failures, ['checker reports 14 error(s), baseline 14; new code(s): fresh']);
+});
+
+// Read-backs of the records and of the docs stage with the checker each label gets; the panel shows the word the label asks for.
+const checkerReads = (checkerOf) => (l) => {
+  const m = /^(E\d+):(?:status-([a-z]+)-read|docs-read\d|docs-base-read)(?:-slice\d+)?(?:-retry\d)?$/.exec(l);
+  if (!m) return undefined;
+  const [, id, word] = m;
+  return readWith(word || 'e', {
+    status: cliJson({ result: { panel: [{ id, segments: [{ label: '', word: word || 'e', note: word === 'blocked' ? 'BLQ-9' : '' }] }] } }),
+    brief: cliJson({ result: { checker: checkerOf(l) } }),
+    head: word ? 'abc1234' : 'm2',
+  });
+};
+const OLD = { errors: 1, errorCodes: ['old-error'] };
+const NOT_RECORDED = /"executing" roadmap record failed/;
+
+test('E122 T7 AC3: an old checker error fails neither the record nor the docs', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: checkerReads(() => OLD) });
+  const res = x.r.results[0];
+  assert.doesNotMatch(res.concerns.join('\n'), NOT_RECORDED);
+  assert.equal(res.merge.docsOk, true, res.concerns.join('\n'));
+  assert.ok(!x.calls.some((c) => c.label === 'E1:docs2'));
+});
+
+test('E122 T7 AC3: a new code or a higher count seen only by the docs read-backs fails the docs and names the code', async () => {
+  for (const [after, re] of [
+    [{ errors: 1, errorCodes: ['fresh-error'] }, /checker reports 1 error\(s\), baseline 1; new code\(s\): fresh-error/],
+    [{ errors: 2, errorCodes: ['old-error'] }, /checker reports 2 error\(s\), baseline 1/],
+  ]) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: checkerReads((l) => (/:docs-read/.test(l) ? after : OLD)) });
+    const res = x.r.results[0];
+    assert.doesNotMatch(res.concerns.join('\n'), NOT_RECORDED);
+    assert.equal(res.merge.docsOk, false);
+    assert.match(res.concerns.join('\n'), re);
+    assert.match(x.calls.find((c) => c.label === 'E1:docs2').prompt, re);
+  }
+});
+
+test('E122 T7: a first read-back without a numeric checker.errors keeps the rule of today and the next valid one sets the baseline', async () => {
+  const over = checkerReads((l) => (l.startsWith('E1:status-') ? { errorCodes: ['old-error'] } : OLD));
+  const x = await exec({ cards: [card('E1'), card('E2', { deps: ['E1'] })], deliverables: ['E1', 'E2'], over });
+  const [first, second] = ['E1', 'E2'].map((id) => x.r.results.find((r) => r.id === id));
+  assert.match(first.concerns.join('\n'), /"executing" roadmap record failed \([^)]*no numeric result\.checker\.errors/);
+  assert.equal(first.merge.docsOk, false, 'the docs read-back never sets the baseline');
+  assert.match(first.concerns.join('\n'), /checker reports 1 error\(s\)(?!, baseline)/);
+  assert.doesNotMatch(second.concerns.join('\n'), NOT_RECORDED);
+  assert.equal(second.merge.docsOk, true, second.concerns.join('\n'));
+});
+
+test('E122 T7 AC3: the baseline stays fixed, so a later record fails on an error that the first read-back did not hold', async () => {
+  const over = checkerReads((l) => (l.startsWith('E2:status-') ? { errors: 1, errorCodes: ['fresh-error'] } : OLD));
+  const x = await exec({ cards: [card('E1'), card('E2', { deps: ['E1'] })], deliverables: ['E1', 'E2'], over });
+  const [first, second] = ['E1', 'E2'].map((id) => x.r.results.find((r) => r.id === id));
+  assert.doesNotMatch(first.concerns.join('\n'), NOT_RECORDED);
+  assert.equal(first.merge.docsOk, true, first.concerns.join('\n'));
+  assert.match(second.concerns.join('\n'), /"executing" roadmap record failed \([^)]*checker reports 1 error\(s\), baseline 1; new code\(s\): fresh-error/);
+});
+
+const BASE_READ = /:docs-base-read/;
+const recovery = (over, ids = ['E2']) => exec({ cards: ids.map((id) => ({ ...interrupted(), id })), deliverables: ids, over });
+
+test('E122 T8 C5: a recovered merge measures the baseline before the docs, so an error present then does not fail the docs', async () => {
+  const x = await recovery(checkerReads(() => OLD));
+  const labels = x.calls.map((c) => c.label);
+  assert.ok(labels.includes('E2:docs-base-read'), labels.join(','));
+  assert.ok(labels.indexOf('E2:docs-base-read') < labels.indexOf('E2:docs1'), labels.join(','));
+  assert.equal(x.r.results[0].merge.docsOk, true, x.r.results[0].concerns.join('\n'));
+  assert.ok(!labels.includes('E2:docs2'));
+});
+
+test('E122 T8 C5: a code that appears only after the docs fails the recovered docs and names it', async () => {
+  const x = await recovery(checkerReads((l) => (/:docs-read/.test(l) ? { errors: 1, errorCodes: ['fresh-error'] } : OLD)));
+  const res = x.r.results[0];
+  const re = /checker reports 1 error\(s\), baseline 1; new code\(s\): fresh-error/;
+  assert.equal(res.merge.docsOk, false);
+  assert.match(res.concerns.join('\n'), re);
+  assert.match(x.calls.find((c) => c.label === 'E2:docs2').prompt, re);
+});
+
+test('E122 T8: a null docs-base-read leaves the baseline empty and the rule of today holds', async () => {
+  const reads = checkerReads(() => OLD);
+  const x = await recovery((l) => (BASE_READ.test(l) ? null : reads(l)));
+  const res = x.r.results[0];
+  assert.ok(x.calls.some((c) => BASE_READ.test(c.label)));
+  assert.equal(res.merge.docsOk, false);
+  assert.match(res.concerns.join('\n'), /checker reports 1 error\(s\)(?!, baseline)/);
+});
+
+test('E122 T8: a recovery that finds the baseline already set does not measure it again', async () => {
+  const x = await recovery(checkerReads(() => OLD), ['E2', 'E3']);
+  assert.deepEqual(x.calls.map((c) => c.label).filter((l) => BASE_READ.test(l)), ['E2:docs-base-read']);
+  for (const res of x.r.results) assert.equal(res.merge.docsOk, true, res.concerns.join('\n'));
+});
+
+test('E122 T8: no docs-base-read outside the recovery of an interrupted merge, even with the baseline empty', async () => {
+  const reads = checkerReads(() => ({ errorCodes: [] }));
+  for (const merged of [false, true]) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (merged ? mergedProbe(l) : undefined) ?? reads(l) });
+    const labels = x.calls.map((c) => c.label);
+    assert.ok(labels.includes('E1:docs1'), labels.join(','));
+    assert.equal(labels.includes('E1:merge-locate'), merged);
+    assert.ok(!labels.some((l) => BASE_READ.test(l)), labels.join(','));
+  }
 });
 
 test('recordCommands: statusEvidence limita só o set-status; o log segue com a lista inteira', () => {
@@ -5390,7 +5525,7 @@ test('AC3: default spec and quality reviews on the task-reviewer agent', async (
 test('E23: runKey and skipReview compare every recorded value', () => {
   const pure = loadReleasePure();
   assert.equal(pure.runKey('not json'), null);
-  const cur = { recorded: { schema: 'run/1', spec: { spec: 's1' }, plan: { spec: 's1', plan: 'p1' }, final: { spec: 's1', plan: 'p1', tree: 't1', target: 'T1' } }, spec: 's1', plan: 'p1', tree: 't1' };
+  const cur = { recorded: { schema: 'run/1', spec: { spec: 's1' }, plan: { spec: 's1', plan: 'p1' }, final: { spec: 's1', plan: 'p1', tree: 't1', target: 'T1', version: 'v1' } }, spec: 's1', plan: 'p1', tree: 't1', version: 'v1' };
   const k = pure.runKey(JSON.stringify(cur));
   assert.deepEqual(k, cur);
   assert.equal(pure.skipReview('spec', k, 'T1'), true);
@@ -5404,6 +5539,17 @@ test('E23: runKey and skipReview compare every recorded value', () => {
   assert.equal(pure.skipReview('plan', { ...k, spec: null }, 'T1'), false);
   assert.equal(pure.skipReview('final', { ...k, tree: 't2' }, 'T1'), false);
   assert.equal(pure.skipReview('final', { ...k, tree: '' }, 'T1'), false);
+  // E122: the final approval also needs the plugin version that recorded it; spec and plan do not depend on it
+  const { version, ...oldFinal } = cur.recorded.final;
+  const noVersion = { ...cur, recorded: { ...cur.recorded, final: oldFinal } };
+  assert.equal(pure.skipReview('final', { ...k, version: 'v2' }, 'T1'), false);
+  assert.equal(pure.skipReview('final', noVersion, 'T1'), false);
+  assert.equal(pure.skipReview('final', { ...noVersion, version: undefined }, 'T1'), false);
+  assert.equal(pure.skipReview('final', { ...k, version: '', recorded: { ...cur.recorded, final: { ...oldFinal, version: '' } } }, 'T1'), false);
+  for (const stage of ['spec', 'plan']) {
+    assert.equal(pure.skipReview(stage, { ...k, version: 'v2' }, 'T1'), true);
+    assert.equal(pure.skipReview(stage, { ...noVersion, version: undefined }, 'T1'), true);
+  }
   const noFinal = { ...cur, recorded: { schema: 'run/1', spec: cur.recorded.spec } };
   assert.equal(pure.skipReview('spec', noFinal, 'T1'), true);
   assert.equal(pure.skipReview('plan', noFinal, 'T1'), false);
@@ -5452,13 +5598,14 @@ test('E36 T4: recordedBaseline accepts a baseline whose tests gates carry outPat
 
 // ---- E23 T4: setup reads the record; the spec and plan reviews are skipped; the approval is written by the progress and review-log agents.
 const RUN_REC = { schema: 'run/1', spec: { spec: SB }, plan: { spec: SB, plan: B1 } };
-const recordedSetup = (rec) => (l) => (l === 'E1:setup' ? { ok: true, worktree: '/wt/E1', baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 0, committedTasks: [], nativeSpec: true, nativePlan: true, record: JSON.stringify({ recorded: rec, spec: SB, plan: B1, tree: 't1' }) } : undefined);
+const REC_VER = '9.9.9';
+const recordedSetup = (rec) => (l) => (l === 'E1:setup' ? { ok: true, worktree: '/wt/E1', baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 0, committedTasks: [], nativeSpec: true, nativePlan: true, record: signedOut({ recorded: rec, spec: SB, plan: B1, tree: 't1', version: REC_VER }) } : undefined);
 const RR_PATH = '/p/productivity-tools/scripts/run-record.mjs';
 const approvePrefix = (stages) => `node "${RR_PATH}" approve "/wt/E1" docs/plans/x-E1/ E1 ${stages} - '`;
 const payloadOf = (prompt) => JSON.parse(decodeURIComponent(prompt.slice(prompt.indexOf(" - '") + 4, prompt.indexOf("'", prompt.indexOf(" - '") + 4))));
 
-const FINAL_REC = { ...RUN_REC, final: { spec: SB, plan: B1, tree: 't1', target: 'abc1234' } };
-const withSync = (rec, tip) => (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: tip, deltaFiles: [], record: JSON.stringify({ recorded: rec, spec: SB, plan: B1, tree: 't1' }) } : recordedSetup(rec)(l));
+const FINAL_REC = { ...RUN_REC, final: { spec: SB, plan: B1, tree: 't1', target: 'abc1234', version: REC_VER } };
+const withSync = (rec, tip) => (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: tip, deltaFiles: [], record: signedOut({ recorded: rec, spec: SB, plan: B1, tree: 't1', version: REC_VER }) } : recordedSetup(rec)(l));
 
 test('E33: a spec commit that moved HEAD without returning its hash is not a reuse: the spec review runs', async () => {
   const commitAs = (head) => (l) => (l === 'E1:spec-commit' ? { ok: true, head, commit: '', pending: '' } : undefined);
@@ -5521,7 +5668,7 @@ test('E37 T5 (d): a spec not committed yet at the load (rev-parse exits 128) is 
 
 // E37 review: the plan review is skipped only when the blob of the plan at the load is the recorded one.
 const planRecB1 = { schema: 'run/1', spec: { spec: SB }, plan: { spec: SB, plan: B1 } };
-const planRecSetup = (l) => (l === 'E1:setup' ? { ...recordedSetup(planRecB1)(l), record: JSON.stringify({ recorded: planRecB1, spec: SB, plan: B1, tree: 't1' }) } : undefined);
+const planRecSetup = (l) => (l === 'E1:setup' ? { ...recordedSetup(planRecB1)(l), record: signedOut({ recorded: planRecB1, spec: SB, plan: B1, tree: 't1' }) } : undefined);
 const planBlobIs = (blob) => (l) => (/:plan-load\d$/.test(l) ? planLoadOf(OLD_DEFAULT_PLAN, 'E1', { blob }) : undefined);
 const planCommitSame = (l) => (l === 'E1:plan-commit' ? { ok: true, head: 'a1', commit: '', pending: '' } : undefined);
 
@@ -5595,7 +5742,7 @@ test('AC1: a resume with every recorded value skips the spec, plan and final rev
   assert.ok(sync.prompt.includes(`node "${RR_PATH}" key "/wt/E1" docs/plans/x-E1/`));
   assert.ok(sync.opts.schema.properties.record);
   // a different tree after the sync: the final review runs
-  const moved = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'abc1234', deltaFiles: [], record: JSON.stringify({ recorded: FINAL_REC, spec: SB, plan: B1, tree: 't2' }) } : recordedSetup(FINAL_REC)(l)) });
+  const moved = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'abc1234', deltaFiles: [], record: signedOut({ recorded: FINAL_REC, spec: SB, plan: B1, tree: 't2', version: REC_VER }) } : recordedSetup(FINAL_REC)(l)) });
   assert.ok(moved.labels.includes('E1:final-1-r1'));
 });
 
@@ -5671,6 +5818,218 @@ test('AC2: the final review runs again when the target moved', async () => {
   const p = calls.find((c) => c.label === 'E1:review-log').prompt;
   assert.ok(p.includes(`node "${RR_PATH}" approve "/wt/E1" docs/plans/x-E1/ E1 final def5678 '`), p.slice(0, 300));
   assert.ok(p.indexOf('run-record.mjs') < p.indexOf('Write docs/plans/x-E1/reviews.md'));
+});
+
+// ---- E122 T3: an approved final review is recorded by the failure log when the invocation fails after it.
+const REVIEWED = FULL('c7');
+const reviewedAt = (headSha) => (l) => (l === 'E1:final-1-r1' ? { issues: [], headSha, clean: true, commitsInRange: 2 } : undefined);
+const lintRedNoFix = (l) => (l === 'E1:gates1-2' ? gm('a2', { exit: 1, failedNames: ['new'] }) : l === 'E1:gates-fix1' ? { status: 'BLOCKED', summary: 'no access', checks: [] } : undefined);
+const logPrompt = (x, label) => x.calls.find((c) => c.label === label).prompt;
+const finalApproveOf = (prompt) => /run-record\.mjs" approve "[^"]*" \S+ E1 final (\S+) '([^']*)'/.exec(prompt);
+const finalApproveAny = (prompt) => /run-record\.mjs" approve "[^"]*" \S+ E1 \S*final/.test(prompt);
+const finalFailRun = (...overs) => exec({ cards: [card('E1')], deliverables: ['E1'], over: both(...overs, withSync(null, 'abc1234')) });
+const resumeFinal = (rec) => exec({ cards: [card('E1')], deliverables: ['E1'], over: withSync(rec, 'abc1234') });
+
+test('E122 AC1: gates red without a commit after an approved final review: the failure log approves it at the reviewed head, and the resume skips it', async () => {
+  const x = await finalFailRun(reviewedAt(REVIEWED), lintRedNoFix);
+  assert.equal(x.r.results[0].merged, false);
+  assert.match(x.r.results[0].error, /gates fix BLOCKED/);
+  const p = logPrompt(x, 'E1:review-log-failed');
+  assert.ok(p.includes(`Run first: node "${RR_PATH}" approve "/wt/E1" docs/plans/x-E1/ E1 final abc1234 '`), p.slice(0, 600));
+  assert.equal(JSON.parse(decodeURIComponent(finalApproveOf(p)[2])).at, REVIEWED);
+  assert.equal(x.calls.filter((c) => finalApproveAny(c.prompt)).length, 1);
+  const again = await resumeFinal(FINAL_REC);
+  assert.equal(again.r.results[0].merged, true, again.r.results[0].error);
+  for (const l of again.labels) assert.ok(!/^E1:final-|^E1:test-integrity/.test(l), l);
+});
+
+test('E122 C1: a gates fix committed before the failure keeps at on the reviewed commit; the resume with another tree reviews again', async () => {
+  let n = 0;
+  const fixThenBlocked = (l) => {
+    if (l === 'E1:gates1-2') return gm('a2', { exit: 1, failedNames: ['new'] });
+    if (l === 'E1:gates-fix1') return { status: 'DONE', summary: 'f', checks: [] };
+    if (l === 'E1:gates-fix1-review') return (n++, { issues: [], headSha: FULL('d9'), clean: true, commitsInRange: 1 });
+    if (l === 'E1:gates2-2') return gm('d9', { exit: 1, failedNames: ['new'] });
+    if (/^E1:gates2-/.test(l)) return gm('d9');
+    if (l === 'E1:gates-fix2') return { status: 'BLOCKED', summary: 'no access', checks: [] };
+    return undefined;
+  };
+  const x = await finalFailRun(reviewedAt(REVIEWED), fixThenBlocked);
+  assert.equal(n, 1);
+  assert.equal(x.r.results[0].merged, false);
+  const m = finalApproveOf(logPrompt(x, 'E1:review-log-failed'));
+  assert.equal(m[1], 'abc1234');
+  assert.equal(JSON.parse(decodeURIComponent(m[2])).at, REVIEWED);
+  // the tree recorded at the reviewed commit is not the tree the sync of the resume reads
+  const again = await resumeFinal({ ...FINAL_REC, final: { ...FINAL_REC.final, tree: 't0' } });
+  assert.ok(again.labels.includes('E1:final-1-r1'), again.labels.join(' '));
+});
+
+test('E122 C3: an approved final review with a short headSha records nothing when the invocation fails', async () => {
+  const x = await finalFailRun(reviewedAt('c7'), lintRedNoFix);
+  assert.equal(x.r.results[0].merged, false);
+  assert.ok(x.labels.includes('E1:final-1-r1'));
+  assert.ok(!finalApproveAny(logPrompt(x, 'E1:review-log-failed')));
+});
+
+test('E122: a skipped final review followed by a failure records no final approval', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(reviewedAt(REVIEWED), lintRedNoFix, withSync(FINAL_REC, 'abc1234')) });
+  assert.equal(x.r.results[0].merged, false);
+  assert.ok(!x.labels.includes('E1:final-1-r1'));
+  assert.ok(!finalApproveAny(logPrompt(x, 'E1:review-log-failed')));
+});
+
+test('E122: a failure after the success record ran does not approve again; a null success record keeps the pair', async () => {
+  const stray = (l) => (l === 'E1:review-log' ? { head: 'a9', files: ['src/x.js'] } : undefined);
+  const x = await finalFailRun(reviewedAt(REVIEWED), stray);
+  assert.match(x.r.results[0].error, /review log commit changed files outside/);
+  const ok = finalApproveOf(logPrompt(x, 'E1:review-log'));
+  assert.equal(ok[1], 'abc1234');
+  assert.ok(!('at' in JSON.parse(decodeURIComponent(ok[2]))), 'the success record approves HEAD');
+  assert.ok(!finalApproveAny(logPrompt(x, 'E1:review-log-failed')));
+  const lost = (l) => (l === 'E1:review-log' || l === 'E1:pre-merge' ? null : undefined);
+  const y = await finalFailRun(reviewedAt(REVIEWED), lost);
+  assert.match(y.r.results[0].error, /pre-merge probe: null agent/);
+  assert.equal(JSON.parse(decodeURIComponent(finalApproveOf(logPrompt(y, 'E1:review-log-failed'))[2])).at, REVIEWED);
+});
+
+// ---- E122 T5: the copy of run-record key is checked by its digest and, when it does not match, the read alone runs again.
+const KEY_OF = { recorded: FINAL_REC, spec: SB, plan: B1, tree: 't1', version: REC_VER };
+// one character changed, still JSON: the digest no longer matches
+const miscopy = (s) => s.replace('"tree":"t1"', '"tree":"t7"');
+const badRecord = (label, answer) => (l) => (l === label ? { ...answer(l), record: miscopy(answer(l).record) } : undefined);
+const keyRead = (label, rec, edit = (s) => s) => (l) => (l === label ? { exit: 0, stdout: edit(signedOut({ ...KEY_OF, recorded: rec })) } : undefined);
+const keyLabels = (labels) => labels.filter((l) => /:(record|sync)-key-r/.test(l));
+const reviewedAgain = /^E1:(spec|plan)$|^E1:(spec|plan)-review/;
+const childArgsOf = async (over) => {
+  const seen = [];
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over, workflowOpts: { onCall: (c) => seen.push(c) } });
+  return { ...x, args: seen[0].args };
+};
+const KEY_CMD = `node "${RR_PATH}" key "/wt/E1" docs/plans/x-E1/`;
+
+test('E122 T5: signedKey returns the key only for a copy whose digest matches, and why otherwise', () => {
+  const pure = loadReleasePure();
+  const signed = signedOut(KEY_OF);
+  assert.deepEqual(pure.signedKey(signed), { key: KEY_OF, why: '' });
+  assert.deepEqual(pure.signedKey(`${signed}\n`), { key: KEY_OF, why: '' });
+  for (const s of ['', '  \n', undefined, null]) assert.deepEqual(pure.signedKey(s), { key: null, why: 'empty' }, String(s));
+  for (const s of ['not json', signed.slice(0, -1), '"text"', '7', 'null']) assert.deepEqual(pure.signedKey(s), { key: null, why: 'not-json' }, s);
+  for (const s of [miscopy(signed), JSON.stringify(KEY_OF)]) assert.deepEqual(pure.signedKey(s), { key: null, why: 'digest-mismatch' }, s);
+});
+
+test('E122 T5 AC2: a corrupted key copy at the setup is read again and the spec and plan are not redone', async () => {
+  const x = await childArgsOf(both(badRecord('E1:setup', recordedSetup(RUN_REC)), keyRead('E1:record-key-r1', RUN_REC)));
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  assert.deepEqual(keyLabels(x.labels), ['E1:record-key-r1']);
+  for (const l of x.labels) assert.ok(!reviewedAgain.test(l), l);
+  assert.ok(x.r.results[0].concerns.some((c) => /spec review skipped/.test(c)));
+  assert.ok(x.r.results[0].concerns.some((c) => /plan review skipped/.test(c)));
+  assert.deepEqual(x.args.K0, { ...KEY_OF, recorded: RUN_REC });
+  assert.equal(x.args.keyWhy, '');
+});
+
+test('E122 T5: a corrupted first reread is read a second time, haiku low and then sonnet medium, by the script-runner with the key command alone', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), keyRead('E1:record-key-r2', RUN_REC))) });
+  assert.deepEqual(keyLabels(x.labels), ['E1:record-key-r1', 'E1:record-key-r2']);
+  for (const l of x.labels) assert.ok(!reviewedAgain.test(l), l);
+  const [r1, r2] = ['E1:record-key-r1', 'E1:record-key-r2'].map((l) => x.calls.find((c) => c.label === l));
+  assert.deepEqual([r1, r2].map((c) => [c.opts.agentType, c.opts.model, c.opts.effort, c.opts.phase]), [['productivity-tools:script-runner', 'haiku', 'low', 'Setup'], ['productivity-tools:script-runner', 'sonnet', 'medium', 'Setup']]);
+  for (const c of [r1, r2]) assert.ok(c.prompt.includes(`\n${KEY_CMD}\n`), c.prompt);
+});
+
+test('E122 T5: when no copy matches the key is null, the reviews run and the child gets why of the last read', async () => {
+  // the second reread prints a valid key but exits 1: it counts as empty
+  const failed = (l) => (l === 'E1:record-key-r2' ? { exit: 1, stdout: signedOut(KEY_OF) } : undefined);
+  const x = await childArgsOf(both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), failed)));
+  assert.deepEqual(keyLabels(x.labels), ['E1:record-key-r1', 'E1:record-key-r2']);
+  assert.equal(x.args.K0, null);
+  assert.equal(x.args.keyWhy, 'empty');
+  assert.ok(x.labels.includes('E1:spec-review1') && x.labels.includes('E1:plan-review1'), x.labels.join(' '));
+  const y = await childArgsOf(both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), keyRead('E1:record-key-r2', RUN_REC, miscopy))));
+  assert.equal(y.args.keyWhy, 'digest-mismatch');
+});
+
+test('E122 T5 AC2: a corrupted key copy at the sync is read again and the approved final review is not redone', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:sync', withSync(FINAL_REC, 'abc1234')), both(keyRead('E1:sync-key-r1', FINAL_REC), withSync(FINAL_REC, 'abc1234'))) });
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  assert.deepEqual(keyLabels(x.labels), ['E1:sync-key-r1']);
+  for (const l of x.labels) assert.ok(!/^E1:final-/.test(l), l);
+  const r1 = x.calls.find((c) => c.label === 'E1:sync-key-r1');
+  assert.deepEqual([r1.opts.agentType, r1.opts.model, r1.opts.effort, r1.opts.phase], ['productivity-tools:script-runner', 'haiku', 'low', 'Final review']);
+  assert.ok(r1.prompt.includes(`\n${KEY_CMD}\n`), r1.prompt);
+});
+
+test('E122 T5: a sync key that never matches runs the final review, even when the key of the setup approved it', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:sync', withSync(FINAL_REC, 'abc1234')), withSync(FINAL_REC, 'abc1234')) });
+  assert.deepEqual(keyLabels(x.labels), ['E1:sync-key-r1', 'E1:sync-key-r2']);
+  assert.ok(x.labels.includes('E1:final-1-r1'), x.labels.join(' '));
+});
+
+test('E122 T5: on the happy path no key is read again', async () => {
+  for (const over of [undefined, recordedSetup(RUN_REC), withSync(FINAL_REC, 'abc1234')]) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+    assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+    assert.deepEqual(keyLabels(x.labels), []);
+  }
+});
+
+// ---- E122 T6: why a spec or plan review was not reused goes to the concerns, and from there to reviews.md.
+const notReusedLines = (x) => x.r.results[0].concerns.filter((c) => /^(spec|plan) review not reused: /.test(c));
+
+test('E122 T6: notReusedWhy returns the first reason that applies, in order', () => {
+  const pure = loadReleasePure();
+  const all = { stage: 'spec', keyWhy: 'digest-mismatch', rec: null, blob: B2, reused: false, checkFailed: true, gaps: true, specSkip: false };
+  assert.equal(pure.notReusedWhy(all), 'digest-mismatch');
+  const read = { ...all, keyWhy: '' };
+  assert.equal(pure.notReusedWhy(read), 'no-record');
+  const recorded = { ...read, rec: { spec: SB } };
+  assert.equal(pure.notReusedWhy(recorded), 'blob-differs');
+  assert.equal(pure.notReusedWhy({ ...recorded, blob: '' }), 'blob-differs');
+  // the blob equal to the record and the file written again in this invocation
+  const sameBlob = { ...recorded, blob: SB };
+  assert.equal(pure.notReusedWhy(sameBlob), 'rewritten');
+  const asIs = { ...sameBlob, reused: true };
+  assert.equal(pure.notReusedWhy(asIs), 'check-failed');
+  const checked = { ...asIs, checkFailed: false };
+  assert.equal(pure.notReusedWhy(checked), 'plan-gaps');
+  assert.equal(pure.notReusedWhy({ ...checked, gaps: false }), 'spec-not-reused');
+  // the plan stage compares the plan blob of its record
+  const plan = { ...checked, stage: 'plan', gaps: false, rec: { spec: SB, plan: B1 }, blob: B1 };
+  assert.equal(pure.notReusedWhy(plan), 'spec-not-reused');
+  assert.equal(pure.notReusedWhy({ ...plan, blob: SB }), 'blob-differs');
+});
+
+test('E122 T6 C2: with every copy of the key corrupted the reviews run and reviews.md gets digest-mismatch for spec and plan', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), keyRead('E1:record-key-r2', RUN_REC, miscopy))) });
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  assert.ok(x.labels.includes('E1:spec-review1') && x.labels.includes('E1:plan-review1'), x.labels.join(' '));
+  const want = ['spec review not reused: digest-mismatch', 'plan review not reused: digest-mismatch'];
+  assert.deepEqual(notReusedLines(x), want);
+  const log = x.calls.find((c) => c.label === 'E1:review-log').prompt;
+  for (const line of want) assert.ok(log.includes(line), line);
+});
+
+test('E122 T6: without a record the lines say no-record and the calls are those of a plain review', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup(null) });
+  assert.deepEqual(notReusedLines(x), ['spec review not reused: no-record', 'plan review not reused: no-record']);
+  assert.deepEqual(keyLabels(x.labels), []);
+  const corrupted = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), keyRead('E1:record-key-r2', RUN_REC, miscopy))) });
+  assert.deepEqual(x.labels, corrupted.labels.filter((l) => !/:record-key-r/.test(l)));
+});
+
+test('E122 T6: a skipped review leaves no line; a stage that is not skipped names its own reason', async () => {
+  for (const over of [recordedSetup(RUN_REC), withSync(FINAL_REC, 'abc1234')]) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+    assert.deepEqual(notReusedLines(x), []);
+  }
+  const stale = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup({ ...RUN_REC, plan: { spec: SB, plan: 'p0' } }) });
+  assert.deepEqual(notReusedLines(stale), ['plan review not reused: blob-differs']);
+  const noSpec = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup({ schema: 'run/1', plan: RUN_REC.plan }) });
+  assert.deepEqual(notReusedLines(noSpec), ['spec review not reused: no-record', 'plan review not reused: spec-not-reused']);
+  const moved = (l) => (l === 'E1:spec-commit' ? { ok: true, head: 'h2', commit: '', pending: '' } : undefined);
+  const rewritten = await exec({ cards: [card('E1')], deliverables: ['E1'], args: noteArgs, over: both(moved, specBlobIs(SB), recordedSetup(RUN_REC)) });
+  assert.equal(notReusedLines(rewritten)[0], 'spec review not reused: rewritten');
 });
 
 // E86: the status record and the head reread after it, with that head as a full sha, so the prep built from it is asserted in 40 hex.
@@ -5917,7 +6276,7 @@ test('releitura: stdout sem assinatura na 1a tentativa e assinado na 2a aceita o
   assert.ok(labels.includes('E1:status-d-read-retry2'));
   assert.equal(calls.find((c) => c.label === 'E1:status-d-read-retry2').opts.model, 'haiku');
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(r.results[0].concerns, []);
+  assert.deepEqual(butNotReused(r.results[0].concerns), []);
 });
 
 test('releitura: 3a a 5a tentativas sobem para sonnet; 5 falhas = null como antes', async () => {
@@ -5959,7 +6318,7 @@ test('releitura: o defeito do E8 (status "ok" e so o result em pendingDecisions)
   const E8 = (l) => (/:status-d-read$/.test(l) ? { exit: 0, stdout: JSON.stringify({ status: 'ok', brief: 'ok', pendingDecisions: { decisions: [] }, head: 'abc1234', porcelain: '' }) } : undefined);
   const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: E8 });
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(r.results[0].concerns, []);
+  assert.deepEqual(butNotReused(r.results[0].concerns), []);
 });
 
 test('releitura: nonce de outra chamada e digest adulterado sao recusados', async () => {
@@ -6057,7 +6416,7 @@ test('E41 B2: a long status and brief arrive in slices within the copy limit and
   assert.equal(new Set(seen.map((s) => s.nonce)).size, seen.length, 'a nonce for each slice');
   assert.equal(new Set(seen.map((s) => s.nonce.length)).size, 1, 'the nonces have one length, so the slices line up');
   assert.equal(x.r.results[0].merged, true);
-  assert.deepEqual(x.r.results[0].concerns, []);
+  assert.deepEqual(butNotReused(x.r.results[0].concerns), []);
 });
 
 test('E41 B2: a slice of another command, a copy over the limit or slices of two reads repeat only what failed', async () => {
@@ -7419,7 +7778,7 @@ test('E119 AC1: the happy path of one deliverable makes the same calls, with the
 });
 
 // What a resumed run reports: the run status, the whole result of the deliverable, the operator actions, the calls answered by the journal and the live ones.
-const e119Seen = ({ r, labels }, s) => ({ status: r.status, result: r.results[0], operatorActions: r.operatorActions, cached: s.cached, labels });
+const e119Seen = ({ r, labels }, s) => ({ status: r.status, result: { ...r.results[0], concerns: butNotReused(r.results[0].concerns) }, operatorActions: r.operatorActions, cached: s.cached, labels });
 const e119Resume = async (killAt, arrange) => {
   const j = makeJournal();
   await exec({ ...arrange(), journal: j.start(killAt) }).catch(() => null);
@@ -7533,7 +7892,7 @@ const E120_PROMPTS = '38d36dfabe18bc5c26d445a11a4042a5395e3d60cfd5b55cb70e6fc035
 test('E120 T1: paridade das leituras de varias fatias', async () => {
   const { r, calls, labels } = await exec(e120Arrange());
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(r.results[0].concerns, []);
+  assert.deepEqual(butNotReused(r.results[0].concerns), []);
   assert.deepEqual(labels.filter((l) => /-retry\d|-redo|^E1:spec-load2/.test(l)), []);
   for (const [re, least] of E120_READS) assert.ok(labels.filter((l) => re.test(l)).length >= least, `${re}: ${labels.filter((l) => re.test(l)).join()}`);
   assert.deepEqual(calls.map((c) => [c.label, c.opts.model ?? null, c.opts.effort ?? null]), E120_HAPPY);
