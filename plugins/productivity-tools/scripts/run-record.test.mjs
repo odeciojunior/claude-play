@@ -253,6 +253,86 @@ test('E102: baseline refuses a prep with a red gate (C1)', () => {
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 
+const GREEN_GATES = [{ name: 'lint', ran: true, exit: 0 }, { name: 'unit', ran: true, exit: 0 }];
+
+test('E129 AC1: approve on the card branch leaves baseline blind until prep saves the same payload', () => {
+  const repo = makeRepo();
+  try {
+    git(repo, 'branch', 'alvo');
+    const prep = { targetHead: git(repo, 'rev-parse', 'alvo'), gatesKey: 'k1', baseline: { gates: GREEN_GATES } };
+    rr('approve', repo, DIR, 'E9', 'spec,plan', '-', payload({ prep, trailer: TRAILER }));
+    assert.deepEqual(readRun(repo).prep, prep);
+    const blind = run('baseline', repo, 'alvo', 'k1');
+    assert.equal(blind.status, 1, blind.stderr);
+    assert.equal(blind.stdout, '');
+    const saved = run('prep', repo, payload(prep));
+    assert.equal(saved.status, 0, saved.stderr);
+    const ok = run('baseline', repo, 'alvo', 'k1');
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.deepEqual(JSON.parse(ok.stdout), prep);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('E129 AC2: baseline refuses a prep saved with another gatesKey', () => {
+  const repo = makeRepo();
+  try {
+    git(repo, 'branch', 'alvo');
+    const prep = { targetHead: git(repo, 'rev-parse', 'alvo'), gatesKey: 'k2', baseline: { gates: GREEN_GATES } };
+    rr('prep', repo, payload(prep));
+    const miss = run('baseline', repo, 'alvo', 'k1');
+    assert.deepEqual([miss.status, miss.stdout], [1, ''], miss.stderr);
+    const other = run('baseline', repo, 'alvo', 'k2');
+    assert.equal(other.status, 0, other.stderr);
+    assert.deepEqual(JSON.parse(other.stdout), prep);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('E129 AC2: baseline refuses a prep whose target got a new commit after it was saved', () => {
+  const repo = makeRepo();
+  try {
+    const branch = git(repo, 'rev-parse', '--abbrev-ref', 'HEAD');
+    git(repo, 'branch', 'alvo');
+    const prep = { targetHead: git(repo, 'rev-parse', 'alvo'), gatesKey: 'k1', baseline: { gates: GREEN_GATES } };
+    rr('prep', repo, payload(prep));
+    const before = run('baseline', repo, 'alvo', 'k1');
+    assert.equal(before.status, 0, before.stderr);
+    git(repo, 'checkout', '-q', 'alvo');
+    commitFile(repo, 'alvo.txt', 'a\n');
+    git(repo, 'checkout', '-q', branch);
+    const moved = run('baseline', repo, 'alvo', 'k1');
+    assert.deepEqual([moved.status, moved.stdout], [1, ''], moved.stderr);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('E129 AC2: baseline refuses a prep saved with a red gate', () => {
+  const repo = makeRepo();
+  try {
+    git(repo, 'branch', 'alvo');
+    const red = { targetHead: git(repo, 'rev-parse', 'alvo'), gatesKey: 'k1', baseline: { gates: [GREEN_GATES[0], { name: 'unit', ran: true, exit: 1 }] } };
+    rr('prep', repo, payload(red));
+    const refused = run('baseline', repo, 'alvo', 'k1');
+    assert.deepEqual([refused.status, refused.stdout], [1, ''], refused.stderr);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('E129 C3: two preps with the same gatesKey and different targets: the last one wins per target', () => {
+  const repo = makeRepo();
+  try {
+    git(repo, 'branch', 'alvo1');
+    const first = { targetHead: git(repo, 'rev-parse', 'alvo1'), gatesKey: 'k1', baseline: { G1: 'first' } };
+    rr('prep', repo, payload(first));
+    commitFile(repo, 'next.txt', 'n\n');
+    git(repo, 'branch', 'alvo2');
+    const second = { targetHead: git(repo, 'rev-parse', 'alvo2'), gatesKey: 'k1', baseline: { G1: 'second' } };
+    rr('prep', repo, payload(second));
+    const stale = run('baseline', repo, 'alvo1', 'k1');
+    assert.deepEqual([stale.status, stale.stdout], [1, ''], stale.stderr);
+    const fresh = run('baseline', repo, 'alvo2', 'k1');
+    assert.equal(fresh.status, 0, fresh.stderr);
+    assert.deepEqual(JSON.parse(fresh.stdout), second);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
 test('E86: prep records the new baseline outside the history and baseline prints it', () => {
   const repo = makeRepo();
   try {
