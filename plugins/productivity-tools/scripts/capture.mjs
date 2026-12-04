@@ -538,7 +538,7 @@ function buildLine(base, text, tests, exit, brief = false) {
   if (tests) {
     extract = { ...extractTests(text, exit), failedNamesCut: 0 };
     const withTail = (ex) => sign({ ...base, tail: '', tailCut: n, extract: ex });
-    // No vitest failedNames e null: nao ha o que cortar.
+    // No vitest failedNames so e null quando a lista nao e confiavel: sem lista nao ha o que cortar.
     if (Array.isArray(extract.failedNames) && !fits(withTail(extract))) {
       const all = extract.failedNames;
       let lo = 0;

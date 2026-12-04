@@ -187,7 +187,7 @@ test('E44 stripAnsi: remove SGR e outras sequencias CSI', () => {
 
 test('E44 AC1: resumo do vitest 4 sem cor informa total 97', () => {
   assert.deepEqual(extractTests(VITEST_PASS, 0), {
-    format: 'vitest', exit: 0, total: 97, pass: 97, fail: 0, skipped: 0, failedNames: null,
+    format: 'vitest', exit: 0, total: 97, pass: 97, fail: 0, skipped: 0, failedNames: [],
   });
 });
 
@@ -939,7 +939,7 @@ test('E60 AC3 (a): linha crua # tests 999 numa saida spec nao troca o formato', 
 test('E60 AC3 (b): linha # tests 999 antes do resumo do vitest', () => {
   const text = ['# tests 999', VITEST_PASS].join('\n');
   assert.deepEqual(extractTests(text, 0), {
-    format: 'vitest', exit: 0, total: 97, pass: 97, fail: 0, skipped: 0, failedNames: null,
+    format: 'vitest', exit: 0, total: 97, pass: 97, fail: 0, skipped: 0, failedNames: [],
   });
 });
 
@@ -1026,4 +1026,158 @@ test('E115 AC2: extrato do node --test fixo, com texto de vitest na mensagem de 
       failedNames: ['FAIL_A', 'FAIL_B', 'FAIL_C'],
     }, reporter);
   }
+});
+
+// E115: nomes que falharam no vitest. Toda saida abaixo e sintetica, escrita a mao no formato do vitest 4.
+const vtHeader = (title) => `⎯⎯⎯⎯⎯⎯⎯ ${title} ⎯⎯⎯⎯⎯⎯⎯`;
+const vtFail = (name) => ` FAIL  ${name}`;
+const VT_UM = 'src/soma.test.ts > soma > falha um';
+const VT_DOIS = 'src/soma.test.ts > soma > falha dois';
+const VT_AC1 = [
+  ' RUN  v4.1.12 /proj',
+  '',
+  ' ❯ src/soma.test.ts (5 tests | 2 failed) 8ms',
+  '     ✓ passa um 1ms',
+  '     × falha um 3ms',
+  '     × falha dois 1ms',
+  '     ✓ passa dois 0ms',
+  '     ✓ passa três 0ms',
+  '',
+  vtHeader('Failed Tests 2'),
+  '',
+  vtFail(VT_UM),
+  'AssertionError: expected 2 to be 3',
+  ' ❯ src/soma.test.ts:8:20',
+  '',
+  '⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯',
+  '',
+  vtFail(VT_DOIS),
+  'AssertionError: expected 1 to be 0',
+  ' ❯ src/soma.test.ts:12:20',
+  '',
+  vtFail(VT_DOIS),
+  'Error: segundo erro do mesmo teste',
+  ' ❯ src/soma.test.ts:13:11',
+  '',
+  '⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯',
+  '',
+  ' Test Files  1 failed (1)',
+  '      Tests  2 failed | 3 passed (5)',
+  '   Start at  10:00:00',
+  '   Duration  200ms',
+];
+const vtFailSgr = (test) => `\x1b[41m\x1b[1m FAIL \x1b[22m\x1b[49m src/soma.test.ts\x1b[2m > \x1b[22msoma\x1b[2m > \x1b[22m${test}`;
+const vtSepSgr = (n) => `\x1b[31m\x1b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[${n}/2]⎯\x1b[22m\x1b[39m`;
+const VT_AC1_SGR = [
+  ' RUN  v4.1.12 /proj',
+  '',
+  ' ❯ src/soma.test.ts (5 tests | \x1b[31m2 failed\x1b[39m) 8ms',
+  '     \x1b[32m✓\x1b[39m passa um 1ms',
+  '     \x1b[31m×\x1b[39m falha um 3ms',
+  '     \x1b[31m×\x1b[39m falha dois 1ms',
+  '     \x1b[32m✓\x1b[39m passa dois 0ms',
+  '     \x1b[32m✓\x1b[39m passa três 0ms',
+  '',
+  '\x1b[31m⎯⎯⎯⎯⎯⎯⎯\x1b[39m\x1b[1m\x1b[41m Failed Tests 2 \x1b[49m\x1b[22m\x1b[31m⎯⎯⎯⎯⎯⎯⎯\x1b[39m',
+  '',
+  vtFailSgr('falha um'),
+  '\x1b[31m\x1b[1mAssertionError\x1b[22m: expected 2 to be 3\x1b[39m',
+  '\x1b[36m ❯ src/soma.test.ts:\x1b[2m8:20\x1b[22m\x1b[39m',
+  '',
+  vtSepSgr(1),
+  '',
+  vtFailSgr('falha dois'),
+  '\x1b[31m\x1b[1mAssertionError\x1b[22m: expected 1 to be 0\x1b[39m',
+  '\x1b[36m ❯ src/soma.test.ts:\x1b[2m12:20\x1b[22m\x1b[39m',
+  '',
+  vtFailSgr('falha dois'),
+  '\x1b[31m\x1b[1mError\x1b[22m: segundo erro do mesmo teste\x1b[39m',
+  '\x1b[36m ❯ src/soma.test.ts:\x1b[2m13:11\x1b[22m\x1b[39m',
+  '',
+  vtSepSgr(2),
+  '',
+  '\x1b[2m Test Files \x1b[22m \x1b[1m\x1b[31m1 failed\x1b[39m\x1b[22m\x1b[90m (1)\x1b[39m',
+  '\x1b[2m      Tests \x1b[22m \x1b[1m\x1b[31m2 failed\x1b[39m\x1b[22m' + SEP_SGR + '\x1b[1m\x1b[32m3 passed\x1b[39m\x1b[22m\x1b[90m (5)\x1b[39m',
+  '\x1b[2m   Start at \x1b[22m 10:00:00',
+  '\x1b[2m   Duration \x1b[22m 200ms',
+];
+const VT_AC1_EXTRACT = { format: 'vitest', exit: 1, total: 5, pass: 3, fail: 2, skipped: 0, failedNames: [VT_DOIS, VT_UM] };
+
+// Saida curta: secoes de falha, resumo e as linhas extras do resumo (Errors).
+const vtOutput = ({ sections = [], tests, summary = [] }) => [
+  ' RUN  v4.1.12 /proj',
+  '',
+  ...sections,
+  ' Test Files  1 failed (1)',
+  `      Tests  ${tests}`,
+  ...summary,
+  '   Start at  10:00:00',
+  '   Duration  200ms',
+].join('\n');
+const vtSection = (title, ...names) => [vtHeader(title), '', ...names.flatMap((name) => [vtFail(name), 'Error: x', ''])];
+const vtCounts = (total, pass, fail) => ({ format: 'vitest', exit: 1, total, pass, fail, skipped: 0 });
+const VT_ONE = '1 failed | 2 passed (3)';
+
+test('E115 AC1: nomes que falharam no vitest, sem cor e com SGR', () => {
+  const plain = VT_AC1.join('\n');
+  const colored = VT_AC1_SGR.join('\n');
+  assert.equal(stripAnsi(colored), plain);
+  for (const text of [plain, colored]) assert.deepEqual(extractTests(text, 1), VT_AC1_EXTRACT);
+});
+
+test('E115 C1: dois erros do mesmo teste contam um nome', () => {
+  const text = vtOutput({ sections: vtSection('Failed Tests 1', VT_UM, VT_UM), tests: VT_ONE });
+  assert.deepEqual(extractTests(text, 1), { ...vtCounts(3, 2, 1), failedNames: [VT_UM] });
+});
+
+test('E115 C2: suite que nao carrega com todos os testes passando da null', () => {
+  const output = (sections) => vtOutput({ sections, tests: '3 passed (3)' });
+  assert.deepEqual(extractTests(output([]), 0).failedNames, []);
+  const broken = output(vtSection('Failed Suites 1', 'src/quebrada.test.ts [ src/quebrada.test.ts ]'));
+  assert.deepEqual(extractTests(broken, 1), { ...vtCounts(3, 3, 0), failedNames: null });
+  assert.equal(extractTests(broken, 0).failedNames, null);
+});
+
+test('E115 C2b: suite que nao carrega ao lado de um teste que falhou da null', () => {
+  const tests = vtSection('Failed Tests 1', VT_UM);
+  const suites = vtSection('Failed Suites 1', 'src/quebrada.test.ts [ src/quebrada.test.ts ]');
+  assert.deepEqual(extractTests(vtOutput({ sections: tests, tests: VT_ONE }), 1).failedNames, [VT_UM]);
+  assert.deepEqual(extractTests(vtOutput({ sections: [...suites, ...tests], tests: VT_ONE }), 1), { ...vtCounts(3, 2, 1), failedNames: null });
+});
+
+test('E115 C3: menos nomes que fail no resumo da null', () => {
+  const output = (...names) => vtOutput({ sections: vtSection('Failed Tests 2', ...names), tests: '2 failed | 1 passed (3)' });
+  assert.deepEqual(extractTests(output(VT_UM, VT_DOIS), 1).failedNames, [VT_DOIS, VT_UM]);
+  assert.deepEqual(extractTests(output(VT_UM), 1), { ...vtCounts(3, 1, 2), failedNames: null });
+});
+
+test('E115 C6: erro nao tratado da null, pelo cabecalho ou pela linha Errors', () => {
+  const tests = vtSection('Failed Tests 1', VT_UM);
+  const header = [vtHeader('Unhandled Errors'), '', 'Error: solto', ''];
+  const errors = ['     Errors  1 error'];
+  const control = vtOutput({ sections: tests, tests: VT_ONE });
+  assert.deepEqual(extractTests(control, 1).failedNames, [VT_UM]);
+  for (const [label, sections, summary] of [['os dois', header, errors], ['so o cabecalho', header, []], ['so a linha Errors', [], errors]]) {
+    const text = vtOutput({ sections: [...tests, ...sections], tests: VT_ONE, summary });
+    assert.deepEqual(extractTests(text, 1), { ...vtCounts(3, 2, 1), failedNames: null }, label);
+  }
+});
+
+test('E115 R1: exit diferente de 0 com fail 0 da null; com exit 0 a lista e vazia', () => {
+  const text = vtOutput({ tests: '3 passed (3)' });
+  assert.deepEqual(extractTests(text, 0).failedNames, []);
+  assert.deepEqual(extractTests(text, 1), { ...vtCounts(3, 3, 0), failedNames: null });
+});
+
+test('E115 limites da secao: linhas FAIL fora da secao Failed Tests nao entram', () => {
+  const at = VT_AC1.indexOf(vtHeader('Failed Tests 2'));
+  const text = [
+    ...VT_AC1.slice(0, at),
+    'stdout | src/soma.test.ts > soma > passa um',
+    vtFail('src/soma.test.ts > soma > antes'),
+    '',
+    ...VT_AC1.slice(at),
+    vtFail('src/soma.test.ts > soma > depois'),
+  ].join('\n');
+  assert.deepEqual(extractTests(text, 1), VT_AC1_EXTRACT);
 });
