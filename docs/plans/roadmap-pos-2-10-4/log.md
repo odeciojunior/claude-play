@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E112 | Spec aprovada pelo delegado opus com 9 ajustes aplicados | `9a959e40` |
 | 2026-12-04 | - | strategy v1.3: absorbs DEC-033; E115 reduzido, REQ-064 fora de escopo | `docs/plans/2026-12-04-roadmap-pos-2-10-4.md` |
 | 2026-12-04 | E115 | DEC-033 recorded: vitest só no verde no test-extract | `decisions.md` |
 | 2026-12-04 | E129 | strategy v1.2: card novo E129 (Should, nao bloqueante), E124 depende dele; aprovada pelo delegado do dono (revisor opus do documento do E104); absorve nenhuma DEC | `docs/plans/2026-12-04-roadmap-pos-2-10-4.md` |
