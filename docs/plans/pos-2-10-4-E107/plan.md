@@ -6,7 +6,7 @@ Spec: `spec.md` nesta pasta. Execução em worktree própria sobre `release/pos-
 
 ### Tarefa 1: Definição do agente decision-delegate
 
-Criar `.claude/agents/decision-delegate.md` com o texto abaixo, literal. A forma do frontmatter segue `.claude/agents/plugin-reviewer.md:1-5`; as chaves permitidas estão em `.claude/rules/skills.md`. Sem `skills` e sem `omitClaudeMd` (spec R2 a R4). O corpo fica abaixo de 4.000 caracteres e cobre o pacote (R5), a resposta (R6) e os casos C1 a C4.
+Criar `.claude/agents/decision-delegate.md` com o texto abaixo, literal. A forma do frontmatter segue `.claude/agents/plugin-reviewer.md:1-5`; as chaves permitidas estão em `.claude/rules/skills.md`. Sem `skills`; `omitClaudeMd: true` depois de o AC1 medir 17.092 (spec R4). O corpo fica abaixo de 4.000 caracteres e cobre o pacote (R5), a resposta (R6) e os casos C1 a C4.
 
 ```markdown
 ---
@@ -15,6 +15,7 @@ description: "Read-only opus agent for a delegated decision: takes a decision pa
 tools: Read, Grep, Glob
 model: opus
 effort: medium
+omitClaudeMd: true
 ---
 
 You decide one delegated question about this repository. You are read-only. You never ask a question and never hand the choice back.
@@ -31,6 +32,7 @@ Input: a decision package of at most 12,000 characters, with these sections in t
 Reading rules:
 
 - Read every entry in Paths before you recommend.
+- CLAUDE.md is not loaded. If the question touches versions, frontmatter, publication or layout, Read `CLAUDE.md` and the matching `.claude/rules/*.md` before recommending, and treat Constraints as the only source of owner rules.
 - Use Grep, Glob and Read beyond Paths only to check a fact the package states or to find one it lacks.
 - You cannot read git history. If the decision needs a history fact that Excerpts does not carry, list it under Missing.
 - If a path does not exist or a fact is absent, check with Grep and Read, recommend from what you did read and list the gap under Missing.
@@ -141,7 +143,7 @@ Não é tarefa de implementer.
           "expect": "exit 0"
         },
         {
-          "cmd": "node -e \"const s=require('fs').readFileSync('.claude/agents/decision-delegate.md','utf8').replace(/\\r/g,'');const m=s.match(/^---\\n([\\s\\S]*?)\\n---\\n([\\s\\S]*)$/);const f=Object.fromEntries(m[1].split('\\n').map(l=>[l.slice(0,l.indexOf(':')),l.slice(l.indexOf(':')+1).trim()]));const ok=Object.keys(f).join()==='name,description,tools,model,effort'&&f.name==='decision-delegate'&&f.tools==='Read, Grep, Glob'&&f.model==='opus'&&f.effort==='medium'&&m[2].length<4000&&['Question','Context','Options','Paths','Excerpts','Constraints','Recommendation','Basis','Cost if wrong','Reversible','Scope','Contradicts','Expressive gain','Missing','owner-only','needs-data'].every(w=>m[2].includes(w));console.log(Object.keys(f).join(),m[2].length);process.exit(ok?0:1)\"",
+          "cmd": "node -e \"const s=require('fs').readFileSync('.claude/agents/decision-delegate.md','utf8').replace(/\\r/g,'');const m=s.match(/^---\\n([\\s\\S]*?)\\n---\\n([\\s\\S]*)$/);const f=Object.fromEntries(m[1].split('\\n').map(l=>[l.slice(0,l.indexOf(':')),l.slice(l.indexOf(':')+1).trim()]));const ok=Object.keys(f).join()==='name,description,tools,model,effort,omitClaudeMd'&&f.omitClaudeMd==='true'&&f.name==='decision-delegate'&&f.tools==='Read, Grep, Glob'&&f.model==='opus'&&f.effort==='medium'&&m[2].length<4000&&['Question','Context','Options','Paths','Excerpts','Constraints','Recommendation','Basis','Cost if wrong','Reversible','Scope','Contradicts','Expressive gain','Missing','owner-only','needs-data'].every(w=>m[2].includes(w));console.log(Object.keys(f).join(),m[2].length);process.exit(ok?0:1)\"",
           "expect": "exit 0"
         }
       ]
