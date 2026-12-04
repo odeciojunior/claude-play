@@ -31,8 +31,10 @@
 //          cause: { kind: 'result', status, failKinds: [{ id, failKind }], actions: [{ kind, deliverable }], error, truncated? } | { kind: 'ended' | 'no-end', status },
 //          open: [label], longest: [{ label, agentType, minutes, requests }], timeouts: [{ agent, description, timeoutMs, afterMs }], digest }
 //     truncated: true marks a result the harness cut: the cause comes from the values that are whole in the kept part.
-//     Every text from a transcript loses --cwd, its basename, the project folder name, the home folder and absolute paths, with their
-//     tails, also across spaces and after -X, $HOME or %USERPROFILE% (<redacted>), and is cut at 120 characters (error at 300). At most 5 longest, 20 timeouts, 10 open, 10 failKinds, 10 actions; while the line
+//     Every text from a transcript loses --cwd, its basename, the project folder name, the home folder and absolute paths (<redacted>),
+//     also after -X, $HOME or %USERPROFILE%: from where a path or a literal with a tail starts, everything up to the last separator
+//     before the next quote or newline goes (brackets, commas and spaces included). It is cut at 120 characters (error at 300).
+//     At most 5 longest, 20 timeouts, 10 open, 10 failKinds, 10 actions; while the line
 //     would reach 8000 characters, items leave the end of timeouts, then actions, failKinds and open.
 //     A session without a Workflow launch (Agent mode) is summarized from its direct subagents: run { sid, id: null, workflow: 'agent-mode' }
 //     with the dates of their spans, phase { phase: null, label: description of the latest one }, cause { kind: 'agent-mode', status: null },
@@ -469,16 +471,29 @@ const ERROR_CHARS = 300;
 
 const MARK = String.fromCharCode(0); // stands for a removed text until the end, so no later step reads inside "<redacted>"
 const REST = String.raw`[^\s"'\x60<>|,;()\[\]{}\x00]`; // a character of a path (\x60 is the backtick)
-const WORD = String.raw`[^\s"'\x60<>|,;()\[\]{}\x00\\/]`; // the same without separators
 const VARIABLE = String.raw`(?:\$HOME|\$\{HOME\}|%(?:USERPROFILE|UserProfile|userprofile)%)[\\/]`;
-const NEW_PATH = String.raw`(?:\x00|~?[\\/]|[A-Za-z]:[\\/]|${VARIABLE})`;
-// A path goes on across spaces while a later word, before the next delimiter or the next path, holds a separator.
-const SPACED = String.raw`(?:(?:[ \t]+(?!${NEW_PATH})${WORD}+)*?[ \t]+(?!${NEW_PATH})${WORD}*[\\/]${REST}*)*`;
 const FLAG = String.raw`(?<=(?<![^\s"'\x60=(\[{])-[A-Za-z])`; // right after a one-letter option, as in -C/srv
-// Absolute paths: home variables, <letter>:\ or <letter>:/, ~/, \\server and /. One that continues a relative name (a/b) stays.
-const ABSOLUTE = new RegExp(String.raw`(?:${VARIABLE}${REST}*|(?:(?<![\p{L}\p{N}_])|${FLAG})[A-Za-z]:[\\/]${REST}*|(?:(?<![\p{L}\p{N}_.~\-/\\])|${FLAG})(?:~[\\/]${REST}*|\\\\${REST}+|/${REST}+))${SPACED}`, 'gu');
-// A removed literal that goes on as a path (<cwd>-wt/x.js) takes its tail with it.
-const TAIL = new RegExp(String.raw`\x00${REST}*[\\/]${REST}*${SPACED}`, 'gu');
+const BEGINS = String.raw`(?![\s"'\x60])`;
+// Where an absolute path starts: home variables, <letter>:\ or <letter>:/, ~/, \\server and /. One that continues a relative name (a/b) does not.
+const PATH_START = new RegExp(String.raw`${VARIABLE}|(?:(?<![\p{L}\p{N}_])|${FLAG})[A-Za-z]:[\\/]|(?:(?<![\p{L}\p{N}_.~\-/\\])|${FLAG})(?:~[\\/]|\\\\${BEGINS}|/${BEGINS})`, 'u');
+// A removed literal also starts one when something other than the next path follows it.
+const LITERAL_START = new RegExp(String.raw`\x00(?![ \t]+(?:\x00|~?[\\/]${BEGINS}|[A-Za-z]:[\\/]|${VARIABLE}))`);
+const PATH_REST = new RegExp(`${REST}*`, 'y');
+const LINE_BREAKS = /(["'`\r\n])/;
+
+// Folder names hold spaces, brackets, commas and semicolons: from where a path starts, everything up to the last
+// separator before the next quote or newline goes, with the rest of that last name. Merging two paths is accepted.
+// One search of each kind per piece keeps it linear.
+function redactPaths(piece) {
+  const last = Math.max(piece.lastIndexOf('/'), piece.lastIndexOf('\\'));
+  if (last === -1) return piece;
+  const literal = LITERAL_START.exec(piece)?.index ?? Infinity;
+  const from = Math.min(PATH_START.exec(piece)?.index ?? Infinity, literal < last ? literal : Infinity);
+  if (from === Infinity) return piece;
+  PATH_REST.lastIndex = last + 1;
+  PATH_REST.exec(piece);
+  return piece.slice(0, from) + MARK + piece.slice(PATH_REST.lastIndex);
+}
 
 // The one cleaner of every text that comes from a transcript: known private literals (longest first),
 // then absolute paths, then the cut.
@@ -494,7 +509,7 @@ function cleanerOf({ cwdArg, cwd, project, home, platform }) {
     if (typeof value !== 'string') return null;
     let s = value.split(MARK).join(' ');
     for (const p of patterns) s = s.replace(p, MARK);
-    return s.replace(TAIL, MARK).replace(ABSOLUTE, MARK).replace(/\u0000+/g, '<redacted>').slice(0, max);
+    return s.split(LINE_BREAKS).map(redactPaths).join('').replace(/\u0000+/g, '<redacted>').slice(0, max);
   };
 }
 

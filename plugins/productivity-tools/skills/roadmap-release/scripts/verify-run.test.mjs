@@ -1184,7 +1184,8 @@ const explained = (x, args) => {
 // Every kind of text the cleaner has to remove, and the exact form that must be left.
 const planted = (x, tag) => [tag, x.cwd, basename(x.cwd), x.project, homedir(), '/etc/fab/x', '~/fab/y',
   ['C:', 'fab', 'z'].join(String.fromCharCode(92)), 'D:/fab/w', String.fromCharCode(92, 92) + 'srv' + String.fromCharCode(92) + 'share', 'end'].join(' ');
-const cleaned = (tag) => [tag, ...Array(9).fill('<redacted>'), 'end'].join(' ');
+// The four literals stay apart; the five paths after them share a line and leave as one.
+const cleaned = (tag) => [tag, ...Array(5).fill('<redacted>'), 'end'].join(' ');
 const NOTHING_PRIVATE = /SECRET|zebraquux|fab\/|srv|share/;
 
 const asks = (hms, id, name, input, usage = { output_tokens: 1 }) => ({ type: 'assistant', timestamp: at(hms), message: { id: `msg_${id}`, model: 'claude-sonnet-4-5', usage, content: [{ type: 'tool_use', id, name, input }] } });
@@ -1418,7 +1419,7 @@ test('E113 F1: explain redacts the whole of an absolute path with spaces', () =>
     assert.equal(cleanedLabel(x, `open ${mount} now`), 'open <redacted> now');
     assert.equal(cleanedLabel(x, `open ${drive} now`), 'open <redacted> now');
     assert.equal(cleanedLabel(x, `"${mount}", then src/a.js`), '"<redacted>", then src/a.js');
-    assert.equal(cleanedLabel(x, `(${drive}) kept; a/b`), '(<redacted>) kept; a/b');
+    assert.equal(cleanedLabel(x, `(${drive}) kept; a/b`), '(<redacted>');
     assert.equal(cleanedLabel(x, `/srv/fab/x\nsee a/b`), '<redacted>\nsee a/b');
   });
 });
@@ -1435,6 +1436,51 @@ test('E113 F1: explain redacts the tail of known literals, glued option paths an
     assert.equal(cleanedLabel(x, `type %USERPROFILE%${BS}fab${BS}x now`), 'type <redacted> now');
     assert.equal(cleanedLabel(x, 'keep lib/x-C/y and a-b/c and $HOMER'), 'keep lib/x-C/y and a-b/c and $HOMER');
     assert.equal(cleanedLabel(x, `at ${x.cwd} see`), 'at <redacted> see');
+  });
+});
+
+test('E113 F2: explain redacts a path past brackets, commas and semicolons in its folder names', () => {
+  tree((x) => {
+    const paths = [
+      'C:/Users/u/Documents (Acme)/Clients/BigBank/x.md',
+      'C:/Program Files (x86)/AcmeTool/bin/x.exe',
+      'D:/Work/Acme, Inc/BigBank/x.md',
+      'D:/Work/Acme; Inc/[BigBank]/{q}/x.md',
+      'D:/(Acme)/BigBank/x.md',
+      '//srv/Share (Acme)/BigBank/x.md',
+      '/srv/Docs (Acme), old/BigBank/x.md',
+      '/(Acme)/BigBank/x.md',
+      '~/Docs (Acme)/BigBank/x.md',
+      '$HOME/Docs, Acme/BigBank/x.md',
+      '%USERPROFILE%/Docs (Acme)/BigBank/x.md',
+      `${x.cwd}/Docs (Acme)/BigBank/x.md`,
+      `${x.cwd} (Acme)/BigBank/x.md`,
+      `${x.cwd}, Acme/BigBank/x.md`,
+    ];
+    for (const path of paths) {
+      // a single leading backslash is not one of the absolute forms: POSIX roots stay with "/"
+      const forms = /^\/(?!\/)/.test(path) && !path.startsWith(x.cwd) ? [path] : [path, path.replace(/\//g, BS)];
+      for (const text of forms) assert.equal(cleanedLabel(x, `open ${text} now`), 'open <redacted> now', text);
+    }
+    const windows = ['C:', 'Work (Acme)', 'x.md'].join(BS);
+    assert.equal(cleanedLabel(x, `"${windows}" then a/b`), '"<redacted>" then a/b');
+    assert.equal(cleanedLabel(x, `${windows}\nthen a/b, (c)`), '<redacted>\nthen a/b, (c)');
+    assert.equal(cleanedLabel(x, 'see lib/a/c (b), d; e'), 'see lib/a/c (b), d; e');
+  });
+});
+
+test('E113 F2: explain cleans long lines of separators, brackets and literals quickly', () => {
+  tree((x) => {
+    const long = [
+      `/a${' (b), ;/c'.repeat(20000)}`,
+      `${basename(x.cwd)} `.repeat(20000),
+      `${basename(x.cwd)} (`.repeat(20000),
+      `a/b (c), `.repeat(20000),
+      `/a${' '.repeat(100000)}b`,
+    ].join('\n');
+    const began = Date.now();
+    assert.ok(cleanedLabel(x, long).startsWith('<redacted>\n<redacted> <redacted> '));
+    assert.ok(Date.now() - began < 5000, `${Date.now() - began} ms`);
   });
 });
 
