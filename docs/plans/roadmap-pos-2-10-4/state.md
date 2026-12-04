@@ -57,7 +57,6 @@ Estratégia v1.3 -- 2026-12-04
 - (dono) E111: sonda no Git Bash de uma sessão do Claude Code no Windows (wait-max destacado sobrevive?); até lá o win32 bloqueia como hoje
 - (dono) E109 (DEC-018, tabela de roteamento): esforço da revisão do card no nível Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent
 - (dono) Habilitar measurements.md neste roadmap (files.measurements e null)? O lote do E104 ficou so no log
-- (dono) E111 H1: sonda de destacamento no Git Bash do Windows (no win32 o capture bloqueia como antes)
 - (dono) E105 (BLQ-2): fazer o login em pessoa na configuracao descartavel para a sonda do prefixo; roteiro em tools/measure/sonda-e105-prefixo.md
 - (executor) E119: o conselho de reverter commits (roadmap-release.js, doNow de tarefa commitada e plan-frozen-tasks, operator.md) nao faz a tarefa voltar a rodar; corrigir com o texto do workflow
 - (executor) E112 residuos: a lista de autorizacoes nao diz se a tarefa ja tem commits; resposta so por titulo repetido entre entregaveis nao tem regra

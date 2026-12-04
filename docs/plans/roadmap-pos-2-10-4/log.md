@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | - | pendência retirada: (dono) E111 H1: sonda de destacamento no Git Bash do Windows (no win32 o capture bloqueia como antes) | `state.md` |
 | 2026-12-04 | E118 | Revisao Release em tres leituras opus: E111, E105 e E115 aprovados por tarefa; tres bloqueios (criterio 4, decision-delegate e DEC-019, textos E113 x E112) em verificacao | `29e6c7ec` |
 | 2026-12-04 | E118 | Candidata 29e6c7ec: criterios 1 e 3 verdes; suite no Windows (G8) 3398 testes, 0 falhas, 30 pulados, 294 s | `29e6c7ec` |
 | 2026-12-04 | E112 | R7: a duracao G1 do N07 fica fora do card; coberta pelo durationMs do capture.mjs lido pelo coletor do N01, senao backlog | `712a3f47` |
