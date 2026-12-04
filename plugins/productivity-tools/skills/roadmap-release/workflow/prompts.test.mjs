@@ -10,6 +10,7 @@ const P = loadReleasePure();
 const ctx = {
   base: 'BASE RULES', envFacts: 'bash 5.2; node 22', baseline: 'unit: exit 0', E: 'E7', wt: '/wt/E7',
   planPath: 'docs/plan.md', specPath: 'docs/spec.md', start: 'abc123', locks: ['db'], round: 2, prev: '1. [critical/defeito] a.js bug',
+  capture: { path: '/plug/scripts/capture.mjs', noncePrefix: 'ab12cd34:E7:T3:', task: 'E7-T3' },
 };
 const here = dirname(fileURLToPath(import.meta.url));
 const childText = () => readFileSync(join(here, 'release-specplan.js'), 'utf8'); // the spec and plan stages (E119)
@@ -543,15 +544,22 @@ test('E35 AC1 (S3-24): task-reviewer restricts verdicts to restricted mode and s
   assert.ok(slice('Review mode').includes('return `spec` and `quality` (`pass` or `fail`, only in `review` mode).'));
 });
 
-test('E41 T3: with ctx.capture the implementer prompt carries the CAPTURE line; without it (agy) the prompt is unchanged', () => {
-  const plain = P.buildImplPrompt(ctx, task);
-  assert.ok(!plain.includes('CAPTURE:'));
-  const capture = { path: '/plug/scripts/capture.mjs', noncePrefix: 'ab12cd34:E7:T3:', task: 'E7-T3' };
-  const p = P.buildImplPrompt({ ...ctx, capture }, task);
+// The whole implementer prompt of ctx and task without the CAPTURE line, printed by the tree before E120 T4.
+const IMPL_WITHOUT_CAPTURE = `BASE RULES
+ENVIRONMENT MEASURED IN THE PREFLIGHT: bash 5.2; node 22
+GATES AT THE BASE OF THE TARGET (a failure is pre-existing only if it is listed here): unit: exit 0
+
+WORKING DIRECTORY: the deliverable worktree /wt/E7. Your shell does not start there and cd does not carry to the next call: run every command with absolute paths under /wt/E7 or git -C "/wt/E7" (a check written with relative paths runs with them made absolute there); a command that depends on the current directory uses the tool's own directory flag (npm --prefix /wt/E7, make -C /wt/E7, go -C /wt/E7, node --test /wt/E7/tests/...); never cd, never chain with &&.
+Implement ONLY Task 3 ("Add parser") of the plan /wt/E7/docs/plan.md, in that worktree (no task of the plan runs in the integration worktree). STOP after this task: do not start the next one. You HOLD the lock(s): db.
+Do NOT perform any external effect in this task.
+Run the task's checks; a failure is pre-existing only if it is in the BASE of the target or listed as expected in the plan. Commit "E7 T3: ..." with only the task's files (plan list: src/p.js, src/p.test.js).`;
+
+test('E120 T4: o prompt do implementador sempre leva a linha CAPTURE', () => {
+  const p = P.buildImplPrompt(ctx, task);
   assert.ok(p.includes('\nCAPTURE: node "/plug/scripts/capture.mjs" run --nonce ab12cd34:E7:T3:<k> --task E7-T3 --cwd /wt/E7 --brief -- <command>'), p);
-  // the capture line is the only addition
-  assert.equal(p.replace(/\nCAPTURE: [^\n]*/, ''), plain);
-  assert.equal(P.buildImplPrompt({ ...ctx, capture: undefined }, task), plain);
+  // the capture line is the only difference from the base text
+  assert.equal(p.replace(/\nCAPTURE: [^\n]*/, ''), IMPL_WITHOUT_CAPTURE);
+  assert.throws(() => P.buildImplPrompt({ ...ctx, capture: undefined }, task), TypeError);
 });
 
 test('E41 T3: the implementation context of runDeliverable carries the capture data of the task', () => {
