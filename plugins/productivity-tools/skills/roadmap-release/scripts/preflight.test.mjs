@@ -10,8 +10,9 @@ import {
   WORKFLOW_SCRIPTS, scriptRule, openCardCommands, trackerCliPath,
   RELEASE_WORKFLOW, releaseWorkflowRule, workflowRuleCovered, discoverRoadmap,
   MAX_WORKFLOW_LAUNCH_BYTES, workflowFilePath,
-  probeEnvironment, environmentFindings,
+  probeEnvironment, environmentFindings, listAuthorizations,
 } from './preflight.mjs';
+import { loadPure } from '../workflow/load-pure.mjs';
 import { readBlocks, parseTable, parseRoadmap, loadRoadmap } from '../../roadmap-tracker/scripts/check-roadmap.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -2209,4 +2210,286 @@ test('E112: with an invalid config the probes do not run and environment is null
   assert.ok(r.errors.length > 0);
   assert.equal(r.environment, null);
   assert.deepEqual(probe.calls, []);
+});
+
+// ---- E112 T2: the list of authorizations of a written plan ----
+const PLAN_PATH = 'docs/plans/x-E1/plan.md';
+const planData = (edit = {}) => ({
+  schema: 'plan/1', id: 'E1',
+  tasks: [
+    { n: 1, title: 'Write the code', files: { modify: ['a.js'] }, external: false, externalDedupe: null },
+    { n: 2, title: 'Deploy the service', files: { modify: ['b.js'] }, external: true, externalDedupe: 'the deploy is keyed by version' },
+  ],
+  evidence: [
+    { ac: 'AC1', kind: 'smoke', command: 'npm run smoke', external: true, externalDedupe: 'read only request' },
+    { ac: 'AC2', kind: 'test', command: 'npm test', external: false },
+  ],
+  ...edit,
+});
+const planMd = (data = planData()) => `# Plan\n\n\`\`\`json data\n${JSON.stringify(data, null, 2)}\n\`\`\`\n`;
+const listCard = (id, criteria) => [`<!-- roadmap:card id=${id} phase=p track=engineering priority=Must size="not estimated" depends=- reqs=REQ-001 critical=true -->`,
+  `### ${id} -- Card`, '', '<!-- roadmap:acceptance -->', ...criteria.map((c, i) => `${i + 1}. ${c}`), '<!-- /roadmap:acceptance -->', '<!-- /roadmap:card -->', ''].join('\n');
+const E1_CRITERIA = ['Given a, then b. {verify: smoke; evidence: npm run smoke}', 'Given c, then d. {verify: test; evidence: npm test}', 'Given e, then f. {verify: test; evidence: npm run extra}'];
+const LIST_GATES = '| g1 | npm run lint | local | every task | green |\n| g2 | npm run e2e | prod | before merge | green |';
+const gitTree = (root, file, text) => { mkdirSync(dirname(join(root, file)), { recursive: true }); writeFileSync(join(root, file), text); };
+// Commits one file on a branch born from the current one and comes back to main.
+function commitOn(root, branch, file, text) {
+  git(root, 'checkout', '-q', '-b', branch);
+  gitTree(root, file, text);
+  git(root, 'add', '.');
+  git(root, 'commit', '-q', '-m', branch);
+  git(root, 'checkout', '-q', 'main');
+}
+const blobAt = (root, rev, file = PLAN_PATH) => git(root, 'rev-parse', `${rev}:${file}`).trim();
+const fpOf = (blob) => loadPure().planFingerprint([], blob);
+
+// A roadmap x with cards E1 and E2, one free and one restricted gate, and the plan of E1 committed only on `branch`.
+function listRepo({ plan = planMd(), branch = 'feat/E1', criteria = E1_CRITERIA, gates = LIST_GATES, blockers = [] } = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'pfa-'));
+  git(root, 'init', '-q', '-b', 'main');
+  git(root, 'config', 'core.autocrlf', 'false');
+  const dir = join(root, 'docs', 'plans', 'roadmap-x');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'roadmap.config.json'), JSON.stringify({ strategy: 's.md', files: { state: 'state.md' }, vocab: VOCAB }));
+  writeFileSync(join(dir, 's.md'), [`<!-- roadmap:gates -->\n| ID | Command | Environment | When | Baseline |\n|---|---|---|---|---|\n${gates}\n<!-- /roadmap:gates -->\n`,
+    listCard('E1', criteria), listCard('E2', ['Given g, then h. {verify: test; evidence: npm test}'])].join('\n'));
+  writeFileSync(join(dir, 'state.md'), [panelMd(['| E1 | plan | - | - |', '| E2 | plan | - | - |']), '', '<!-- roadmap:blockers -->', '| ID | Blocker | Affects | Since | Note |', '|---|---|---|---|---|', ...blockers, '<!-- /roadmap:blockers -->', ''].join('\n'));
+  git(root, 'add', '.');
+  git(root, 'commit', '-q', '-m', 'roadmap');
+  if (plan !== null) commitOn(root, branch, PLAN_PATH, plan);
+  return { root, dir };
+}
+const list = (dir, extra = {}) => listAuthorizations(dir, { current: [], deliverables: ['E1'], ...extra });
+const itemsOf = (out, id = 'E1') => out.deliverables.find((d) => d.id === id).items.map((i) => i.item);
+const warned = (out, re) => out.warnings.some((w) => re.test(w));
+// Every list of the output that holds only strings.
+const stringLists = (v) => (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string') ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(stringLists) : []);
+function assertAuthorizesNothing(out) {
+  assert.equal(out.authorizes, false);
+  assert.doesNotMatch(JSON.stringify(out), /authorizeExternal|resumeWith|resumeArgs/);
+  for (const l of stringLists(out)) assert.ok(!l.some((x) => /^(gate:\S+|E\d+:(T|AC)\d+(@\w+)?)$/.test(x)), `a ready-to-paste list: ${JSON.stringify(l)}`);
+}
+
+test('E112 AC2: the external task and the external evidence row come out as @fingerprint items of the committed plan, and nothing is authorized', async () => {
+  const { root, dir } = listRepo();
+  const fp = fpOf(blobAt(root, 'refs/heads/feat/E1'));
+  assert.match(fp, /^[0-9a-f]{8}$/);
+  const out = await list(dir);
+  assert.deepEqual(Object.keys(out), ['tool', 'authorizes', 'deliverables', 'gates', 'warnings']);
+  assert.equal(out.tool, 'release-authorizations');
+  const [d] = out.deliverables;
+  assert.equal(d.id, 'E1');
+  assert.equal(d.fingerprint, fp);
+  assert.equal(d.planSource, 'refs/heads/feat/E1');
+  assert.deepEqual(d.items, [
+    { item: `E1:T2@${fp}`, kind: 'task', title: 'Deploy the service', dedupe: ['the deploy is keyed by version'], commands: [] },
+    { item: `E1:AC1@${fp}`, kind: 'evidence', ac: 'AC1', dedupe: ['read only request'], commands: ['npm run smoke'] },
+  ]);
+  assert.deepEqual(out.gates, [{ item: 'gate:g2', name: 'g2', cmd: 'npm run e2e' }]);
+  assertAuthorizesNothing(out);
+});
+
+test('E112 R11: a criterion of the card without an evidence row in the plan is a stop', async () => {
+  const { dir } = listRepo();
+  const [d] = (await list(dir)).deliverables;
+  assert.equal(d.stops.length, 1, d.stops.join('\n'));
+  assert.match(d.stops[0], /criterion AC3 has no evidence row/);
+});
+
+test('E112 R11: a blocked criterion stops only without its blocker, and a malformed tag is a stop', async () => {
+  const criteria = ['Given a. {verify: blocked BLQ-1}', 'Given b. {verify: nonsense}'];
+  const plan = planMd(planData({ evidence: [{ ac: 'AC1', kind: 'blocked', blq: 'BLQ-1' }, { ac: 'AC2', kind: 'test', command: 'npm test', external: false }] }));
+  const open = listRepo({ criteria, plan, blockers: ['| BLQ-1 | waiting | E1 | 2026-01-01 | - |'] });
+  const stops = (await list(open.dir)).deliverables[0].stops;
+  assert.equal(stops.length, 1, stops.join('\n'));
+  assert.match(stops[0], /criterion AC2 has an invalid \{verify:\} tag/);
+  const closed = listRepo({ criteria, plan });
+  assert.ok((await list(closed.dir)).deliverables[0].stops.some((s) => /blocked without a registered blocker/.test(s)));
+});
+
+test('E112 C1: an item already in the current list, bare or bound to the same fingerprint, is not listed; another fingerprint stays listed', async () => {
+  const { root, dir } = listRepo();
+  const fp = fpOf(blobAt(root, 'refs/heads/feat/E1'));
+  const other = fp === 'aaaaaaaa' ? 'bbbbbbbb' : 'aaaaaaaa';
+  for (const [name, left] of [['T2', 'AC1'], ['AC1', 'T2']]) {
+    for (const held of [`E1:${name}`, `E1:${name}@${fp}`]) assert.deepEqual(itemsOf(await list(dir, { current: [held] })), [`E1:${left}@${fp}`], held);
+    assert.deepEqual(itemsOf(await list(dir, { current: [`E1:${name}@${other}`] })), [`E1:T2@${fp}`, `E1:AC1@${fp}`], name);
+  }
+  assert.deepEqual(itemsOf(await list(dir, { current: ['E2:T2', 'E2:AC1'] })), [`E1:T2@${fp}`, `E1:AC1@${fp}`]);
+});
+
+test('E112 AC2: a restricted gate is listed until gate:<name> is in the current list', async () => {
+  const { dir } = listRepo();
+  assert.deepEqual((await list(dir)).gates.map((g) => g.item), ['gate:g2']);
+  assert.deepEqual((await list(dir, { current: ['gate:g2'] })).gates, []);
+});
+
+test('E112 AC2: the output of a derived config with an unrecognized gate offers no vector either', async () => {
+  const { dir } = listRepo({ gates: `${LIST_GATES}\n| g3 | kubectl get pods | cluster | nightly | green |` });
+  const out = await list(dir);
+  assert.deepEqual(out.gates.map((g) => g.name), ['g2', 'g3']);
+  assert.ok(warned(out, /^gate g3: Environment\/When not recognized, treated as restricted/), out.warnings.join('\n'));
+  assertAuthorizesNothing(out);
+});
+
+// Every file under the folders, with a digest of its content.
+function snapshot(...folders) {
+  const out = {};
+  const walk = (p) => {
+    for (const e of readdirSync(p, { withFileTypes: true })) {
+      const f = join(p, e.name);
+      if (e.isDirectory()) { out[`${f}/`] = ''; walk(f); } else out[f] = createHash('sha256').update(readFileSync(f)).digest('hex');
+    }
+  };
+  folders.forEach(walk);
+  return out;
+}
+
+test('E112 AC2: the list changes no file of the repository, of the git common dir or of the Claude configuration folder', async () => {
+  const { root, dir } = listRepo();
+  const cfgDir = mkdtempSync(join(tmpdir(), 'cc-'));
+  writeFileSync(join(cfgDir, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(git:*)'] } }));
+  const before = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = cfgDir;
+  try {
+    const same = async (extra) => {
+      const was = snapshot(root, cfgDir);
+      const out = await list(dir, extra);
+      assert.deepEqual(snapshot(root, cfgDir), was);
+      return out;
+    };
+    assert.equal((await same({})).deliverables[0].items.length, 2);
+    // From the working tree the plan is hashed, never written to the object store.
+    gitTree(root, PLAN_PATH, planMd(planData({ id: 'tree' })));
+    assert.equal((await same({ branchPrefix: 'absent/' })).deliverables[0].planSource, 'working tree');
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = before;
+  }
+});
+
+test('E112 R2: --plan-ref wins over the branch, and one without the file falls back to the branch with a warning', async () => {
+  const { root, dir } = listRepo();
+  commitOn(root, 'reviewed', PLAN_PATH, planMd(planData({ id: 'reviewed' })));
+  const fromBranch = fpOf(blobAt(root, 'refs/heads/feat/E1'));
+  const fromRef = fpOf(blobAt(root, 'reviewed'));
+  assert.notEqual(fromRef, fromBranch);
+  const given = (await list(dir, { planRef: 'reviewed' })).deliverables[0];
+  assert.deepEqual([given.planSource, given.fingerprint], ['reviewed', fromRef]);
+  const missing = await list(dir, { planRef: 'main' });
+  assert.deepEqual([missing.deliverables[0].planSource, missing.deliverables[0].fingerprint], ['refs/heads/feat/E1', fromBranch]);
+  assert.ok(warned(missing, /^E1: main has no docs\/plans\/x-E1\/plan\.md/), missing.warnings.join('\n'));
+  for (const planRef of ['no-such-rev', '--all']) await assert.rejects(list(dir, { planRef }), /--plan-ref does not resolve to a commit/);
+});
+
+test('E112 R2: the branch prefix names the branch, and without a branch the working tree is read with a warning about the fingerprint', async () => {
+  const { root, dir } = listRepo({ branch: 'work/E1' });
+  const committed = fpOf(blobAt(root, 'refs/heads/work/E1'));
+  gitTree(root, PLAN_PATH, planMd(planData({ id: 'tree' })));
+  const branch = (await list(dir, { branchPrefix: 'work/' })).deliverables[0];
+  assert.deepEqual([branch.planSource, branch.fingerprint], ['refs/heads/work/E1', committed]);
+  const tree = await list(dir);
+  const inTree = fpOf(git(root, 'hash-object', `--path=${PLAN_PATH}`, '--', PLAN_PATH).trim());
+  assert.notEqual(inTree, committed);
+  assert.deepEqual([tree.deliverables[0].planSource, tree.deliverables[0].fingerprint], ['working tree', inTree]);
+  assert.deepEqual(itemsOf(tree), [`E1:T2@${inTree}`, `E1:AC1@${inTree}`]);
+  assert.ok(warned(tree, /^E1: plan read from the working tree .*committed without change/), tree.warnings.join('\n'));
+});
+
+test('E112 R2: the hash of the working-tree file goes through the filters of the repository: CRLF under core.autocrlf is the committed blob', async () => {
+  const { root, dir } = listRepo();
+  const committed = fpOf(blobAt(root, 'refs/heads/feat/E1'));
+  git(root, 'config', 'core.autocrlf', 'true');
+  gitTree(root, PLAN_PATH, planMd().replace(/\n/g, '\r\n'));
+  const d = (await list(dir, { branchPrefix: 'absent/' })).deliverables[0];
+  assert.deepEqual([d.planSource, d.fingerprint], ['working tree', committed]);
+});
+
+test('E112 C2: a plan found nowhere leaves that deliverable without items, and the others come out as usual', async () => {
+  const { dir } = listRepo();
+  const out = await list(dir, { deliverables: ['E2', 'E1', 'E2'] });
+  assert.deepEqual(out.deliverables.map((d) => d.id), ['E2', 'E1']);
+  assert.deepEqual(out.deliverables[0], { id: 'E2', fingerprint: null, planSource: null, items: [], stops: [] });
+  assert.ok(warned(out, /^E2: plan docs\/plans\/x-E2\/plan\.md not found/), out.warnings.join('\n'));
+  assert.equal(out.deliverables[1].items.length, 2);
+});
+
+const realGit = (root, args) => { try { return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
+
+test('E112 R2: a blob that is not a hash gives a warning, no item and no fingerprint, and planFingerprint is not called', async () => {
+  const { root, dir } = listRepo();
+  let called = 0;
+  const load = () => ({ ...loadPure(), planFingerprint: (...a) => { called += 1; return loadPure().planFingerprint(...a); } });
+  const bad = (r, args) => (args.some((a) => a.endsWith(PLAN_PATH)) ? 'fatal: not a blob\n' : realGit(r, args));
+  const check = async (extra) => {
+    const out = await list(dir, { load, git: bad, ...extra });
+    assert.deepEqual(out.deliverables, [{ id: 'E1', fingerprint: null, planSource: null, items: [], stops: [] }]);
+    assert.ok(warned(out, /^E1: .*no valid blob/), out.warnings.join('\n'));
+  };
+  await check({});
+  gitTree(root, PLAN_PATH, planMd());
+  await check({ branchPrefix: 'absent/' });
+  assert.equal(called, 0);
+});
+
+test('E112: a plan without a readable plan/1 data block gives a warning and no item', async () => {
+  for (const plan of ['# Plan\n\nno data here\n', '```json data\n{ not json\n```\n', planMd(planData({ schema: 'spec/1' })), planMd(planData({ tasks: [{ title: 'no number', external: true }] })), planMd(planData({ evidence: 'none' }))]) {
+    const { dir } = listRepo({ plan });
+    const out = await list(dir);
+    assert.deepEqual(out.deliverables[0].items, [], plan);
+    assert.ok(warned(out, /^E1: .*plan\/1 data block/), out.warnings.join('\n'));
+  }
+});
+
+test('E112 R1: a load that throws, or that lacks one of the six functions, rejects with the reason and gives no list', async () => {
+  const { dir } = listRepo();
+  await assert.rejects(list(dir, { load: () => { throw new Error('markers not found'); } }), /did not load: markers not found/);
+  await assert.rejects(list(dir, { load: async () => null }), /does not provide/);
+  for (const name of ['planFingerprint', 'tasksFromPlan', 'externalHold', 'normalizePlanAc', 'evidenceHolds', 'evidenceGaps']) {
+    const load = () => ({ ...loadPure(), [name]: undefined });
+    await assert.rejects(list(dir, { load }), new RegExp(`does not provide ${name}$`), name);
+    // Also with nothing to compute: the check comes before any output.
+    await assert.rejects(list(dir, { load, deliverables: ['E2'] }), new RegExp(name), name);
+  }
+});
+
+test('E112 C3: an invalid item in the current list rejects with the text of parseAuthorizeExternal', async () => {
+  const { dir } = listRepo();
+  await assert.rejects(list(dir, { current: ['E1:T2', 'E1:X'] }), { message: 'authorizeExternal item not recognized: "E1:X"' });
+  await assert.rejects(list(dir, { current: 'E1:T2' }), /authorizeExternal must be a list/);
+});
+
+test('E112 R3: no deliverable, or an id that is not a card of the roadmap, rejects', async () => {
+  const { dir } = listRepo();
+  for (const deliverables of [[], undefined]) await assert.rejects(list(dir, { deliverables }), /at least one deliverable/);
+  await assert.rejects(list(dir, { deliverables: ['E1', 'E9'] }), /not a card of the roadmap: E9$/);
+});
+
+test('E112: a configuration that cannot be read or does not validate rejects, and so does an unreadable roadmap', async () => {
+  const bad = listRepo();
+  writeFileSync(join(bad.dir, 'release.config.json'), JSON.stringify({ projectContext: '', install: '' }));
+  await assert.rejects(list(bad.dir), /gates must be a non-empty list/);
+  writeFileSync(join(bad.dir, 'release.config.json'), '{ not json');
+  await assert.rejects(list(bad.dir), /release\.config\.json is not valid JSON/);
+  const gone = listRepo();
+  writeFileSync(join(gone.dir, 'release.config.json'), JSON.stringify(good()));
+  writeFileSync(join(gone.dir, 'roadmap.config.json'), '{ not json');
+  await assert.rejects(list(gone.dir), /JSON/);
+});
+
+test('E112: ref reads the cards and the configuration from that revision', async () => {
+  const { root, dir } = listRepo();
+  commitOn(root, 'rel', 'docs/plans/roadmap-x/release.config.json', JSON.stringify({ projectContext: '', install: '', locks: [], gates: [LINT, { name: 'ship', cmd: 'make ship', kind: 'exit', restricted: true }] }));
+  assert.deepEqual((await list(dir, { ref: 'rel' })).gates.map((g) => g.name), ['ship']);
+  assert.deepEqual((await list(dir)).gates.map((g) => g.name), ['g2']);
+});
+
+test('E112: an external row whose ac does not name a criterion of the card gives a warning and no item', async () => {
+  const evidence = [
+    { ac: 'AC1 - the smoke', kind: 'smoke', command: 'npm run smoke', external: true, externalDedupe: 'read only' },
+    { ac: 'release smoke', kind: 'smoke', command: 'npm run other', external: true, externalDedupe: 'read only' },
+  ];
+  const { root, dir } = listRepo({ plan: planMd(planData({ tasks: [], evidence })) });
+  const out = await list(dir);
+  assert.deepEqual(itemsOf(out), [`E1:AC1@${fpOf(blobAt(root, 'feat/E1'))}`]);
+  assert.ok(warned(out, /^E1: .*"release smoke".*does not name a criterion/), out.warnings.join('\n'));
 });

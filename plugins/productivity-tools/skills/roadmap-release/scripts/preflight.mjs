@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { pendingDecisions } from '../../roadmap-tracker/scripts/roadmap.mjs';
 import { parseRoadmapTexts, parseStatusSegments, EXECUTABLE_KINDS, idsIn, shasIn } from '../../../lib/roadmap-format.mjs';
 import { canon, fnv1a, sliceEnvelopes } from '../../../lib/plan-digest.mjs';
+import { parseAuthorizeExternal } from '../../../lib/external-auth.mjs';
+import { readDataBlock } from '../../../lib/data-block.mjs';
 
 const KINDS = ['exit', 'tests'];
 
@@ -852,14 +854,12 @@ export function environmentFindings(facts, gates) {
   return { errors, warnings, environment: { platform: facts.platform, tools, fileMode: facts.fileMode, spawnMedianMs: facts.spawnMedianMs } };
 }
 
-export function runPreflight(folder,{ home = homedir(), ref = null, configDir = process.env.CLAUDE_CONFIG_DIR || null, trackerFrom = HERE, declarePermissions = null, forgetPermissions = false, now = Date.now(), wtRoot = null, platform = process.platform, workflowPath = null, base = null, loadedByName = LOADED_BY_NAME, probe = runTool } = {}) {
-  const dir = resolve(folder);
+// The release configuration of a roadmap folder: the file reviewed on `ref`, else the working-tree one, else derived from the
+// gates table; then validated. Problems are pushed to `errors` and `warnings`.
+function loadReleaseConfig({ dir, root, ref, base, errors, warnings }) {
   const configPath = join(dir, 'release.config.json');
-  const root = repoRoot(dir);
   let config = null;
   let generated = false;
-  const errors = [];
-  const warnings = [];
   const relFile = relative(root, configPath).split(sep).join('/');
   const onRef = ref ? readRef(root, ref, relFile) : null;
   if (onRef !== null) {
@@ -889,6 +889,15 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
     }
   }
   if (config) errors.push(...validateReleaseConfig(config));
+  return { configPath, config, generated };
+}
+
+export function runPreflight(folder,{ home = homedir(), ref = null, configDir = process.env.CLAUDE_CONFIG_DIR || null, trackerFrom = HERE, declarePermissions = null, forgetPermissions = false, now = Date.now(), wtRoot = null, platform = process.platform, workflowPath = null, base = null, loadedByName = LOADED_BY_NAME, probe = runTool } = {}) {
+  const dir = resolve(folder);
+  const root = repoRoot(dir);
+  const errors = [];
+  const warnings = [];
+  const { configPath, config, generated } = loadReleaseConfig({ dir, root, ref, base, errors, warnings });
   const tracker = trackerCliPath(trackerFrom);
   if (tracker.error) errors.push(tracker.error);
   const wfPath = workflowPath ? resolve(workflowPath).split(sep).join('/') : (existsSync(workflowFilePath(trackerFrom)) ? workflowFilePath(trackerFrom) : workflowFilePath(HERE));
@@ -971,6 +980,133 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   // New on every call, never inside config: the workflow puts it in its first agent call (the early measure when it runs, otherwise the discovery read), so a resume reads git again instead of a cached answer.
   const runToken = `${new Date().toISOString()}-${randomBytes(6).toString('hex')}`;
   return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, environment, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, ...declaration, trailer };
+}
+
+// ---- the list of authorizations of a written plan: it reads and prints; it never authorizes and never writes ----
+const LIST_PURE = ['planFingerprint', 'tasksFromPlan', 'externalHold', 'normalizePlanAc', 'evidenceHolds', 'evidenceGaps'];
+const PLAN_BLOB = /^[0-9a-f]{40,64}$/;
+
+// The functions of the release workflow itself, from the copy of the plugin this script belongs to: the same fingerprint, no copy to drift.
+async function loadWorkflowPure() {
+  const { loadPure } = await import('../workflow/load-pure.mjs');
+  return loadPure();
+}
+
+async function requirePure(load) {
+  let pure;
+  try { pure = await load(); } catch (e) { throw new Error(`the pure functions of the release workflow did not load: ${e.message}`); }
+  const absent = LIST_PURE.filter((n) => typeof pure?.[n] !== 'function');
+  if (absent.length) throw new Error(`the release workflow does not provide ${absent.join(', ')}`);
+  return pure;
+}
+
+const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isPlanData = (d) => d?.schema === 'plan/1' && Array.isArray(d.tasks) && d.tasks.every((t) => isRecord(t) && Number.isInteger(t.n) && t.n >= 1)
+  && (d.evidence === undefined || (Array.isArray(d.evidence) && d.evidence.every(isRecord)));
+
+// The plan of a deliverable and its blob: on the first revision of `sources` that has the file, else in the working tree.
+// Gives { blob, text, from }, or { problem } when there is no plan or no valid blob.
+function findPlan({ root, path, sources, git, warnings, E }) {
+  const checked = (out) => {
+    const blob = String(out || '').trim();
+    return PLAN_BLOB.test(blob) ? blob : null;
+  };
+  for (const s of sources) {
+    const found = git(root, ['rev-parse', '--verify', '--quiet', `${s.commit}:${path}`]);
+    if (found === null) {
+      if (s.given) warnings.push(`${E}: ${s.from} has no ${path}; looking at the next source`);
+      continue;
+    }
+    const blob = checked(found);
+    if (blob === null) return { problem: `no valid blob for ${path} on ${s.from}` };
+    const text = git(root, ['cat-file', 'blob', blob]);
+    return text === null ? { problem: `${path} on ${s.from} is not readable` } : { blob, text, from: s.from };
+  }
+  const file = join(root, path);
+  if (!existsSync(file)) return { problem: `plan ${path} not found` };
+  // Without -w nothing is stored; --path applies the filters of the repository, as a commit of the file would.
+  const blob = checked(git(root, ['hash-object', `--path=${path}`, '--', path]));
+  if (blob === null) return { problem: `no valid blob for ${path} in the working tree` };
+  let text;
+  try { text = readFileSync(file, 'utf8'); } catch (e) { return { problem: `${path} is not readable: ${e.message}` }; }
+  warnings.push(`${E}: plan read from the working tree (${path}): the fingerprint holds only if the file is committed without change`);
+  return { blob, text, from: 'working tree' };
+}
+
+// The criteria of a card as the workflow receives them. The tag is the one of the parser; one with a problem is invalid.
+const cardCriteria = (card) => card.acceptance.map((a, i) => ({
+  id: `AC${i + 1}`,
+  text: a.tag ? `${a.text} {verify: ${a.tag.kind}${a.tag.blq ? ` ${a.tag.blq}` : ''}${a.tag.evidence ? `; evidence: ${a.tag.evidence}` : ''}}` : a.text,
+  tag: a.problem ? { invalid: true } : a.tag,
+}));
+
+function listDeliverable({ E, card, plan, pure, current, blqIds, warnings }) {
+  const none = { id: E, fingerprint: null, planSource: null, items: [], stops: [] };
+  if (plan.problem) {
+    warnings.push(`${E}: ${plan.problem}; no item listed for it`);
+    return none;
+  }
+  const fingerprint = pure.planFingerprint([], plan.blob);
+  const out = { ...none, fingerprint, planSource: plan.from };
+  const { data } = readDataBlock(plan.text);
+  if (!isPlanData(data)) {
+    warnings.push(`${E}: the plan on ${plan.from} has no readable plan/1 data block; no item listed for it`);
+    return out;
+  }
+  const criteria = cardCriteria(card);
+  const evidence = data.evidence || [];
+  for (const task of pure.tasksFromPlan(data)) {
+    const item = pure.externalHold(task, E, current, fingerprint);
+    if (item) out.items.push({ item, kind: 'task', title: String(task.title || ''), dedupe: task.externalDedupe ? [String(task.externalDedupe)] : [], commands: [] });
+  }
+  for (const held of pure.evidenceHolds(pure.normalizePlanAc(criteria, evidence), E, current, fingerprint)) {
+    // The item names a criterion: a row that resolves to none has nothing a person can authorize.
+    if (!/^AC[1-9]\d*$/.test(held.ac) || !criteria.some((c) => c.id === held.ac)) {
+      warnings.push(`${E}: external evidence row with ac ${JSON.stringify(held.ac)} does not name a criterion of the card (AC<n>), so it gives no item`);
+      continue;
+    }
+    out.items.push({ item: held.item, kind: 'evidence', ac: held.ac, dedupe: held.dedupe, commands: held.commands });
+  }
+  out.stops = pure.evidenceGaps(criteria, evidence, blqIds).map((g) => g.description);
+  return out;
+}
+
+// For the plans already written of `deliverables`, the items a run will ask to be authorized and that `current` does not hold.
+// Rejects, with no list, on a bad argument or on anything that cannot be read.
+export async function listAuthorizations(folder, { current, deliverables, planRef = null, branchPrefix = 'feat/', ref = null, load = loadWorkflowPure, git = gitTry } = {}) {
+  const auth = parseAuthorizeExternal(current);
+  if (auth.error) throw new Error(auth.error);
+  const ids = [...new Set(Array.isArray(deliverables) ? deliverables : [])];
+  if (ids.length === 0) throw new Error('at least one deliverable is required (--deliverable E<n>)');
+  const pure = await requirePure(load);
+  const dir = resolve(folder);
+  const root = repoRoot(dir);
+  const errors = [];
+  const configWarnings = [];
+  const { config } = loadReleaseConfig({ dir, root, ref, base: null, errors, warnings: configWarnings });
+  if (errors.length) throw new Error(errors.join('; '));
+  // The warning of a derived gate quotes how to authorize it: this output offers nothing ready to paste.
+  const warnings = configWarnings.map((w) => w.replace(/ \(runs only with authorizeExternal \[".*?"\]\)/, ''));
+  const texts = readRoadmapTexts(root, dir, ref, warnings);
+  const parsed = parseRoadmapTexts({ strategy: texts.strategy, files: texts.files });
+  const cards = new Map(parsed.cards.map((c) => [c.id, c]));
+  const unknown = ids.filter((id) => !cards.has(id));
+  if (unknown.length) throw new Error(`not a card of the roadmap: ${unknown.join(', ')}`);
+  const blqIds = parsed.blocks.state.blockers.rows.map((r) => r[0] || '');
+  const commitAt = (rev) => (String(rev).startsWith('-') ? '' : (git(root, ['rev-parse', '--verify', '--quiet', `${rev}^{commit}`]) || '').trim());
+  const given = planRef === null ? null : { from: planRef, commit: commitAt(planRef), given: true };
+  if (given && !given.commit) throw new Error(`--plan-ref does not resolve to a commit: ${planRef}`);
+  const slug = (dir.split(/[\\/]/).filter(Boolean).pop() || '').replace(/^roadmap-/, '');
+  const list = ids.map((E) => {
+    const branch = `refs/heads/${branchPrefix || 'feat/'}${E}`;
+    const tip = commitAt(branch);
+    const sources = [...(given ? [given] : []), ...(tip ? [{ from: branch, commit: tip }] : [])];
+    const plan = findPlan({ root, path: `docs/plans/${slug}-${E}/plan.md`, sources, git, warnings, E });
+    return listDeliverable({ E, card: cards.get(E), plan, pure, current: auth.items, blqIds, warnings });
+  });
+  const gates = config.gates.filter((g) => g.restricted === true && !auth.items.includes(`gate:${g.name}`))
+    .map((g) => ({ item: `gate:${g.name}`, name: g.name, cmd: g.cmd }));
+  return { tool: 'release-authorizations', authorizes: false, deliverables: list, gates, warnings };
 }
 
 // discover --repo <r> [--roadmap <p>] [--ref <t>] [--base <b>] [--today <d>] --prefix <x> --nonce <n> [--slice <k>]
