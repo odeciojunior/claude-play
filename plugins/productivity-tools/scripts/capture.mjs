@@ -37,6 +37,9 @@
 //        Apaga pela mesma regra os arquivos de <raiz da árvore de trabalho>/.pt-review/ (o .gitignore fica; sem varredura por idade);
 //        os nomes entram em removedReview junto dos de review/. review/ ou .pt-review/ que seja link fica intocada, e a
 //        varredura por idade nao segue nem apaga link abaixo da raiz de pt-evidence.
+//        Antes de apagar uma pasta encerra os trabalhos vivos dela (job-<id> sem result.json), mesmo antes do prazo, com a mesma
+//        conferencia de identidade. O run, com ou sem --wait-max, encerra os trabalhos vencidos de todas as pastas (fora do win32),
+//        sem mudar a linha nem o exit dele.
 //        Saida: {tool,command:'prune',[nonce],removed:[pastas],removedReview:[arquivos],swept:[caminhos relativos a pt-evidence
 //        dos arquivos apagados pela varredura de 14 dias],digest}. Se a linha passar de MAX_COPY_BYTES corta swept (depois removedReview e
 //        removed, se ainda assim passar), mantem as primeiras entradas em ordem e acrescenta sweptCut:<n omitidos> (removedReviewCut, removedCut).
@@ -248,7 +251,7 @@ function checkOptionalNonce(nonce) {
 
 const withNonce = (o) => (o.nonce === undefined ? {} : { nonce: o.nonce });
 
-function runPrune(argv, platform, now) {
+function runPrune(argv, platform, { now, procRoot }) {
   const o = parseFlags(argv, { '--task-prefix': 'prefix', '--older-than': 'older', '--nonce': 'nonce', '--cwd': 'cwd' });
   checkOptionalNonce(o.nonce);
   if ((o.prefix === undefined) === (o.older === undefined)) throw new UsageError(`informe --task-prefix ou --older-than, só um dos dois. ${PRUNE_USAGE}`);
@@ -289,7 +292,10 @@ function runPrune(argv, platform, now) {
   const mine = (name) => norm(name).startsWith(norm(o.prefix)) && SUFFIX_RE.test(name.slice(o.prefix.length));
   const list = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; } };
   const removed = list(root).filter((d) => d.isDirectory() && mine(d.name)).map((d) => d.name).sort();
-  for (const name of removed) fs.rmSync(path.join(root, name), { recursive: true, force: true });
+  for (const name of removed) {
+    endJobs(path.join(root, name), { now, procRoot });
+    fs.rmSync(path.join(root, name), { recursive: true, force: true });
+  }
   const top = gitOut(['-C', cwd, 'rev-parse', '--show-toplevel']); // null sem árvore de trabalho
   const removedReview = [];
   for (const dir of [path.join(root, 'review'), ...(top ? [path.join(top, '.pt-review')] : [])]) {
@@ -746,6 +752,31 @@ function reapJob(jobDir, { now = Date.now, force = false, procRoot = '/proc' } =
   return state;
 }
 
+// As pastas de dir, sem seguir link abaixo dele.
+function subdirs(dir) {
+  try { return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(dir, d.name)); } catch { return []; }
+}
+
+const jobsOf = (taskDir) => subdirs(taskDir).filter((d) => path.basename(d).startsWith('job-'));
+
+// Antes de o prune apagar a pasta de uma task: encerra o que os trabalhos dela deixaram vivo. A pasta sai em qualquer caso.
+function endJobs(taskDir, { now, procRoot }) {
+  for (const jobDir of jobsOf(taskDir)) {
+    try { reapJob(jobDir, { now, force: true, procRoot }); } catch { /* job.json ilegivel: a pasta sai assim mesmo */ }
+  }
+}
+
+// Passagem do run por todas as tasks: os trabalhos vencidos que ninguem mais espera. A limpeza nunca derruba a captura.
+function reapExpired(evidence, { now, procRoot }) {
+  for (const jobDir of subdirs(evidence).flatMap(jobsOf)) {
+    try {
+      const job = readJson(path.join(jobDir, 'job.json'));
+      if (!job || job.state || fs.existsSync(path.join(jobDir, 'result.json')) || !(now() > job.deadlineAt)) continue;
+      reapJob(jobDir, { now, procRoot });
+    } catch { /* trabalho ilegivel ou sem como gravar: segue */ }
+  }
+}
+
 // Espera sincrona por result.json durante waitMs, limpando o trabalho que passou do prazo ou perdeu o trabalhador.
 function awaitJob(jobDir, { waitMs, command, job = readJson(path.join(jobDir, 'job.json')), now, procRoot }) {
   const jobFile = path.join(jobDir, 'job.json');
@@ -927,7 +958,7 @@ export function runCapture(argv, { platform = process.platform, env = process.en
     if (argv[0] === 'slice') return runSlice(argv, platform);
     if (argv[0] === 'pairs') return runPairs(argv, platform);
     if (argv[0] === 'line') return runLine(argv, platform);
-    if (argv[0] === 'prune') return runPrune(argv, platform, now);
+    if (argv[0] === 'prune') return runPrune(argv, platform, { now, procRoot });
     if (argv[0] === 'list') return runList(argv, platform);
     const opts = parseArgs(argv);
     validate(opts, platform);
@@ -940,6 +971,7 @@ export function runCapture(argv, { platform = process.platform, env = process.en
     const { file, args, windowsVerbatimArguments } = planCommand(opts, platform, env, childEnv);
     const evidence = path.join(gitDir, 'pt-evidence');
     sweep(evidence, now() - KEEP_MS, true);
+    if (platform !== 'win32') reapExpired(evidence, { now, procRoot });
     // Sem /proc nao ha como confirmar depois a identidade dos processos: bloqueia como sem --wait-max.
     if (opts.waitMax !== null && platform !== 'win32' && env.PT_CAPTURE_DETACH !== '0' && procIdentity('self', procRoot)) {
       const { jobDir, job } = startJob({ opts, cmd, cwd, evidence, env, now });

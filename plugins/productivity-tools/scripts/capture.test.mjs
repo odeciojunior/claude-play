@@ -2027,8 +2027,13 @@ test('E111 AC2: a worker that is alive but stopped past the deadline is ended wi
 
 test('E111 AC2: the worker never writes over a state already recorded', { skip: NO_DETACH }, async () => {
   await withJobs(async ({ repo }) => {
-    const { dir, job } = await startSlow(repo, 'recorded', 20, slowCommand(repo, 'recorded', 2500));
+    // The command ends when the test says so, after the state was recorded.
+    const go = path.join(repo, '.git', 'go');
+    const script = `const fs = require('fs'); const [own, go] = process.argv.slice(1); fs.writeFileSync(own, String(process.pid));
+      setInterval(() => { if (fs.existsSync(go)) process.exit(0); }, 20); setTimeout(() => process.exit(1), 30000)`;
+    const { dir, job } = await startSlow(repo, 'recorded', 30, ['node', '-e', script, pidFileOf(repo, 'recorded'), go]);
     fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify({ ...job, state: 'lost' }));
+    fs.writeFileSync(go, '');
     await until(() => isGone(job.worker.pid), soon(), 'worker gone');
     assert.equal(jobOf(dir).state, 'lost');
     assert.equal(fs.existsSync(path.join(dir, 'result.json')), false);
@@ -2049,6 +2054,51 @@ test('E111 AC2: a zombie worker counts as gone', { skip: NO_DETACH }, async () =
     endedBy(waitJob(ctx.repo, 'E111-T1', '0000000000dd', '--wait-max', '5'), GONE);
     await until(() => isGone(command), soon(), 'command gone');
     assert.equal(jobOf(dir).state, 'killed');
+  });
+});
+
+// A job folder whose job.json cannot be used: cleaning must step over it.
+function brokenJob(repo, task, id, text) {
+  const dir = jobDirOf(repo, task, id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'job.json'), text);
+  return dir;
+}
+
+test('E111 C5: prune --task-prefix ends a live job before deleting its folder', { skip: NO_DETACH }, async () => {
+  await withJobs(async ({ repo }) => {
+    const { job, pid } = await startSlow(repo, 'pruned', 30);
+    brokenJob(repo, 'E111-T9', '0000000000f1', 'not json');
+    const r = jobCli(['prune', '--task-prefix', 'E111-', '--cwd', fwd(repo)]);
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    const o = JSON.parse(r.stdout);
+    assert.deepEqual(o, { tool: 'capture', command: 'prune', removed: ['E111-T1', 'E111-T9'], removedReview: [], swept: [], digest: o.digest });
+    assert.ok(digestOk(o));
+    await until(() => isGone(pid) && isGone(job.worker.pid), soon(), 'command and worker gone');
+    assert.equal(fs.existsSync(taskDirOf(repo, 'E111-T1')), false);
+  });
+});
+
+test('E111 AC2: a plain run in another task ends the command of an expired job whose worker died, and only that one', { skip: NO_DETACH }, async () => {
+  await withJobs(async (ctx) => {
+    const { repo } = ctx;
+    const live = await startSlow(repo, 'live', 30);
+    const orphan = await startSlow(repo, 'orphaned', 30);
+    assert.ok(cmdlineOf(orphan.job.worker.pid).includes(repo));
+    killOwned(orphan.job.worker.pid, repo);
+    await until(() => isGone(orphan.job.worker.pid), soon(), 'worker killed');
+    // With its only writer dead, the test brings the deadline of the orphan to the past instead of waiting for it.
+    fs.writeFileSync(path.join(orphan.dir, 'job.json'), JSON.stringify({ ...orphan.job, deadlineAt: Date.now() - 1 }));
+    assert.equal(isGone(orphan.pid), false);
+    for (const [id, text] of [['0000000000f1', 'not json'], ['0000000000f2', 'null']]) brokenJob(repo, 'E111-T9', id, text);
+    const r = jobCli(['run', '--nonce', 'E111', '--task', 'E111-T2', '--cwd', fwd(repo), '--', 'node', '-e', 'process.exitCode = 6']);
+    assert.equal(r.code, 6, r.stdout + r.stderr);
+    const chk = checkCapture(r.stdout, { nonce: 'E111' });
+    assert.equal(chk.ok, true, chk.why);
+    await until(() => isGone(orphan.pid), soon(), 'orphan gone');
+    assert.equal(jobOf(orphan.dir).state, 'killed');
+    await sleep(200);
+    assert.deepEqual([isGone(live.pid), isGone(live.job.worker.pid), jobOf(live.dir).state], [false, false, undefined]);
   });
 });
 
