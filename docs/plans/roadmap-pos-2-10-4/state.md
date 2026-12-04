@@ -32,7 +32,7 @@ Estratégia v1.3 -- 2026-12-04
 | E124 | nao-iniciado | - | - |
 | E125 | nao-iniciado | - | - |
 | E126 | nao-iniciado | - | - |
-| E127 | plano | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882` | - |
+| E127 | executando | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882`, `feat/pos-2-10-4-E127` | tarefas 1 a 6 do plano |
 | E128 | nao-iniciado | - | - |
 | E129 | spec | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d` | - |
 <!-- /roadmap:panel -->
@@ -67,6 +67,7 @@ Estratégia v1.3 -- 2026-12-04
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 | volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
 | feat/pos-2-10-4-E122 | viva | E122 em execucao |
+| feat/pos-2-10-4-E127 | viva | E127 em execucao |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
