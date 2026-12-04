@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E121 | Execucao 1: uma repeticao, spec-load1-emit-slice0-retry2; trava pode-seguir com 3.00 | `DEC-042` |
+| 2026-12-04 | E121 | Execucao paga 1 valida: US$ 4,109494, card integrado, haiku 51 sonnet 12 opus 5, peso 491 | `4dd5e51a` |
 | 2026-12-04 | E121 | Limite: run-batch nao grava costUsd em tentativa invalida ou negada; a trava as soma pelo preco de tabela | `8ccb311c` |
 | 2026-12-04 | E121 | G2-G7: 3449 testes, 0 falhas na 2a rodada; na 1a falhou capture.test.mjs:1999 (tempo, nao tocado) | `ab3833bc` |
 | 2026-12-04 | E121 | Trava de gasto com limites por entregavel (E121: 12, 6, reserva 7, 2 validas); revisao opus pass | `74c9e7de` |
