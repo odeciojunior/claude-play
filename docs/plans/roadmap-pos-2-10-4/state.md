@@ -24,7 +24,7 @@ Estratégia v1.3 -- 2026-12-04
 | E116 | na-branch | `e5692a94`, `abfa3992`, `6a47c629` | publicacao no E118 |
 | E117 | na-branch | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E118 | na-branch | `29e6c7ec`, `82c1935a`, `5bcf6cb5` | publicacao so com o dono, pelo roteiro docs/plans/pos-2-10-4-E118/publicacao.md |
-| E119 | spec | `18193f28` | integrar a spec e planejar so depois da 2.11.0 publicada (DEC-022) |
+| E119 | spec | `18193f28` | plano na branch dele; integrar spec e plano e implementar so depois da 2.11.0 publicada (DEC-022, DEC-034) |
 | E120 | nao-iniciado | - | - |
 | E121 | nao-iniciado | - | - |
 | E122 | nao-iniciado | - | - |
