@@ -2543,6 +2543,16 @@ test('B3: a stale final arm is a UsageError', () => {
   assert.throws(() => assertArmsCurrent(h, wf.replace('Fix the final review problems below', 'Mend the final review problems below')), (e) => e instanceof UsageError && /fix/.test(e.message));
 });
 
+test('E119: each current spec, plan and final arm matches exactly one of the parent and child workflow files', () => {
+  const texts = [WORKFLOW, CHILD].map((f) => readFileSync(f, 'utf8'));
+  const arms = readdirSync(ARMS).filter((f) => /^(spec|plan|final)-.*-atual\.md$/.test(f)).sort();
+  assert.deepEqual(arms, [...ARM_FILES, ...FINAL_ARMS, 'plan-fix-check-atual.md'].sort());
+  for (const f of arms) {
+    const { text } = readArm(join(ARMS, f), { requireSource: true });
+    assert.equal(texts.filter((t) => armMatchesRB(text, t)).length, 1, `${f}: must match one file only, so a stale copy in one cannot be covered by the other`);
+  }
+});
+
 test('B3: the final arm placeholders are the ones the harness fills', () => {
   const text = (f) => readFileSync(join(here, 'arms', f), 'utf8');
   assert.deepEqual(placeholdersOf(text('final-review-atual.md')), ['TARGET', 'cardRef', 'diffPath', 'lens', 'planPath', 'pluginRoot', 'specPath', 'wt']);
