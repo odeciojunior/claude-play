@@ -217,24 +217,25 @@ export function lineRefusal(prompt) {
   const [, nonce, task] = LINE_CMD.exec(prompt);
   return { exit: 1, stdout: JSON.stringify({ tool: 'capture', command: 'line', nonce, task, error: `no signed line with this nonce in pt-evidence/${task}` }) };
 }
-// E41 B2 T4: the spec and plan loads run each command by capture.mjs run (and read a cut output by capture.mjs slice). A test still answers the first label
-// (spec-load<k>, plan-load<k>) with the old load answer { checkExit, checkStdout, emitExit, emitStdout, blob, head, clean }; the answers of the labels
-// that follow (-emit, -blob, -head, -porcelain, -<name>-slice<j>) are made from it: the JSON line capture.mjs prints and the slice envelopes of its text.
-export const LOAD_LABEL = /^(E\d+:(?:spec|plan)-load\d)(?:-(check|emit|blob|head|porcelain))?(-slice\d+)?(-retry\d)?$/;
-export const loadTexts = (t) => ({ check: [t.checkExit, t.checkStdout], emit: [t.emitExit, t.emitStdout], blob: [t.blob ? 0 : 128, t.blob], head: [0, t.head], porcelain: [0, t.clean === false ? ' M x' : ''] });
-export function loadAnswer(prompt, name, t) {
-  const [exit, raw] = loadTexts(t)[name];
-  const text = raw == null ? '' : String(raw);
+// E41 B2 T4 / E125: each attempt of the spec and plan loads is one `<tool> load` by capture.mjs run (a cut output is read by capture.mjs slice). A test answers
+// the label (spec-load<k>, plan-load<k>) with the old load answer { checkExit, checkStdout, emitExit, emitStdout, blob, head, clean }; loadJson makes from it
+// the line load prints, and the answers of the label (the JSON line of capture.mjs) and of its -slice<j> labels (the slice envelopes) carry that text.
+export const LOAD_LABEL = /^(E\d+:(?:spec|plan)-load\d)(-slice\d+)?(-retry\d)?$/;
+export function loadJson(label, t) {
+  const out = (s) => { try { return JSON.parse(s); } catch { return null; } };
+  return JSON.stringify({ tool: /:spec-load/.test(label) ? 'spec-tool' : 'plan-tool', command: 'load', path: 'x', check: { exit: t.checkExit, out: out(t.checkStdout) }, emit: { exit: t.emitExit, out: out(t.emitStdout), errors: [] }, blob: t.blob || '', head: t.head ?? '', porcelain: { exit: 0, bytes: t.clean === false ? 4 : 0 } });
+}
+export function loadAnswer(prompt, label, t) {
+  const text = loadJson(label, t);
   const m = /capture\.mjs" run --nonce (\S+) --task (\S+) --cwd (?:'[^']*'|\S+) -- (.*)$/m.exec(prompt);
   const argv = [...m[3].matchAll(new RegExp(SHQ_VALUE, 'g'))].map((x) => (x[1] ?? x[2]).split("'\\''").join("'"));
-  const lines = text === '' ? 0 : text.split('\n').length;
-  const base = { tool: 'capture', nonce: m[1], task: m[2], cmdDigest: commandDigest({ argv }), exit, bytes: utf8Length(text), sha256: createHash('sha256').update(text, 'utf8').digest('hex'), lines, path: `/wt/pt-evidence/${m[2]}/${name}.txt`, stderrBytes: 0, stderrSha256: '0', stderrPath: 'q' };
+  const lines = text.split('\n').length;
+  const base = { tool: 'capture', nonce: m[1], task: m[2], cmdDigest: commandDigest({ argv }), exit: 0, bytes: utf8Length(text), sha256: createHash('sha256').update(text, 'utf8').digest('hex'), lines, path: `/wt/pt-evidence/${m[2]}/load.txt`, stderrBytes: 0, stderrSha256: '0', stderrPath: 'q' };
   const whole = signedOut({ ...base, tail: text, tailCut: 0 });
-  return { exit, stdout: utf8Length(whole) <= MAX_COPY_BYTES ? whole : signedOut({ ...base, tail: '', tailCut: lines }) };
+  return { exit: 0, stdout: utf8Length(whole) <= MAX_COPY_BYTES ? whole : signedOut({ ...base, tail: '', tailCut: lines }) };
 }
-export function loadSlice(prompt, name, t) {
-  const text = loadTexts(t)[name][1];
-  return { exit: 0, stdout: sliceStdout({ tool: 'capture', command: 'slice', nonce: / --nonce (\S+)/.exec(prompt)[1] }, text == null ? '' : String(text), sliceNo(prompt)) };
+export function loadSlice(prompt, label, t) {
+  return { exit: 0, stdout: sliceStdout({ tool: 'capture', command: 'slice', nonce: / --nonce (\S+)/.exec(prompt)[1] }, loadJson(label, t), sliceNo(prompt)) };
 }
 // Logical time (E120 R5): each call waits one tick. The first pending call schedules a setImmediate, which runs once every call that can go out has gone out:
 // it advances the counter and ends all the pending calls, in the order they came in. ticks lists { label, tick } in the order the calls end (labels repeat). No clock.
@@ -274,17 +275,17 @@ export async function exec({ cards, over, deliverables, config = {}, args = {}, 
   const loads = new Map();
   const answerOf = async (prompt, o) => {
     const lm = LOAD_LABEL.exec(o.label);
-    if (lm && (lm[2] || lm[3])) {
+    if (lm && lm[2]) {
       const t = loads.get(lm[1]);
       if (!t) throw new Error('unmocked load step ' + o.label);
-      calls.push({ label: o.label, prompt, opts: o }); // every answered call counts, the derived load steps too
-      return lm[3] ? loadSlice(prompt, lm[2] || 'check', t) : loadAnswer(prompt, lm[2], t);
+      calls.push({ label: o.label, prompt, opts: o }); // every answered call counts, the derived load slices too
+      return loadSlice(prompt, lm[1], t);
     }
     const v = await answerRaw(prompt, o);
     const shaped = lm && v && typeof v === 'object' && Number.isInteger(v.checkExit) && Number.isInteger(v.emitExit);
     if (!shaped) return v;
     loads.set(lm[1], v);
-    return loadAnswer(prompt, 'check', v);
+    return loadAnswer(prompt, lm[1], v);
   };
   const answerRaw = async (prompt, o) => {
     const l = o.label;

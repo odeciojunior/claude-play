@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { canon, sliceEnvelopes, utf8Length, MAX_COPY_BYTES, planDigest } from '../../../lib/plan-digest.mjs';
+import { canon, sliceEnvelopes, joinSlices, utf8Length, MAX_COPY_BYTES, planDigest } from '../../../lib/plan-digest.mjs';
 import { route } from '../../../lib/routing.mjs';
 import { gitBash } from '../../../scripts/git-bash.mjs';
 import { loadPure } from './load-pure.mjs';
@@ -13,7 +13,7 @@ import { makeWorkflow } from './fixtures/workflow-stub.mjs';
 
 // E41 B2 T4: the spec load and the plan load of roadmap-release.js run each command by capture.mjs run and read an output that does not fit the copy
 // limit back by capture.mjs slice. The fake runner below executes the real capture.mjs on real files of a temporary repository (the spec-tool and
-// plan-tool of the temporary plugin root only print a prepared emit) and cuts every answer above the copy limit the way a model's copy would be cut.
+// plan-tool of the temporary plugin root answer load with a prepared emit and the git measures of --worktree) and cuts every answer above the copy limit the way a model's copy would be cut.
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN = join(HERE, '..', '..', '..');
@@ -31,11 +31,12 @@ const CARD = { id: 'E1', deps: [], reqs: ['R1'], status: 'pronta', onTarget: fal
 const FILLER = 'a coleção é lida por fatias, cada cópia cabe no limite da cópia do agente ';
 
 // A spec/1 emit of 19 KB or more (the edge cases are free text) and a plan/1 emit of the same size (long titles, many files).
-const specEmit = () => JSON.stringify({ tool: 'spec-tool', schema: 'spec/1', path: 'x', data: { id: 'E1', title: 't', mode: 'unattended', acceptance: [{ id: 'AC1', text: 'works', verify: null, textWithoutTag: 'works' }], rulings: [], needsPerson: [], externalEffects: [], edgeCases: Array.from({ length: 60 }, (_, i) => `caso ${i}: ${FILLER.repeat(5)}`) } }, null, 2);
-function planEmit() {
+// small: an emit short enough for the whole load to come back in one capture line.
+const specEmit = (small) => JSON.stringify({ tool: 'spec-tool', schema: 'spec/1', path: 'x', data: { id: 'E1', title: 't', mode: 'unattended', acceptance: [{ id: 'AC1', text: 'works', verify: null, textWithoutTag: 'works' }], rulings: [], needsPerson: [], externalEffects: [], edgeCases: Array.from({ length: small ? 0 : 60 }, (_, i) => `caso ${i}: ${FILLER.repeat(5)}`) } }, null, 2);
+function planEmit(small) {
   const score = { ambiguity: 1, reasoning: 1, blast: 1, verifiability: 0 };
   const plan = { schema: 'plan/1', id: 'E1', roadmap: 'docs/plans/roadmap-x/', tasks: [], evidence: [{ ac: 'AC1', kind: 'test', command: 'npm test -- a', testRef: null, blq: null, external: false, externalDedupe: null }] };
-  plan.tasks = Array.from({ length: 30 }, (_, i) => {
+  plan.tasks = Array.from({ length: small ? 1 : 30 }, (_, i) => {
     const t = { n: i + 1, title: `tarefa ${i + 1}: ${FILLER.repeat(3)}`, files: { create: [], modify: [`src/${'dir/'.repeat(6)}arquivo-${i + 1}.js`], test: [`src/${'dir/'.repeat(6)}arquivo-${i + 1}.test.js`] }, locks: [], external: false, externalDedupe: null, noCommit: false, deps: [], score };
     return { ...t, route: route(t, { hasDependents: false }) };
   });
@@ -45,14 +46,23 @@ function planEmit() {
 
 const FAKE_TOOL = (name) => `import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const dir = path.dirname(fileURLToPath(import.meta.url));
-if (process.argv[2] === 'check') process.stdout.write(JSON.stringify({ tool: '${name}', summary: { exitCode: 0 }, errors: [] }) + '\\n');
-else process.stdout.write(fs.readFileSync(path.join(dir, '${name}-emit.json')));
+const argv = process.argv.slice(2);
+if (argv[0] !== 'load' || !argv.includes('--worktree')) process.exit(2);
+const wt = argv[argv.indexOf('--worktree') + 1];
+const rel = path.relative(wt, argv[1]).split(path.sep).join('/');
+const git = (...a) => spawnSync('git', ['-C', wt, ...a], { encoding: 'utf8' });
+const line = (r) => (r.status === 0 ? r.stdout.trim() : '');
+const st = git('status', '--porcelain');
+const emit = JSON.parse(fs.readFileSync(path.join(dir, '${name}-emit.json'), 'utf8'));
+const check = { tool: '${name}', summary: { exitCode: 0 }, errors: [] };
+process.stdout.write(JSON.stringify({ tool: '${name}', command: 'load', path: argv[1], check: { exit: 0, out: check }, emit: { exit: 0, out: emit, errors: [] }, blob: line(git('rev-parse', 'HEAD:' + rel)), head: line(git('rev-parse', 'HEAD')), porcelain: { exit: st.status, bytes: Buffer.byteLength(st.stdout) } }) + '\\n');
 `;
 
 // One temporary plugin root (real capture.mjs, fake spec-tool and plan-tool) and one repository in <wtRoot>/E1.
-function world() {
+function world(small) {
   const root = fwd(mkdtempSync(join(tmpdir(), 'load-slices-')));
   const plugin = `${root}/plugin`;
   mkdirSync(`${plugin}/scripts`, { recursive: true });
@@ -60,8 +70,8 @@ function world() {
   for (const f of ['capture.mjs', 'test-extract.mjs']) cpSync(join(PLUGIN, 'scripts', f), `${plugin}/scripts/${f}`);
   cpSync(join(PLUGIN, 'lib', 'plan-digest.mjs'), `${plugin}/lib/plan-digest.mjs`);
   for (const name of ['spec-tool', 'plan-tool']) writeFileSync(`${plugin}/scripts/${name}.mjs`, FAKE_TOOL(name));
-  writeFileSync(`${plugin}/scripts/spec-tool-emit.json`, specEmit());
-  writeFileSync(`${plugin}/scripts/plan-tool-emit.json`, planEmit());
+  writeFileSync(`${plugin}/scripts/spec-tool-emit.json`, specEmit(small));
+  writeFileSync(`${plugin}/scripts/plan-tool-emit.json`, planEmit(small));
   const repo = (name) => {
     const dir = `${root}/${name}`;
     mkdirSync(dir, { recursive: true });
@@ -79,10 +89,11 @@ const SPEC_EMIT_BYTES = utf8Length(specEmit());
 const PLAN_EMIT_BYTES = utf8Length(planEmit());
 
 // hook(info) may return an answer instead of the real one: info = { label, cmd, kind: 'run' | 'slice', n (calls of that label family so far), answer }.
-async function drive({ hook, config = {} } = {}) {
-  const w = world();
+async function drive({ hook, config = {}, small = false } = {}) {
+  const w = world(small);
   const calls = [];
-  let planBlob = '';
+  let planBlob = '', specRel = '';
+  const at = {}; // what git says of the repository when each commit agent runs, right after the load
   const answers = [];
   const bash = (cmd) => { const r = spawnSync(BASH, ['-c', cmd], { encoding: 'utf8' }); return { exit: r.status ?? 1, stdout: r.stdout }; };
   const seen = {};
@@ -107,14 +118,22 @@ async function drive({ hook, config = {} } = {}) {
       const info = { label: l, cmd, kind: cm[2], n, answer: ans, world: w };
       const v = hook ? hook(info) : undefined;
       if (v !== undefined) ans = v;
-      answers.push({ label: l, bytes: utf8Length(String(ans.stdout || '')), cmd });
+      answers.push({ label: l, bytes: utf8Length(String(ans.stdout || '')), cmd, stdout: String(ans.stdout || '') });
       if (utf8Length(String(ans.stdout || '')) > MAX_COPY_BYTES) ans = { stdout: String(ans.stdout).slice(0, MAX_COPY_BYTES) };
       return ans;
     }
     if (l === 'preflight') return { ok: true, integrationWorktree: `${w.root}/wt/_integracao`, targetHead: 'abc1234'.padEnd(40, '0'), clean: true, envFacts: 'x' };
     if (l === 'discovery-donot') return { donotHolds: [] };
     if (l === `${E}:setup`) return { ok: true, worktree: w.wt, baseCommit: 'b1', head: git(w.wt, 'rev-parse', 'HEAD'), clean: true, taskCommits: 0, committedTasks: [], nativeSpec: false, nativePlan: false };
-    if (l === `${E}:spec`) return 'spec written';
+    if (l === `${E}:spec`) {
+      const abs = /^output: (.*)$/m.exec(prompt)[1];
+      specRel = /(docs\/[^ ]*spec\.md)$/.exec(abs)[1];
+      mkdirSync(dirname(abs), { recursive: true });
+      writeFileSync(abs, '# spec\n');
+      git(w.wt, 'add', '-A');
+      git(w.wt, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'spec');
+      return 'spec written';
+    }
     if (l === `${E}:plan`) {
       const abs = /^output: (.*)$/m.exec(prompt)[1];
       mkdirSync(dirname(abs), { recursive: true });
@@ -125,8 +144,8 @@ async function drive({ hook, config = {} } = {}) {
       return 'plan written';
     }
     const head = () => git(w.wt, 'rev-parse', 'HEAD');
-    if (/:spec-commit$/.test(l)) return { ok: true, head: head(), commit: head() };
-    if (/:plan-commit$/.test(l)) return { ok: true, head: head(), commit: head(), blob: planBlob };
+    if (/:spec-commit$/.test(l)) { at.spec = { head: head(), blob: git(w.wt, 'rev-parse', `HEAD:${specRel}`) }; return { ok: true, head: head(), commit: head() }; }
+    if (/:plan-commit$/.test(l)) { at.plan = { head: head(), blob: planBlob }; return { ok: true, head: head(), commit: head(), blob: planBlob }; }
     if (/plan-review/.test(l)) return { issues: [], headSha: head(), clean: true, commitsInRange: 2, measuredPlanBlob: planBlob };
     if (/spec-review/.test(l)) return { issues: [], headSha: head(), clean: true, commitsInRange: 2 };
     return null;
@@ -135,14 +154,22 @@ async function drive({ hook, config = {} } = {}) {
   try {
     const r = await runWorkflow({ config: { gates: [{ name: 'lint', cmd: 'npm run lint', kind: 'exit' }], locks: [], projectContext: '', install: '', generated: true, ...config }, deliverables: ['E1'], mode: 'plan-only', targetBranch: 'integracao/x', today: '2026-11-09', runToken: 'pf-test', wtRoot: `${w.root}/wt`, trackerCli: `${w.plugin}/skills/roadmap-tracker/scripts/roadmap.mjs` },
       agent, parallel, () => {}, () => {}, { total: null });
-    return { r, calls, labels: calls.map((c) => c.label), answers, world: w, planBlob };
+    return { r, calls, labels: calls.map((c) => c.label), answers, world: w, planBlob, at };
   } finally {
     w.clean();
   }
 }
 
 const loadLabels = (labels) => labels.filter((l) => /^E1:(spec|plan)-load/.test(l));
-const sliceCount = (labels, load) => labels.filter((l) => new RegExp(`^E1:${load}1-emit-slice\\d+$`).test(l)).length;
+const sliceCount = (labels, load) => labels.filter((l) => new RegExp(`^E1:${load}1-slice\\d+$`).test(l)).length;
+// The text a load gave back: the whole tail of its capture line, or its slices joined.
+const loadText = (x, load) => {
+  const line = JSON.parse(x.answers.find((a) => a.label === load).stdout);
+  if (!line.tailCut) return line.tail;
+  const j = joinSlices(x.answers.filter((a) => new RegExp(`^${load}-slice\\d+$`).test(a.label)).map((a) => JSON.parse(a.stdout)).sort((a, b) => a.slice - b.slice));
+  assert.ok(j.ok, j.why);
+  return j.text;
+};
 
 test('a spec emit and a plan emit of 19 KB or more are put back by slices and the stages go on (checkSpecLoad and checkPlanLoad accept them)', NEEDS_BASH, async () => {
   assert.ok(SPEC_EMIT_BYTES >= 19 * 1024, `spec emit ${SPEC_EMIT_BYTES}`);
@@ -159,18 +186,43 @@ test('a spec emit and a plan emit of 19 KB or more are put back by slices and th
   assert.match(first.prompt, /capture\.mjs" run --nonce \S+ --task E1-load --cwd \S+ -- /);
 });
 
-test('the labels follow the commands: spec-load<k>, -emit, -blob (E37 R3), -head, -porcelain, plan-load<k>, -emit, -blob, -head, -porcelain and -emit-slice<j>', NEEDS_BASH, async () => {
+test('E125: os rótulos da carga única são spec-load<k> e plan-load<k>, com as fatias -slice<j>', NEEDS_BASH, async () => {
   const x = await drive();
   const L = loadLabels(x.labels);
-  assert.deepEqual(L.filter((l) => !/-slice\d+$/.test(l)), ['E1:spec-load1', 'E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain']);
-  assert.ok(L.includes('E1:spec-load1-emit-slice0') && L.includes('E1:spec-load1-emit-slice1'));
-  assert.ok(L.indexOf('E1:spec-load1-emit') < L.indexOf('E1:spec-load1-emit-slice0') && L.indexOf('E1:spec-load1-emit-slice0') < L.indexOf('E1:spec-load1-head'));
+  assert.deepEqual(L.filter((l) => !/-slice\d+$/.test(l)), ['E1:spec-load1', 'E1:plan-load1']);
+  assert.ok(L.includes('E1:spec-load1-slice0') && L.includes('E1:spec-load1-slice1'));
+  assert.deepEqual(x.labels.filter((l) => /-(emit|blob|head|porcelain)$/.test(l)), []);
 });
 
-test('head, blob and porcelain come from the checked tail (tailCut 0): they have no slices', NEEDS_BASH, async () => {
-  const x = await drive();
-  assert.ok(!loadLabels(x.labels).some((l) => /-(head|blob|porcelain)(-|$)/.test(l) && /-slice\d+$/.test(l)));
-  assert.ok(!x.calls.some((c) => /capture\.mjs" slice/.test(c.prompt) && /-(head|blob|porcelain)/.test(c.label)));
+test('E125 C1: uma saída de load fatiada dá os mesmos blob, head e clean que uma inteira, e uma fatia com sha256 que não confere faz a tentativa falhar', NEEDS_BASH, async () => {
+  for (const sliced of [false, true]) {
+    const x = await drive({ small: !sliced });
+    assert.ok(x.labels.includes('E1:spec-commit') && x.labels.includes('E1:plan-commit'), `both loads were accepted: ${x.labels.join(' ')} ${JSON.stringify(x.r)}`);
+    assert.ok(!x.labels.includes('E1:spec-load2') && !x.labels.includes('E1:plan-load2'), 'no load was repeated');
+    assert.equal(x.labels.some((l) => /^E1:spec-load1-slice\d+$/.test(l)), sliced);
+    const t = JSON.parse(loadText(x, 'E1:spec-load1'));
+    assert.match(t.blob, /^[0-9a-f]{40}$/);
+    assert.equal(t.blob, x.at.spec.blob);
+    assert.equal(t.head, x.at.spec.head);
+    assert.deepEqual(t.porcelain, { exit: 0, bytes: 0 });
+    assert.equal(JSON.parse(loadText(x, 'E1:plan-load1')).head, x.at.plan.head);
+  }
+  // Every slice of the first attempt is a well signed read of a text with one slice changed: only the sha256 of the capture line can refuse it.
+  const forged = [];
+  const y = await drive({ hook: ({ label, kind, cmd, answer }) => {
+    if (kind !== 'slice' || !/^E1:spec-load1-slice\d+$/.test(label)) return undefined;
+    const env = JSON.parse(answer.stdout);
+    const m = /--path (?:'([^']*)'|(\S+))/.exec(cmd);
+    const text = readFileSync(m[1] ?? m[2], 'utf8');
+    const other = sliceEnvelopes({ tool: env.tool, command: env.command, nonce: env.nonce }, text.replace('caso 0:', 'caso X:'))[env.slice];
+    forged.push([env.text !== other.text, env.total.sha256 !== other.total.sha256]);
+    return { exit: 0, stdout: JSON.stringify(other) };
+  } });
+  assert.equal(forged.filter(([changed]) => changed).length, 1, 'the text of one slice was changed');
+  assert.ok(forged.every(([, sha]) => sha));
+  assert.ok(!y.labels.some((l) => /-redo/.test(l)), 'the slices agree among themselves');
+  assert.ok(y.labels.includes('E1:spec-load2'), y.labels.join(' '));
+  assert.ok(y.labels.indexOf('E1:spec-load2') < y.labels.indexOf('E1:spec-commit'), y.labels.join(' '));
 });
 
 test('the slice command passes only the first 12 hex of the sha256 (short argv), not the 64', NEEDS_BASH, async () => {
@@ -208,9 +260,9 @@ test('a slice of another repository is not found: the slice is refused and the l
 
 test('a state that changes between two calls of a read (the sha of the file moves) is refused: the load starts again from load3, never mixing slices', NEEDS_BASH, async () => {
   const x = await drive({ hook: ({ label, kind, n, world, cmd }) => {
-    if (kind === 'slice' && label === 'E1:spec-load1-emit-slice2' && n === 1) {
+    if (kind === 'slice' && label === 'E1:spec-load1-slice2' && n === 1) {
       const dir = `${git(world.wt, 'rev-parse', '--absolute-git-dir')}/pt-evidence/E1-load`;
-      const f = readdirSync(dir).filter((x) => /-stdout\.txt$/.test(x)).sort()[1];
+      const f = readdirSync(dir).filter((x) => /-stdout\.txt$/.test(x)).sort()[0];
       appendFileSync(`${dir}/${f}`, ' ');
     }
     return undefined;
@@ -221,9 +273,9 @@ test('a state that changes between two calls of a read (the sha of the file move
 });
 
 test('a slice that came back summarized in the first copy is repeated alone, the other slices are not read again', NEEDS_BASH, async () => {
-  const x = await drive({ hook: ({ label, kind, n, answer }) => (kind === 'slice' && label === 'E1:spec-load1-emit-slice2' && n === 1 ? { exit: 0, stdout: answer.stdout.replace(/"text": ?"[^]{20}[^]*?"/, '"text":"[...]"') } : undefined) });
-  assert.deepEqual(x.labels.filter((l) => /^E1:spec-load1-emit-slice\d+-retry\d$/.test(l)), ['E1:spec-load1-emit-slice2-retry2']);
+  const x = await drive({ hook: ({ label, kind, n, answer }) => (kind === 'slice' && label === 'E1:spec-load1-slice2' && n === 1 ? { exit: 0, stdout: answer.stdout.replace(/"text": ?"[^]{20}[^]*?"/, '"text":"[...]"') } : undefined) });
+  assert.deepEqual(x.labels.filter((l) => /^E1:spec-load1-slice\d+-retry\d$/.test(l)), ['E1:spec-load1-slice2-retry2']);
   assert.ok(!x.labels.includes('E1:spec-load2'));
-  assert.equal(x.labels.filter((l) => l === 'E1:spec-load1-emit-slice1').length, 1);
+  assert.equal(x.labels.filter((l) => l === 'E1:spec-load1-slice1').length, 1);
   assert.ok(x.labels.includes('E1:plan-commit'));
 });

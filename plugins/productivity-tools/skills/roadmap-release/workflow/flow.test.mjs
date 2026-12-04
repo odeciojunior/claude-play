@@ -3536,12 +3536,12 @@ const ANTES = 39;
 test('E10 AC3: the happy path of a one-task deliverable makes ANTES - 1 calls, no git-truth, status write before read', async () => {
   const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   assert.equal(r.results[0].merged, true);
-  // E41 B2: + 1 for `E1:prune-evidence` (capture.mjs prune, once per merged deliverable, after the cleanup) and + 7 for the load commands run
-  // by capture.mjs: E1:spec-load1-emit/-head/-porcelain and E1:plan-load1-emit/-blob/-head/-porcelain (no slice on the happy path).
-  // E37 T5: + 1 for E1:spec-load1-blob (the spec blob measured at the load, B08).
+  // E41 B2: + 1 for `E1:prune-evidence` (capture.mjs prune, once per merged deliverable, after the cleanup).
+  // E125: the five commands of each load (check, emit, blob, head, porcelain) are one call of `<tool> load`, so the loads add nothing.
   // E99 (DEC-049): no E1:merge-reuse here, because the config of exec() declares an install and then the post-merge always measures.
-  assert.equal(labels.length, ANTES - 1 + 1 + 7 + 1);
-  for (const l of ['E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:prune-evidence']) assert.ok(labels.includes(l), l);
+  assert.equal(labels.length, ANTES - 1 + 1);
+  for (const l of ['E1:spec-load1', 'E1:plan-load1', 'E1:prune-evidence']) assert.ok(labels.includes(l), l);
+  assert.deepEqual(labels.filter((l) => /-(emit|blob|head|porcelain)$/.test(l)), []);
   assert.ok(!labels.includes('E1:merge-reuse'));
   assert.ok(!labels.includes('git-truth'));
   const w = labels.indexOf('E1:status-d');
@@ -5215,7 +5215,7 @@ test('frozen tasks: the previous plan is loaded with --no-spec, the new plan wit
     over: both(planSetup({ taskCommits: 1, committedTasks: [1], nativeSpec: true, nativePlan: true }), (l) => (l === 'E1:plan-load1' ? planLoadOf(P0, 'E1') : undefined)) });
   const loads = calls.filter((c) => c.label === 'E1:plan-load1')
   assert.ok(loads.length >= 2)
-  const check = (flag) => new RegExp(`plan-tool\\.mjs'? '?check'? ${SHQ_SKIP} '?${flag}'?(?!\\S)`)
+  const check = (flag) => new RegExp(`plan-tool\\.mjs'? '?load'? ${SHQ_SKIP} '?${flag}'?(?!\\S)`)
   assert.match(loads[0].prompt, check('--no-spec'))
   const runLine = /^.*capture\.mjs" run .*$/m.exec(loads[0].prompt)
   assert.ok(runLine, 'the load prompt has its capture run line')
@@ -5639,9 +5639,9 @@ test('E37 T5 (b): the blob of the load equal to the record skips the spec review
   const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: noteArgs, over: both(sameHeadCommit, specBlobIs(SB), recordedSetup(RUN_REC)) });
   assert.ok(!x.labels.includes('E1:spec-review1'), x.labels.join(' '));
   assert.ok(x.r.results[0].concerns.some((c) => /spec review skipped/.test(c)));
-  const blob = x.calls.find((c) => c.label === 'E1:spec-load1-blob');
-  assert.ok(blob && blob.prompt.includes('rev-parse') && blob.prompt.includes('HEAD:docs/plans/x-E1/spec.md'), blob && blob.prompt);
-  assert.ok(x.labels.indexOf('E1:spec-load1-blob') < x.labels.indexOf('E1:spec-load1-head'));
+  // E125: the blob is measured by the load of the tool itself, in the worktree.
+  const load = x.calls.find((c) => c.label === 'E1:spec-load1');
+  assert.ok(load && ['spec-tool.mjs', ' load ', '--worktree'].every((s) => load.prompt.includes(s)), load && load.prompt);
   // a blob that is not a hash is no blob: the review runs
   const junk = await exec({ cards: [card('E1')], deliverables: ['E1'], args: noteArgs, over: both(sameHeadCommit, specBlobIs('fatal: bad revision'), recordedSetup(RUN_REC)) });
   assert.ok(junk.labels.includes('E1:spec-review1'), junk.labels.join(' '));
@@ -6608,8 +6608,12 @@ test('E37 T7: a discovery refused by the script is one call, and no -retry2', as
   assert.deepEqual(x.labels.filter((l) => /^discovery/.test(l)), ['discovery']);
 });
 
+// A check output above the copy limit that is valid JSON (the load carries check.out as an object): the load comes back in slices.
+const BIG_CHECK = JSON.stringify({ tool: 'spec-tool', errors: [], warnings: Array.from({ length: 100 }, (_, i) => `warning ${i}: ${'w'.repeat(60)}`), summary: { exitCode: 0 } });
+
 test('E37 T7: a load slice refused by capture is one call, and no -retry2', async () => {
-  const big = (l) => (l === 'E1:spec-load1' ? { checkExit: 0, checkStdout: 'x\n'.repeat(MAX_COPY_BYTES), emitExit: 0, emitStdout: '', head: 'a1', clean: true } : undefined);
+  assert.ok(BIG_CHECK.length > MAX_COPY_BYTES);
+  const big = (l) => (l === 'E1:spec-load1' ? { checkExit: 0, checkStdout: BIG_CHECK, emitExit: 0, emitStdout: '', head: 'a1', clean: true } : undefined);
   const s = [];
   const journal = { call: (p, o, live) => { if (/^E1:spec-load1-slice\d+/.test(o.label)) { s.push(o.label); return { exit: 1, stdout: JSON.stringify({ tool: 'capture', error: 'bad slice' }) }; } return live(); } };
   await exec({ cards: [card('E1')], deliverables: ['E1'], over: big, journal });
@@ -8181,9 +8185,7 @@ test('E91 AC8: a review log that was not written is an operator action, besides 
 // ---- E119 T1: parity of the happy path and of the resume, recorded over the whole parent before spec and plan leave it (REQ-065, REQ-066)
 const E119_HAPPY = [
   ['discovery', 'haiku', 'low'], ['preflight', 'sonnet', 'medium'], ['E1:setup', 'haiku', 'low'], ['E1:spec', null, null], ['E1:spec-load1', 'haiku', 'low'],
-  ['E1:spec-load1-emit', 'haiku', 'low'], ['E1:spec-load1-blob', 'haiku', 'low'], ['E1:spec-load1-head', 'haiku', 'low'], ['E1:spec-load1-porcelain', 'haiku', 'low'],
-  ['E1:spec-commit', 'haiku', 'low'], ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'], ['E1:plan-load1-emit', 'haiku', 'low'],
-  ['E1:plan-load1-blob', 'haiku', 'low'], ['E1:plan-load1-head', 'haiku', 'low'], ['E1:plan-load1-porcelain', 'haiku', 'low'], ['E1:plan-commit', 'haiku', 'low'],
+  ['E1:spec-commit', 'haiku', 'low'], ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'], ['E1:plan-commit', 'haiku', 'low'],
   ['E1:plan-review1', 'opus', 'medium'], ['E1:status-d', 'haiku', 'low'], ['E1:status-d-read', 'haiku', 'low'], ['E1:progress', 'haiku', 'low'], ['E1:t1:impl', 'sonnet', 'medium'],
   ['E1:t1:spec1', 'opus', 'medium'], ['E1:t1:quality1', 'opus', 'medium'], ['E1:sync', 'sonnet', 'medium'], ['E1:test-integrity', 'haiku', 'low'], ['E1:final-1-r1', 'opus', 'high'],
   ['E1:gates1-1', 'sonnet', 'medium'], ['E1:gates1-2', 'sonnet', 'medium'], ['E1:evidence1', 'sonnet', 'medium'], ['E1:review-log', 'sonnet', 'medium'], ['E1:pre-merge', 'haiku', 'low'],
@@ -8209,8 +8211,7 @@ const e119Resume = async (killAt, arrange) => {
 };
 
 const E119_A_CACHED = [
-  'discovery', 'preflight', 'E1:setup', 'E1:spec-load1', 'E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-review1', 'E1:plan-load1',
-  'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:progress', 'E1:resume-review-log',
+  'discovery', 'preflight', 'E1:setup', 'E1:spec-load1', 'E1:spec-review1', 'E1:plan-load1', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:progress', 'E1:resume-review-log',
 ];
 const E119_A_LIVE = [
   'E1:t1:impl', 'E1:t1:spec1', 'E1:t1:quality1', 'E1:sync', 'E1:test-integrity', 'E1:final-1-r1', 'E1:gates1-1', 'E1:gates1-2', 'E1:evidence1', 'E1:review-log', 'E1:pre-merge', 'E1:resync',
@@ -8250,10 +8251,8 @@ const E119_B_ACTIONS = [
     resumeWith: null },
 ];
 const E119_B_CACHED = [
-  'discovery', 'preflight', 'E1:setup', 'E1:spec', 'E1:spec-load1', 'E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-commit',
-  'E1:spec-review1', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit',
-  'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head',
-  'E1:plan-load1-porcelain',
+  'discovery', 'preflight', 'E1:setup', 'E1:spec', 'E1:spec-load1', 'E1:spec-commit',
+  'E1:spec-review1', 'E1:plan-load1', 'E1:plan', 'E1:plan-load1', 'E1:plan', 'E1:plan-load1',
 ];
 const E119_B_LIVE = [
   'E1:plan-commit', 'E1:review-log-failed', 'E1:status-blocked', 'E1:status-blocked-read', 'report',
@@ -8287,7 +8286,7 @@ const e120Arrange = () => ({
   deliverables: ['E1'],
   over: (l, p) => {
     if (isStatusRead(l)) return { exit: 0, stdout: readStdout(p, E120_READ()) };
-    if (l === 'E1:spec-load1') return { ...specLoadOk('E1', { acceptance: [{ id: 'AC1', text: 'works' }] }), checkStdout: 'x\n'.repeat(MAX_COPY_BYTES) };
+    if (l === 'E1:spec-load1') return { ...specLoadOk('E1', { acceptance: [{ id: 'AC1', text: 'works' }] }), checkStdout: BIG_CHECK };
     return undefined;
   },
 });
@@ -8298,9 +8297,8 @@ const E120_HAPPY = [
   ['discovery', 'haiku', 'low'], ['discovery-slice1', 'haiku', 'low'], ['discovery-slice2', 'haiku', 'low'], ['discovery-slice3', 'haiku', 'low'], ['discovery-slice4', 'haiku', 'low'],
   ['discovery-slice5', 'haiku', 'low'], ['preflight', 'sonnet', 'medium'], ['E1:setup', 'haiku', 'low'], ['E1:spec', null, null], ['E1:spec-load1', 'haiku', 'low'],
   ['E1:spec-load1-slice0', 'haiku', 'low'], ['E1:spec-load1-slice1', 'haiku', 'low'], ['E1:spec-load1-slice2', 'haiku', 'low'], ['E1:spec-load1-slice3', 'haiku', 'low'],
-  ['E1:spec-load1-emit', 'haiku', 'low'], ['E1:spec-load1-blob', 'haiku', 'low'], ['E1:spec-load1-head', 'haiku', 'low'], ['E1:spec-load1-porcelain', 'haiku', 'low'], ['E1:spec-commit', 'haiku', 'low'],
-  ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'], ['E1:plan-load1-emit', 'haiku', 'low'], ['E1:plan-load1-blob', 'haiku', 'low'],
-  ['E1:plan-load1-head', 'haiku', 'low'], ['E1:plan-load1-porcelain', 'haiku', 'low'], ['E1:plan-commit', 'haiku', 'low'], ['E1:plan-review1', 'opus', 'medium'], ['E1:status-d', 'haiku', 'low'],
+  ['E1:spec-commit', 'haiku', 'low'], ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'],
+  ['E1:plan-commit', 'haiku', 'low'], ['E1:plan-review1', 'opus', 'medium'], ['E1:status-d', 'haiku', 'low'],
   ['E1:status-d-read', 'haiku', 'low'], ['E1:status-d-read-slice1', 'haiku', 'low'], ['E1:status-d-read-slice2', 'haiku', 'low'], ['E1:progress', 'haiku', 'low'], ['E1:t1:impl', 'sonnet', 'medium'],
   ['E1:t1:spec1', 'opus', 'medium'], ['E1:t1:quality1', 'opus', 'medium'], ['E1:sync', 'sonnet', 'medium'], ['E1:test-integrity', 'haiku', 'low'], ['E1:final-1-r1', 'opus', 'high'],
   ['E1:gates1-1', 'sonnet', 'medium'], ['E1:gates1-2', 'sonnet', 'medium'], ['E1:evidence1', 'sonnet', 'medium'], ['E1:review-log', 'sonnet', 'medium'], ['E1:pre-merge', 'haiku', 'low'],
@@ -8309,7 +8307,9 @@ const E120_HAPPY = [
   ['E1:docs-read1', 'haiku', 'low'], ['E1:cleanup', 'haiku', 'low'], ['E1:prune-evidence', 'haiku', 'low'], ['report', 'sonnet', 'medium'],
 ];
 // sha256 of the prompts of the calls of the three sliced reads, in call order: it fixes their commands and nonces. A change of those commands records it again.
-const E120_PROMPTS = '38d36dfabe18bc5c26d445a11a4042a5395e3d60cfd5b55cb70e6fc035db1bda';
+// E125 recorded it, and the spec-load1 labels of E120_HAPPY and E120_CACHED, again: each load attempt is one `<tool> load` command, and the slices are
+// now of the one load JSON (check and emit together), which has another size than the old check output.
+const E120_PROMPTS = 'cd350d521f976d0e0a5c305f6e2b68f553b05861fac72aef391c40875b3cb30c';
 
 test('E120 T1: paridade das leituras de varias fatias', async () => {
   const { r, calls, labels } = await exec(e120Arrange());
@@ -8323,9 +8323,8 @@ test('E120 T1: paridade das leituras de varias fatias', async () => {
 
 const E120_CACHED = [
   'discovery', 'discovery-slice1', 'discovery-slice2', 'discovery-slice3', 'discovery-slice4', 'discovery-slice5', 'preflight', 'E1:setup',
-  'E1:spec', 'E1:spec-load1', 'E1:spec-load1-slice0', 'E1:spec-load1-slice1', 'E1:spec-load1-slice2', 'E1:spec-load1-slice3', 'E1:spec-load1-emit', 'E1:spec-load1-blob',
-  'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-commit', 'E1:spec-review1', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob',
-  'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan-commit', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:status-d-read-slice1', 'E1:status-d-read-slice2',
+  'E1:spec', 'E1:spec-load1', 'E1:spec-load1-slice0', 'E1:spec-load1-slice1', 'E1:spec-load1-slice2', 'E1:spec-load1-slice3',
+  'E1:spec-commit', 'E1:spec-review1', 'E1:plan', 'E1:plan-load1', 'E1:plan-commit', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:status-d-read-slice1', 'E1:status-d-read-slice2',
   'E1:progress',
 ];
 const E120_LIVE = [
@@ -8355,6 +8354,20 @@ test('E120 T2: o executor simulado conta latencias em serie', async () => {
   assert.deepEqual(x.ticks.filter((t) => /^discovery/.test(t.label)).map((t) => t.label), ['discovery']);
   const plain = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   assert.ok(!('ticks' in plain), 'without the option nothing changes');
+});
+
+// ---- E125: one call per load attempt (the five commands of the old load are `<tool> load`)
+const E125_MAX_TICKS = 48;
+
+test('E125 AC1: o caminho feliz de 5 tarefas faz 51 chamadas e corta as latências', async () => {
+  const five = { ...OLD_DEFAULT_PLAN, tasks: [1, 2, 3, 4, 5].map((n) => ({ n, title: `t${n}`, tier: 'sonnet', external: false })) };
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'E1:plan' ? five : undefined), latency: true });
+  assert.equal(x.r.results[0].merged, true);
+  assert.equal(x.r.results[0].tasks, 5);
+  assert.equal(x.calls.length, 51, x.labels.join(' '));
+  assert.deepEqual(x.labels.filter((l) => /-(emit|blob|head|porcelain)/.test(l)), []);
+  const ticks = new Set(x.ticks.map((t) => t.tick)).size;
+  assert.ok(ticks <= E125_MAX_TICKS, `${ticks} latencies in series`);
 });
 
 // ---- E120 T3: slice 0 alone gives the count, slices 1..n-1 go out together (parent and child)
