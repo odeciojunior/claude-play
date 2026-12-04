@@ -5,7 +5,9 @@
 //                                                      completo, ancestral de HEAD), a arvore desse
 //                                                      commit em vez da de HEAD; at invalido sai 2
 //                                                      sem gravar nada
-//   key <wt> <dir>                                      imprime { recorded, spec, plan, tree, version }
+//   key <wt> <dir>                                      imprime { recorded, spec, plan, tree, version,
+//                                                      digest }; digest e o FNV do JSON canonico do
+//                                                      resto, para conferir a copia feita por agente
 //   prep <repo> <payload>                              grava o prep no diretorio git comum, sem commit
 //   baseline <repo> <target> <gatesKey> [<branch:dir>...] imprime o prep que confere (o do arquivo
 //                                                      gravado por prep, senao o dos run.json dos pares
@@ -18,6 +20,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { canon, fnv1a } from '../lib/plan-digest.mjs';
 
 const USAGE = 'usage: run-record.mjs approve <wt> <dir> <E> <stages> <tip|-> <payload> | key <wt> <dir> | prep <repo> <payload> | baseline <repo> <target> <gatesKey> [<branch:dir>...]';
 const STAGES = ['spec', 'plan', 'final'];
@@ -70,6 +73,9 @@ function key(wt, dir) {
     version: pluginVersion(),
   };
 }
+
+// A saida do comando key e copiada por um agente: o digest cobre o objeto impresso inteiro.
+const signed = (o) => ({ ...o, digest: fnv1a(JSON.stringify(canon(o))) });
 
 // Arvore do commit revisado; sai antes de qualquer escrita quando at nao serve.
 function treeAt(wt, dir, at) {
@@ -164,7 +170,7 @@ function baseline(repo, target, gatesKey, specs) {
 
 const [cmd, ...a] = process.argv.slice(2);
 if (cmd === 'approve' && a.length === 6) approve(a[0], withSlash(a[1]), a[2], a[3], a[4], a[5]);
-else if (cmd === 'key' && a.length === 2) process.stdout.write(`${JSON.stringify(key(a[0], withSlash(a[1])))}\n`);
+else if (cmd === 'key' && a.length === 2) process.stdout.write(`${JSON.stringify(signed(key(a[0], withSlash(a[1]))))}\n`);
 else if (cmd === 'prep' && a.length === 2) prep(a[0], a[1]);
 else if (cmd === 'baseline' && a.length >= 3) baseline(a[0], a[1], a[2], a.slice(3));
 else fail(2, USAGE);

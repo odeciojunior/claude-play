@@ -6,6 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, exist
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { canon, fnv1a } from '../lib/plan-digest.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'run-record.mjs');
 const DIR = 'docs/plans/x-E9/';
@@ -81,6 +82,32 @@ test('E122: key prints the plugin version and approve records it in final', () =
     assert.equal(JSON.parse(rr('key', repo, DIR)).version, VERSION);
     rr('approve', repo, DIR, 'E9', 'final', '-', payload({ trailer: TRAILER }));
     assert.equal(readRun(repo).final.version, VERSION);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('E122: key signs everything it prints, and a changed character in any field breaks the check', () => {
+  const repo = makeRepo();
+  try {
+    const signed = ({ digest, ...rest }) => digest === fnv1a(JSON.stringify(canon(rest)));
+    // troca o primeiro caractere do primeiro texto achado no valor; null vira texto
+    const mutate = (v) => {
+      if (typeof v === 'string') return `${v[0] === 'x' ? 'y' : 'x'}${v.slice(1)}`;
+      if (v === null) return 'x';
+      const [k] = Object.keys(v);
+      return { ...v, [k]: mutate(v[k]) };
+    };
+    const check = () => {
+      const out = JSON.parse(rr('key', repo, DIR));
+      assert.deepEqual(Object.keys(out), ['recorded', 'spec', 'plan', 'tree', 'version', 'digest']);
+      assert.ok(signed(out));
+      for (const f of Object.keys(out)) assert.ok(!signed({ ...out, [f]: mutate(out[f]) }), f);
+      return out;
+    };
+    assert.equal(check().recorded, null);
+    rr('approve', repo, DIR, 'E9', 'spec', '-', payload({ trailer: TRAILER }));
+    assert.equal(check().recorded.schema, 'run/1');
+    // o digest e so da saida de key: o run.json commitado nao o leva
+    assert.ok(!('digest' in readRun(repo)));
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 
