@@ -1,6 +1,6 @@
 # Plano E103 -- Remover o porte agy do plugin
 
-Spec: `docs/plans/pos-2-10-4-E103/spec.md` (critérios AC1 a AC5, bordas C1 a C5, rulings R1 a R6 e `removedTests`).
+Spec: `docs/plans/pos-2-10-4-E103/spec.md` (critérios AC1 a AC5, bordas C1 a C5, rulings R1 a R7 e `removedTests`). Três entradas de `removedTests` levam gate G8 (R7 da spec).
 
 ## Execução
 
@@ -28,7 +28,7 @@ Teste primeiro, em `preflight.test.mjs`:
 
 Ver os dois falharem. Depois, em `preflight.mjs`:
 
-- apagar `:897-917` (comentário, `DISCOVERY_PAGE_CHARS`, `discoveryPages`);
+- apagar `:899-917` (comentário, `DISCOVERY_PAGE_CHARS`, `discoveryPages`) e a linha em branco `:918`; a `:897` é o fecho de `runPreflight` e fica;
 - `:919` e `:923`: o comentário e o `usage` terminam em `[--slice <k>]`;
 - `:926`: tirar `page` do regex; `:930`: apagar a recusa de `--slice` com `--page`;
 - `:947-953`: no lugar do ramo de páginas, `discoverRoadmap(opts)` dentro do mesmo `try`/`catch` (saída 1 com `{ tool, error }`) e o envelope `{ tool, nonce, digest, data }` com o digest calculado como hoje (R1, borda C2). O ramo `--slice` (`:931-946`) não muda;
@@ -40,12 +40,12 @@ Commit: `refactor(productivity-tools): E103 T1 preflight sem discover --page e i
 
 ### Tarefa 2: Apagar o código do porte agy
 
-Teste primeiro, em `plugins/productivity-tools/scripts/independence.test.mjs`: teste `E103: no file name under plugins/ or .agents/ contains agy`, no molde do E13 (`:288-301`), com `filesUnder` (`:32-40`) e `REPO` (`:304`): percorre `plugins/` inteiro e `.agents/` quando existir (pasta ausente conta como vazia, borda C4) e falha listando cada caminho cujo nome de arquivo casa `/agy/i`. Ver falhar.
+Teste primeiro, em `plugins/productivity-tools/scripts/independence.test.mjs`: teste `E103: no file name under plugins/ or .agents/ contains agy`, no molde do E13 (`:288-301`), declarado depois de `const REPO` (`:304`), com um percorredor recursivo a partir de `REPO` (ou `filesUnder('../..')`, `:32-40`) e `existsSync` para `.agents/`: percorre `plugins/` inteiro e `.agents/` quando existir (pasta ausente conta como vazia, borda C4) e falha listando cada caminho cujo nome de arquivo casa `/agy/i`. Ver falhar.
 
 Depois:
 
 - `git rm` dos 15 arquivos listados em `files` desta tarefa (os de `plugins/` com agy no nome) e de `.agents/skills.json`; a pasta `.agents/` some junto. Apagar também sobras não rastreadas, se houver (por exemplo `__pycache__`);
-- em `independence.test.mjs:303-314`, remover o teste `T11: .agents/skills.json registers the skills dir for agy discovery` e ajustar o comentário de `:303`; o segundo T11 (`:316-322`) fica. Tirar imports que fiquem sem uso;
+- em `independence.test.mjs:303-314`, remover o teste `T11: .agents/skills.json registers the skills dir for agy discovery` e ajustar o comentário de `:303`; o segundo T11 (`:316-322`) fica. `const REPO` não sai junto com o teste removido, porque o segundo T11 a usa. Tirar imports que fiquem sem uso;
 - em `plugins/productivity-tools/scripts/plan-tool.test.mjs`, remover o import de `:71`, `AGY_EXPECTED` (`:73-83`), o laço `AC1: agy route row` (`:85-95`), `agy helpers` (`:97`) e `agy-routing is pure` (`:113-116`). Nada mais muda no arquivo.
 
 As menções em prosa e na regra do repositório saem nas tarefas 3 e 4.
@@ -64,7 +64,7 @@ Edições, caminhos relativos a `plugins/productivity-tools/`:
 - `skills/plan-coordinator/SKILL.md:13`: a guarda vira ``**Requires the `Workflow` tool:** without it, stop before any command below, say that this skill needs the Claude Code `Workflow` tool and ask nothing.`` O parágrafo de `:31` sai; em `:35` sai o parêntese sobre Antigravity.
 - `skills/plan-coordinator/references/routing.md:54-63`: a seção 6 sai inteira.
 - `skills/plan-coordinator/references/delegation-protocol.md:33`: sai a oração sobre `agyRequestedBy`; a frase sobre `runToken`, `authorizeExternal` e `answers` fica.
-- `skills/roadmap-release/SKILL.md`: `:17` sai o parêntese final; `:25` sai o parêntese do `run_command`; `:29` a guarda do começo do passo 1 vira ``Without the `Workflow` tool, stop before any command, say that this skill needs the Claude Code `Workflow` tool and ask nothing.`` (R3), e o resto do passo fica; `:30` saem a oração do `--declare-permissions "agy"` e o trecho "(or automatically as ... on Antigravity as above)", e "A declared text other than `agy` is stored" vira "A declared text is stored"; `:46` sai a oração do `run_workflow`, mantendo as frases vizinhas sobre negação; `:51` sai a oração do `agyRequestedBy`.
+- `skills/roadmap-release/SKILL.md`: `:17` sai o parêntese final; `:25` sai o parêntese do `run_command`; `:29` a guarda do começo do passo 1 vira ``Without the `Workflow` tool, stop before any command, say that this skill needs the Claude Code `Workflow` tool and ask nothing.`` (R3), e o resto do passo fica; `:30` sai o período inteiro do `--declare-permissions "agy"`, de "Only when the `Workflow` tool is absent, `run_workflow` exists" até "in `dry-run`).", saem também o trecho "(or automatically as ... on Antigravity as above)", e "A declared text other than `agy` is stored" vira "A declared text is stored"; `:46` sai a oração do `run_workflow`, mantendo as frases vizinhas sobre negação; `:51` sai a oração do `agyRequestedBy`.
 - `skills/roadmap-release/references/config.md:65`: sai "The text `agy` is never stored.".
 - `skills/roadmap-release/references/operator.md:79`: sai "(except `agy`)".
 - `skills/roadmap-planner/SKILL.md:93` e `:139`: saem "(agy: `flash`)" e "(agy: `pro`)".
@@ -93,13 +93,33 @@ Commit: `docs(rules): E103 T4 regra dos workflows sem agy`.
 
 ### Tarefa 5: Verificação final da branch
 
-Não altera arquivo e não commita. Rodar os `checks` um a um: AC1 a AC4 e os gates G2 a G7. Conferir ainda:
+Não altera arquivo e não commita. Rodar os `checks` um a um: AC1 a AC4, os gates G2 a G7 e o `pre-merge.mjs gates` do modo Agent (seção "Agent mode and the integration queue" de `skills/roadmap-release/references/operator.md`).
 
-- no diff de `preflight.test.mjs` contra a tag, as únicas remoções são casos de `--page` e de `isAutomatic` (AC3);
+O `pre-merge.mjs check` completo exige o par vermelho e verde das tarefas test-first, o pacote de revisão e todos os gates capturados sob o nonce impresso por `gates`, por isso não cabe nos `checks` desta tarefa sem commit: ele é do orquestrador. Esta tarefa roda o `test-extract removed` contra a saída capturada do G7: capturar com `node plugins/productivity-tools/scripts/capture.mjs run --nonce <nonce> --task E103-gate-G7 --cwd <wt> --tests --brief --bash 'node tools/gate/linux-run.mjs'` e depois `node plugins/productivity-tools/scripts/test-extract.mjs removed --nonce <nonce> --spec <spec.md> --plan <plan.md> --base release/pos-2.10.4 --cwd <wt> --output <caminho da captura> --sha <sha256 da captura> --gate G7 --single-tests-gate`, onde nonce, caminho e sha256 são os impressos pelos comandos anteriores. Exigir `unverified` vazio, `unverifiedCut` 0 e `verified` maior que 0; as três entradas G8 não são conferidas aqui (R7).
+
+Se o G7 cair só em `tools/gate/linux-run.test.mjs` (a asserção `/999/` de `:262`, que também casa com um `duration_ms`), rodar o G7 de novo uma vez, sem tratar como defeito do E103.
+
+O AC3 depende da leitura do diff pelo revisor: anexar ao relatório a saída inteira do `git diff -U0` de `preflight.test.mjs` contra a tag. Conferir ainda:
+
+- nesse diff, as únicas remoções são casos de `--page` e de `isAutomatic` (AC3);
 - os testes removidos na branch são os de `removedTests`, e a queda de contagem no G7 se explica por eles;
 - `CLAUDE.md` da raiz, versões e `docs/plans/productivity-tools-agy/` sem mudança.
 
 Fica com o orquestrador, fora desta tarefa: G8 no Windows no SHA candidato, com a duração no log; regravar no log as linhas de base de G1, G2, G7 e G8; antes do commit final, `/marketplace-tools:validate-plugin` conforme `.claude/rules/skills.md`.
+
+## Nota ao orquestrador
+
+Antes do merge, rodar a fila do modo Agent com `pre-merge.mjs gates` e `pre-merge.mjs check` sobre `docs/plans/pos-2-10-4-pre-merge-gates.json`, exigindo saída 0 e nenhuma pendência de integridade em `missing`. Se o G7 cair só em `tools/gate/linux-run.test.mjs` (asserção `/999/` que casa com `duration_ms`), rodar o G7 de novo uma vez, sem tratar como defeito do E103.
+
+### Conferência antes do merge (R7)
+
+Registrar no log do roadmap o resultado de cada item, para `coordinator-agy-capture-guards.test.mjs`, `roadmap-release-agy-guard.test.mjs` e `roadmap-release-agy-plan.test.mjs`:
+
+1. nos três arquivos, `git show <base>:<arquivo>` funciona e `git cat-file -e HEAD:<arquivo>` falha; `deletedTests` lista os três;
+2. `git grep -n pyTest -- plugins/` sai vazio e as fixtures `coordinator-agy-harness.mjs` e `release-agy-harness.mjs` não existem;
+3. cada `name` das três entradas G8 aparece uma vez na base como `pyTest('<name>'` e não aparece nas saídas do G7 e do G8;
+4. o `pre-merge` passa com `integrity.verified` maior que 0, sem `unverified`;
+5. a queda na contagem de testes do G7 e do G8 bate com os nove arquivos apagados (somada às demais entradas de `removedTests` e descontados os testes novos).
 
 ## Bloco de dados
 
@@ -143,7 +163,8 @@ Fica com o orquestrador, fora desta tarefa: G8 no Windows no SHA candidato, com 
       "noCommit": false,
       "score": { "ambiguity": 0, "reasoning": 1, "blast": 1, "verifiability": 0 },
       "checks": [
-        { "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs", "expect": "exit 0" }
+        { "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs", "expect": "exit 0" },
+        { "cmd": "node --test \"plugins/**/*.test.mjs\" \".claude/hooks/*.test.mjs\" \"tools/**/*.test.mjs\"", "expect": "exit 0" }
       ]
     },
     {
@@ -187,7 +208,8 @@ Fica com o orquestrador, fora desta tarefa: G8 no Windows no SHA candidato, com 
       "score": { "ambiguity": 0, "reasoning": 1, "blast": 1, "verifiability": 0 },
       "checks": [
         { "cmd": "node --test plugins/productivity-tools/scripts/independence.test.mjs plugins/productivity-tools/scripts/plan-tool.test.mjs", "expect": "exit 0" },
-        { "cmd": "test ! -e .agents/skills.json && test -d docs/plans/productivity-tools-agy", "expect": "exit 0" }
+        { "cmd": "test ! -e .agents/skills.json && test -d docs/plans/productivity-tools-agy", "expect": "exit 0" },
+        { "cmd": "node --test \"plugins/**/*.test.mjs\" \".claude/hooks/*.test.mjs\" \"tools/**/*.test.mjs\"", "expect": "exit 0" }
       ]
     },
     {
@@ -229,7 +251,8 @@ Fica com o orquestrador, fora desta tarefa: G8 no Windows no SHA candidato, com 
         { "cmd": "node --test plugins/productivity-tools/scripts/independence.test.mjs plugins/productivity-tools/scripts/slice-prose.test.mjs plugins/productivity-tools/scripts/prose-budget.test.mjs", "expect": "exit 0" },
         { "cmd": "node --test plugins/productivity-tools/skills/plan-coordinator/scripts/prose-budget.test.mjs plugins/productivity-tools/skills/roadmap-planner/scripts/prose-budget.test.mjs", "expect": "exit 0" },
         { "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/workflow/docs.test.mjs plugins/productivity-tools/skills/roadmap-release/workflow/flow.test.mjs", "expect": "exit 0" },
-        { "cmd": "node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/productivity-tools", "expect": "exit 0" }
+        { "cmd": "node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/productivity-tools", "expect": "exit 0" },
+        { "cmd": "node --test \"plugins/**/*.test.mjs\" \".claude/hooks/*.test.mjs\" \"tools/**/*.test.mjs\"", "expect": "exit 0" }
       ]
     },
     {
@@ -256,7 +279,8 @@ Fica com o orquestrador, fora desta tarefa: G8 no Windows no SHA candidato, com 
       "noCommit": false,
       "score": { "ambiguity": 0, "reasoning": 0, "blast": 0, "verifiability": 0 },
       "checks": [
-        { "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/workflow/docs.test.mjs", "expect": "exit 0" }
+        { "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/workflow/docs.test.mjs", "expect": "exit 0" },
+        { "cmd": "node --test \"plugins/**/*.test.mjs\" \".claude/hooks/*.test.mjs\" \"tools/**/*.test.mjs\"", "expect": "exit 0" }
       ]
     },
     {
@@ -281,7 +305,8 @@ Fica com o orquestrador, fora desta tarefa: G8 no Windows no SHA candidato, com 
       "checks": [
         { "cmd": "node --test plugins/productivity-tools/scripts/independence.test.mjs", "expect": "exit 0" },
         { "cmd": "git diff --exit-code productivity-tools--v2.10.4 -- plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator.js", "expect": "exit 0" },
-        { "cmd": "git diff productivity-tools--v2.10.4 -- plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs", "expect": "exit 0" },
+        { "cmd": "git diff -U0 productivity-tools--v2.10.4 -- plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs", "expect": "exit 0" },
+        { "cmd": "node plugins/productivity-tools/scripts/pre-merge.mjs gates --repo . --base release/pos-2.10.4 --card E103 --gates docs/plans/pos-2-10-4-pre-merge-gates.json", "expect": "exit 0" },
         { "cmd": "test ! -e .agents/skills.json && test -d docs/plans/productivity-tools-agy", "expect": "exit 0" },
         { "cmd": "node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/productivity-tools", "expect": "exit 0" },
         { "cmd": "node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/marketplace-tools", "expect": "exit 0" },
@@ -301,14 +326,14 @@ Fica com o orquestrador, fora desta tarefa: G8 no Windows no SHA candidato, com 
   ],
   "removedTests": [
     { "file": "plugins/productivity-tools/scripts/agy-bridge.test.mjs", "name": "AC7: agy-bridge.py exists, is stdlib only and never uses a shell string", "why": "Arquivo apagado inteiro: testa a ponte do porte agy, que sai (DEC-002).", "gate": "G7" },
-    { "file": "plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator-agy-capture-guards.test.mjs", "name": "E63 AC1 capture: the implementer gets the brief CAPTURE line and the task reviewer sees path and sha256 of the real line", "why": "Arquivo apagado inteiro: testa o coordinator-agy.py, que sai (DEC-002).", "gate": "G7" },
+    { "file": "plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator-agy-capture-guards.test.mjs", "name": "E63 AC1 capture: the implementer gets the brief CAPTURE line and the task reviewer sees path and sha256 of the real line", "why": "Arquivo apagado inteiro: testa o coordinator-agy.py, que sai (DEC-002). Testes declarados por pyTest, que o test-extract não confere; conferência manual do orquestrador (R7).", "gate": "G8" },
     { "file": "plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator-agy-flow-package.test.mjs", "name": "AC4: coordinator-agy.py exists, never uses a shell string, cmd.exe or a script-runner and keeps only Claude tiers", "why": "Arquivo apagado inteiro: testa o coordinator-agy.py, que sai (DEC-002).", "gate": "G7" },
-    { "file": "plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release-agy-contract.test.mjs", "name": "T4 args: agyRequestedBy delegate:fable is accepted and never returns in resumeArgs or resumeWith", "why": "Arquivo apagado inteiro: testa o roadmap-release-agy.py, que sai (DEC-002).", "gate": "G7" },
-    { "file": "plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release-agy-evidence.test.mjs", "name": "E63 AC4 impl: the implementer gets the brief CAPTURE line of its task and the task-fix gets none", "why": "Arquivo apagado inteiro: testa o roadmap-release-agy.py, que sai (DEC-002).", "gate": "G7" },
-    { "file": "plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release-agy-guard.test.mjs", "name": "guard: a crash outside agent() in a stage outside a deliverable (discovery-donot, via $crash) still ends in one JSON result with status error", "why": "Arquivo apagado inteiro: testa o roadmap-release-agy.py, que sai (DEC-002).", "gate": "G7" },
-    { "file": "plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release-agy-merge.test.mjs", "name": "T7 merge: a clean merge by git, post-merge gates, docs (flash) with mechanical commits, cleanup and the report (flash) end with status done", "why": "Arquivo apagado inteiro: testa o roadmap-release-agy.py, que sai (DEC-002).", "gate": "G7" },
-    { "file": "plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release-agy-plan.test.mjs", "name": "T5 review log: an agent that answers but writes no file leaves a concern, not a silent loss", "why": "Arquivo apagado inteiro: testa o roadmap-release-agy.py, que sai (DEC-002).", "gate": "G7" },
-    { "file": "plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release-agy-run.test.mjs", "name": "T6 run: tasks on the routed Gemini model, task-reviewer always pro, a red gate goes to gates-fix on flash and is re-reviewed on pro", "why": "Arquivo apagado inteiro: testa o roadmap-release-agy.py, que sai (DEC-002).", "gate": "G7" },
+    { "file": "plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release-agy-contract.test.mjs", "name": "T5 static: subprocesses only through the bridge, the ladder through call_lib, nothing of the shell", "why": "Arquivo apagado inteiro: testa o roadmap-release-agy.py, que sai (DEC-002).", "gate": "G7" },
+    { "file": "plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release-agy-evidence.test.mjs", "name": "E63 AC5 DEC-019: spec, plan and gates are read by subprocess, nothing asks for the tail of a capture and a capture.mjs slice needs a --sha cut to 12", "why": "Arquivo apagado inteiro: testa o roadmap-release-agy.py, que sai (DEC-002).", "gate": "G7" },
+    { "file": "plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release-agy-guard.test.mjs", "name": "guard: a crash outside agent() in a stage outside a deliverable (discovery-donot, via $crash) still ends in one JSON result with status error", "why": "Arquivo apagado inteiro: testa o roadmap-release-agy.py, que sai (DEC-002). Testes declarados por pyTest, que o test-extract não confere; conferência manual do orquestrador (R7).", "gate": "G8" },
+    { "file": "plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release-agy-merge.test.mjs", "name": "T7 static: merge, rollback, docs, cleanup and the truth check are git and subprocesses; the judgement stages keep their Gemini model", "why": "Arquivo apagado inteiro: testa o roadmap-release-agy.py, que sai (DEC-002).", "gate": "G7" },
+    { "file": "plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release-agy-plan.test.mjs", "name": "T5 review log: an agent that answers but writes no file leaves a concern, not a silent loss", "why": "Arquivo apagado inteiro: testa o roadmap-release-agy.py, que sai (DEC-002). Testes declarados por pyTest, que o test-extract não confere; conferência manual do orquestrador (R7).", "gate": "G8" },
+    { "file": "plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release-agy-run.test.mjs", "name": "T6 static: the run mode reuses the pure functions and the bridge, with no tier of Claude and no parallel()", "why": "Arquivo apagado inteiro: testa o roadmap-release-agy.py, que sai (DEC-002).", "gate": "G7" },
     { "file": "plugins/productivity-tools/scripts/independence.test.mjs", "name": "T11: .agents/skills.json registers the skills dir for agy discovery", "why": "Lê o .agents/skills.json, apagado pela DEC-005; os testes E103 novos cobrem a independência.", "gate": "G7" },
     { "file": "plugins/productivity-tools/scripts/plan-tool.test.mjs", "name": "agy helpers", "why": "Testa lib/agy-routing.mjs, que sai.", "gate": "G7" },
     { "file": "plugins/productivity-tools/scripts/plan-tool.test.mjs", "name": "agy-routing is pure", "why": "Testa lib/agy-routing.mjs, que sai.", "gate": "G7" },

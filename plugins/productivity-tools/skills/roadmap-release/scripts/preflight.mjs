@@ -358,8 +358,6 @@ const DECLARATION_SKEW_MS = 5 * 60 * 1000;
 const NO_REPOSITORY = 'not inside a git repository';
 const NOT_COMPUTED = 'the permission rules were not computed in this run';
 
-// The text the skill adds by itself on Antigravity: stored, it would also hold in a Claude Code run.
-const isAutomatic = (text) => text.trim().toLowerCase() === 'agy';
 const digestOf = (record) => fnv1a(JSON.stringify(canon(record)));
 
 // Where the file lives and what ties it to this repository and environment; null outside git. Variables that point git elsewhere
@@ -401,7 +399,7 @@ function declarationDoubt(record, place, { computed, missing, missingFolders, no
   const { digest, ...rest } = record;
   if (digest !== digestOf(rest)) return 'digest does not match';
   const { text, declaredAt, unmet } = record;
-  if (typeof text !== 'string' || text.trim() === '' || isAutomatic(text)) return 'it holds no usable text';
+  if (typeof text !== 'string' || text.trim() === '') return 'it holds no usable text';
   const at = typeof declaredAt === 'string' ? Date.parse(declaredAt) : NaN;
   if (!Number.isFinite(at) || new Date(at).toISOString() !== declaredAt) return 'declaredAt is not a valid date';
   const age = now - at;
@@ -446,12 +444,10 @@ function resolveDeclaration({ declarePermissions, forgetPermissions, place, comp
   if (flagged) {
     // An empty flag declares nothing, and neither reads nor writes the file.
     if (typeof declarePermissions !== 'string' || declarePermissions.trim() === '') return none;
-    if (!isAutomatic(declarePermissions)) {
-      const cause = place === null ? NO_REPOSITORY
-        : !computed ? NOT_COMPUTED
-          : storeDeclaration(place, { text: declarePermissions, unmet: { rules: missing, dirs: missingFolders }, now });
-      if (cause !== null) warnings.push(`permission declaration not stored: ${cause}; it applies to this run only`);
-    }
+    const cause = place === null ? NO_REPOSITORY
+      : !computed ? NOT_COMPUTED
+        : storeDeclaration(place, { text: declarePermissions, unmet: { rules: missing, dirs: missingFolders }, now });
+    if (cause !== null) warnings.push(`permission declaration not stored: ${cause}; it applies to this run only`);
     return { ...none, permissionsDeclared: declarePermissions, permissionsSource: 'flag' };
   }
   const stored = place === null ? null : readDeclaration(place, { computed, missing, missingFolders, now });
@@ -896,38 +892,17 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, ...declaration, trailer };
 }
 
-// An agent copies the stdout of discover, and a Bash output over ~30 KB reaches it only as a preview. So the output is kept small:
-// the whole data in ONE page when it fits, else page 0 = everything but the cards (+ pages, cardCount) and pages 1..n = chunks of cards ({ page, pages, cards }).
-// Each page is signed alone by the same { nonce, data } digest.
-export const DISCOVERY_PAGE_CHARS = 8000;
-export function discoveryPages(data, budget = DISCOVERY_PAGE_CHARS) {
-  if (JSON.stringify(data).length <= budget) return [data];
-  const { cards, ...rest } = data;
-  const chunks = [];
-  let cur = [];
-  let size = 0;
-  for (const c of cards) {
-    const n = JSON.stringify(c).length + 1;
-    if (cur.length && size + n > budget) { chunks.push(cur); cur = []; size = 0; }
-    cur.push(c);
-    size += n;
-  }
-  if (cur.length) chunks.push(cur);
-  return [{ ...rest, pages: chunks.length, cardCount: cards.length }, ...chunks.map((cs, i) => ({ page: i + 1, pages: chunks.length, cards: cs }))];
-}
-
-// discover --repo <r> [--roadmap <p>] [--ref <t>] [--base <b>] [--today <d>] --prefix <x> --nonce <n> [--page <k> | --slice <k>]
+// discover --repo <r> [--roadmap <p>] [--ref <t>] [--base <b>] [--today <d>] --prefix <x> --nonce <n> [--slice <k>]
 function discoverCli(argv) {
   // No process.exit: a large JSON on a pipe must be flushed before the process ends.
   const out = (obj, code) => { process.exitCode = code; process.stdout.write(`${JSON.stringify(obj)}\n`); };
-  const usage = 'usage: node preflight.mjs discover --repo <r> [--roadmap <p>] [--ref <t>] [--base <b>] [--today <d>] --prefix <x> --nonce <n> [--page <k> | --slice <k>]';
+  const usage = 'usage: node preflight.mjs discover --repo <r> [--roadmap <p>] [--ref <t>] [--base <b>] [--today <d>] --prefix <x> --nonce <n> [--slice <k>]';
   const opts = {};
   for (let i = 0; i < argv.length; i += 2) {
-    if (!/^--(repo|roadmap|ref|base|today|prefix|nonce|page|slice)$/.test(argv[i] || '') || argv[i + 1] === undefined) return out({ tool: 'release-discovery', error: `${usage} (bad argument: ${argv[i]})` }, 2);
+    if (!/^--(repo|roadmap|ref|base|today|prefix|nonce|slice)$/.test(argv[i] || '') || argv[i + 1] === undefined) return out({ tool: 'release-discovery', error: `${usage} (bad argument: ${argv[i]})` }, 2);
     opts[argv[i].slice(2)] = argv[i + 1];
   }
   if (!opts.repo || opts.prefix === undefined || !opts.nonce) return out({ tool: 'release-discovery', error: `${usage} (--repo, --prefix and --nonce are required)` }, 2);
-  if (opts.slice !== undefined && opts.page !== undefined) return out({ tool: 'release-discovery', error: `${usage} (--slice and --page cannot be used together)` }, 2);
   const slice = opts.slice === undefined ? null : Number(opts.slice);
   if (slice !== null && (!Number.isInteger(slice) || slice < 0)) return out({ tool: 'release-discovery', error: `${usage} (--slice must be a whole number from 0)` }, 2);
   if (slice !== null) {
@@ -944,12 +919,8 @@ function discoverCli(argv) {
     if (slice >= envs.length) return out({ tool: 'release-discovery', error: changedBetweenSlices(root, at) }, 1);
     return out(envs[slice], 0);
   }
-  const page = opts.page === undefined ? 0 : Number(opts.page);
-  if (!Number.isInteger(page) || page < 0) return out({ tool: 'release-discovery', error: `${usage} (--page must be a whole number from 0)` }, 2);
-  let pages;
-  try { pages = discoveryPages(discoverRoadmap(opts)); } catch (e) { return out({ tool: 'release-discovery', error: e.message }, 1); }
-  if (page >= pages.length) return out({ tool: 'release-discovery', error: `page ${page} does not exist: the discovery has ${pages.length} page(s), numbered from 0` }, 1);
-  const data = pages[page];
+  let data;
+  try { data = discoverRoadmap(opts); } catch (e) { return out({ tool: 'release-discovery', error: e.message }, 1); }
   return out({ tool: 'release-discovery', nonce: opts.nonce, digest: fnv1a(JSON.stringify(canon({ nonce: opts.nonce, data }))), data }, 0);
 }
 

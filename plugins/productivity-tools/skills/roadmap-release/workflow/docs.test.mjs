@@ -198,20 +198,12 @@ test('E94: operator.md says the closing marks are read by the start of the subje
   assert.ok(s.includes('starts with'), 'Known limits says starts with');
 });
 
-test('E94: the delivery checklist of roadmap-release.js checks the parity with the .py workflow', () => {
+test('E103: the workflow rule has no delivery checklist or agy mention and cites both size budgets', () => {
   const rule = read(path.join(SKILL, '..', '..', '..', '..', '.claude', 'rules', 'workflows-and-lib.md'));
-  const s = section(rule, '## Delivery checklist: roadmap-release.js');
-  assert.ok(s.includes('roadmap-release-agy.py'), 'the checklist cites roadmap-release-agy.py');
-  assert.ok(s.includes('Open gaps'), 'the checklist cites Open gaps');
-  assert.ok(s.includes('node tools/gate/linux-run.mjs'), 'the checklist cites the gate command');
-  assert.doesNotMatch(s, /\bG\d+\b/, 'the checklist cites no gate ID of one roadmap');
-});
-
-test('E94: the README keeps open only the parity checklist gap of the plan coordinator', () => {
-  const readme = read(path.join(SKILL, '..', '..', 'README.md'));
-  assert.ok(!readme.includes('parity between the `.js` and `.py` workflows'), 'the gap of both workflows left the README');
-  const gaps = readme.split('\n').filter((l) => l.includes('no delivery checklist item checks the parity'));
-  assert.deepEqual(gaps, ['  - no delivery checklist item checks the parity between `coordinator.js` and `coordinator-agy.py`;'], 'only the coordinator gap stays open');
+  assert.ok(!rule.includes('Delivery checklist: roadmap-release.js'), 'the delivery checklist left the rule');
+  assert.doesNotMatch(rule, /agy|antigravity/i);
+  assert.ok(rule.includes('286,500'), 'the rule cites the roadmap-release.js budget');
+  assert.ok(rule.includes('91,000'), 'the rule cites the coordinator.js budget');
 });
 
 test('E94: operator.md denies the mark to any subject that does not start with one', () => {
