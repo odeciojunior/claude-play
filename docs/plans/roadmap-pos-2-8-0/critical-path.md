@@ -33,6 +33,7 @@ graph LR
   E99
   E100
   E101
+  E102
   E71 --> E84
   E72 --> E73
   E72 --> E84
@@ -81,6 +82,7 @@ graph LR
   E92 --> E99
   E99 --> E97
   E97 --> E101
+  E101 --> E102
 ```
 
-Caminho crítico: E77 -> E78 -> E79 -> E80 -> E81 -> E84 -> E86 -> E87 -> E88 -> E89 -> E90 -> E91 -> E92 -> E99 -> E97 -> E101. Todo publicado (2.9.0 em 8edbac1, 2.10.0 em b94f026, 2.10.2 em c5da5a9); roadmap encerrado na estratégia v1.10, sem gate pendente.
+Caminho crítico: E77 -> E78 -> E79 -> E80 -> E81 -> E84 -> E86 -> E87 -> E88 -> E89 -> E90 -> E91 -> E92 -> E99 -> E97 -> E101 -> E102. Publicado até E101 (2.10.2 em c5da5a9); falta o E102 e a 2.10.4 (DEC-070).

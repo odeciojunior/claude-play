@@ -1,7 +1,8 @@
-Estratégia v1.10 -- 2026-12-03
+Estratégia v1.11 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. Roadmap encerrado na v1.10: abrir o próximo roadmap com a divisão do roadmap-release.js por workflow() como primeiro card (DEC-056), a REQ-113 pelo desenho da DEC-065 e a lista pending como fonte. Runs: dono. Approves: dono. Depends on: -.
+1. E102: a medida antecipada usa o run-record baseline do mesmo commit e dos mesmos gates (DEC-070). Runs: executor. Approves: -. Depends on: -.
+2. Publicar a 2.10.4 com a volta 2.10.5, depois do lote pago decidido (DEC-070). Runs: executor. Approves: delegado. Depends on: item 1.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -37,6 +38,7 @@ Estratégia v1.10 -- 2026-12-03
 | E99 | publicado | `docs/plans/pos-2-8-0-E99/spec.md`, `44daa23`, `43c2272`, `b94f026` | - |
 | E100 | publicado | `e100-runner`, `02eda7f`, `8edbac1` | - |
 | E101 | publicado | `docs/plans/pos-2-8-0-E101/spec.md`, `docs/plans/pos-2-8-0-E101/plan.md`, `1ae978b`, `c5da5a9` | - |
+| E102 | nao-iniciado | - | Escrever spec e plano |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -60,7 +62,6 @@ Estratégia v1.10 -- 2026-12-03
 - (executor) E91: o concern name: pode cortar o resumo do BLOCKED em 400 caracteres e falhas de gravação do log repetem a ação docs (revisão do E91, achados 3 e 4)
 - (executor) Depois da divisão do .js (DEC-050): dropStaleBound mantém item # antigo, sem autorizar; o teste do consumo não prova o limite à tarefa (E92); recordCommands falha com texto igual a nome de opção (E93, achado 4)
 - (executor) E95: drop-pending, supersede, reject e ratify deixam órfã uma continuação sem recuo na lista pending, e now sem --json não imprime a lista anterior (revisão do E95)
-- (executor) E86: o reuso do run-record no preflight não é alcançado com a medida antecipada ligada; o desenho barato está na DEC-065 (REQ-113)
 - (executor) E97: o reuso pós-merge leva caminhos de log já apagados e prepRun não tem o limite CMD_CAP (revisão final do E97, achados 2 e 3)
 - (executor) E101: limites aceitos na nota 2.10.2: pasta trocada por link entre conferência e remoção, corte com [...] literal e ruling na janela entre os cortes ainda repete
 <!-- /roadmap:pending -->
