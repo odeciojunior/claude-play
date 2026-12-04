@@ -258,7 +258,7 @@ test('AC2a: a runner that summarizes one slice makes only that slice repeat, as 
   assert.equal(labels.filter((l) => /retry/.test(l)).length, 1);
   assert.equal(labels.filter((l) => l === `read-slice${K}-retry2`).length, 1);
   assert.equal(labels.filter((l) => l === `read-slice${K}`).length, 1);
-  assert.deepEqual(reads.map((c) => sliceOf(c.cmd)), Array.from({ length: total + 1 }, (_, k) => (k <= K ? k : k - 1)));
+  assert.deepEqual(reads.map((c) => sliceOf(c.cmd)), [...Array.from({ length: total }, (_, k) => k), K]);
   assert.equal(reads.find((c) => c.o.label === `read-slice${K}-retry2`).o.model, 'haiku');
 }));
 

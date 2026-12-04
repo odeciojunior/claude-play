@@ -1,7 +1,7 @@
 export const meta = {
   name: 'coordinator-workflow',
   description: 'Runs the waves of an approved plan/1: dispatches each wave in parallel, reviews each step, commits in series after the wave, runs the wave gate against the baseline and records every transition in the signed progress state',
-  whenToUse: 'Launched only by the plan-coordinator skill after its select, init and token steps; never call it directly: to execute a plan, use the plan-coordinator skill. Args it passes: {"plan":"<abs path to plan.md>","state":"<abs path to progress.json>","runToken":"<token from progress.mjs token>","progress":"<abs path to scripts/progress.mjs>","test":"<test command>"}',
+  whenToUse: 'Launched only by the plan-coordinator skill after its select, init and token steps; never call it directly: to execute a plan, use the plan-coordinator skill. Args it passes: {"plan":"<abs path to plan.md>","state":"<abs path to progress.json>","runToken":"<token from progress.mjs token>","progress":"<abs path to scripts/progress.mjs>","test":"<test command>","commitBody":"<commit body the plan requires, if any>"}',
   phases: [
     { title: 'Read', detail: 'signed read of the progress state and plan check' },
     { title: 'Wave', detail: 'parallel implementers of the open steps whose dependencies passed' },
@@ -22,6 +22,7 @@ export const meta = {
 //   authorizeExternal: ["plan:T3@<8 hex>"]: external steps the owner authorizes; the digest is part of the item
 //   answers: [{ event|type: answer|unblock|release|hold|refuse, step, value, text }]: events the person answered, applied first (key `event` or `type`)
 //   test: the test command of the wave gate ("none" or absent: no baseline and no wave gate run)
+//   commitBody: body of every step commit (at most 1000 characters, 3000 once URI-encoded as JSON)
 //
 // RETURN: { status: 'done', run, wave, map, steps, finalGate, open }
 //       | { status: 'stopped', stop: { kind: ask|plan-changed|state-divergence, ... }, resumeArgs }
@@ -1142,6 +1143,10 @@ function validateArgs(args) {
     }
   }
   if (args.test !== undefined && args.test !== null && typeof args.test !== 'string') return fail('args.test must be a string')
+  const body = args.commitBody
+  if (body != null && (typeof body !== 'string' || body.length > 1000 || /[^\P{Cc}\n]/u.test(body) || encodeURIComponent(JSON.stringify(body)).length > 3000)) {
+    return fail('args.commitBody: a string of at most 1000 characters (3000 URI-encoded as JSON), no control character but newlines')
+  }
   return { error: null, authorizeExternal: auth.items }
 }
 
@@ -1241,11 +1246,12 @@ function waveGateCmd(state, wave, full) {
   return cmd.length > CMD_CAP - 1500 ? full : cmd
 }
 
-// The --events argument of progress.mjs apply: encodeURIComponent of { expect, events, digest }.
-function eventsPayload(expect, events) {
-  const rest = { expect, events }
-  return encodeURIComponent(JSON.stringify({ ...rest, digest: fnv1a(JSON.stringify(canon(rest))) })).replace(/'/g, '%27')
-}
+// A JSON argument of a script: URI-encoded, with no single quote; signed, with the digest of the rest.
+function uriArg(value) { return encodeURIComponent(JSON.stringify(value)).replace(/'/g, '%27') }
+function signedArg(rest) { return uriArg({ ...rest, digest: fnv1a(JSON.stringify(canon(rest))) }) }
+
+// The --events argument of progress.mjs apply: { expect, events, digest }.
+function eventsPayload(expect, events) { return signedArg({ expect, events }) }
 
 // The briefs sit in the folder of the plan; the state keeps the plan path relative to the git root.
 function briefPath(root, planPath, brief) {
@@ -1339,6 +1345,8 @@ const runPrompt = (cmd, writes, json) => `Run this command once and return its e
 const copyFits = (stdout) => utf8Length(String(stdout == null ? '' : stdout).replace(/\s+$/, '')) <= MAX_COPY_BYTES
 // Runner stdout, or null if not a string.
 const stdoutOf = (out) => (out && typeof out.stdout === 'string' ? out.stdout : null)
+// The JSON of a stdout copied whole, or null.
+const copiedJson = (so) => (so !== null && copyFits(so) ? parseJson(so) : null)
 // Proofs prefix: sanitized id (55 chars) + fnv1a(id|path), unique per plan.
 const pfx = (re) => String(S.plan.id).replace(re, '_').slice(0, 55) + '_' + fnv1a(String(S.plan.id) + '|' + S.plan.path)
 const taskId = () => pfx(/[^A-Za-z0-9._-]/g)
@@ -1388,26 +1396,34 @@ const queue = (ev) => {
 
 const readSigned = async (label, first) => {
   let why = ''
-  for (let round = 0; round < 2; round++) {
-    const envs = []
-    for (let k = 0; k === 0 || k < envs[0].slices; k++) {
-      let env = null
-      for (let t = 1; t <= 3 && !env; t++) {
-        const nonce = first && k === 0 ? A.runToken : sliceNonce()
-        const out = await runCmd(`node ${shq(PROGRESS)} read ${shq(STATE_FILE)} --nonce ${shq(nonce)} --slice ${k} --json`,
-          `${label}-slice${k}${t > 1 ? `-retry${t}` : ''}`, { phase: 'Read', json: true, model: t < 3 ? 'haiku' : 'sonnet', effort: t < 3 ? 'low' : 'medium' })
-        const so = stdoutOf(out)
-        if (so === null) { why = 'the read returned no output'; continue }
-        if (!copyFits(so)) { why = 'the output of the read is larger than the copy limit'; continue }
-        const data = parseJson(so)
-        const v = checkSlice(data, { tool: 'progress', command: 'read', nonce, slice: k })
-        if (!v.ok) { why = v.why; continue }
-        if (k === 0 && !(Number.isInteger(data.slices) && data.slices >= 1 && data.slices <= 200)) { why = 'the first slice has no valid slice count'; continue }
-        env = data
-      }
-      if (!env) return { why }
-      envs.push(env)
+  // One slice, up to three attempts: { env } or { why }. The run token, when sent first, is sent again.
+  const readSlice = async (k, n1) => {
+    let why = ''
+    for (let t = 1; t <= 3; t++) {
+      const nonce = t === 1 || n1 === A.runToken ? n1 : sliceNonce()
+      const out = await runCmd(`node ${shq(PROGRESS)} read ${shq(STATE_FILE)} --nonce ${shq(nonce)} --slice ${k} --json`,
+        `${label}-slice${k}${t > 1 ? `-retry${t}` : ''}`, { phase: 'Read', json: true, model: t < 3 ? 'haiku' : 'sonnet', effort: t < 3 ? 'low' : 'medium' })
+      const so = stdoutOf(out)
+      if (so === null) { why = 'the read returned no output'; continue }
+      if (!copyFits(so)) { why = 'the output of the read is larger than the copy limit'; continue }
+      const data = parseJson(so)
+      const v = checkSlice(data, { tool: 'progress', command: 'read', nonce, slice: k })
+      if (!v.ok) { why = v.why; continue }
+      if (k === 0 && !(Number.isInteger(data.slices) && data.slices >= 1 && data.slices <= 200)) { why = 'the first slice has no valid slice count'; continue }
+      return { env: data }
     }
+    return { why }
+  }
+  for (let round = 0; round < 2; round++) {
+    const head = await readSlice(0, first ? A.runToken : sliceNonce())
+    if (!head.env) return head
+    // The nonces are taken here, in order of k: the jobs may start in any order.
+    const jobs = []
+    for (let k = 1; k < head.env.slices; k++) { const n1 = sliceNonce(); jobs.push(() => readSlice(k, n1)) }
+    const rest = jobs.length ? await parallel(jobs) : []
+    const bad = rest.findIndex((r) => !r?.env)
+    if (bad >= 0) return { why: rest[bad]?.why || `slice ${bad + 1}: no answer` }
+    const envs = [head, ...rest].map((r) => r.env)
     const j = joinSlices(envs)
     if (!j.ok) { why = j.why; continue }
     const p = parseJson(j.text)
@@ -1422,48 +1438,58 @@ const divergence = (message) => stopWith('state-divergence', { message })
 
 const applyCmd = (expect, events, nonce) => `node ${shq(PROGRESS)} apply ${shq(STATE_FILE)} --events ${shq(eventsPayload(expect, events))} --nonce ${shq(nonce)} --json`
 
+const unknownDisk = () => divergence('the state on disk is neither the one before nor the one after this write')
+
+// Checks the signed apply of `events` (head of the queue; they take DISK to `after`). { result }: the caller returns it
+// (null: written). { unwritten }: a reread found the state of before.
+const checkWrite = async (data, nonce, why, events, after) => {
+  const want = stateDigest(after)
+  const written = (now) => { DISK = after; queued.splice(0, events.length); if (now) NOW = now; return { result: null } }
+  if (checkSigned(data, nonce, 'apply').ok) {
+    if (data.ok !== true) {
+      if (data.code === 'concurrent-change') return { result: divergence('progress.json changed while the run was writing (concurrent-change); this chunk was not written') }
+      return { result: failWith(`progress.mjs refused the events: ${data.code}${Number.isInteger(data.index) ? ` at event ${data.index} (${events[data.index]?.type})` : ''}`) }
+    }
+    if (data.stateDigest !== want) return { result: divergence('the state written by progress.mjs differs from the state this run computed') }
+    return written(data.now)
+  }
+  const rd = await readSigned(`reread:${why}`, false)
+  if (!rd.data) return { result: failWith(`the output of apply did not check and the state could not be read again: ${rd.why}`) }
+  const got = stateDigest(rd.data.state)
+  if (got === want) return written(rd.data.now)
+  if (got !== stateDigest(DISK)) return { result: unknownDisk() }
+  NOW = rd.data.now
+  return { unwritten: true }
+}
+
 // One signed apply of consecutive events; a chunk is resent only if the state still has its starting digest.
 const flushChunk = async (why, events) => {
   const expect = stateDigest(DISK)
   const after = applyEvents(DISK, events, NOW)
   if (!after.ok) return failWith(`the local state refused the queued events: ${after.code} at event ${after.index}`)
-  const want = stateDigest(after.state)
-  const written = (now) => { DISK = after.state; queued.splice(0, events.length); if (now) NOW = now; return null }
   for (let attempt = 1; attempt <= 2; attempt++) {
     const nonce = nonceOf()
     const out = await runCmd(applyCmd(expect, events, nonce),
       `apply:${why}${attempt > 1 ? '-retry' : ''}`, { phase: 'Read', writes: true, json: true })
-    const so = stdoutOf(out)
-    const data = so !== null && copyFits(so) ? parseJson(so) : null
-    if (checkSigned(data, nonce, 'apply').ok) {
-      if (data.ok !== true) {
-        if (data.code === 'concurrent-change') return divergence('progress.json changed while the run was writing (concurrent-change); this chunk was not written')
-        return failWith(`progress.mjs refused the events: ${data.code}${Number.isInteger(data.index) ? ` at event ${data.index} (${events[data.index] && events[data.index].type})` : ''}`)
-      }
-      if (data.stateDigest !== want) return divergence('the state written by progress.mjs differs from the state this run computed')
-      return written(data.now)
-    }
-    const rd = await readSigned(`reread:${why}`, false)
-    if (!rd.data) return failWith(`the output of apply did not check and the state could not be read again: ${rd.why}`)
-    const got = stateDigest(rd.data.state)
-    if (got === want) return written(rd.data.now)
-    if (got !== expect || attempt === 2) return divergence('the state on disk is neither the one before nor the one after this write')
-    NOW = rd.data.now
+    const c = await checkWrite(copiedJson(stdoutOf(out)), nonce, why, events, after.state)
+    if (!c.unwritten) return c.result
+    if (attempt === 2) return unknownDisk()
   }
   return failWith('the events could not be written')
 }
 
+// Room for the nonce when a command is sized before it is sent.
+const SIZING = 'x'.repeat(24)
 const flush = async (why) => {
   if (queued.length === 0) return null
   const events = queued.slice()
-  const sizing = 'x'.repeat(24)
   const chunks = []
   for (const ev of events) {
     const k = chunks.length - 1
-    if (k >= 0 && applyCmd(stateDigest(DISK), [...chunks[k], ev], sizing).length <= CMD_CAP) chunks[k].push(ev)
+    if (k >= 0 && applyCmd(stateDigest(DISK), [...chunks[k], ev], SIZING).length <= CMD_CAP) chunks[k].push(ev)
     else chunks.push([ev])
   }
-  const big = chunks.map((c) => applyCmd(stateDigest(DISK), c, sizing).length).find((n) => n > CMD_CAP)
+  const big = chunks.map((c) => applyCmd(stateDigest(DISK), c, SIZING).length).find((n) => n > CMD_CAP)
   if (big) return failWith(`a single event makes an apply command of ${big} characters, above the limit of ${CMD_CAP}: not dispatched`)
   for (let k = 0; k < chunks.length; k++) {
     const r = await flushChunk(chunks.length > 1 ? `${why}-${k + 1}of${chunks.length}` : why, chunks[k])
@@ -1606,17 +1632,74 @@ const ensureBaseline = async () => {
   return stopWith('ask', { question, excerpt: out.tail })
 }
 
+// Consecutive parts that fit; a step that fits none goes alone (runCmd refuses a command above the cap).
+const partsOf = (steps, fits) => {
+  const out = []
+  for (const s of steps) {
+    const last = out[out.length - 1]
+    if (last && fits([...last, s])) last.push(s)
+    else out.push([s])
+  }
+  return out
+}
+const sweepCmd = (steps) => `node ${shq(COMMIT_STEP)} --root ${shq(ROOT)} --dirty ${shq(uriArg(steps.map((s) => ({ n: s.n, files: filesOf(s) }))))}`
+
 // Once per run, before any launch: a committed step whose files changed after a fix goes back to the list.
 const sweepCommitted = async () => {
   if (S.run.commits !== 'per-step' || swept) return
   swept = true
   const open = new Set(S.steps.filter((x) => x.status !== 'pass').flatMap(filesOf))
+  const done = []
   for (const s of S.steps) {
     if (s.status !== 'pass' || s.noCommit === true || !s.sha || filesOf(s).length === 0) continue
-    if (filesOf(s).some((f) => open.has(f))) continue
-    const d = await runCmd(`git -C ${shq(ROOT)} status --porcelain -- ${filesOf(s).map(shq).join(' ')}`, `T${s.n}:git-status`, { phase: 'Commit' })
-    if (d && d.exit === 0 && (stdoutOf(d) === null || stdoutOf(d).trim() !== '')) again.add(s.n)
+    if (!filesOf(s).some((f) => open.has(f))) done.push(s)
   }
+  const parts = partsOf(done, (p) => !cmdOverCap(sweepCmd(p)).refuse)
+  for (let k = 0; k < parts.length; k++) {
+    const d = await runCmd(sweepCmd(parts[k]), `sweep:git-status${parts.length > 1 ? `-${k + 1}` : ''}`, { phase: 'Commit', json: true })
+    const data = d?.exit === 0 ? copiedJson(stdoutOf(d)) : null
+    // Without a clean answer the whole part goes back: the commit pass finds a committed step by its subject.
+    const dirty = data?.ok === true && Array.isArray(data.dirty) && data.dirty.every(Number.isInteger) ? data.dirty : null
+    for (const s of parts[k]) if (!dirty || dirty.includes(s.n)) again.add(s.n)
+  }
+}
+
+const ownPrefix = (s) => `${S.plan.id} T${s.n}:`
+// One commit-step.mjs call: commits the steps, then applies one commit event per step.
+const batchCmd = (steps, nonce) => {
+  const load = { expect: stateDigest(DISK), events: [], at: NOW, body: A.commitBody || '', steps: steps.map((s) => ({ n: s.n, subject: commitSubject(S.plan.id, s), grep: commitGrep(S.plan.id, s.n), files: filesOf(s) })) }
+  return `node ${shq(COMMIT_STEP)} --root ${shq(ROOT)} --batch ${shq(signedArg(load))} --progress ${shq(PROGRESS)} --state ${shq(STATE_FILE)} --nonce ${shq(nonce)}`
+}
+// The command, and the estimated line: 1200 bytes of frame and apply object, then 100 and the prefix per commit.
+const batchFits = (steps) => !cmdOverCap(batchCmd(steps, SIZING)).refuse && steps.reduce((sum, s) => sum + 100 + utf8Length(ownPrefix(s)), 1200) <= MAX_COPY_BYTES
+// Sends a batch, queues the commits its line confirms in order and checks the state it wrote; only then a failed or
+// unconfirmed step ends the run. Returns what the run must return, or null.
+const commitBatch = async (steps, name) => {
+  const nonce = nonceOf()
+  const out = await runCmd(batchCmd(steps, nonce), `commit:${name}`, { phase: 'Commit', writes: true, json: true })
+  const so = stdoutOf(out)
+  const data = copiedJson(so)
+  const line = Array.isArray(data?.commits) && out.exit === (data.ok === true ? 0 : 1) ? data : null
+  let done = 0
+  // The script is the only point of the commits: each one is checked before its sha reaches the state.
+  for (; line && done < steps.length; done++) {
+    const s = steps[done]
+    const c = line.commits[done]
+    if (!(c?.n === s.n && /^[0-9a-f]{40,64}$/.test(c.sha) && (c.subject === null ? c.committed !== true : String(c.subject).startsWith(ownPrefix(s))))) break
+    queue({ type: 'commit', step: s.n, sha: c.sha })
+    again.delete(s.n)
+  }
+  if (queued.length) {
+    const why = `commit-${name}`
+    const c = await checkWrite(line?.apply, nonce, why, queued.slice(), applyEvents(DISK, queued, NOW).state)
+    const w = c.unwritten ? await flush(why) : c.result
+    if (w) return w
+  }
+  const open = steps[done]
+  const failed = line?.failed && (!open || line.failed.n === open.n) ? line.failed : null
+  if (!failed && !open) return null
+  const n = (failed || open).n
+  return failWith(`the commit of step T${n} failed at stage ${failed?.stage || 'output'}: ${tailOf(failed?.error || so, 400)}`, { step: n })
 }
 
 const commitSteps = async () => {
@@ -1626,19 +1709,14 @@ const commitSteps = async () => {
   phase('Commit')
   const bare = todo.find((s) => filesOf(s).length === 0)
   if (bare) return { result: failWith(`step T${bare.n} passed but the state has no files to commit for it (a state made before E12?): run progress.mjs init --restart to rebuild the state; nothing was committed`, { step: bare.n }) }
-  for (const s of todo) {
-    const own = `${S.plan.id} T${s.n}:`
-    const out = await runCmd(`node ${shq(COMMIT_STEP)} --root ${shq(ROOT)} --subject ${shq(commitSubject(S.plan.id, s))} --grep ${shq(commitGrep(S.plan.id, s.n))} -- ${filesOf(s).map(shq).join(' ')}`, `T${s.n}:commit`, { phase: 'Commit', writes: true, json: true })
-    const so = stdoutOf(out)
-    const r = so !== null && copyFits(so) ? parseJson(so) : null
-    // The script is the only point of the commit: its line is checked before the sha reaches the state.
-    const good = r && out.exit === 0 && r.ok === true && /^[0-9a-f]{40,64}$/.test(r.sha) && (r.subject === null ? r.committed !== true : String(r.subject).startsWith(own))
-    if (!good) return { result: failWith(`the commit of step T${s.n} failed at stage ${(r && r.ok === false && r.stage) || 'output'}: ${tailOf((r && r.error) || so, 400)}`, { step: s.n }) }
-    const sha = r.sha
-    queue({ type: 'commit', step: s.n, sha })
-    again.delete(s.n)
-    const w = await flush(`commit-T${s.n}`)
-    if (w) return { result: w }
+  const name = `w${S.run.wave}`
+  // Queued verdicts are written before any commit: a run that dies in a batch never leaves a committed step review-owed.
+  const w = await flush(`commit-${name}`)
+  if (w) return { result: w }
+  const parts = partsOf(todo, batchFits)
+  for (let k = 0; k < parts.length; k++) {
+    const r = await commitBatch(parts[k], parts.length > 1 ? `${name}-${k + 1}` : name)
+    if (r) return { result: r }
   }
   return { did: true }
 }
