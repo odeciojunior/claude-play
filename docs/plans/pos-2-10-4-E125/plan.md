@@ -135,7 +135,11 @@ Teto: `roadmap-release.js` até 254.600; a fatia tira o ramo de `SKIP` e o texto
 
 Commit: `feat(productivity-tools): E125, medida antecipada com envFacts e conferência por script-runner`.
 
-### Tarefa 6: Rodada restricted da quality depois da spec
+### Corte da fatia 3 (R7), aplicado em 2026-12-04
+
+Depois da Tarefa 5 o `roadmap-release.js` mediu 254.383 caracteres LF, acima de 253.500. Pela R7 do plano e pela R10 da spec, as Tarefas 6 e 7 não foram implementadas e ficam no bloco como isentas e não executadas. Os critérios AC4 e AC5 e os casos C4 e C5 não são entregues por este card (DEC-051): o `flow.test.mjs` passar não os prova. `E125_MAX_TICKS` fica 48.
+
+### Tarefa 6: Cortada (R7): Rodada restricted da quality depois da spec
 
 Primeiro os testes em `workflow/review.test.mjs`, ver falhar, depois a região `<pure>` de `workflow/roadmap-release.js`.
 
@@ -155,7 +159,7 @@ Teto: `roadmap-release.js` até 254.600.
 
 Commit: `feat(productivity-tools): E125, rodada restricted da quality depois da spec`.
 
-### Tarefa 7: Lentes spec e quality em paralelo e quality-restricted1
+### Tarefa 7: Cortada (R7): Lentes spec e quality em paralelo e quality-restricted1
 
 Primeiro os testes em `workflow/flow.test.mjs` e a resposta padrão em `workflow/fixtures/flow-exec.mjs`, ver falhar, depois o laço de tarefas de `workflow/roadmap-release.js` e `skills/roadmap-release/references/config.md`.
 
@@ -500,7 +504,7 @@ Commit: `feat(productivity-tools): E125, lentes spec e quality em paralelo`.
     },
     {
       "n": 6,
-      "title": "Rodada restricted da quality depois da spec",
+      "title": "Cortada (R7): Rodada restricted da quality depois da spec",
       "deps": [
         5
       ],
@@ -522,7 +526,9 @@ Commit: `feat(productivity-tools): E125, lentes spec e quality em paralelo`.
         "AC5",
         "C4"
       ],
-      "testFirst": true,
+      "testFirst": {
+        "exempt": "conformidade: cortada pela R7 do plano (254.383 > 253.500), não implementada; AC4 e AC5 não entregues (DEC-051)"
+      },
       "locks": [],
       "external": false,
       "externalDedupe": null,
@@ -550,7 +556,7 @@ Commit: `feat(productivity-tools): E125, lentes spec e quality em paralelo`.
     },
     {
       "n": 7,
-      "title": "Lentes spec e quality em paralelo e quality-restricted1",
+      "title": "Cortada (R7): Lentes spec e quality em paralelo e quality-restricted1",
       "deps": [
         6
       ],
@@ -582,7 +588,9 @@ Commit: `feat(productivity-tools): E125, lentes spec e quality em paralelo`.
         "C4",
         "C5"
       ],
-      "testFirst": true,
+      "testFirst": {
+        "exempt": "conformidade: cortada pela R7 do plano (254.383 > 253.500), não implementada; AC4 e AC5 não entregues (DEC-051)"
+      },
       "locks": [],
       "external": false,
       "externalDedupe": null,
