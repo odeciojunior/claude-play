@@ -105,6 +105,7 @@ The skills of this plugin can also be used on Google Antigravity. `<version>` be
   - in agy, `notes` given as a list still pass, the task `BLOCKED` does not group the name violations, a measurement with zero lines does not fail, the roadmap checker result reaches the report only after the docs stage, a review log that was not written stays only a concern, and the `check` of `verify-run.mjs` does not verify the cited `reviews.md` because `roadmap-release-agy.py` passes no `slug` (E91); this half of the pair was not ported (DEC-004).
   - in agy, `roadmap-release-agy.py` and `coordinator-agy.py` have no `#<sha>` item, no "ran and failed" state and no "not applicable" effect: `authorizeExternal` there takes only strings (a `{ item, mark }` object makes `roadmap-release-agy.py` break when it builds the resume), a `#<sha>` item has no effect, and `roadmap-release-agy.py` reads a branch with either new mark as an open launch (E92); this half of the pair was not ported (DEC-004).
   - in agy, `roadmap-release-agy.py` still measures the gates after every merge, because it does not call `pre-merge.mjs reuse --record-dir` (E99); this half of the pair was not ported (DEC-004).
+  - in agy, there is no early measure, so the `run-record.mjs baseline` query that now comes before it in the `.js` has no pair; the preflight of `roadmap-release-agy.py` reads the same `run-record.mjs baseline`, which now refuses a prep with a red gate (E102), and this half of the pair was not ported (DEC-004, DEC-057).
 
 ## License
 
