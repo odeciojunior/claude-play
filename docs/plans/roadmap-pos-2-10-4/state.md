@@ -34,7 +34,7 @@ Estratégia v1.3 -- 2026-12-04
 | E126 | nao-iniciado | - | - |
 | E127 | nao-iniciado | - | - |
 | E128 | nao-iniciado | - | - |
-| E129 | nao-iniciado | - | - |
+| E129 | spec | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d` | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |

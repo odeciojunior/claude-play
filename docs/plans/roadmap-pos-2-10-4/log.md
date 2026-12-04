@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E129 | Spec aprovada pelo delegado opus com 3 ajustes; plano depois da integracao do E122 (mesma linha) | `7e8de91d` |
 | 2026-12-04 | E120 | confirmado pela DEC-037 | `DEC-037` |
 | 2026-12-04 | E127 | teto decidido | `DEC-044` |
 | 2026-12-04 | E127 | DEC-044: orcamento do coordinator.js em 95.000 LF; teste, regra e teste de documentacao mudados juntos, 82 testes, 0 falhas | `DEC-044` |
