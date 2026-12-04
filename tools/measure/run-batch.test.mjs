@@ -3879,6 +3879,58 @@ test('parseCli lê --target-branch e a opção fora da parada-retomada é erro d
   }
 });
 
+// ---- E104: duration per phase ----
+// afterRun only runs on the resume (call 2): the first call waits for the abort and returns before it.
+async function durationRun({ extra = {}, fake: fakeOptions = {} }, check) {
+  await transcriptRun({ extra: { variant: 'parada-retomada', pollMs: 1, ...extra }, fake: fakeOptions }, ({ r }) => {
+    const metrics = (...rel) => JSON.parse(readFileSync(join(r.dir, 'private', 'metrics', '1', ...rel, 'metrics.json'), 'utf8')).runs[0];
+    check({ a: r.aggregate.attempts[0], whole: () => metrics().duration_ms, resume: () => metrics('resume').duration_ms });
+  });
+}
+// the fabricated transcripts carry no timestamp: the stopped session lasts 2 s and the resume 5 s
+const timed = (s) => ({
+  stopResume: true,
+  afterRun: () => {
+    for (const [n, seconds] of [[1, 2], [2, 5]]) {
+      const lines = [0, seconds].map((at) => JSON.stringify({ type: 'user', timestamp: `2030-01-01T00:00:0${at}.000Z`, message: { role: 'user', content: 'fab' } }) + '\n');
+      appendFileSync(join(s.configDir, 'projects', 'fab-sandbox', `${sid(n)}.jsonl`), lines.join(''));
+    }
+  },
+});
+
+test('parada-retomada registra phases.parada.durationMs e phases.retomada.durationMs', async () => {
+  await durationRun({ fake: timed }, ({ a, whole, resume }) => {
+    assert.equal(a.status, 'valid');
+    const { parada, retomada } = a.phases;
+    for (const ms of [parada.durationMs, retomada.durationMs]) assert.ok(Number.isFinite(ms) && ms >= 0, String(ms));
+    assert.equal(parada.durationMs + retomada.durationMs, whole());
+    assert.equal(retomada.durationMs, resume());
+    assert.deepEqual([parada.durationMs, retomada.durationMs], [2000, 5000]);
+  });
+  await durationRun({ fake: { stopResume: true, noAgentsOn: 2 } }, ({ a, resume }) => {
+    assert.equal(a.reason, 'retomada-sem-agentes');
+    assert.equal(a.phases.retomada.durationMs, resume());
+  });
+  await transcriptRun({}, ({ r }) => assert.equal('phases' in r.aggregate.attempts[0], false));
+});
+
+test('parada-retomada sem timestamps na retomada deixa nulas as durações que dependem dela', async () => {
+  const stripped = (s) => ({
+    stopResume: true,
+    afterRun: () => {
+      const proj = join(s.configDir, 'projects', 'fab-sandbox');
+      for (const f of filesUnder(proj, '.').filter((p) => p.includes(sid(2)) && p.endsWith('.jsonl'))) {
+        const file = join(proj, f);
+        writeFileSync(file, readFileSync(file, 'utf8').replace(/"timestamp":"[^"]*",?/g, '').replace(/,}/g, '}'));
+      }
+    },
+  });
+  await durationRun({ fake: stripped }, ({ a, resume }) => {
+    assert.equal(resume(), null);
+    assert.deepEqual(a.phases, { parada: { durationMs: null }, retomada: { durationMs: null } });
+  });
+});
+
 test('E11 with --ratify off the ratify function is not called between sessions and pendingAtResume is recorded', async () => {
   const s = setup();
   try {

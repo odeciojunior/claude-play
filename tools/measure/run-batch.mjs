@@ -2430,6 +2430,14 @@ function requireModel(o) {
   if (!o.model) throw new UsageError('--model is required: every attempt runs claude -p, and the batch must pin the model (#21)');
 }
 
+// duration_ms of the extractor is a sum over sessions: the stopped phase is the whole attempt minus the resume. A null
+// measure leaves null whatever depends on it.
+function phaseDurations(whole, resume) {
+  const back = resume?.duration_ms ?? null;
+  const all = whole.duration_ms ?? null;
+  return { parada: { durationMs: all === null || back === null ? null : all - back }, retomada: { durationMs: back } };
+}
+
 export async function runBatch(opts, { exec = defaultExec, now = () => new Date(), ratify = ratifyE5Contract, pending = pendingE5, scenarioFn = makeScenario, listProcs = exec === defaultExec ? defaultListProcs : () => [], sentinelIntervalMs = 2000 } = {}) {
   requireModel(opts);
   const { variant, runs } = opts;
@@ -2516,6 +2524,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
     let resumeStarted = false;
     let pendingAtResume;
     let pendingAfterResume;
+    let phases = null; // parada-retomada: duration of each phase, once the resume was measured
     let sessionModels = null; // #21: family per phase, set after the prompts of an attempt that has sessions and was not denied
     let modelDivergence = false;
     const newIds = new Set(); // transcripts that appeared in the config dir while a phase ran
@@ -2524,6 +2533,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
     const extra = () => ({
       ...(ratifyOff ? { ratify: 'off', ratified: [], ...(pendingAtResume !== undefined ? { pendingAtResume } : {}), ...(pendingAfterResume !== undefined ? { pendingAfterResume } : {}) } : ratified ? { ratified } : {}),
       ...(sessionModels ? { sessionModels, modelDivergence } : {}),
+      ...(phases ? { phases } : {}),
     });
     const extraCount = () => (extraSessions > 0 ? { extraSessions } : {});
     const published = () => ({ ...extra(), ...extraCount() }); // aggregate.json only: private/attempts.json keeps its shape
@@ -2751,7 +2761,9 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
           attempts.push({ n: k, ...published(), status: 'invalid', reason: 'extrator-falhou' });
           continue;
         }
-        const rrv = resumeRunValidity(sessions.length > resumeFrom ? JSON.parse(readFileSync(join(resumeDir, 'metrics.json'), 'utf8')).runs[0] : undefined);
+        const resumeRun = JSON.parse(readFileSync(join(resumeDir, 'metrics.json'), 'utf8')).runs[0];
+        phases = phaseDurations(run, resumeRun);
+        const rrv = resumeRunValidity(resumeRun);
         if (!rrv.valid) {
           attempts.push({ n: k, ...published(), status: 'invalid', reason: rrv.reason });
           continue;
