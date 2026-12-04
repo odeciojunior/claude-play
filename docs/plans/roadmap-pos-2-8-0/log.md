@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | - | DEC-072 recorded: 9fc1006 e a v1.12 vão ao main por push fast-forward de e08340c, sem tag | `decisions.md` |
+| 2026-12-03 | - | strategy v1.12: fecha a fase F e o roadmap; absorve DEC-070 e DEC-071; aprovada pelo delegado (opus) | `docs/plans/2026-11-30-roadmap-pos-2-8-0.md` |
+| 2026-12-03 | E102 | E102 criteria compared: none changed (AC1 e AC2 pelos testes no G1 de 344 s e no G10, AC3 README, AC4 cache 2.10.4) | `e08340c` |
 | 2026-12-03 | E102 | AC4: 2.10.4 publicada por push atômico de main, tag e volta (DEC-070, DEC-071); cache 2.10.4 conferido igual ao candidato, só .in_use a mais | `e08340c` |
 | 2026-12-03 | E102 | Revisão final adversarial (opus, high) sem bloqueante: a base só é reaproveitada na retomada de execução interrompida; guia e nota corrigidos; tokens 157588 | `e08340c` |
 | 2026-12-03 | E102 | Gates da 2.10.4 em e08340c: G1 no Windows 3363 testes, 3361 pass, 0 fail, 2 skipped, 344 s; G2 a G6 verdes; G10 3363/3355/0/8, 71 s; checker 0 erros; volta 5a88172 com G1 verde | `e08340c` |

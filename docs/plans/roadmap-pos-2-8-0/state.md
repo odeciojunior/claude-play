@@ -1,8 +1,7 @@
-Estratégia v1.11 -- 2026-12-03
+Estratégia v1.12 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. E102: a medida antecipada usa o run-record baseline do mesmo commit e dos mesmos gates (DEC-070). Runs: executor. Approves: -. Depends on: -.
-2. Publicar a 2.10.4 com a volta 2.10.5, depois do lote pago decidido (DEC-070). Runs: executor. Approves: delegado. Depends on: item 1.
+1. Roadmap encerrado na v1.12: abrir o próximo roadmap com a divisão do roadmap-release.js por workflow() como primeiro card (DEC-056) e a lista pending como fonte (DEC-069). Runs: dono. Approves: dono. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -45,7 +44,7 @@ Estratégia v1.11 -- 2026-12-03
 |---|---|---|---|---|
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
-- (dono) Próximo roadmap: o primeiro card divide o roadmap-release.js por workflow() numa etapa contígua, com as mesmas chamadas contadas e retomada equivalente (DEC-023, DEC-056); destrava dropStaleBound e recordCommands; a REQ-113 (peça 2 do E99) não depende dela (DEC-065)
+- (dono) Próximo roadmap: o primeiro card divide o roadmap-release.js por workflow() numa etapa contígua, com as mesmas chamadas contadas e retomada equivalente (DEC-023, DEC-056); destrava dropStaleBound e recordCommands; a REQ-113 saiu no E102 sem ela (DEC-070)
 - (dono) agy (DEC-004, DEC-057): porte de C1, C2, C3a, C3b e C4 e a quebra do .py com authorizeExternal em objeto (revisão do E92, achado 5) só com pedido direto do dono
 - (dono) As fontes SRC-07 e SRC-08 ficam fora do git: worktrees não as enxergam; limpar e commitar se um card precisar delas
 - (executor) Issues depois da 2.10.0: #34 (item 1) e #41 (medição paga do caminho antecipado, P02) abertas; #32 pelo agy; #16, #20, #36, #39 e #42 sem comentário (DEC-054, DEC-061)
@@ -71,7 +70,7 @@ Estratégia v1.11 -- 2026-12-03
 |---|---|---|
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | volta/productivity-tools-2.10.1 | viva | No remoto; volta da 2.10.0: conteúdo de 8edbac1 (2.9.0) numerado 2.10.1, G1 verde em 39c3544 |
-| release/pos-2.8.0 | viva | Só local (DEC-053); 2.9.0 de 8edbac1, 2.10.0 de b94f026 e 2.10.2 de c5da5a9; igual a main depois do envio da v1.10 (DEC-066); apagar ao abrir o próximo roadmap |
+| release/pos-2.8.0 | viva | Só local (DEC-053); 2.9.0 de 8edbac1, 2.10.0 de b94f026, 2.10.2 de c5da5a9 e 2.10.4 de e08340c; igual a main depois do envio da v1.12 (DEC-072); apagar ao abrir o próximo roadmap |
 | volta/productivity-tools-2.10.3 | viva | No remoto; volta da 2.10.2: conteúdo de 42ccd19 (2.10.0) numerado 2.10.3, G1 verde em bd882ad |
 | volta/productivity-tools-2.10.5 | viva | No remoto; volta da 2.10.4: conteúdo de ea3289f (2.10.2) numerado 2.10.5, G1 verde em 5a88172 |
 <!-- /roadmap:inflight -->
