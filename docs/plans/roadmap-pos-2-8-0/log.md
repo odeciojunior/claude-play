@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E102 | AC4: 2.10.4 publicada por push atômico de main, tag e volta (DEC-070, DEC-071); cache 2.10.4 conferido igual ao candidato, só .in_use a mais | `e08340c` |
+| 2026-12-03 | E102 | Revisão final adversarial (opus, high) sem bloqueante: a base só é reaproveitada na retomada de execução interrompida; guia e nota corrigidos; tokens 157588 | `e08340c` |
+| 2026-12-03 | E102 | Gates da 2.10.4 em e08340c: G1 no Windows 3363 testes, 3361 pass, 0 fail, 2 skipped, 344 s; G2 a G6 verdes; G10 3363/3355/0/8, 71 s; checker 0 erros; volta 5a88172 com G1 verde | `e08340c` |
+| 2026-12-03 | E102 | pacote productivity-tools 2.10.4 (tag `productivity-tools--v2.10.4`) publicado em marketplace claude-play (GitHub) | `e08340c` |
 | 2026-12-03 | E102 | AC3 conferido pelo delegado (opus): Open gaps do README cita a lacuna agy do E102, verdadeira contra roadmap-release-agy.py:848 e run-record.mjs:128-129; tokens 80233 | `plugins/productivity-tools/README.md` |
 | 2026-12-03 | E102 | Tokens informados, último valor: spec 89253, plano 118641, implementação 109280 e 131325, revisão 110427; volta 2.10.5 com G1 3359/3357/0/2 em 5a88172 | `5a88172` |
 | 2026-12-03 | E102 | Pré-merge verde na árvore 3ceaf5b: G2, G4, G6 e G10 (3363 testes, 0 falhas, 8 pulados); roadmap-release.js em 286255 LF (+82, teto 286293); merge reusa a medida | `3a58a24` |
