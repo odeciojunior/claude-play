@@ -225,14 +225,25 @@ export function loadJson(label, t) {
   const out = (s) => { try { return JSON.parse(s); } catch { return null; } };
   return JSON.stringify({ tool: /:spec-load/.test(label) ? 'spec-tool' : 'plan-tool', command: 'load', path: 'x', check: { exit: t.checkExit, out: out(t.checkStdout) }, emit: { exit: t.emitExit, out: out(t.emitStdout), errors: [] }, blob: t.blob || '', head: t.head ?? '', porcelain: { exit: 0, bytes: t.clean === false ? 4 : 0 } });
 }
-export function loadAnswer(prompt, label, t) {
-  const text = loadJson(label, t);
+// The fields of the line capture.mjs run prints for the `-- <argv>` command read in the prompt, whose stdout (kept in file) was text.
+function runBase(prompt, text, file) {
   const m = /capture\.mjs" run --nonce (\S+) --task (\S+) --cwd (?:'[^']*'|\S+) -- (.*)$/m.exec(prompt);
   const argv = [...m[3].matchAll(new RegExp(SHQ_VALUE, 'g'))].map((x) => (x[1] ?? x[2]).split("'\\''").join("'"));
-  const lines = text.split('\n').length;
-  const base = { tool: 'capture', nonce: m[1], task: m[2], cmdDigest: commandDigest({ argv }), exit: 0, bytes: utf8Length(text), sha256: createHash('sha256').update(text, 'utf8').digest('hex'), lines, path: `/wt/pt-evidence/${m[2]}/load.txt`, stderrBytes: 0, stderrSha256: '0', stderrPath: 'q' };
+  return { tool: 'capture', nonce: m[1], task: m[2], cmdDigest: commandDigest({ argv }), exit: 0, bytes: utf8Length(text), sha256: createHash('sha256').update(text, 'utf8').digest('hex'), lines: text.split('\n').length, path: `/wt/pt-evidence/${m[2]}/${file}`, stderrBytes: 0, stderrSha256: '0', stderrPath: 'q' };
+}
+export function loadAnswer(prompt, label, t) {
+  const text = loadJson(label, t);
+  const base = runBase(prompt, text, 'load.txt');
   const whole = signedOut({ ...base, tail: text, tailCut: 0 });
-  return { exit: 0, stdout: utf8Length(whole) <= MAX_COPY_BYTES ? whole : signedOut({ ...base, tail: '', tailCut: lines }) };
+  return { exit: 0, stdout: utf8Length(whole) <= MAX_COPY_BYTES ? whole : signedOut({ ...base, tail: '', tailCut: base.lines }) };
+}
+// E125: what preflight-recheck copies, the capture line of `preflight.mjs recheck` with the target at tip: ok only when --expect is that head.
+// over changes the JSON the script prints; line changes the capture line before it is signed.
+export function recheckAnswer(prompt, { tip = FULL('abc1234'), over = {}, line = {} } = {}) {
+  const expect = shqValue(prompt, '--expect');
+  const ok = expect === tip;
+  const text = `${JSON.stringify({ tool: 'release-preflight', command: 'recheck', ok, targetHead: tip, clean: true, merging: false, why: ok ? '' : `HEAD is ${tip}, expected ${expect}`, ...over })}\n`;
+  return { exit: 0, stdout: signedOut({ ...runBase(prompt, text, 'recheck.txt'), tail: text, tailCut: 0, ...line }) };
 }
 export function loadSlice(prompt, label, t) {
   return { exit: 0, stdout: sliceStdout({ tool: 'capture', command: 'slice', nonce: / --nonce (\S+)/.exec(prompt)[1] }, loadJson(label, t), sliceNo(prompt)) };
@@ -295,6 +306,7 @@ export async function exec({ cards, over, deliverables, config = {}, args = {}, 
     if (isDisc(l)) return { exit: 0, stdout: discSlices(prompt, { repo: '/r', today: '2026-11-09', roadmapDir: 'docs/plans/roadmap-x/', strategy: 'docs/plans/roadmap-x/s.md', checker: 'docs/plans/roadmap-x/check.mjs', integrationBranch: 'main', target: 'integracao/x', checkerExists: true, roadmapSlug: 'x', deliverableStatuses: ['a', 'b', 'c', 'd', 'e'], integratedStatuses: ['integrada', 'publicada', 'medida'], language: '', cards: typeof cards === 'function' ? cards() : cards, pendingDecisions: [], ...discOver }) };
     if (l === 'discovery-donot') return { donotHolds: [] };
     if (l === 'preflight-early') return { skipped: true };
+    if (/^preflight-recheck(-retry\d)?$/.test(l)) return recheckAnswer(prompt);
     if (l === 'preflight') return { ok: true, integrationWorktree: '/wt/_integracao', targetHead: FULL('abc1234'), clean: true, envFacts: 'x', baseline: gm('abc1234') };
     if (/:setup$/.test(l)) return { ok: true, worktree: `/wt/${E}`, baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 0, committedTasks: [], nativeSpec: false, nativePlan: false };
     if (/:spec$/.test(l)) return 'spec written';

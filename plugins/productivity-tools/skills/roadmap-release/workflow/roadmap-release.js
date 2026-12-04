@@ -1558,7 +1558,7 @@ const STR = { type: 'string' }, INT = { type: 'integer' }, BOOL = { type: 'boole
 const STRS = { type: 'array', items: STR }
 const S_GATE = { type: 'object', properties: { name: STR, ran: BOOL, exit: INT, total: INT, skipped: INT, failedNames: STRS, capture: STR }, required: ['name', 'ran', 'exit'] }
 const S_MEASURE = { type: 'object', properties: { headSha: STR, clean: BOOL, gates: { type: 'array', items: S_GATE }, log: STR, changedFiles: STRS }, required: ['headSha', 'clean', 'gates'] }
-const S_EARLY = { ...S_MEASURE, properties: { ...S_MEASURE.properties, skipped: BOOL, integrationWorktree: STR }, required: ['skipped'] }
+const S_EARLY = { ...S_MEASURE, properties: { ...S_MEASURE.properties, skipped: BOOL, integrationWorktree: STR, envFacts: STR }, required: ['skipped'] }
 const S_PRE = { type: 'object', properties: {
   ok: BOOL, errorKind: { type: 'string', enum: ['dirty', 'setup', 'target', 'other'] }, error: STR,
   integrationWorktree: STR, targetHead: STR, clean: BOOL, envFacts: STR, baseline: S_MEASURE, recorded: STR,
@@ -1708,12 +1708,13 @@ const rereadMeasure = async (defs, m, nonceOf, dir, task, label, ph) => {
   const last = capturedMeasure(defs, work, nonceOf)
   return { ...last, gateWhy: Object.fromEntries(Object.keys(last.gateWhy).map(n => [n, `${first.gateWhy[n]}; reread: ${after[n]}`])) }
 }
-const rereadPreflight = (m, dir) => rereadMeasure(GATES, m, i => gateNonce('preflight', i), dir, 'preflight-gates', 'preflight', 'Preflight')
+const rereadPreflight = (m, dir, run = 'preflight') => rereadMeasure(GATES, m, i => gateNonce(run, i), dir, `${run}-gates`, 'preflight', 'Preflight')
 const opInvalidBaseline = (m, expectedSha, wt) => op('preflight:baseline-invalid', null, `the baseline measure is invalid: ${measureProblems(m, expectedSha, GATES).join('; ')}`,
   `Check the integration worktree and the gate commands, then run again${wt ? ` (${wt}: checkout of ${PRE_TARGET}; if that is the integrationBranch, pass allowIntegrationBranch: true or remove it: git -C "${A.repo}" worktree remove "${wt}")` : ''}`, { ...A })
 const RR = `${pluginRootOf(A.trackerCli)}/scripts/run-record.mjs`
 const EARLY_ON = MODE === 'run' && !!PRE_TARGET && !!A.repo && !lowBudget()
-let EARLY = null  // the accepted early measure
+let EARLY = null, EARLY_ANSWERED = false, EARLY_WT, EARLY_ENV  // the accepted early measure, its worktree and envFacts
+const ENV_FACTS = 'envFacts (short, factual): available shells, presence and version of the tools the gates need, measured peculiarities (e.g. CRLF, scripts that require bash).'
 if (EARLY_ON) {
   const r = await agent(`EARLY BASELINE (once per run, before the discovery; run token ${RUN_TOKEN}). You HOLD every lock.
 Rules: fix nothing; git history is read-only (nothing is recorded, merged or pushed, and no branch is created, moved or switched; the only git write allowed is the worktree add of step 2); never perform an external effect; asking the user is FORBIDDEN (do not use AskUserQuestion); temporary files only in ${WT}/_tmp/preflight-early/; stop every process you started before returning.
@@ -1721,16 +1722,20 @@ When a step says skipped=true, return only that and do nothing else.
 1. If git -C "${A.repo}" rev-parse --verify --quiet ${shq('refs/heads/' + PRE_TARGET)} fails, or node "${RR}" baseline "${A.repo}" ${shq(PRE_TARGET)} ${GATES_KEY} prints JSON: skipped=true.
 2. Integration worktree: if git -C "${A.repo}" worktree list already shows ${PRE_TARGET}, that is its path; otherwise git -C "${A.repo}" worktree add "${WT}/_integracao" ${shq(PRE_TARGET)}. skipped=true if the path is not ${WT}/_integracao (the person's own checkout, authorized or not: touch nothing in it), if a command of this step fails, if a merge is in progress (git rev-parse -q --verify MERGE_HEAD succeeds there) or if git status --porcelain is not empty there (do not abort or clean anything). Never remove, move or recreate a worktree.
 3. In the integration worktree (the path of step 2), in this order: ${SETUP_CMDS.length ? `environment setup, in order: ${SETUP_CMDS.map(c => `"${c}"`).join('; ')}; if one fails, skipped=true. Then ` : ''}record clean (git status --porcelain empty) and headSha (the full output of git rev-parse HEAD, 40 hex); install${INSTALL ? ` (${INSTALL})` : ' (nothing to install)'}; measure every gate. ${measureTxt(GATES, i => gateNonce('preflight', i), '"<integration worktree>"', 'preflight-gates')}
-Return skipped=false, integrationWorktree, headSha, clean, gates.
+4. ${ENV_FACTS}
+Return skipped=false, integrationWorktree, headSha, clean, gates, envFacts.
 PROJECT:
 ${PROJECT}`,
     { agentType: STEP, label: 'preflight-early', phase: 'Preflight', schema: S_EARLY, model: 'sonnet', effort: 'medium' })
-  // Anything but a measure of the own worktree counts as not measured: the preflight measures as usual.
-  if (r && r.skipped === false && isOwnWorktree(r.integrationWorktree, WT)) {
-    const { skipped, integrationWorktree, ...measure } = r
-    EARLY = await rereadPreflight(measure, integrationWorktree)
+  EARLY_ANSWERED = !!r && r.skipped === false
+  // Anything but a measure of the own worktree with its envFacts counts as not measured: the preflight measures.
+  if (EARLY_ANSWERED && isOwnWorktree(r.integrationWorktree, WT) && typeof r.envFacts === 'string' && r.envFacts.trim()) {
+    const { skipped, integrationWorktree, envFacts, ...measure } = r
+    EARLY_WT = integrationWorktree
+    EARLY_ENV = envFacts
+    EARLY = await rereadPreflight(measure, EARLY_WT)
     if (!validMeasure(EARLY, null, GATES)) {
-      opInvalidBaseline(EARLY, null, integrationWorktree)
+      opInvalidBaseline(EARLY, null, EARLY_WT)
       return mkResult('needs-operator')
     }
   }
@@ -1901,24 +1906,43 @@ const foreignOk = authorized(FOREIGN_ITEM)
 const foreignRule = foreignOk
   ? `If that path is not ${WT}/_integracao it is the person's own checkout, and the operator AUTHORIZED ${FOREIGN_ITEM}: use it for the steps below.`
   : `If that path is not ${WT}/_integracao it is the person's own checkout and ${FOREIGN_ITEM} is NOT authorized: STOP here and touch nothing in it (no setup, no install, no beforeEvidence and no gates; do not abort a merge or clean anything). Do only step 5 and return ok=true with integrationWorktree = that path, targetHead and envFacts, without a baseline.`
-// Steps 3 and 4 are skipped in plan-only and after an early measure.
-const SKIP = EARLY ? '(skip: the gates were measured before the discovery)' : MODE === 'plan-only' ? '(skip)' : ''
-const pre = await agent(`${COMMON_BASE}
+const SKIP = MODE === 'plan-only' ? '(skip)' : ''  // steps 3 and 4
+// An accepted early measure is rechecked by script in place of the preflight; null: refused. Only a copy that does not check out is tried again.
+const recheck = async () => {
+  const root = pluginRootOf(A.trackerCli)
+  const argv = ['node', `${root}/skills/roadmap-release/scripts/preflight.mjs`, 'recheck', '--repo', REPO, '--worktree', EARLY_WT, '--branch', TARGET, '--expect', EARLY.headSha]
+  for (let t = 1; t <= 3; t++) {
+    const nonce = `${RUN_TAG}:recheck${t}`, m = t < 3 ? 'haiku' : 'sonnet'
+    const o = await agent(runPrompt(`node "${root}/scripts/capture.mjs" run --nonce ${nonce} --task preflight-recheck --cwd ${shq(EARLY_WT)} -- ${argv.map(shq).join(' ')}`),
+      { agentType: 'productivity-tools:script-runner', label: t === 1 ? 'preflight-recheck' : `preflight-recheck-retry${t}`, phase: 'Preflight', schema: S_RUN, model: m, effort: effortFor(m) })
+    if (!checkCapture(o && o.stdout, { nonce, cmdDigest: commandDigest({ argv }) }).ok) continue
+    try {
+      const v = JSON.parse(JSON.parse(o.stdout).tail)
+      if (v.tool === 'release-preflight' && v.command === 'recheck' && v.ok === true) return { ok: true, integrationWorktree: EARLY_WT, targetHead: v.targetHead, clean: true, envFacts: EARLY_ENV, baseline: EARLY }
+    } catch {}
+    break
+  }
+  return null
+}
+const checked = EARLY && await recheck()
+if (!checked) EARLY = null
+// After an early answer the preflight has nonces of its own: the line of the early measure never serves as its measure.
+const PF_RUN = EARLY_ANSWERED ? 'preflight-full' : 'preflight'
+const pre = checked || await agent(`${COMMON_BASE}
 
 PREFLIGHT (once per run). ${MODE === 'plan-only' ? 'plan-only mode: do only steps 1, 2 and 5.' : 'You HOLD every lock.'}
 1. If the branch ${TARGET} does not exist, create it from ${BASEBR}: git -C "${REPO}" branch ${TARGET} ${BASEBR}. git -C "${REPO}" config rerere.enabled true.
 2. Integration worktree: if git worktree list already shows ${TARGET}, use that path; otherwise git -C "${REPO}" worktree add "${WT}/_integracao" ${TARGET}. ${foreignRule} If a merge is in progress whose message (file of git rev-parse --git-path MERGE_MSG) starts with "merge: E", it is an interrupted previous run: run git merge --abort only in ${WT}/_integracao, never elsewhere. A merge from another origin counts as dirty. It must be clean; if not, do NOT clean it: ok=false, errorKind="dirty", list the files in error.
 3. ${SKIP || (SETUP_CMDS.length ? `Only if step 2 did not stop. Environment setup, in the integration worktree, in order: ${SETUP_CMDS.map(c => `"${c}"`).join('; ')}. If one fails, ok=false, errorKind="setup", with the output in error.` : 'No setup commands.')}
-4. ${SKIP || `Only if step 2 did not stop. BASELINE in the integration worktree. First run: node "${RR}" baseline "${REPO}" ${TARGET} ${GATES_KEY} ${order.map(id => `${PREFIX}${id}:${artifactPaths(disc.roadmapSlug, id).dir}`).join(' ')}. If it prints JSON, that is recorded: skip only the gate measurement. Always, BEFORE any command: clean (git status --porcelain empty) and headSha (the full output of git rev-parse HEAD, 40 hex). Install first in both cases${INSTALL ? ` (${INSTALL})` : ' (nothing to install)'}. Then, unless recorded, measure every gate. ${measureTxt(GATES, i => gateNonce('preflight', i), '"<integration worktree>"', 'preflight-gates')}`}
-5. envFacts (short, factual): available shells, presence and version of the tools the gates need, measured peculiarities (e.g. CRLF, scripts that require bash).
+4. ${SKIP || `Only if step 2 did not stop. BASELINE in the integration worktree. First run: node "${RR}" baseline "${REPO}" ${TARGET} ${GATES_KEY} ${order.map(id => `${PREFIX}${id}:${artifactPaths(disc.roadmapSlug, id).dir}`).join(' ')}. If it prints JSON, that is recorded: skip only the gate measurement. Always, BEFORE any command: clean (git status --porcelain empty) and headSha (the full output of git rev-parse HEAD, 40 hex). Install first in both cases${INSTALL ? ` (${INSTALL})` : ' (nothing to install)'}. Then, unless recorded, measure every gate. ${measureTxt(GATES, i => gateNonce(PF_RUN, i), '"<integration worktree>"', `${PF_RUN}-gates`)}`}
+5. ${ENV_FACTS}
 Return ok, errorKind, error, integrationWorktree, targetHead (git rev-parse HEAD of the integration worktree), clean, envFacts${SKIP ? '' : `, recorded (raw stdout of step 4's first command, verbatim, as a string; then no baseline) or baseline { headSha, clean, gates } (none when step 2 stopped)`}.`,
   { agentType: STEP, label: 'preflight', phase: 'Preflight', schema: S_PRE, model: 'sonnet', effort: 'medium' })
 const rawHead = pre && pre.targetHead
 if (pre) pre.targetHead = fullRef(pre.targetHead)
-// The early measure wins over whatever the preflight returns. Rejected record: no baseline (stop).
-if (pre && EARLY) pre.baseline = EARLY
-else if (pre && MODE === 'run' && pre.recorded) pre.baseline = recordedBaseline(pre.recorded, pre.targetHead, GATES_KEY, GATES)
-else if (pre && MODE === 'run' && pre.baseline) pre.baseline = await rereadPreflight(pre.baseline, pre.integrationWorktree)
+// A rejected record: no baseline (stop). The early measure of a recheck is read back already.
+if (pre && MODE === 'run' && pre.recorded) pre.baseline = recordedBaseline(pre.recorded, pre.targetHead, GATES_KEY, GATES)
+else if (pre && !EARLY && MODE === 'run' && pre.baseline) pre.baseline = await rereadPreflight(pre.baseline, pre.integrationWorktree, PF_RUN)
 const FOREIGN = !!pre && !!pre.integrationWorktree && !isOwnWorktree(pre.integrationWorktree, WT)
 // Unauthorized foreign checkout: no baseline.
 const foreignHold = FOREIGN && !foreignOk
