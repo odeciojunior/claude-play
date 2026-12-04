@@ -22,7 +22,7 @@ Estratégia v1.3 -- 2026-12-04
 | E113 | na-branch | `9ee299f4`, `e75f9634`, `74657891` | publicacao no E118 |
 | E114 | na-branch | `98432f11`, `9de5e6d5`, `d01dcf40` | na release/pos-2.10.4; aviso de entregas em andamento entra na nota da 2.11.0 (E118) |
 | E115 | na-branch | `9ee299f4`, `9818e2b9`, `28a56a75` | publicacao no E118 |
-| E116 | nao-iniciado | - | - |
+| E116 | spec | `e5692a94` | plano/1; execucao depois do E111 |
 | E117 | na-branch | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E118 | nao-iniciado | - | - |
 | E119 | nao-iniciado | - | - |

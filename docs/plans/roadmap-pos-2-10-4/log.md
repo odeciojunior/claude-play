@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E107 | AC1 medido pelo coletor: contexto do primeiro pedido 17092 tokens, acima de 16000 (vermelho); segue o ajuste do ruling R4, omitClaudeMd | `5569f413` |
+| 2026-12-04 | E116 | Spec aprovada pelo delegado com 1 ajuste aplicado (caso c do AC2) | `e5692a94` |
 | 2026-12-04 | E112 | Plano aprovado pelo revisor opus com 4 ajustes aplicados; execucao em worktree propria | `29d00c8c` |
 | 2026-12-04 | E115 | Integrado reduzido (DEC-033): revisao final opus sem bloqueio; residuo aceito, gate verde com outro runner na mesma captura conta so o vitest | `28a56a75` |
 | 2026-12-04 | E107 | Integrado; revisao final opus cobrindo as duas tarefas aprovou sem bloqueio (a revisao por tarefa do nivel Pesado foi feita na mesma chamada); AC1 pendente da proxima decisao delegada | `0a1fe607` |
