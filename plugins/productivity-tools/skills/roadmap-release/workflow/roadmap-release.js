@@ -1095,6 +1095,10 @@ function recordCmd(RR, wt, dir, E, stages, tip, payload, onCut) {
   if (onCut) onCut(full.length)
   return build(rest)
 }
+function staleRecordCmd(RR, wt, dir, E, payload) {
+  const build = why => `node "${RR}" stale "${wt}" ${dir} ${E} ${qJson({ ...payload, why })}`
+  return [build(payload.why), build('')].find(c => c.length <= CMD_CAP) || null
+}
 function recordedBaseline(s, head, gatesKey, defs) {
   const p = runKey(s)
   return !!head && !!p && p.targetHead === head && p.gatesKey === gatesKey && validMeasure(p.baseline, head, defs) ? p.baseline : null
@@ -1487,6 +1491,7 @@ const INSTALL = CFG.install || ''
 const SETUP_CMDS = asList(CFG.setup)
 const ACCEPT_RED = !!(A.acceptRedBaseline || CFG.acceptRedBaseline)
 const BEFORE_EVIDENCE = asList(CFG.beforeEvidence)
+const BEFORE_KEY = fnv1a(JSON.stringify(canon(BEFORE_EVIDENCE)))
 // docsStage: a string (instructions) or { instructions, measure (Node script printing {"ok":bool,"details":str}), paths (doc prefixes) }.
 const DOCS = typeof CFG.docsStage === 'string' ? { instructions: CFG.docsStage } : (CFG.docsStage || {})
 const DOCS_PATHS = Array.isArray(DOCS.paths) && DOCS.paths.length ? DOCS.paths : ['docs/']
@@ -2103,9 +2108,10 @@ Never write or quote a credential, token or key from the owner instruction in an
     if (!setupOk || (!stages && !out.reviews.length && !out.externalRun.length && !out.recordCuts.length && !(out.tasks || []).length)) return
     const cutsTxt = out.recordCuts.length ? ', plus a section "Textos cortados no registro": one entry per item of recordCuts (origin = source, where it went in, the full text), keeping the earlier entries' : ''
     const ranTxt = out.externalRun.length ? ', plus a section "External effects run": one line per entry of externalRun (item, title or command, status or exit, reviewed), keeping the earlier lines' : ''
+    const run = [stages && recAt(stages, tip, at), tag === 'failed' && out.staleCmd].filter(Boolean).join(' (ignore a failure), then, as a separate command: ')
     const w = await agent(`${Cs()}
 
-${stages ? `Run first: ${recAt(stages, tip, at)} (ignore a failure).\n\n` : ''}Write ${AP.reviews} on the branch ${br}, in the language of the roadmap, with the review log (if that file already exists, keep all it holds and add this run; never remove or rewrite an earlier record): per stage or task, the rounds (round number, reviewer model, tier of the fix that preceded it), the critical/important issues with category and description, the count of minor ones, unresolved items and accepted risks, plus concerns, gates and the human inputs (what, blq, workaround, blocking)${ranTxt}${cutsTxt}. Transcribe faithfully; do not summarize blocking issues. Data: ${JSON.stringify({ reviews: out.reviews, acceptedRisks: out.acceptedRisks, concerns: out.concerns, gates: out.gates, tasks: out.tasks, humanInputs: human, failure: out.error || null, ...(out.externalRun.length ? { externalRun: out.externalRun } : {}), ...(out.recordCuts.length ? { recordCuts: out.recordCuts } : {}) })}
+${run ? `Run first: ${run} (ignore a failure).\n\n` : ''}Write ${AP.reviews} on the branch ${br}, in the language of the roadmap, with the review log (if that file already exists, keep all it holds and add this run; never remove or rewrite an earlier record): per stage or task, the rounds (round number, reviewer model, tier of the fix that preceded it), the critical/important issues with category and description, the count of minor ones, unresolved items and accepted risks, plus concerns, gates and the human inputs (what, blq, workaround, blocking)${ranTxt}${cutsTxt}. Transcribe faithfully; do not summarize blocking issues. Data: ${JSON.stringify({ reviews: out.reviews, acceptedRisks: out.acceptedRisks, concerns: out.concerns, gates: out.gates, tasks: out.tasks, humanInputs: human, failure: out.error || null, ...(out.externalRun.length ? { externalRun: out.externalRun } : {}), ...(out.recordCuts.length ? { recordCuts: out.recordCuts } : {}) })}
 Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from ? ` Return head (git rev-parse HEAD) and files (git diff --name-only ${from}..HEAD).` : ''}`,
       { label: `${E}:review-log${tag ? '-' + tag : ''}`, phase: 'Plan', model: 'sonnet', effort: 'medium', ...(from && { schema: S_LOGHEAD }) })
     if (w == null) out.concerns.push(`review log${tag ? ' (' + tag + ')' : ''} not written: null agent`), op('docs', E, 'review log not written', `Write it on ${br}`, null)
@@ -2431,6 +2437,13 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     op('previous-version', E, `the branch ${br} already holds ${setup.taskCommits} task commit(s)${done} made by the previous version of the release and has no native spec at ${AP.spec}`,
       `Either finish ${E} on the previous version of the release, or discard the branch and the worktree (git -C "${REPO}" worktree remove --force "${wt}", then git -C "${REPO}" branch -D ${br}) and run again with deliverables:["${E}"] (the deliverable restarts from scratch with the native spec)`, { ...A, deliverables: [E] })
     return fail('conteudo', `the branch ${br} has ${setup.taskCommits} task commit(s) of the previous version and no native spec; the workflow writes no spec over committed work`)
+  }
+
+  // E123: key vouches for head, target and version; the mode, note, beforeEvidence and authorization are checked here.
+  const ST = K0?.recorded?.stale
+  if (K0?.staleStop && normSha(K0.staleStop.tip) === normSha(lastGood) && !noteE && MODE === 'run' && ST?.beforeKey === BEFORE_KEY && ST.rows.every(r => authorized(`${E}:${r.ac}`) || authorized(`${E}:${r.ac}@${ST.fp}`))) {
+    op('stale-evidence', E, K0.staleStop.what, K0.staleStop.doNow, { ...A, deliverables: [E] })
+    return fail('externo', 'stale evidence, see the action')
   }
 
   // ---------- Spec and plan: child workflow productivity-tools:release-specplan (release-specplan.js), the same agent calls in the journal of this run
@@ -2781,12 +2794,15 @@ ${rows.map(p => `${p.ac}: ${p.command}`).join('\n') || '(none)'}${rows.some(p =>
       out.externalRun.push({ item: `${E}:${p.ac}`, command: p.command, exit: x.exit })
     }
     annotateHuman()
+    const red = []  // the failed external rows that ran
     const problems = rows.flatMap((p, i) => {
       const x = matchEvidence(ev.results, p, i)
       if (!x) return [`criterion ${p.ac}: command not run`]
-      return x.exit === 0 ? [] : [`criterion ${p.ac}: "${p.command}" exited ${x.exit}: ${String(x.log || '').slice(0, 600)}`]
+      if (x.exit === 0) return []
+      if (p.external !== false) red.push({ ac: p.ac, command: p.command, exit: x.exit })
+      return [`criterion ${p.ac}: "${p.command}" exited ${x.exit}: ${String(x.log || '').slice(0, 600)}`]
     })
-    return { ok: !problems.length, summary: problems.join('\n') }
+    return { ok: !problems.length, summary: problems.join('\n'), stale: red.length > 0 && red.length === problems.length && { headSha: normSha(ev.headSha), rows: red } }
   }
 
   const removedFloor = async (g, tag, k) => {
@@ -2818,12 +2834,13 @@ ${rows.map(p => `${p.ac}: ${p.command}`).join('\n') || '(none)'}${rows.some(p =>
         out.concerns.push(`${tag}removed tests: ${rf.msg}`)
         g = { ...g, ok: true }
       } else if (g.ok && declared().length) out.concerns.push(`${tag}removedTests declared, not needed`)
-      let failText = `gates not green (${g.failures.join(', ')}): ${g.summary}`
+      let failText = `gates not green (${g.failures.join(', ')}): ${g.summary}`, stale
       if (g.ok) {
         out.brM = g.m
         const ev = await runEvidence(g.m.headSha)
         if (ev.ok) return { ok: true, head: g.m.headSha }
         if (ev.infra) return { ok: false, kind: 'infra', msg: ev.summary }
+        stale = ev.stale
         failText = `gates green, but the evidence failed:\n${ev.summary}`
       }
       if (k >= MAXFIX) return { ok: false, kind: 'conteudo', msg: `branch gates did not pass: ${failText}` }
@@ -2836,7 +2853,13 @@ Failing output: ${String(g.m.log || '').slice(0, 3000)}
 Root cause, a fix with a test when it is a defect, run the failed gate again and commit "${E} gates-fix: ...". A failure outside the baseline cannot be masked; if it comes from the environment, explain in concerns.${externalEvidenceNote()}${capOf(`${tag}gates${k + 1}`, `${E}-gates`)}`,
         { label: `${E}:${tag}gates-fix${k + 1}`, phase: 'Gates', model: 'sonnet', effort: 'medium' }))
       if (!fx) return { ok: false, kind: 'infra', msg: 'gates fix: null agent' }
-      if (fx.status === 'BLOCKED') return { ok: false, kind: 'conteudo', msg: `gates fix BLOCKED: ${fx.summary}` }
+      if (fx.status === 'BLOCKED') {
+        if (!tag && stale) {
+          out.staleCmd = staleRecordCmd(RR, wt, AP.dir, E, { ...stale, br, target: TARGET, targetTip: normSha(sync.targetTip), roadmapDir: RM, beforeKey: BEFORE_KEY, fp, why: String(fx.summary).slice(0, 600), trailer: TRAILER })
+          if (!out.staleCmd) out.concerns.push('run record: stale evidence left out, the command is above CMD_CAP; the next run reviews again')
+        }
+        return { ok: false, kind: 'conteudo', msg: `gates fix BLOCKED: ${fx.summary}` }
+      }
       if (fx.concerns) out.concerns.push(`${tag}gates-fix${k + 1}: ${fx.concerns}`)
       const rr = await agent(`${C()}
 

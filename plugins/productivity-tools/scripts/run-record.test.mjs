@@ -433,6 +433,258 @@ test('E86: baseline ignores a prep file that does not match and falls back to th
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 
+const KEY_FIELDS = ['recorded', 'spec', 'plan', 'tree', 'version', 'digest'];
+const head = (repo, ref = 'HEAD') => git(repo, 'rev-parse', ref);
+const keyOf = (repo) => JSON.parse(rr('key', repo, DIR));
+
+// repositorio com a branch alvo no commit base e a branch de trabalho feat
+function staleRepo() {
+  const repo = makeRepo();
+  git(repo, 'branch', 'alvo');
+  git(repo, 'checkout', '-q', '-b', 'feat');
+  commitFile(repo, 'code.txt', 'c\n');
+  return repo;
+}
+const staleOf = (repo, over = {}) => ({
+  headSha: head(repo), br: 'feat', target: 'alvo', targetTip: head(repo, 'alvo'), roadmapDir: 'docs/plans/roadmap-x/',
+  beforeKey: 'b1', fp: 'f1', rows: [{ ac: 'AC7', command: 'curl -f https://example.com/health', exit: 22 }],
+  why: 'the external service still serves the old build', trailer: TRAILER, ...over,
+});
+const recordStale = (repo, over) => rr('stale', repo, DIR, 'E9', payload(staleOf(repo, over)));
+
+// commit que escreve os arquivos dados, com o assunto dado
+function commitWith(repo, subject, files = {}) {
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(join(repo, dirname(rel)), { recursive: true });
+    writeFileSync(join(repo, rel), text);
+    git(repo, 'add', rel);
+  }
+  git(repo, 'commit', '-q', '--allow-empty', '-m', subject);
+}
+const onTarget = (repo, rel) => {
+  git(repo, 'checkout', '-q', 'alvo');
+  commitWith(repo, `edit ${rel}`, { [rel]: 'r\n' });
+  git(repo, 'checkout', '-q', 'feat');
+};
+const withRepo = (body) => {
+  const repo = staleRepo();
+  try { body(repo); } finally { rmSync(repo, { recursive: true, force: true }); }
+};
+
+test('E123 AC1 stale: records the failure, commits only run.json and key answers staleStop', () => withRepo((repo) => {
+  rr('approve', repo, DIR, 'E9', 'spec,plan', '-', payload({ trailer: TRAILER }));
+  const measured = head(repo);
+  const base = staleOf(repo);
+  const given = { ...base, before: ['deploy-it'], rows: [{ ...base.rows[0], log: 'local log excerpt', before: 'x' }] };
+  rr('stale', repo, DIR, 'E9', payload(given));
+  const run = readRun(repo);
+  const { trailer, ...stored } = base;
+  assert.deepEqual(run.stale, { ...stored, E: 'E9', version: VERSION });
+  assert.ok(run.spec && run.plan);
+  const text = readFileSync(join(repo, DIR, 'run.json'), 'utf8');
+  assert.ok(!text.includes('"log"') && !text.includes('"before"') && !text.includes('"trailer"'), text);
+  assert.match(git(repo, 'log', '-1', '--format=%B'), /^E9: run record \(stale\)\n/);
+  assert.ok(git(repo, 'log', '-1', '--format=%B').includes(trailer));
+  assert.equal(git(repo, 'show', '--name-only', '--format=', 'HEAD'), `${DIR}run.json`);
+  rr('approve', repo, DIR, 'E9', 'final', '-', payload({ trailer: TRAILER }));
+  assert.deepEqual(readRun(repo).stale, run.stale);
+  const k = keyOf(repo);
+  assert.deepEqual(Object.keys(k), [...KEY_FIELDS.slice(0, -1), 'staleStop', 'digest']);
+  assert.deepEqual(Object.keys(k.staleStop), ['tip', 'what', 'doNow']);
+  assert.equal(k.staleStop.tip, head(repo, 'alvo'));
+  commitWith(repo, 'E9: review log (failed)', { [`${DIR}reviews.md`]: 'log\n' });
+  const after = keyOf(repo);
+  assert.deepEqual(after.staleStop, k.staleStop);
+  const { digest, ...rest } = after;
+  assert.equal(digest, fnv1a(JSON.stringify(canon(rest))));
+  for (const part of ['AC7', base.rows[0].command, 'exit 22', measured]) assert.ok(after.staleStop.what.includes(part), part);
+  for (const part of [measured, base.why, 'beforeEvidence', 'E9: external state refreshed', 'feat', 'resumeWith']) {
+    assert.ok(after.staleStop.doNow.includes(part), part);
+  }
+  assert.ok(!after.staleStop.doNow.includes('deploy-it'));
+}));
+
+test('E123 AC2 commit novo: any commit that is not a record leaves staleStop out (C5)', () => {
+  const cases = {
+    'empty refresh commit': (repo) => commitWith(repo, 'E9: external state refreshed'),
+    'gates-fix commit': (repo) => commitWith(repo, 'E9 gates-fix: x', { 'fix.txt': 'f\n' }),
+    'record subject touching another file': (repo) => commitWith(repo, 'E9: review log (failed)', { 'other.txt': 'o\n' }),
+    'record subject renaming another file into reviews.md': (repo) => {
+      git(repo, 'mv', 'code.txt', `${DIR}reviews.md`);
+      git(repo, 'commit', '-q', '-m', 'E9: review log (failed)');
+    },
+  };
+  for (const [why, change] of Object.entries(cases)) {
+    withRepo((repo) => {
+      recordStale(repo);
+      assert.ok(keyOf(repo).staleStop, why);
+      change(repo);
+      assert.deepEqual(Object.keys(keyOf(repo)), KEY_FIELDS, why);
+    });
+  }
+  withRepo((repo) => {
+    const side = git(repo, 'commit-tree', `${head(repo)}^{tree}`, '-p', head(repo), '-m', 'side');
+    recordStale(repo, { headSha: side });
+    assert.deepEqual(Object.keys(keyOf(repo)), KEY_FIELDS, 'headSha is not an ancestor');
+  });
+});
+
+test('E123 AC2 merge: a merge titled like a record commit is a new commit', () => withRepo((repo) => {
+  recordStale(repo);
+  const subject = 'E9: review log (failed)';
+  const side = git(repo, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', subject);
+  writeFileSync(join(repo, 'code.txt'), 'changed in the merge\n');
+  git(repo, 'add', 'code.txt');
+  const merge = git(repo, 'commit-tree', git(repo, 'write-tree'), '-p', 'HEAD', '-p', side, '-m', subject);
+  git(repo, 'reset', '-q', '--hard', merge);
+  const k = keyOf(repo);
+  assert.ok(k.recorded.stale);
+  assert.deepEqual(Object.keys(k), KEY_FIELDS);
+}));
+
+test('E123 registro lido: a stored record with a bad shape or without E leaves staleStop out', () => {
+  const cases = {
+    'empty rows': { subject: 'E9: run record (stale)', spoil: (s) => { s.rows = []; } },
+    // sem E, so um assunto "undefined: ..." passaria pela conferencia dos commits
+    'no E': { subject: 'undefined: run record (stale)', spoil: (s) => { delete s.E; } },
+  };
+  for (const [why, { subject, spoil }] of Object.entries(cases)) {
+    withRepo((repo) => {
+      const measured = staleOf(repo);
+      const record = { schema: 'run/1', stale: { ...measured, E: 'E9', version: VERSION } };
+      spoil(record.stale);
+      commitWith(repo, subject, { [`${DIR}run.json`]: `${JSON.stringify(record)}\n` });
+      const k = keyOf(repo);
+      assert.ok(k.recorded.stale, why);
+      assert.deepEqual(Object.keys(k), KEY_FIELDS, why);
+    });
+  }
+});
+
+test('E123 sem motivo: doNow carries no empty parentheses when why is empty or absent', () => {
+  for (const why of ['', undefined]) {
+    withRepo((repo) => {
+      recordStale(repo, { why });
+      const { doNow } = keyOf(repo).staleStop;
+      assert.ok(!doNow.includes('()') && !doNow.includes('undefined'), doNow);
+      assert.ok(doNow.includes('the gates-fix came back blocked and nothing'), doNow);
+    });
+  }
+});
+
+test('E123 outro E: a record commit of another deliverable is a new commit', () => withRepo((repo) => {
+  recordStale(repo);
+  commitWith(repo, 'E8: review log (failed)', { [`${DIR}reviews.md`]: 'log\n' });
+  assert.deepEqual(Object.keys(keyOf(repo)), KEY_FIELDS);
+}));
+
+test('E123 C6 e C2: the target may only gain commits under the roadmap directory', () => {
+  withRepo((repo) => {
+    recordStale(repo);
+    onTarget(repo, 'docs/plans/roadmap-x/ROADMAP.md');
+    assert.equal(keyOf(repo).staleStop?.tip, head(repo, 'alvo'));
+  });
+  for (const rel of ['src.txt', 'docs/plans/roadmap-x-sibling/ROADMAP.md']) {
+    withRepo((repo) => {
+      recordStale(repo);
+      onTarget(repo, 'docs/plans/roadmap-x/ROADMAP.md');
+      onTarget(repo, rel);
+      assert.deepEqual(Object.keys(keyOf(repo)), KEY_FIELDS, rel);
+    });
+  }
+  // o mesmo diretorio sem a barra final no payload nao alcanca a pasta irma
+  withRepo((repo) => {
+    recordStale(repo, { roadmapDir: 'docs/plans/roadmap-x' });
+    onTarget(repo, 'docs/plans/roadmap-x-sibling/ROADMAP.md');
+    assert.deepEqual(Object.keys(keyOf(repo)), KEY_FIELDS);
+  });
+  // um arquivo movido de fora para dentro da pasta tambem mudou fora dela
+  withRepo((repo) => {
+    recordStale(repo);
+    onTarget(repo, 'docs/plans/roadmap-x/ROADMAP.md');
+    assert.ok(keyOf(repo).staleStop);
+    git(repo, 'checkout', '-q', 'alvo');
+    git(repo, 'mv', `${DIR}spec.md`, 'docs/plans/roadmap-x/spec.md');
+    git(repo, 'commit', '-q', '-m', 'move into the roadmap');
+    git(repo, 'checkout', '-q', 'feat');
+    assert.deepEqual(Object.keys(keyOf(repo)), KEY_FIELDS, 'rename into roadmapDir');
+  });
+  withRepo((repo) => {
+    const side = git(repo, 'commit-tree', `${head(repo, 'alvo')}^{tree}`, '-p', head(repo, 'alvo'), '-m', 'side');
+    recordStale(repo, { targetTip: side });
+    assert.deepEqual(Object.keys(keyOf(repo)), KEY_FIELDS, 'targetTip is not an ancestor');
+  });
+});
+
+test('E123 DEC-048: the run report committed on the target keeps staleStop', () => {
+  for (const rel of ['docs/reports/2026-12-04-E9-run.md', 'docs/reports/2026-12-04-E8-E9-run.md']) {
+    withRepo((repo) => {
+      recordStale(repo);
+      onTarget(repo, 'docs/plans/roadmap-x/ROADMAP.md');
+      onTarget(repo, rel);
+      assert.equal(keyOf(repo).staleStop?.tip, head(repo, 'alvo'), rel);
+    });
+  }
+});
+
+test('E123 DEC-048: only the exact run report path is accepted outside the roadmap directory', () => {
+  const refused = [
+    'docs/other/2026-12-04-E9-run.md',
+    'docs/reports/sub/2026-12-04-E9-run.md',
+    'docs/reports/2026-12-04-E9/old-run.md',
+    'docs/reports/2026-12-04-E9-review.md',
+    'docs/reports/2026-12-04-E9-run.md.bak',
+    'x/docs/reports/2026-12-04-E9-run.md',
+    'docs/reports/notes.md',
+  ];
+  for (const rel of refused) {
+    withRepo((repo) => {
+      recordStale(repo);
+      onTarget(repo, 'docs/plans/roadmap-x/ROADMAP.md');
+      assert.ok(keyOf(repo).staleStop, rel);
+      onTarget(repo, rel);
+      assert.deepEqual(Object.keys(keyOf(repo)), KEY_FIELDS, rel);
+    });
+  }
+});
+
+test('E123 versão: a record made by another plugin version leaves staleStop out', () => withRepo((repo) => {
+  recordStale(repo);
+  const run = readRun(repo);
+  run.stale.version = '0.0.1';
+  commitWith(repo, 'E9: run record (stale)', { [`${DIR}run.json`]: `${JSON.stringify(run)}\n` });
+  const k = keyOf(repo);
+  assert.equal(k.recorded.stale.version, '0.0.1');
+  assert.deepEqual(Object.keys(k), KEY_FIELDS);
+}));
+
+test('E123 sem registro e inválido: key keeps its fields and a bad payload exits 2 without a commit', () => withRepo((repo) => {
+  assert.deepEqual(Object.keys(keyOf(repo)), KEY_FIELDS);
+  rr('approve', repo, DIR, 'E9', 'spec', '-', payload({ trailer: TRAILER }));
+  assert.deepEqual(Object.keys(keyOf(repo)), KEY_FIELDS);
+  const good = staleOf(repo);
+  const row = good.rows[0];
+  const bad = [
+    'not json', payload(null),
+    ...['headSha', 'targetTip'].flatMap((f) => [undefined, '', good[f].slice(0, 12), 'HEAD', good[f].toUpperCase(), 7, [good[f]]].map((v) => payload({ ...good, [f]: v }))),
+    ...['br', 'target', 'roadmapDir', 'beforeKey', 'fp'].flatMap((f) => [undefined, '', 7].map((v) => payload({ ...good, [f]: v }))),
+    ...[undefined, [], 'rows', {}, [null], [row, { command: 'c' }], [{ ac: 'AC1' }], [{ ...row, ac: 7 }], [{ ...row, command: '' }]]
+      .map((rows) => payload({ ...good, rows })),
+  ];
+  const file = join(repo, DIR, 'run.json');
+  const before = [head(repo), readFileSync(file, 'utf8'), git(repo, 'status', '--porcelain')];
+  for (const p of bad) {
+    const r = run('stale', repo, DIR, 'E9', p);
+    assert.equal(r.status, 2, `${decodeURIComponent(p)}: ${r.stderr}`);
+    assert.deepEqual([head(repo), readFileSync(file, 'utf8'), git(repo, 'status', '--porcelain')], before, p);
+  }
+  assert.equal(run('stale', repo, DIR, 'E9').status, 2);
+  const long = run('stale', repo, DIR, 'E9', payload({ ...good, headSha: 'a'.repeat(64), targetTip: 'b'.repeat(64) }));
+  assert.equal(long.status, 0, long.stderr);
+  assert.equal(readRun(repo).stale.headSha, 'a'.repeat(64));
+  assert.deepEqual(Object.keys(keyOf(repo)), KEY_FIELDS);
+}));
+
 test('run-record ignores a hand-committed run.json (key and baseline)', () => {
   const repo = makeRepo();
   try {
