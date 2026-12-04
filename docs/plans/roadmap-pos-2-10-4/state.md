@@ -17,7 +17,7 @@ Estratégia v1.0 -- 2026-12-04
 | E107 | nao-iniciado | - | - |
 | E108 | na-branch | `98432f11`, `9de5e6d5`, `5a77a9b7` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E109 | spec | `71fde01f` | plano/1 e revisão; integra depois do E108 |
-| E110 | executando | `98432f11`, `9de5e6d5` | implementar, revisar e integrar na ordem E108, E114, E110, E109 |
+| E110 | na-branch | `98432f11`, `9de5e6d5`, `ef79c784` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E111 | nao-iniciado | - | - |
 | E112 | nao-iniciado | - | - |
 | E113 | nao-iniciado | - | - |
@@ -54,6 +54,7 @@ Estratégia v1.0 -- 2026-12-04
 - (executor) Não rodar G8 no Windows com testes do WSL em paralelo: rede espelhada divide a porta 48731 do sandbox
 - (executor) Teste instável: tools/gate/linux-run.test.mjs, /999/ casa com tempo de execução; corrigir em card próprio
 - (executor) Restos de texto para card futuro: comentário '--page stays for the agy bridge' em flow.test.mjs e fallback ask_question em spec-writer e plan-writer
+- (executor) implementer.md diz 'full suite once' sem nomear o comando nem a trava; neste repositório a suíte inclui testes que usam a porta fixa do sandbox
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
