@@ -74,9 +74,7 @@ test('a big discovery is read slice by slice, each answer within the copy limit,
 test('a tampered envelope repeats only its own slice', async () => {
   const x = await drive({ over: (l, k, res) => (l === 'discovery-slice2' ? tamper(res) : undefined) });
   assert.equal(x.r.status, 'done');
-  const want = sliceLabels(SLICES);
-  want.splice(3, 0, 'discovery-slice2-retry2');
-  assert.deepEqual(x.labels, want);
+  assert.deepEqual(x.labels, [...sliceLabels(SLICES), 'discovery-slice2-retry2']); // slices 1..n-1 go out together (E120): the repeat comes after every first try
   assert.equal(x.calls.find((c) => c.label === 'discovery-slice2-retry2').opts.model, 'haiku');
 });
 
@@ -88,6 +86,7 @@ test('a slice that never matches its digest is tried 5 times (haiku twice, then 
   assert.deepEqual(s1.map((c) => c.label), ['discovery-slice1', 'discovery-slice1-retry2', 'discovery-slice1-retry3', 'discovery-slice1-retry4', 'discovery-slice1-retry5']);
   assert.deepEqual(s1.map((c) => c.opts.model), ['haiku', 'haiku', 'sonnet', 'sonnet', 'sonnet']);
   assert.deepEqual(x.labels.slice(0, 2), ['discovery', 'discovery-slice1']);
+  for (const l of sliceLabels(SLICES).filter((s) => s !== 'discovery-slice1')) assert.equal(x.labels.filter((c) => c === l || c.startsWith(`${l}-retry`)).length, 1, l);
 });
 
 test('C2: slices of different reads are refused, the read is dropped and restarted once', async () => {

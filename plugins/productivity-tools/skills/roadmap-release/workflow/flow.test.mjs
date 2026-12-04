@@ -7575,3 +7575,41 @@ test('E120 T2: o executor simulado conta latencias em serie', async () => {
   const plain = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   assert.ok(!('ticks' in plain), 'without the option nothing changes');
 });
+
+// ---- E120 T3: slice 0 alone gives the count, slices 1..n-1 go out together (parent and child)
+const e120Ticks = (x, re) => new Set(x.ticks.filter((t) => re.test(t.label)).map((t) => t.tick)).size;
+
+test('E120 T3 AC1: cada leitura fatiada leva no maximo 2 latencias em serie', async () => {
+  const x = await exec({ ...e120Arrange(), latency: true });
+  assert.equal(x.r.results[0].merged, true);
+  for (const [re, least] of E120_READS) {
+    assert.ok(x.ticks.filter((t) => re.test(t.label)).length >= least, `${re}: the read takes several slices`);
+    const ticks = e120Ticks(x, re);
+    assert.ok(ticks <= 2, `${re}: ${ticks} latencies in series`);
+  }
+});
+
+test('E120 T3 C3: de duas fatias que nunca conferem vale o motivo da menor, e cada fatia termina a propria regra', async () => {
+  const x = await exec({ cards: BIG(20), deliverables: ['E1'], over: (l) => (/^discovery-slice[13](-retry\d)?$/.test(l) ? { exit: 0, stdout: 'not json' } : undefined) });
+  assert.equal(x.r.status, 'error');
+  assert.match(x.r.error, /^discovery failed: slice 1: /);
+  const first = E120_HAPPY.map(([l]) => l).filter((l) => /^discovery/.test(l));
+  const want = first.flatMap((l) => (/slice[13]$/.test(l) ? [l, ...[2, 3, 4, 5].map((t) => `${l}-retry${t}`)] : [l]));
+  assert.deepEqual([...x.labels].sort(), want.sort());
+});
+
+test('E120 T3 C4: uma releitura com fatias de leituras diferentes recomeca uma vez, em ate 4 latencias', async () => {
+  const a = e120Arrange();
+  const mix = (l, p) => (l === 'E1:status-d-read-slice1' ? { exit: 0, stdout: readStdout(p, { ...E120_READ(), head: 'abc1235' }) } : a.over(l, p));
+  const x = await exec({ ...a, over: mix, latency: true });
+  assert.ok(x.labels.includes('E1:status-d-read-redo') && x.labels.includes('E1:status-d-read-redo-slice1'), 'the read starts again once');
+  assert.equal(x.r.results[0].merged, true);
+  const ticks = e120Ticks(x, /^E1:status-d-read/);
+  assert.ok(ticks <= 4, `${ticks} latencies in series`);
+});
+
+test('E120 T3 C5: uma tarefa do parallel que lanca erro conta como fatia sem resposta', async () => {
+  const lost = (l) => { if (l === 'discovery-slice2') throw new Error('the call was lost'); return undefined; };
+  const x = await exec({ cards: BIG(20), deliverables: ['E1'], over: lost }).catch((e) => ({ r: { status: 'rejected', error: String(e) } }));
+  assert.equal(x.r.error, 'discovery failed: slice 2: no answer');
+});
