@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E114 | E114 merged into release/pos-2.10.4; pre-merge ok, G2-G7 verdes (G7 3213/3205/0/8), reuse true; revisão passou sem achado bloqueante | `d01dcf40` |
 | 2026-12-04 | E108 | Revisão achou F1 (--against ok sem nada lido) e F2-F4; delegado opus mandou aplicar os quatro, com desvio R9 (diferença relativa \|a-b\|/\|b\|) | `ae110f58` |
 | 2026-12-04 | E108 | E108 merged into release/pos-2.10.4; pre-merge ok, G2-G7 verdes (G7 3204/3196/0/8), reuse true. Critério 2 sobre a execução 2.8.0 guardada: maxRelDiff 0, ok true | `5a77a9b7` |
 | 2026-12-04 | E110 | Plano do E110 aprovado com ajustes aplicados; E108, E110 e E114 em execução em worktrees próprias | `9de5e6d5` |

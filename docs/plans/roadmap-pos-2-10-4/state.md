@@ -21,7 +21,7 @@ Estratégia v1.0 -- 2026-12-04
 | E111 | nao-iniciado | - | - |
 | E112 | nao-iniciado | - | - |
 | E113 | nao-iniciado | - | - |
-| E114 | executando | `98432f11`, `9de5e6d5` | implementar, revisar e integrar na ordem E108, E114, E110, E109 |
+| E114 | na-branch | `98432f11`, `9de5e6d5`, `d01dcf40` | na release/pos-2.10.4; aviso de entregas em andamento entra na nota da 2.11.0 (E118) |
 | E115 | nao-iniciado | - | - |
 | E116 | nao-iniciado | - | - |
 | E117 | na-branch | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
