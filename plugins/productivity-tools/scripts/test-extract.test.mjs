@@ -1010,3 +1010,20 @@ for (const [format, p, block] of [['node-spec', 'ℹ', SPEC_BLOCK_2], ['node-tap
     }
   });
 }
+
+// E115: o node --test nao muda com a leitura dos nomes do vitest, mesmo com texto com cara de vitest na saida.
+test('E115 AC2: extrato do node --test fixo, com texto de vitest na mensagem de erro', () => {
+  const fixed = { format: 'node-spec', exit: 1, total: 3, pass: 1, fail: 2, skipped: 0, failedNames: ['falha dois', 'falha um'] };
+  for (const text of [SPEC_PLAIN, SPEC_SGR]) assert.deepEqual(extractTests(text, 1), fixed);
+  const message = ['c', '⎯⎯ Failed Tests 1 ⎯⎯', ' FAIL  x > y'].join('\n');
+  const source = SUITE.replace("assert.fail('c')", () => `assert.fail(${JSON.stringify(message)})`);
+  assert.notEqual(source, SUITE);
+  for (const [reporter, format] of [['tap', 'node-tap'], ['spec', 'node-spec']]) {
+    const { text, exit } = run(reporter, source);
+    assert.match(stripAnsi(text), /FAIL  x > y/, reporter);
+    assert.deepEqual(extractTests(text, exit), {
+      format, exit: 1, total: 63, pass: 60, fail: 3, skipped: 0,
+      failedNames: ['FAIL_A', 'FAIL_B', 'FAIL_C'],
+    }, reporter);
+  }
+});
