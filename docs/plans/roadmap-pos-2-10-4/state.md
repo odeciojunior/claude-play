@@ -10,7 +10,7 @@ Estratégia v1.0 -- 2026-12-04
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E103 | nao-iniciado | - | - |
+| E103 | spec | `docs/plans/pos-2-10-4-E103/spec.md` | plano e implementação em modo Agent |
 | E104 | nao-iniciado | - | - |
 | E105 | nao-iniciado | - | - |
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
@@ -24,7 +24,7 @@ Estratégia v1.0 -- 2026-12-04
 | E114 | nao-iniciado | - | - |
 | E115 | nao-iniciado | - | - |
 | E116 | nao-iniciado | - | - |
-| E117 | nao-iniciado | - | - |
+| E117 | spec | `docs/plans/pos-2-10-4-E117/spec.md` | plano e implementação em modo Agent |
 | E118 | nao-iniciado | - | - |
 | E119 | nao-iniciado | - | - |
 | E120 | nao-iniciado | - | - |
