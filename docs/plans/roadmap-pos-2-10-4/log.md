@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E108 | Specs E108, E110 e E114 aprovadas pelo delegado opus com ajustes aplicados; spec-tool 0 erros. Os três rodam em paralelo; integração E108, E114, E110, E109 | `98432f11` |
 | 2026-12-04 | E104 | E104 tarefas 7 e 8: superpowers 7.0.0 bb92a777 na configuração descartável; roteiro sem custo 15/15 verde (tools 677/675/0/2); lote pago iniciado sob a DEC-031 | `cea1ff05` |
 | 2026-12-04 | E104 | E104 Parte 1 (tarefas 1-6, tools/measure) merged into release/pos-2.10.4; pre-merge ok, G2-G7 verdes (G7 3175/3167/0/8), reuse true; revisão achou F1 e F2 (bloqueantes), F3, F5, F6 e F7, todos corrigidos. Faltam as tarefas 7-9 (superpowers fixo, roteiro sem custo, lote pago) | `6a9ff9da` |
 | 2026-12-04 | E117 | E117 merged into release/pos-2.10.4; pre-merge ok, G2-G7 verdes (G7 3150/3142/0/8), reuse true; smoke AC1 exit 0; revisão da tarefa passou com um achado menor (comando de versão que falha escrevendo em stdout não vira erro) | `de695580` |
