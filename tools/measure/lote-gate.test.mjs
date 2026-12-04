@@ -298,6 +298,31 @@ test('an incomplete folder with an unpriced transcript has an unknown cost', (t)
   assert.match(r.reason, /desconhecido/);
 });
 
+test('uma subpasta sem o prefixo parada-retomada- com aggregate.json é parar e é nomeada sem caminho', (t) => {
+  const l = lot(t);
+  mkdirSync(join(l.out, 'sem-agregado'));
+  assert.equal(l.run().verdict, 'pode-seguir');
+  const stray = join(l.out, 'completo-20261126-120000');
+  mkdirSync(stray);
+  writeFileSync(join(stray, 'aggregate.json'), '{}');
+  const r = l.run();
+  assert.equal(r.verdict, 'parar');
+  assert.equal(r.nextMaxBudgetUsd, null);
+  assert.match(r.reason, /completo-20261126-120000/);
+  assert.ok(!r.reason.includes('sem-agregado') && !r.reason.includes('lote-gate-'));
+  assert.deepEqual(r.executions, []);
+});
+
+test('pasta incompleta sem private/transcripts/ tem custo desconhecido e é parar', (t) => {
+  const l = lot(t);
+  const name = 'parada-retomada-20261126-110000';
+  mkdirSync(join(l.out, name));
+  const r = l.run();
+  assert.deepEqual(r.executions, [{ folder: name, class: 'incompleta', status: null, costUsd: null }]);
+  assert.equal(r.verdict, 'parar');
+  assert.match(r.reason, /desconhecido \(sem pasta de transcrições\)/);
+});
+
 test('an unreadable aggregate.json is incompleta', (t) => {
   const l = lot(t);
   const run = valid(l.out);

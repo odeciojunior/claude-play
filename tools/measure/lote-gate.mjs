@@ -111,9 +111,10 @@ export function costOfTranscripts(dir, { prices = loadPrices(join(here, 'prices.
 
 // Incomplete folder: the attempt number is unknown, so every private/transcripts/<k>/ that exists is summed.
 function costOfAllSubfolders(transcripts, prices) {
+  if (!existsSync(transcripts)) return { usd: null, why: 'sem pasta de transcrições' };
   let total = 0;
   let why = null;
-  for (const name of existsSync(transcripts) ? subfolders(transcripts) : []) {
+  for (const name of subfolders(transcripts)) {
     const c = costOfTranscripts(join(transcripts, name), { prices });
     if (c.usd === null) why ??= c.why;
     else total += micro(c.usd);
@@ -280,7 +281,12 @@ export function gate({ out, commit, autorizacao, entregavel, decisions }) {
   let prices;
   try {
     prices = loadPrices(join(here, 'prices.json'));
-    folders = subfolders(out).filter((n) => n.startsWith(FOLDER_PREFIX)).sort();
+    const all = subfolders(out).sort();
+    folders = all.filter((n) => n.startsWith(FOLDER_PREFIX));
+    // a run outside the prefix would spend without entering the total
+    for (const name of all.filter((n) => !n.startsWith(FOLDER_PREFIX) && existsSync(join(out, n, 'aggregate.json')))) {
+      stops.push(`${name}: subpasta sem o prefixo ${FOLDER_PREFIX} com aggregate.json`);
+    }
   } catch (e) {
     stops.push(`pasta do lote ou tabela de preços ilegível (${codeOf(e)})`);
   }
