@@ -11,7 +11,7 @@ import { commitTrailerOf } from '../scripts/preflight.mjs';
 import { canon, fnv1a, sliceEnvelopes, MAX_COPY_BYTES, utf8Length, commandDigest } from '../../../lib/plan-digest.mjs';
 import { truthDivergences, buildRead } from '../scripts/verify-run.mjs';
 import { gitBash } from '../../../scripts/git-bash.mjs';
-import { SRC, run, B1, B2, SB, GATES, gm, FULL, card, makeJournal, PURE_X, TOOL_PATH, specEmitOf, OLD_DEFAULT_PLAN, scoreFor, planLoadOf, np, specLoadOk, ruling, specWith, seenDecisions, SHQ_VALUE, SHQ_SKIP, shqValue, ratifiedDecisions, cliJson, verifyArg, promptCommands, plain, signedOut, groupStdout, checkStdout, reportOf, sliceStdout, readOf, readStdout, makeRecordMock, discStdout, nonceOf, discSlices, isDisc, CAP_LINE, unshq, captureLine, withCapture, LINE_CMD, recheckAnswer, exec, planEmitOf } from './fixtures/flow-exec.mjs';
+import { SRC, run, B1, B2, SB, GATES, gm, FULL, card, makeJournal, PURE_X, TOOL_PATH, specEmitOf, OLD_DEFAULT_PLAN, scoreFor, planLoadOf, np, specLoadOk, ruling, specWith, seenDecisions, SHQ_VALUE, SHQ_SKIP, shqValue, ratifiedDecisions, cliJson, verifyArg, promptCommands, plain, signedOut, groupStdout, checkStdout, reportOf, sliceStdout, readOf, readStdout, makeRecordMock, discStdout, nonceOf, discSlices, isDisc, CAP_LINE, unshq, captureLine, withCapture, LINE_CMD, recheckAnswer, loadAnswer, exec, planEmitOf } from './fixtures/flow-exec.mjs';
 
 // E41 B2 T2: the measure prompts hand the agent one capture line per gate, with a safe nonce and the command quoted for the shell.
 test('E41 B2 T2: a gate with a space in the name and a single quote in the command gets a capture line with a safe nonce and a shq command', async () => {
@@ -4729,6 +4729,29 @@ test('a spec load with output that is not the spec/1 envelope is retried, and a 
   assert.ok(labels.includes('E1:plan'));
 });
 
+// E125: the shape check of the load refuses a signed capture line whose tail is not the load of the tool asked.
+const refusedSpecLoad = async (answer) => {
+  const over = (l, p) => (l === 'E1:spec-load1' ? answer(p) : undefined);
+  const { r, labels } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+  assert.ok(labels.includes('E1:spec-load2'), labels.join(' '));
+  assert.ok(labels.indexOf('E1:spec-load2') < labels.indexOf('E1:spec-commit'), labels.join(' '));
+  assert.equal(r.results[0].merged, true);
+};
+const goodSpecLoad = () => specLoadOk('E1', { acceptance: [{ id: 'AC1', text: 'works' }] });
+
+test('E125: a spec load answered with the load of another tool is refused and loaded again', async () => {
+  await refusedSpecLoad((p) => loadAnswer(p, 'E1:plan-load1', goodSpecLoad()));
+});
+
+test('E125: a spec load without porcelain in its output is refused and loaded again', async () => {
+  await refusedSpecLoad((p) => {
+    const { digest, ...line } = JSON.parse(loadAnswer(p, 'E1:spec-load1', goodSpecLoad()).stdout);
+    const { porcelain, ...load } = JSON.parse(line.tail);
+    const tail = JSON.stringify(load);
+    return { exit: 0, stdout: signedOut({ ...line, tail, bytes: Buffer.byteLength(tail), sha256: createHash('sha256').update(tail, 'utf8').digest('hex') }) };
+  });
+});
+
 test('a failed spec check is a critical issue of the review, fixed by the corrector, and the load runs again', async () => {
   let n = 0;
   const bad = (l) => (/:spec-load\d$/.test(l) && n++ === 0 ? { checkExit: 1, checkStdout: '{"errors":[{"code":"schema"}]}', emitExit: 1, emitStdout: '' } : undefined);
@@ -5642,6 +5665,7 @@ test('E37 T5 (b): the blob of the load equal to the record skips the spec review
   // E125: the blob is measured by the load of the tool itself, in the worktree.
   const load = x.calls.find((c) => c.label === 'E1:spec-load1');
   assert.ok(load && ['spec-tool.mjs', ' load ', '--worktree'].every((s) => load.prompt.includes(s)), load && load.prompt);
+  assert.match(load.prompt, /spec-tool\.mjs load \S*\/docs\/plans\/x-E1\/spec\.md .*--worktree /);
   // a blob that is not a hash is no blob: the review runs
   const junk = await exec({ cards: [card('E1')], deliverables: ['E1'], args: noteArgs, over: both(sameHeadCommit, specBlobIs('fatal: bad revision'), recordedSetup(RUN_REC)) });
   assert.ok(junk.labels.includes('E1:spec-review1'), junk.labels.join(' '));
@@ -7419,7 +7443,7 @@ test('E102 AC1: a recorded baseline of the same commit and gates is used instead
   assert.ok(setup.includes('unit: '), setup.slice(0, 200));
   const pre = callOf(x.calls, 'preflight').prompt;
   assert.ok(pre.includes('run-record.mjs" baseline'));
-  assert.ok(!pre.includes('(skip: the gates were measured before the discovery)'));
+  assert.ok(!x.labels.includes('preflight-recheck'));
 });
 
 test('E102 AC1: the prep the workflow writes is accepted back by the preflight', async () => {
@@ -7459,7 +7483,7 @@ test('E129 AC1: the stop writes the prep the early measure of the resume reads',
   assert.ok(early.includes(query), early);
   const pre = callOf(x.calls, 'preflight').prompt;
   assert.ok(pre.includes('run-record.mjs" baseline'));
-  assert.ok(!pre.includes('(skip: the gates were measured before the discovery)'));
+  assert.ok(!x.labels.includes('preflight-recheck'));
   assert.deepEqual(x.labels.slice(0, 3), ['preflight-early', 'discovery', 'preflight']);
   assert.deepEqual(x.labels.filter((l) => l.startsWith('preflight:reread-g')), []);
   assert.deepEqual(preflightActions(x.r), []);
@@ -7529,7 +7553,7 @@ test('E129 AC2: a prep of the stop that does not fit leaves the resume measuring
   const ok = await resumeOver(prep, 'abc1234');
   assert.ok(ok.early.includes(query), ok.early);
   assert.deepEqual(ok.answers, [{ skipped: true }]);
-  assert.ok(!ok.pre.includes('(skip: the gates were measured before the discovery)'));
+  assert.equal(callOf(ok.x.calls, 'preflight-recheck'), undefined);
   assert.ok(ok.pre.includes('run-record.mjs" baseline'));
 });
 

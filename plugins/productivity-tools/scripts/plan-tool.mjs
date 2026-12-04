@@ -2,6 +2,7 @@
 // plan-tool: valida um plano com bloco de dados `json data` no esquema plan/1 contra o spec.
 // Uso: node plan-tool.mjs check <plan.md> [--spec <spec.md> | --no-spec] [--json] (ver USAGE)
 // Saida: 0 sem erro, 1 com erro, 2 uso invalido ou arquivo ilegivel.
+// load sai 0 sempre que mediu (os codigos de check e emit vao no JSON) e 2 so em erro de uso.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
