@@ -404,6 +404,7 @@ export function runSandboxSuite(dir, { spawn = spawnSync } = {}) {
 export async function makeScenario(dir, variant, { fromRun, suite, presentFn, coordinatorFixture = 'native', targetBranch } = {}) {
   if (!VARIANTS.includes(variant)) throw new Error(`unknown variant: ${variant}`);
   if (!['native', 'legacy'].includes(coordinatorFixture)) throw new Error(`coordinatorFixture must be native or legacy: ${coordinatorFixture}`);
+  if (targetBranch === '') throw new Error('targetBranch needs a branch name (got an empty value)');
   if (targetBranch !== undefined && variant !== 'parada-retomada') throw new Error(`targetBranch only applies to parada-retomada (got "${variant}")`);
   if (/semeado|nativo/.test(variant) && !artifactOf(variant)) throw new Error(`variant not implemented yet: ${variant}`);
   const sandbox = makeSandbox(dir);

@@ -259,6 +259,34 @@ test('válida com extraSessions soma o maior entre costUsd e o custo das transcr
   }
 });
 
+const SHORT_COPY = /transcrições: 1 \.jsonl, menos que 2 \(sessões listadas e extraSessions\)/;
+const invalidRun = (out, extra) => writeRun(out, { ...extra, attempt: { status: 'invalid', reason: 'sem-agentes', integrated: undefined, ...extra.attempt } });
+
+test('extraSessions sem a transcrição copiada é parar em execução válida, inválida e negada', (t) => {
+  for (const [kind, make] of [['valid', (out, extra) => valid(out, 1, extra)], ['invalid', invalidRun], ['denied', (out, extra) => denied(out, 0.5, extra)]]) {
+    const short = lot(t);
+    const run = make(short.out, { attempt: { extraSessions: 1 }, sessions: [{ id: 'sid-fab-a' }], listed: ['sid-fab-a'] });
+    const r = short.run();
+    assert.equal(r.verdict, 'parar', kind);
+    assert.equal(r.nextMaxBudgetUsd, null, kind);
+    assert.match(r.reason, SHORT_COPY, kind);
+    assert.ok(!r.reason.includes('sid-fab') && !r.reason.includes(short.base) && !r.reason.includes(run.dir), kind);
+    const full = lot(t);
+    make(full.out, { attempt: { extraSessions: 1 }, sessions: [{ id: 'sid-fab-a' }, { id: 'sid-fab-b' }], listed: ['sid-fab-a'] });
+    assert.equal(full.run().verdict, 'pode-seguir', `${kind}: ${full.run().reason}`);
+  }
+});
+
+test('extraSessions que não é contagem é parar', (t) => {
+  for (const extraSessions of ['1', -1, 0.5]) {
+    const l = lot(t);
+    valid(l.out, 1, { attempt: { extraSessions } });
+    const r = l.run();
+    assert.equal(r.verdict, 'parar', String(extraSessions));
+    assert.match(r.reason, /extraSessions/);
+  }
+});
+
 // ---- SHA256SUMS and incomplete folders ----
 
 const breaks = {

@@ -1003,6 +1003,27 @@ test('defaultExec: claude sem configDir é recusado sem lançar processo', async
   await assert.rejects(defaultExec('claude', ['--version'], {}), /configDir/);
 });
 
+// A fake claude is the only program on PATH: it prints the environment it received. POSIX only (shebang script).
+test('defaultExec: o ambiente que chega ao processo claude não herda CLAUDE* nem ANTHROPIC*', { skip: process.platform === 'win32' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fake-claude-'));
+  const saved = { ...process.env };
+  const own = (env) => Object.fromEntries(Object.entries(env).filter(([key]) => /^(claude|anthropic)/i.test(key)));
+  try {
+    writeFileSync(join(dir, 'claude'), `#!${process.execPath}\nprocess.stdout.write(JSON.stringify(process.env));\n`, { mode: 0o755 });
+    // the real variables of this session leave first, so that only fabricated values can show in a failure
+    for (const key of Object.keys(own(process.env))) delete process.env[key];
+    Object.assign(process.env, inheritedEnv(), { PATH: dir });
+    const configDir = join(dir, 'cfg');
+    const r = await defaultExec('claude', ['--version'], { cwd: dir, configDir });
+    assert.equal(r.code, 0);
+    assert.deepEqual(own(JSON.parse(r.stdout)), own(cleanEnv(configDir)));
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+    Object.assign(process.env, saved);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('e5Integrated: verdadeiro só com o merge de E5 na primeira linha de release/sandbox', () => {
   const dir = mkdtempSync(join(tmpdir(), 'e5int-'));
   try {
@@ -3879,6 +3900,21 @@ test('parseCli lê --target-branch e a opção fora da parada-retomada é erro d
   }
 });
 
+test('--target-branch vazio é erro de uso no parseCli e no runBatch', async () => {
+  const parada = CLI_BASE.map((a) => (a === 'completo' ? 'parada-retomada' : a));
+  const refusal = (e) => e instanceof UsageError && /--target-branch/.test(e.message);
+  assert.throws(() => parseCli([...parada, '--target-branch', '']), refusal);
+  const s = setup();
+  try {
+    const fake = makeFake(s.configDir);
+    await assert.rejects(runBatch(baseOpts(s, { variant: 'parada-retomada', targetBranch: '' }), { exec: fake.exec, now: NOW }), refusal);
+    assert.equal(fake.calls.length, 0);
+    assert.equal(existsSync(s.out), false);
+  } finally {
+    s.done();
+  }
+});
+
 // ---- E104: duration per phase ----
 // afterRun only runs on the resume (call 2): the first call waits for the abort and returns before it.
 async function durationRun({ extra = {}, fake: fakeOptions = {} }, check) {
@@ -3888,10 +3924,10 @@ async function durationRun({ extra = {}, fake: fakeOptions = {} }, check) {
   });
 }
 // the fabricated transcripts carry no timestamp: the stopped session lasts 2 s and the resume 5 s
-const timed = (s) => ({
+const timed = (s, spans = [[1, 2], [2, 5]]) => ({
   stopResume: true,
   afterRun: () => {
-    for (const [n, seconds] of [[1, 2], [2, 5]]) {
+    for (const [n, seconds] of spans) {
       const lines = [0, seconds].map((at) => JSON.stringify({ type: 'user', timestamp: `2030-01-01T00:00:0${at}.000Z`, message: { role: 'user', content: 'fab' } }) + '\n');
       appendFileSync(join(s.configDir, 'projects', 'fab-sandbox', `${sid(n)}.jsonl`), lines.join(''));
     }
@@ -3915,17 +3951,8 @@ test('parada-retomada registra phases.parada.durationMs e phases.retomada.durati
 });
 
 test('parada-retomada sem timestamps na retomada deixa nulas as durações que dependem dela', async () => {
-  const stripped = (s) => ({
-    stopResume: true,
-    afterRun: () => {
-      const proj = join(s.configDir, 'projects', 'fab-sandbox');
-      for (const f of filesUnder(proj, '.').filter((p) => p.includes(sid(2)) && p.endsWith('.jsonl'))) {
-        const file = join(proj, f);
-        writeFileSync(file, readFileSync(file, 'utf8').replace(/"timestamp":"[^"]*",?/g, '').replace(/,}/g, '}'));
-      }
-    },
-  });
-  await durationRun({ fake: stripped }, ({ a, resume }) => {
+  await durationRun({ fake: (s) => timed(s, [[1, 2]]) }, ({ a, whole, resume }) => {
+    assert.equal(whole(), 2000); // the whole attempt is measured from the stopped session alone
     assert.equal(resume(), null);
     assert.deepEqual(a.phases, { parada: { durationMs: null }, retomada: { durationMs: null } });
   });

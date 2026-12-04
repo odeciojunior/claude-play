@@ -197,6 +197,19 @@ function listedSessionsFault(runDir, k) {
   return list.every((a) => a.sessions.every((sid) => copied(a, sid))) ? null : 'private/attempts.json lista sessão sem transcrição copiada';
 }
 
+// The transcripts folder of attempt k must hold one .jsonl per listed session plus one per session outside the summaries
+// (extraSessions): a copy that failed only warned in run-batch, and its spending would be missing from the total.
+// private/attempts.json does not list a denied run; the summary that carried the denial is still one session.
+function missingTranscriptsFault(runDir, entry, copied) {
+  const extra = entry.extraSessions ?? 0;
+  if (!Number.isInteger(extra) || extra < 0) return 'extraSessions não é uma contagem';
+  const list = readJson(join(runDir, 'private', 'attempts.json'))?.attempts;
+  const own = Array.isArray(list) ? list.find((a) => a?.n === entry.n)?.sessions : null;
+  const listed = Array.isArray(own) ? new Set(own).size : entry.status === 'denied' ? 1 : 0;
+  const expected = listed + extra;
+  return copied < expected ? `transcrições: ${copied} .jsonl, menos que ${expected} (sessões listadas e extraSessions)` : null;
+}
+
 // Labels that show a step done again: -retry<n>, a 2nd to 5th load, or a reread.
 const isRepeat = (label) => /-retry\d+$|load[2-5]$|reread/.test(label);
 
@@ -244,6 +257,8 @@ function evaluateRun(runDir, item, { commit, prices, stop }) {
   if (!sums.ok) stop(`SHA256SUMS não confere: ${sums.why}; ${describeCost(cost)}`);
   const fault = listedSessionsFault(runDir, k);
   if (fault) stop(fault);
+  const short = missingTranscriptsFault(runDir, entry, cost.sessions);
+  if (short) stop(short);
   if (cost.usd === null) stop(describeCost(cost));
 
   if (item.status === 'valid') {

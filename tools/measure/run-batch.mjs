@@ -2616,7 +2616,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       const appeared = [...sessionIds(opts.configDir)].filter((id) => !known.has(id));
       for (const id of appeared) newIds.add(id);
       if (!j?.session_id && aborted) for (const id of appeared) if (!sessions.includes(id)) sessions.push(id);
-      if (j &&Array.isArray(j.permission_denials) && j.permission_denials.length > 0) {
+      if (j && Array.isArray(j.permission_denials) && j.permission_denials.length > 0) {
         denied = true;
         break;
       }
@@ -2868,6 +2868,7 @@ const USAGE =
   'usage: node tools/measure/run-batch.mjs --variant <v> --runs <n> --work <dir> --out <dir> --config-dir <dir> --permission-mode <modo> --model <m> [--allow <regra>]... [--add-dir <dir>]... [--max-budget-usd <x>] [--stage <spec-review|plan-review|task-review|final-review> [--arm <nome|atual|restrita|unica|adversarial>] [--arms-dir <dir>] [--review-model <haiku|sonnet|opus>: required with task-review] [--rounds loop|single]] [--plugin-dir <dir>] [--from-run <pasta>] [--ratify between|off] [--coordinator-fixture native|legacy] [--target-branch <branch> (parada-retomada only)] [--stop-on-denial]';
 
 function requireTargetVariant({ targetBranch, variant }) {
+  if (targetBranch === '') throw new UsageError('--target-branch needs a branch name (got an empty value)');
   if (targetBranch !== undefined && variant !== 'parada-retomada') throw new UsageError(`--target-branch only applies to parada-retomada (got "${variant}")`);
 }
 
