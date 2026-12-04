@@ -21,7 +21,7 @@ Estratégia v1.3 -- 2026-12-04
 | E113 | na-branch | `9ee299f4`, `e75f9634`, `74657891` | publicacao no E118 |
 | E114 | na-branch | `98432f11`, `9de5e6d5`, `d01dcf40` | na release/pos-2.10.4; aviso de entregas em andamento entra na nota da 2.11.0 (E118) |
 | E115 | na-branch | `9ee299f4`, `9818e2b9`, `28a56a75` | publicacao no E118 |
-| E116 | spec | `e5692a94` | plano/1; execucao depois do E111 |
+| E116 | executando | `e5692a94`, `abfa3992` | tarefas 1 e 2, revisao e integracao |
 | E117 | na-branch | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E118 | nao-iniciado | - | - |
 | E119 | nao-iniciado | - | - |
@@ -78,6 +78,7 @@ Estratégia v1.3 -- 2026-12-04
 | feat/pos-2-10-4-E107 | viva | E107 em execucao |
 | feat/pos-2-10-4-E112 | viva | E112 em execucao |
 | feat/pos-2-10-4-E105 | viva | arnes integrado; sessoes pagas bloqueadas por BLQ-2 |
+| feat/pos-2-10-4-E116 | viva | E116 em execucao |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)

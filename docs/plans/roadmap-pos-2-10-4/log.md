@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E116 | Plano aprovado pelo delegado opus; nivel Leve (2 tarefas, sem caminho sensivel nem efeito externo) | `abfa3992` |
 | 2026-12-04 | - | pendência retirada: (dono) E105: sessões pagas da sonda pedem login numa configuração descartável; a DEC-032 valia só para o E104 (cópia já apagada). Falta sua autorização (copiar o token da sessão de novo, ou fazer o login em pessoa) | `state.md` |
 | 2026-12-04 | E105 | BLQ-2 aberto: H1: login da configuracao descartavel da sonda do prefixo, so o dono (a copia de token autorizada pelo DEC-032 nao se estende a este card) | `28acf3fd` |
 | 2026-12-04 | E105 | Arnes da sonda integrado na release; revisoes opus (correcao e seguranca) aprovaram apos duas rodadas; gates 3343/3335/0; nenhuma sessao paga rodou; a lista de ambiente omite SHELL, USER e proxy, a sessao piloto precisa confirmar que a CLI funciona | `28acf3fd` |
