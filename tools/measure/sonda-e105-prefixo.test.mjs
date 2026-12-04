@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { ARMS, BUDGET_HEADROOM, BUDGET_PER_RUN, BUDGET_TOTAL, ORDER, main, next, pedidoOf, prepare, run } from './sonda-e105-prefixo.mjs';
+import { ARMS, BUDGET_HEADROOM, BUDGET_PER_RUN, BUDGET_TOTAL, ORDER, main, next, pedidoOf, prepare, run, summarize } from './sonda-e105-prefixo.mjs';
 import { execEnv } from './run-batch.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -413,3 +413,254 @@ test('o ambiente do claude nao herda o modelo de subagente de quem lanca', () =>
   assert.equal(env.CLAUDE_CONFIG_DIR, path.resolve('cfg'));
   assert.equal(env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS, '0');
 });
+
+const HAIKU = 'claude-haiku-4-5';
+const SID = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
+const isSemgit = (arm) => arm.endsWith('semgit');
+const hasCommit = (arm) => !arm.startsWith('sem-commit');
+
+function agentLines(id, start, requests) {
+  const at = (s) => new Date(Date.UTC(2026, 0, 1) + s * 1000).toISOString();
+  const lines = [{ type: 'user', isSidechain: true, timestamp: at(start), message: { role: 'user', content: '[fab] texto de transcricao' } }];
+  requests.forEach((r, i) => {
+    lines.push({
+      type: 'assistant', isSidechain: true, timestamp: at(start + 1 + i * 3), requestId: 'req_' + id + '_' + i,
+      message: {
+        id: 'msg_' + id + '_' + i, role: 'assistant', model: r.model, content: [{ type: 'text', text: '[fab] reply' }],
+        usage: {
+          input_tokens: r.input, output_tokens: 5, cache_read_input_tokens: r.read,
+          cache_creation_input_tokens: r.write5m + r.write1h,
+          cache_creation: { ephemeral_5m_input_tokens: r.write5m, ephemeral_1h_input_tokens: r.write1h },
+        },
+      },
+    });
+  });
+  return lines;
+}
+
+function writeAgent(dir, id, lines) {
+  fs.writeFileSync(path.join(dir, 'agent-' + id + '.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+  fs.writeFileSync(path.join(dir, 'agent-' + id + '.meta.json'), JSON.stringify({ agentType: 'general-purpose', description: '[fab] agente' }));
+}
+
+// Sandboxes do prepare, transcricoes sinteticas e o commit dos bracos com commit.
+// cases['<braco>-<rodada>']: partial, aRead, bRead, bStart (s), agents, extraIdle, empty, noCommit, bModel, noJson, noTranscript.
+function scenario(dir, cases = {}) {
+  const work = path.join(dir, 'work');
+  const cfg = path.join(dir, 'cfg');
+  prepare({ work });
+  ORDER.forEach((item, n) => {
+    const c = cases[key(item)] ?? {};
+    if (hasCommit(item.arm) && !c.noCommit) git(path.join(work, 's-' + key(item)), 'commit', '--allow-empty', '-m', 'sonda');
+    if (c.noJson) return;
+    const sid = SID(n + 1);
+    writeRun(work, key(item), { is_error: false, total_cost_usd: 0.01, session_id: sid });
+    if (c.noTranscript) return;
+    const project = path.join(cfg, 'projects', 'fab-project');
+    const sub = path.join(project, sid, 'subagents');
+    fs.mkdirSync(sub, { recursive: true });
+    fs.writeFileSync(path.join(project, sid + '.jsonl'), '');
+    const aRead = c.aRead ?? (isSemgit(item.arm) ? 8000 : 9000);
+    const a = { model: HAIKU, input: 10, write5m: c.empty ? 0 : 600, write1h: c.empty ? 0 : 400, read: c.empty ? 0 : aRead };
+    const total = a.read + a.write5m + a.write1h;
+    const b = { model: c.bModel ?? HAIKU, input: 20, write5m: 30, write1h: 0, read: c.bRead ?? Math.round(total * (c.partial ? 0.14 : 0.95)) };
+    const later = { model: HAIKU, input: 1, write5m: 1, write1h: 0, read: 99999 };
+    // O nome do arquivo de B vem antes do de A: a ordem e a do primeiro carimbo de tempo.
+    const agents = c.agents ?? 2;
+    writeAgent(sub, 'z' + n, agentLines('a' + n, 0, [a, later]));
+    if (agents >= 2) writeAgent(sub, 'b' + n, agentLines('b' + n, c.bStart ?? 10, [b, later]));
+    if (agents >= 3) writeAgent(sub, 'c' + n, agentLines('c' + n, 30, [b]));
+    if (c.extraIdle) writeAgent(sub, 'idle' + n, agentLines('idle' + n, 2, []));
+  });
+  return { work, cfg };
+}
+
+const both = (arm, c) => ({ [arm + '-1']: c, [arm + '-2']: c });
+
+async function summarizeCli(dir, { work, cfg }, expectedCode = 0) {
+  const out = path.join(dir, 'saida.json');
+  const io = fakeIo();
+  const code = await main(['summarize', '--work', work, '--config-dir', cfg, '--out', out], io);
+  assert.equal(code, expectedCode, io.err);
+  assert.equal(io.calls.length, 0);
+  const text = fs.readFileSync(out, 'utf8');
+  for (const s of [io.out, io.err, text]) {
+    assert.doesNotMatch(s, /00000000-0000-4000/);
+    assert.doesNotMatch(s, /\[fab\]|fab-project/);
+    assert.equal(s.includes(path.basename(dir)), false);
+  }
+  return { io, json: JSON.parse(text) };
+}
+
+const rowOf = (json, name) => json.rows.find((r) => r.arm + '-' + r.round === name);
+const patterns = (json) => Object.fromEntries(Object.entries(json.arms).map(([k, v]) => [k, v.pattern]));
+
+test('summarize conclui retrato do git e traz a tabela na ordem de ORDER', withTmp(async (dir) => {
+  const s = scenario(dir, both('commit-git', { partial: true }));
+  const { io, json } = await summarizeCli(dir, s);
+  assert.equal(json.schema, 'sonda-e105/1');
+  assert.equal(json.conclusion, 'retrato do git é a causa');
+  assert.equal(json.note, '');
+  assert.equal(json.costUsd, 0.08);
+  assert.deepEqual(json.rows.map((r) => r.arm + '-' + r.round), ORDER.map(key));
+  assert.ok(json.rows.every((r) => r.valid === true && r.reason === null && r.modelDivergence === false));
+  assert.deepEqual(rowOf(json, 'commit-git-1'), {
+    arm: 'commit-git', round: 1, valid: true, reason: null, modelDivergence: false, class: 'parcial',
+    fraction: 1400 / 10000, intervalMs: 10000, costUsd: 0.01,
+    a: { cacheRead: 9000, context: 10010 }, b: { cacheRead: 1400, context: 1450 },
+  });
+  assert.deepEqual(patterns(json), { 'commit-git': 'parcial', 'sem-commit-git': 'compartilha', 'commit-semgit': 'compartilha', 'sem-commit-semgit': 'compartilha' });
+  assert.equal(json.arms['commit-git'].validPairs, 2);
+  const rows = io.out.split('\n').filter((l) => /^\| (sem-)?commit-(sem)?git \| [12] \|/.test(l));
+  assert.deepEqual(rows.map((l) => l.split('|').slice(1, 3).map((x) => x.trim()).join('-')), ORDER.map(key));
+  assert.match(io.out, /commit-git: parcial/);
+  assert.match(io.out, /custo somado: US\$ 0\.0800/);
+  assert.match(io.out, /conclusão: retrato do git é a causa/);
+  assert.doesNotMatch(io.out, /fecha sem mudança/);
+  assert.equal(io.err, '');
+  const r = summarize({ work: s.work, configDir: s.cfg });
+  assert.equal(r.ok, true);
+  assert.equal(r.conclusion, json.conclusion);
+  assert.equal(r.costUsd, 0.08);
+  assert.deepEqual(r.problems, []);
+  assert.ok(io.out.startsWith(r.table));
+}));
+
+test('summarize conclui posicao dos pontos de cache, qualquer que seja o semgit', withTmp(async (dir) => {
+  const s = scenario(dir, { ...both('sem-commit-git', { partial: true }), ...both('commit-semgit', { partial: true }) });
+  const { io, json } = await summarizeCli(dir, s);
+  assert.equal(json.conclusion, 'posição dos pontos de cache');
+  assert.equal(json.note, 'fecha sem mudança');
+  assert.match(io.out, /fecha sem mudança/);
+}));
+
+test('summarize conclui nao reproduzida, com a fracao 0,9 compartilhando', withTmp(async (dir) => {
+  const s = scenario(dir, { 'commit-git-1': { bRead: 9000 } });
+  const { io, json } = await summarizeCli(dir, s);
+  assert.equal(rowOf(json, 'commit-git-1').fraction, 0.9);
+  assert.equal(rowOf(json, 'commit-git-1').class, 'compartilha');
+  assert.equal(json.conclusion, 'não reproduzida');
+  assert.match(json.note, /fecha sem mudança/);
+  assert.match(json.note, /menos ferramentas/);
+  assert.match(io.out, /menos ferramentas/);
+}));
+
+test('summarize conclui inconclusiva em outro padrao', withTmp(async (dir) => {
+  const { json } = await summarizeCli(dir, scenario(dir, both('commit-semgit', { partial: true })));
+  assert.equal(json.conclusion, 'inconclusiva');
+  assert.equal(json.note, 'fecha sem mudança');
+}));
+
+test('summarize conclui inconclusiva com pares discordantes', withTmp(async (dir) => {
+  const s = scenario(dir, { ...both('sem-commit-git', { partial: true }), 'commit-semgit-2': { partial: true } });
+  const { json } = await summarizeCli(dir, s);
+  assert.equal(patterns(json)['commit-semgit'], 'discordante');
+  assert.equal(json.conclusion, 'inconclusiva');
+}));
+
+for (const [label, name, c, reason] of [
+  ['um agente so', 'commit-git-2', { agents: 1 }, 'C1-agentes'],
+  ['tres agentes', 'commit-git-2', { agents: 3 }, 'C1-agentes'],
+  ['B antes de A terminar', 'sem-commit-git-2', { bStart: 2 }, 'C1-sobreposicao'],
+  ['intervalo acima de 300 s', 'commit-semgit-2', { bStart: 301 }, 'C1-ttl'],
+  ['commit nao feito', 'commit-git-2', { noCommit: true }, 'C2-commit'],
+  ['denominador zero', 'sem-commit-semgit-2', { empty: true }, 'C6-denominador'],
+]) {
+  test('summarize marca par invalido: ' + label, withTmp(async (dir) => {
+    const { json } = await summarizeCli(dir, scenario(dir, { [name]: { ...c, partial: true } }));
+    const row = rowOf(json, name);
+    assert.equal(row.valid, false);
+    assert.equal(row.reason, reason);
+    assert.equal(row.class, null);
+    assert.equal(json.rows.filter((r) => r.valid).length, 7);
+    // O par invalido (aqui parcial) nao conta: o braco segue pelo par que sobra.
+    assert.equal(json.arms[row.arm].validPairs, 1);
+    assert.equal(json.conclusion, 'não reproduzida');
+  }));
+}
+
+test('summarize aceita intervalo de 300 s e ignora agente sem requisicao', withTmp(async (dir) => {
+  const { json } = await summarizeCli(dir, scenario(dir, { 'commit-git-1': { bStart: 300, extraIdle: true } }));
+  assert.equal(rowOf(json, 'commit-git-1').intervalMs, 300000);
+  assert.equal(rowOf(json, 'commit-git-1').valid, true);
+}));
+
+test('summarize conclui inconclusiva com um braco sem par valido', withTmp(async (dir) => {
+  const s = scenario(dir, { ...both('commit-git', { noCommit: true }) });
+  const { json } = await summarizeCli(dir, s);
+  assert.equal(patterns(json)['commit-git'], 'sem-par-valido');
+  assert.equal(json.conclusion, 'inconclusiva');
+}));
+
+test('summarize invalida os semgit quando o contexto de A nao diminui', withTmp(async (dir) => {
+  const s = scenario(dir, { ...both('commit-git', { partial: true }), ...both('commit-semgit', { aRead: 9000 }), ...both('sem-commit-semgit', { aRead: 9000 }) });
+  const { json } = await summarizeCli(dir, s);
+  for (const r of json.rows) {
+    assert.equal(r.valid, !isSemgit(r.arm));
+    assert.equal(r.reason, isSemgit(r.arm) ? 'semgit-nao-aplicado' : null);
+  }
+  assert.equal(json.conclusion, 'inconclusiva');
+  assert.equal(json.note, 'fecha sem mudança');
+}));
+
+for (const [label, c] of [['sem JSON', { noJson: true }], ['sem transcricao', { noTranscript: true }]]) {
+  test('summarize mostra par ausente ' + label + ' e sai com 1', withTmp(async (dir) => {
+    const s = scenario(dir, { 'commit-git-2': c });
+    const { io, json } = await summarizeCli(dir, s, 1);
+    assert.equal(json.rows.length, 8);
+    assert.equal(rowOf(json, 'commit-git-2').reason, 'ausente');
+    assert.equal(rowOf(json, 'commit-git-2').valid, false);
+    assert.equal(rowOf(json, 'commit-git-2').modelDivergence, false);
+    assert.equal(json.conclusion, 'não reproduzida');
+    assert.match(io.out, /ausente/);
+    assert.match(io.err, /commit-git-2: par ausente/);
+  }));
+}
+
+test('summarize sai com 1 quando a soma passa do teto, com tabela e conclusao', withTmp(async (dir) => {
+  const s = scenario(dir);
+  writeRun(s.work, 'abortada-commit-git-1-teste', { is_error: true, total_cost_usd: 0.95 });
+  const { io, json } = await summarizeCli(dir, s, 1);
+  assert.equal(json.costUsd, 1.03);
+  assert.equal(json.conclusion, 'não reproduzida');
+  assert.match(io.out, /conclusão: não reproduzida/);
+  assert.match(io.err, /custo somado acima/);
+}));
+
+test('summarize marca divergencia de modelo e avisa, sem invalidar o par', withTmp(async (dir) => {
+  const { io, json } = await summarizeCli(dir, scenario(dir, { 'sem-commit-git-1': { bModel: 'claude-sonnet-4-5' } }));
+  const row = rowOf(json, 'sem-commit-git-1');
+  assert.equal(row.modelDivergence, true);
+  assert.equal(row.valid, true);
+  assert.equal(json.rows.filter((r) => r.modelDivergence).length, 1);
+  assert.match(io.err, /sem-commit-git-1: modelo diferente de haiku/);
+}));
+
+test('summarize recusa --out no repositorio fora de tools/measure/out/', withTmp(async (dir) => {
+  const s = scenario(dir);
+  const out = path.join(repo, 'docs', 'e105-nao-criar.json');
+  const before = tree(dir);
+  const io = fakeIo();
+  assert.equal(await main(['summarize', '--work', s.work, '--config-dir', s.cfg, '--out', out], io), 2);
+  assert.match(io.err, /tools\/measure\/out/);
+  assert.equal(io.out, '');
+  assert.equal(fs.existsSync(out), false);
+  assert.equal(io.calls.length, 0);
+  assert.deepEqual(tree(dir), before);
+}));
+
+test('summarize recusa sem --config-dir ou sem preparo, sem criar nada', withTmp(async (dir) => {
+  runsDir(dir);
+  for (const [argv, reason] of [
+    [['summarize', '--work', dir], /exige --config-dir/],
+    [['summarize', '--work', path.join(dir, 'nada'), '--config-dir', dir, '--out', path.join(dir, 'x.json')], /sem preparo/],
+  ]) {
+    const before = tree(dir);
+    const io = fakeIo();
+    assert.equal(await main(argv, io), 2);
+    assert.match(io.err, reason);
+    assert.equal(io.out, '');
+    assert.equal(io.calls.length, 0);
+    assert.deepEqual(tree(dir), before);
+  }
+}));

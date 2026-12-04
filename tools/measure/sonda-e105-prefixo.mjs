@@ -4,6 +4,7 @@
 //   prepare --work <dir>
 //   next    --work <dir>
 //   run     --work <dir> --config-dir <dir>   (unico subcomando que faz chamada paga)
+//   summarize --work <dir> --config-dir <dir> [--out <arquivo>]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 // O defaultExec monta o ambiente com o execEnv: sem CLAUDE* nem ANTHROPIC* herdados.
 import { defaultExec } from './run-batch.mjs';
+import { listAgents, listSessions, readJsonl, requestsOf, spanOf } from '../../plugins/productivity-tools/skills/roadmap-release/scripts/transcript-reader.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(here, '..', '..');
@@ -18,6 +20,9 @@ export const BUDGET_PER_RUN = 0.1;
 // Folga exigida antes de cada sessao: a ultima requisicao pode passar do --max-budget-usd.
 export const BUDGET_HEADROOM = 0.12;
 export const BUDGET_TOTAL = 1;
+const CACHE_TTL_MS = 300_000;
+// Par compartilha quando B le pelo menos esta fracao do prefixo de A.
+const SHARE_FRACTION = 0.9;
 export const ARMS = [
   { name: 'commit-git', commit: true, git: true },
   { name: 'sem-commit-git', commit: false, git: true },
@@ -183,7 +188,159 @@ export async function run({ work, configDir } = {}, exec) {
   return result(out.is_error ? 'is-error' : null, money(item.costUsd + out.total_cost_usd));
 }
 
-const USAGE = 'uso: sonda-e105-prefixo.mjs prepare --work <dir> | next --work <dir> | run --work <dir> --config-dir <dir>\n';
+// Primeira requisicao de um agente: o que ela leu do cache e o contexto total.
+function sideOf(agent) {
+  if (!agent) return null;
+  const t = agent.requests[0].tokens;
+  return { cacheRead: t.cacheRead, context: t.input + t.cacheWrite5m + t.cacheWrite1h + t.cacheRead };
+}
+
+function commitCount(sandbox) {
+  try {
+    return Number(git(sandbox, ['rev-list', '--count', 'HEAD']));
+  } catch {
+    return null;
+  }
+}
+
+// Linha da tabela de um item de ORDER. So numeros e rotulos: nada de id de sessao, caminho ou texto.
+function pairOf(work, item, saved, session) {
+  const row = {
+    arm: item.arm, round: item.round, valid: false, reason: 'ausente', modelDivergence: false,
+    class: null, fraction: null, intervalMs: null, costUsd: saved?.cost ?? null, a: null, b: null,
+  };
+  if (!session) return row;
+  let agents;
+  try {
+    agents = listAgents(session.dir)
+      .map((agent) => {
+        const lines = readJsonl(agent.file);
+        return { requests: requestsOf(lines), span: spanOf(lines) };
+      })
+      .filter((agent) => agent.requests.length > 0)
+      .sort((x, y) => (x.span?.min ?? Infinity) - (y.span?.min ?? Infinity));
+  } catch {
+    return row;
+  }
+  const [a, b] = agents;
+  row.modelDivergence = [a, b].some((agent) => agent?.requests.some((r) => !String(r.model).includes('haiku')));
+  row.a = sideOf(a);
+  row.b = sideOf(b);
+  let denominator = 0;
+  if (a && b) {
+    const t = a.requests[0].tokens;
+    denominator = t.cacheRead + t.cacheWrite5m + t.cacheWrite1h;
+    if (denominator > 0) row.fraction = row.b.cacheRead / denominator;
+    if (a.requests[0].t !== null && b.requests[0].t !== null) row.intervalMs = b.requests[0].t - a.requests[0].t;
+  }
+  if (agents.length !== 2) row.reason = 'C1-agentes';
+  else if (!(a.span && b.span && b.span.min >= a.span.max)) row.reason = 'C1-sobreposicao';
+  else if (row.intervalMs === null || row.intervalMs > CACHE_TTL_MS) row.reason = 'C1-ttl';
+  else if (armOf(item.arm).commit && commitCount(sandboxOf(work, item)) !== 2) row.reason = 'C2-commit';
+  else if (denominator === 0) row.reason = 'C6-denominador';
+  else {
+    row.valid = true;
+    row.reason = null;
+    row.class = row.fraction >= SHARE_FRACTION ? 'compartilha' : 'parcial';
+  }
+  return row;
+}
+
+// Os bracos semgit tem de ter contexto medio de A menor que os git; senao a configuracao nao valeu.
+function checkSemgit(rows) {
+  const valid = (withGit) => rows.filter((r) => r.valid && armOf(r.arm).git === withGit);
+  const withGit = valid(true);
+  const without = valid(false);
+  if (!withGit.length || !without.length) return true;
+  const mean = (list) => list.reduce((n, r) => n + r.a.context, 0) / list.length;
+  if (mean(without) < mean(withGit)) return true;
+  for (const r of without) Object.assign(r, { valid: false, reason: 'semgit-nao-aplicado', class: null });
+  return false;
+}
+
+function patternOf(rows, name) {
+  const valid = rows.filter((r) => r.arm === name && r.valid);
+  const classes = new Set(valid.map((r) => r.class));
+  const pattern = !valid.length ? 'sem-par-valido' : classes.size > 1 ? 'discordante' : valid[0].class;
+  return { pattern, validPairs: valid.length };
+}
+
+// Regra fixada antes das sessoes (spec do E105).
+function conclude(arms, semgitApplied) {
+  const patterns = ARMS.map((a) => arms[a.name].pattern);
+  if (!semgitApplied || patterns.some((p) => p !== 'parcial' && p !== 'compartilha')) return 'inconclusiva';
+  const is = (name, pattern) => arms[name].pattern === pattern;
+  const others = ARMS.filter((a) => a.name !== 'commit-git');
+  if (is('commit-git', 'parcial') && others.every((a) => is(a.name, 'compartilha'))) return 'retrato do git é a causa';
+  if (is('sem-commit-git', 'parcial')) return 'posição dos pontos de cache';
+  if (patterns.every((p) => p === 'compartilha')) return 'não reproduzida';
+  return 'inconclusiva';
+}
+
+function noteOf(conclusion) {
+  if (conclusion === 'retrato do git é a causa') return '';
+  if (conclusion === 'não reproduzida') return 'fecha sem mudança; o subagente da sonda tem menos ferramentas que o do plano N23';
+  return 'fecha sem mudança';
+}
+
+function tableOf(rows, arms) {
+  const n = (v, digits) => (v === null || v === undefined ? '-' : digits === undefined ? String(v) : v.toFixed(digits));
+  const head = ['Braço', 'Rodada', 'A cacheRead', 'A contexto', 'B cacheRead', 'B contexto', 'Fração', 'Intervalo (s)', 'Custo (US$)', 'Classe', 'Válido', 'Motivo', 'Modelo divergente'];
+  const line = (cells) => '| ' + cells.join(' | ') + ' |';
+  const body = rows.map((r) => line([
+    r.arm, r.round, n(r.a?.cacheRead), n(r.a?.context), n(r.b?.cacheRead), n(r.b?.context), n(r.fraction, 3),
+    n(r.intervalMs === null ? null : r.intervalMs / 1000, 1), n(r.costUsd, 4), r.class ?? '-', r.valid ? 'sim' : 'não', r.reason ?? '-', r.modelDivergence ? 'sim' : 'não',
+  ]));
+  const patterns = ARMS.map((a) => '- ' + a.name + ': ' + arms[a.name].pattern + ' (pares válidos: ' + arms[a.name].validPairs + ')');
+  return [line(head), line(head.map(() => '---')), ...body, '', 'Padrão por braço:', '', ...patterns, ''].join('\n');
+}
+
+// Offline: le as transcricoes das sessoes gravadas e conclui. ok exige os oito pares lidos e a soma no teto.
+export function summarize({ work, configDir, out } = {}) {
+  if (!work) throw new Error('summarize exige --work');
+  if (!configDir) throw new Error('summarize exige --config-dir');
+  if (out && inside(REPO, out) && !inside(path.join(REPO, 'tools', 'measure', 'out'), out)) {
+    throw new Error('--out dentro do repositorio so em tools/measure/out/');
+  }
+  if (!fs.existsSync(runsOf(work))) throw new Error('--work sem preparo: rode prepare antes');
+  const runs = readRuns(work);
+  const costUsd = sumOf(runs);
+  const byName = new Map(runs.map((r) => [r.name, r]));
+  const sessions = new Map(listSessions(path.join(path.resolve(configDir), 'projects')).map((s) => [s.sid, s]));
+  const rows = ORDER.map((item) => {
+    const saved = byName.get(keyOf(item));
+    return pairOf(work, item, saved, sessions.get(saved?.out?.session_id));
+  });
+  const semgitApplied = checkSemgit(rows);
+  const arms = Object.fromEntries(ARMS.map((a) => [a.name, patternOf(rows, a.name)]));
+  const conclusion = conclude(arms, semgitApplied);
+  const note = noteOf(conclusion);
+
+  const problems = [];
+  let ok = true;
+  for (const r of rows) {
+    if (r.reason === 'ausente') {
+      ok = false;
+      problems.push(keyOf(r) + ': par ausente');
+    }
+    if (r.modelDivergence) problems.push(keyOf(r) + ': modelo diferente de haiku');
+  }
+  if (runs.some((r) => r.cost === null)) {
+    ok = false;
+    problems.push('ha arquivo em runs/ sem custo legivel');
+  }
+  if (costUsd > BUDGET_TOTAL) {
+    ok = false;
+    problems.push('custo somado acima de US$ ' + BUDGET_TOTAL);
+  }
+  if (out) {
+    fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
+    fs.writeFileSync(out, JSON.stringify({ schema: 'sonda-e105/1', rows, arms, conclusion, note, costUsd }, null, 2) + '\n');
+  }
+  return { ok, table: tableOf(rows, arms), conclusion, note, costUsd, problems };
+}
+
+const USAGE = 'uso: sonda-e105-prefixo.mjs prepare --work <dir> | next --work <dir> | run --work <dir> --config-dir <dir> | summarize --work <dir> --config-dir <dir> [--out <arquivo>]\n';
 
 function optionsOf(rest) {
   const opts = {};
@@ -221,8 +378,15 @@ export async function main(argv, io = { stdout: process.stdout, stderr: process.
       io.stdout.write('gravada: ' + r.arm + ' rodada ' + r.round + '\nsoma: US$ ' + r.costUsd.toFixed(4) + '\n');
       return 0;
     }
+    if (cmd === 'summarize') {
+      const r = summarize(opts);
+      io.stdout.write(r.table + '\ncusto somado: US$ ' + r.costUsd.toFixed(4) + '\nconclusão: ' + r.conclusion + '\n' + (r.note ? 'nota: ' + r.note + '\n' : ''));
+      for (const p of r.problems) io.stderr.write(p + '\n');
+      return r.ok ? 0 : 1;
+    }
   } catch (e) {
-    io.stderr.write(e.message + '\n');
+    // A mensagem de um erro de arquivo traz o caminho: o summarize so repete o codigo.
+    io.stderr.write((cmd === 'summarize' && e.code ? 'summarize falhou: ' + e.code : e.message) + '\n');
     return 2;
   }
   io.stderr.write(USAGE);
