@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | - | 2 pendências retiradas: (executor) E111: duas corridas raras no capture.mjs (trabalhador lento regrava job.json sem o estado do reapJob; prune entre o spawn e o registro do comando deixa orfao); (executor) E110: medir na primeira execucao real da 2.11.0 se o redirecionamento de stdin ainda casa com… | `state.md` |
+| 2026-12-04 | E125 | DEC-051: fatia 3 cortada por tamanho (254.383 > 253.500); AC4 e AC5 nao entregues, mesmo com flow.test.mjs verde | `DEC-051` |
+| 2026-12-04 | E125 | fatias 1 e 2 na release branch: carga unica, recheck por script no lugar do preflight, 59 para 51 chamadas no teste; revisao final opus sem bloqueio; G2-G7 3606 testes, 0 falhas; AC4 e AC5 nao entregues | `c4fa6c23` |
 | 2026-12-04 | E125 | spec aprovada pelo delegado do dono (opus) com 4 ajustes: nonce separado na medida depois de conferencia recusada, retomada em dois casos, teste C1 mais forte, contexto da quality reaproveitada | `602d02d9` |
 | 2026-12-04 | E124 | juntado aos residuos do E124 numa pendencia so (limite de pendencias) | `78e6e91c` |
 | 2026-12-04 | E124 | 4 tarefas com revisao por tarefa, 2 testes de comportamento e revisao final opus sem bloqueio; AC3 humano atendido; DEC-050 (agente ausente do registro: so aviso no operator.md); G2-G7 3576 testes, 0 falhas; roadmap-release.js 252.679, release-specplan.js 76.448; publica na 2.13.0 | `78e6e91c` |

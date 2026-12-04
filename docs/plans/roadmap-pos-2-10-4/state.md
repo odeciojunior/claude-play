@@ -1,8 +1,8 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. 2.13.0: E122, E127, E129, E123 e E124 na release branch; agora E125
-2. Depois: E126 (depende do E125)
+1. 2.13.0: E122, E127, E129, E123, E124 e E125 (sem AC4/AC5, DEC-051) na release branch
+2. Agora E126 (depende do E125)
 3. Publicar a 2.13.0 e o lote pago (E128) so com o dono em pessoa
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
@@ -30,7 +30,7 @@ Estratégia v1.3 -- 2026-12-04
 | E122 | na-branch | `docs/plans/pos-2-10-4-E122/spec.md`, `f760590c`, `docs/plans/pos-2-10-4-E122/plan.md`, `08ac999b`, `feat/pos-2-10-4-E122`, `73684f1f` | - |
 | E123 | na-branch | `docs/plans/pos-2-10-4-E123/spec.md`, `f4c4d66f`, `feat/pos-2-10-4-E123`, `d1da3638` | - |
 | E124 | na-branch | `fcb63dc5`, `feat/pos-2-10-4-E124`, `78e6e91c` | - |
-| E125 | executando | `602d02d9`, `feat/pos-2-10-4-E125` | tarefas 1 a 7 do plano |
+| E125 | na-branch | `602d02d9`, `feat/pos-2-10-4-E125`, `c4fa6c23` | AC4/AC5 cortados (DEC-051) |
 | E126 | nao-iniciado | - | - |
 | E127 | na-branch | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882`, `feat/pos-2-10-4-E127`, `3d9e2d27` | - |
 | E128 | nao-iniciado | - | - |
@@ -53,8 +53,6 @@ Estratégia v1.3 -- 2026-12-04
 - (dono) Habilitar measurements.md neste roadmap (files.measurements e null)? O lote do E104 ficou so no log
 - (executor) E119: o conselho de reverter commits (roadmap-release.js, doNow de tarefa commitada e plan-frozen-tasks, operator.md) nao faz a tarefa voltar a rodar; corrigir com o texto do workflow
 - (executor) E112 residuos: a lista de autorizacoes nao diz se a tarefa ja tem commits; resposta so por titulo repetido entre entregaveis nao tem regra
-- (executor) E111: duas corridas raras no capture.mjs (trabalhador lento regrava job.json sem o estado do reapJob; prune entre o spawn e o registro do comando deixa orfao)
-- (executor) E110: medir na primeira execucao real da 2.11.0 se o redirecionamento de stdin ainda casa com as regras de permissao em acceptEdits
 - (dono) Historico publico: 51b2047 (origin/main) e docs antigos citam projeto privado e caminhos locais; reescrever ou limpar so com o dono. Relatorio de 2026-11-30 segue fora do git
 - (executor) Restos de texto: '--page stays for the agy bridge' em flow.test.mjs; ask_question em spec-writer e plan-writer; passo 6 do SKILL.md mostra resumeWith com fingerprint e retomada sem resumeWith nao tem pergunta
 - (dono) E119: incluir release-specplan.js no embed --check do G5 (gate canonico, revisao de estrategia)
@@ -62,6 +60,8 @@ Estratégia v1.3 -- 2026-12-04
 - (executor) Defeito anterior ao E127: correção do portão final em passo já commitado pode não ser commitada se a execução morrer antes do veredito (a varredura pula review-owed e roda uma vez); pede card próprio
 - (user) E129: a retomada só reaproveita a medida se a execução foi cortada antes do relatório; paradas que chegam ao resultado final movem o alvo (relatório, registro de bloqueio) e medem de novo; cobrir pede card novo em revisão da estratégia
 - (executor) Residuos E123/E124/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md nao avisa que passos mecanicos ignoram o ponteiro do CLAUDE.md; conferir agentes novos na sessao apos reload
+- (executor) Residuos E110/E111: duas corridas raras no capture.mjs (job.json do reapJob; orfao no prune); medir na primeira execucao real se o redirecionamento de stdin ainda casa com as regras em acceptEdits
+- (executor) E125: AC4/AC5 (lentes spec e quality em paralelo, quality restrita) nao entregues; flow.test.mjs verde nao os prova (DEC-051); pede card novo em revisao da estrategia
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
@@ -69,7 +69,6 @@ Estratégia v1.3 -- 2026-12-04
 | release/pos-2.10.4 | viva | release branch |
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 | volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
-| feat/pos-2-10-4-E125 | viva | E125 em execucao |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
