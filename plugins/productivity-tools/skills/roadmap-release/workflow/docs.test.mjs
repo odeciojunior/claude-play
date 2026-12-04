@@ -203,7 +203,7 @@ test('E103: the workflow rule has no delivery checklist or agy mention and cites
   assert.ok(!rule.includes('Delivery checklist: roadmap-release.js'), 'the delivery checklist left the rule');
   assert.doesNotMatch(rule, /agy|antigravity/i);
   assert.ok(rule.includes('286,500'), 'the rule cites the roadmap-release.js budget');
-  assert.ok(rule.includes('91,000'), 'the rule cites the coordinator.js budget');
+  assert.ok(rule.includes('95,000'), 'the rule cites the coordinator.js budget');
 });
 
 test('E94: operator.md denies the mark to any subject that does not start with one', () => {

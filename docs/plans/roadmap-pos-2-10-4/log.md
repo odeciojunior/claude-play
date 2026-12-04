@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E120 | confirmado pela DEC-037 | `DEC-037` |
+| 2026-12-04 | E127 | teto decidido | `DEC-044` |
+| 2026-12-04 | E127 | DEC-044: orcamento do coordinator.js em 95.000 LF; teste, regra e teste de documentacao mudados juntos, 82 testes, 0 falhas | `DEC-044` |
 | 2026-12-04 | E121 | cenario fixo da 2.12.0 feito; resta o lote da 2.13.0 | `docs/reports/2026-12-04-E121-cenario-fixo-2-12-0.md` |
 | 2026-12-04 | E121 | pacote publicacao 2.12.0 (E121) publicado em marketplace claude-play | `docs/reports/2026-12-04-E121-cenario-fixo-2-12-0.md` |
 | 2026-12-04 | E121 | E121 integrada(s) em main via release/pos-2.10.4 | `4dd5e51aa700` |

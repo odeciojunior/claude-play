@@ -44,8 +44,6 @@ Estratégia v1.3 -- 2026-12-04
 <!-- roadmap:pending -->
 - (dono) I3 e I6 mudam o gate canônico: só com o dono (DEC-015)
 - (dono) N24, esforço do revisor no nível Leve e adoção do N19 mexem na tabela de roteamento (DEC-018)
-- (executor) Decidir o teto do coordinator.js antes de card da 2.13.0 que o cresça (DEC-010)
-- (executor) DEC do delegado confirma, na integração do N13a, que o gatilho de lote não se aplica (DEC-017)
 - (executor) Pendências do pós-2.8.0 sem card continuam em docs/plans/roadmap-pos-2-8-0/state.md
 - (executor) Não rodar G8 no Windows com testes do WSL em paralelo: rede espelhada divide a porta 48731 do sandbox
 - (executor) Teste instável: tools/gate/linux-run.test.mjs, /999/ casa com tempo de execução; corrigir em card próprio
