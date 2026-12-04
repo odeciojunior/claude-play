@@ -1246,10 +1246,9 @@ function waveGateCmd(state, wave, full) {
   return cmd.length > CMD_CAP - 1500 ? full : cmd
 }
 
-// A JSON argument of a script: URI-encoded, with the digest of the rest, and no single quote.
-function signedArg(rest) {
-  return encodeURIComponent(JSON.stringify({ ...rest, digest: fnv1a(JSON.stringify(canon(rest))) })).replace(/'/g, '%27')
-}
+// A JSON argument of a script: URI-encoded, with no single quote; signed, with the digest of the rest.
+function uriArg(value) { return encodeURIComponent(JSON.stringify(value)).replace(/'/g, '%27') }
+function signedArg(rest) { return uriArg({ ...rest, digest: fnv1a(JSON.stringify(canon(rest))) }) }
 
 // The --events argument of progress.mjs apply: { expect, events, digest }.
 function eventsPayload(expect, events) { return signedArg({ expect, events }) }
@@ -1625,16 +1624,34 @@ const ensureBaseline = async () => {
   return stopWith('ask', { question, excerpt: out.tail })
 }
 
+// Consecutive parts that fit; a step that fits none goes alone (runCmd refuses a command above the cap).
+const partsOf = (steps, fits) => {
+  const out = []
+  for (const s of steps) {
+    const last = out[out.length - 1]
+    if (last && fits([...last, s])) last.push(s)
+    else out.push([s])
+  }
+  return out
+}
+const sweepCmd = (steps) => `node ${shq(COMMIT_STEP)} --root ${shq(ROOT)} --dirty ${shq(uriArg(steps.map((s) => ({ n: s.n, files: filesOf(s) }))))}`
+
 // Once per run, before any launch: a committed step whose files changed after a fix goes back to the list.
 const sweepCommitted = async () => {
   if (S.run.commits !== 'per-step' || swept) return
   swept = true
   const open = new Set(S.steps.filter((x) => x.status !== 'pass').flatMap(filesOf))
+  const done = []
   for (const s of S.steps) {
     if (s.status !== 'pass' || s.noCommit === true || !s.sha || filesOf(s).length === 0) continue
-    if (filesOf(s).some((f) => open.has(f))) continue
-    const d = await runCmd(`git -C ${shq(ROOT)} status --porcelain -- ${filesOf(s).map(shq).join(' ')}`, `T${s.n}:git-status`, { phase: 'Commit' })
-    if (d && d.exit === 0 && (stdoutOf(d) === null || stdoutOf(d).trim() !== '')) again.add(s.n)
+    if (!filesOf(s).some((f) => open.has(f))) done.push(s)
+  }
+  const parts = partsOf(done, (p) => !cmdOverCap(sweepCmd(p)).refuse)
+  for (let k = 0; k < parts.length; k++) {
+    const d = await runCmd(sweepCmd(parts[k]), `sweep:git-status${parts.length > 1 ? `-${k + 1}` : ''}`, { phase: 'Commit', json: true })
+    const data = d?.exit === 0 ? copiedJson(stdoutOf(d)) : null
+    // Only a clean answer sends a step back.
+    if (data?.ok === true && Array.isArray(data.dirty)) for (const s of parts[k]) if (data.dirty.includes(s.n)) again.add(s.n)
   }
 }
 
@@ -1646,17 +1663,6 @@ const batchCmd = (steps, nonce) => {
 }
 // The command, and the estimated line: 1200 bytes of frame and apply object, then 100 and the prefix per commit.
 const batchFits = (steps) => !cmdOverCap(batchCmd(steps, SIZING)).refuse && steps.reduce((sum, s) => sum + 100 + utf8Length(ownPrefix(s)), 1200) <= MAX_COPY_BYTES
-// Consecutive batches that fit; a step that fits none goes alone (runCmd refuses a command above the cap).
-const batchesOf = (steps) => {
-  const out = []
-  for (const s of steps) {
-    const last = out[out.length - 1]
-    if (last && batchFits([...last, s])) last.push(s)
-    else out.push([s])
-  }
-  return out
-}
-
 // Sends a batch, queues the commits its line confirms in order and checks the state it wrote; only then a failed or
 // unconfirmed step ends the run. Returns what the run must return, or null.
 const commitBatch = async (steps, name) => {
@@ -1698,7 +1704,7 @@ const commitSteps = async () => {
   // Queued verdicts are written before any commit: a run that dies in a batch never leaves a committed step review-owed.
   const w = await flush(`commit-${name}`)
   if (w) return { result: w }
-  const parts = batchesOf(todo)
+  const parts = partsOf(todo, batchFits)
   for (let k = 0; k < parts.length; k++) {
     const r = await commitBatch(parts[k], parts.length > 1 ? `${name}-${k + 1}` : name)
     if (r) return { result: r }

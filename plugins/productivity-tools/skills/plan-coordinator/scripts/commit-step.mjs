@@ -8,7 +8,9 @@
 // The steps are committed in ascending order of n up to the first failure; then progress.mjs applies the events received plus one commit event per committed step.
 // Prints {"ok","commits":[{"n","sha","subject","committed"}],"failed":{"n","stage","error"}|null,"apply"}; subject is cut to the prefix of the step,
 // apply is the signed line of progress.mjs (null: nothing to apply, no JSON from it, or the line would pass the copy limit). Exit 0 when ok, 1 when not.
-// Exit 2, in both modes: wrong usage, no git command runs.
+// Usage (sweep): node commit-step.mjs --root <dir> --dirty <load>, <load> the URI-encoded JSON of [{ n, files }]. One git status over all the files;
+// prints {"ok":true,"dirty":[n...]}, the steps that list a changed path (both paths of a rename), or {"ok":false,"stage":"status","error"} with exit 1.
+// Exit 2, in every mode: wrong usage, no git command runs.
 import { spawnSync } from 'node:child_process';
 import { canon, fnv1a, utf8Length, MAX_COPY_BYTES } from '../../../lib/plan-digest.mjs';
 
@@ -18,7 +20,8 @@ const SHA = /^[0-9a-f]{40,64}$/;
 
 function usage() {
   process.stderr.write('usage: node commit-step.mjs --root <dir> --subject "<plan id> T<n>: <title>" --grep <regex> [--body <text>] -- <files...>\n'
-    + '       node commit-step.mjs --root <dir> --batch <load> --progress <progress.mjs> --state <progress.json> --nonce <n>\n');
+    + '       node commit-step.mjs --root <dir> --batch <load> --progress <progress.mjs> --state <progress.json> --nonce <n>\n'
+    + '       node commit-step.mjs --root <dir> --dirty <load>\n');
   process.exit(2);
 }
 
@@ -39,22 +42,27 @@ function pairs(argv, names) {
 }
 
 const filled = (v) => typeof v === 'string' && v !== '';
+const fileList = (v) => Array.isArray(v) && v.length > 0 && v.every(filled);
 
 // One step ready for run(), or wrong usage.
 function stepOf(o) {
   const prefix = /^.*? T\d+:/.exec(o.subject || '');
-  if (!filled(o.root) || !filled(o.grep) || !prefix || !Array.isArray(o.files) || o.files.length === 0 || !o.files.every(filled)) usage();
+  if (!filled(o.root) || !filled(o.grep) || !prefix || !fileList(o.files)) usage();
   return { ...o, prefix: prefix[0] };
+}
+
+// A URI-encoded JSON argument, or wrong usage.
+function decoded(text) {
+  try {
+    return JSON.parse(decodeURIComponent(text));
+  } catch {
+    return usage();
+  }
 }
 
 // The load of the batch: a wrong copy of the command must not commit anything, so it carries its own digest.
 function loadOf(text) {
-  let load;
-  try {
-    load = JSON.parse(decodeURIComponent(text));
-  } catch {
-    usage();
-  }
+  const load = decoded(text);
   if (!load || typeof load !== 'object' || Array.isArray(load)) usage();
   const { digest, ...rest } = load;
   if (digest !== fnv1a(JSON.stringify(canon(rest)))) usage();
@@ -66,6 +74,12 @@ function loadOf(text) {
 function parseArgs(argv) {
   const at = argv.indexOf('--');
   if (at >= 0) return { step: stepOf({ ...pairs(argv.slice(0, at), ['root', 'subject', 'grep', 'body']), files: argv.slice(at + 1) }) };
+  if (argv.includes('--dirty')) {
+    const { root, dirty } = pairs(argv, ['root', 'dirty']);
+    const steps = filled(dirty) ? decoded(dirty) : null;
+    if (!filled(root) || !Array.isArray(steps) || steps.length === 0 || !steps.every((s) => s && Number.isInteger(s.n) && fileList(s.files))) usage();
+    return { sweep: { root, steps } };
+  }
   const o = pairs(argv, ['root', 'batch', 'progress', 'state', 'nonce']);
   if (![o.root, o.batch, o.progress, o.state, o.nonce].every(filled)) usage();
   const load = loadOf(o.batch);
@@ -75,15 +89,20 @@ function parseArgs(argv) {
   return { batch: { ...o, load, steps } };
 }
 
+// git in root; a failure throws with the stage.
+function gitIn(root, stage, args, globals = []) {
+  const r = spawnSync('git', [...globals, '-C', root, ...args], { encoding: 'utf8', maxBuffer: 1024 * 1024 * 64 });
+  if (r.status === 0) return r.stdout;
+  const text = `${r.stderr || ''}${r.stdout || ''}${r.error ? r.error.message : ''}`.trim();
+  throw Object.assign(new Error(text.slice(-ERROR_CAP)), { stage });
+}
+
+// The listed files are names, never globs: `a[1].txt` must not also match `a1.txt`.
+const LITERAL = ['--literal-pathspecs'];
+
 function run({ root, subject, body, grep, files, prefix }) {
-  const git = (stage, args, globals = []) => {
-    const r = spawnSync('git', [...globals, '-C', root, ...args], { encoding: 'utf8', maxBuffer: 1024 * 1024 * 64 });
-    if (r.status === 0) return r.stdout;
-    const text = `${r.stderr || ''}${r.stdout || ''}${r.error ? r.error.message : ''}`.trim();
-    throw Object.assign(new Error(text.slice(-ERROR_CAP)), { stage });
-  };
-  // The listed files are names, never globs: `a[1].txt` must not also match `a1.txt`.
-  const onFiles = (stage, args) => git(stage, args, ['--literal-pathspecs']);
+  const git = (stage, args, globals) => gitIn(root, stage, args, globals);
+  const onFiles = (stage, args) => git(stage, args, LITERAL);
   const dirty = onFiles('status', ['status', '--porcelain', '--', ...files]).trim() !== '';
   if (dirty) {
     onFiles('add', ['add', '--', ...files]);
@@ -136,12 +155,33 @@ function runBatch(batch) {
   print(line, ok ? 0 : 1);
 }
 
+// The paths of `git status --porcelain -z`: "XY path" entries; a rename or copy is followed by its source path, bare.
+function changedPaths(text) {
+  const fields = text.split('\0');
+  const paths = new Set();
+  for (let i = 0; i < fields.length; i++) {
+    if (fields[i] === '') continue;
+    paths.add(fields[i].slice(3));
+    if (/[RC]/.test(fields[i].slice(0, 2))) paths.add(fields[++i]);
+  }
+  return paths;
+}
+
+function runSweep({ root, steps }) {
+  // Every untracked file by name: a folder summed up in one entry would match no listed file.
+  const args = ['status', '--porcelain', '-z', '--untracked-files=all', '--', ...new Set(steps.flatMap((s) => s.files))];
+  const changed = changedPaths(gitIn(root, 'status', args, LITERAL));
+  const dirty = steps.filter((s) => s.files.some((f) => changed.has(f))).map((s) => s.n);
+  print({ ok: true, dirty: [...new Set(dirty)].sort((a, b) => a - b) }, 0);
+}
+
 const options = parseArgs(process.argv.slice(2));
 if (options.batch) {
   runBatch(options.batch);
 } else {
   try {
-    print(run(options.step), 0);
+    if (options.sweep) runSweep(options.sweep);
+    else print(run(options.step), 0);
   } catch (e) {
     print({ ok: false, ...failureOf(e) }, 1);
   }

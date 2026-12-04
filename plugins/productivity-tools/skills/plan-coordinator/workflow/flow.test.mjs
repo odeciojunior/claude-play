@@ -1509,3 +1509,115 @@ test('E127 R4: the real line of a batch stays within the estimate that decides t
     assert.ok(JSON.parse(line).apply, 'the apply object is in the line');
   }
 }));
+
+// ---- E127: the resume sweep is one git status over the files of every committed step
+const sweepCalls = (sim) => byAgent(sim, RUNNER).filter((c) => c.o.label.startsWith('sweep:'));
+const stepGitStatus = (sim) => labels(byAgent(sim, RUNNER)).filter((l) => /^T\d+:git-status$/.test(l));
+const dirtyArgs = (sb, load) => ['--root', sb.dir, '--dirty', encodeURIComponent(JSON.stringify(load))];
+const dirtyOf = (sb, load) => runCommitStep(dirtyArgs(sb, load));
+// The run dies in T3 (wave 2), with T1 and T2 committed; then one file of T1 changes.
+const deadWithDirtyT1 = async (sb) => {
+  await assert.rejects(makeSim(sb, { impl: (n) => (n === 3 ? dieAfterWriting(sb, 3) : undefined) }).go(launchArgs(sb)), /killed/);
+  const st = readState(sb);
+  assert.ok(st.steps[0].sha && st.steps[1].sha, 'T1 and T2 are committed before the kill');
+  put(sb, st.steps[0].files[0], '// fixed after the commit\n');
+};
+
+test('E127 AC2: a resume makes one sweep:git-status call and commits again only the step that owns the changed file', () => withSandbox(async (sb) => {
+  await deadWithDirtyT1(sb);
+  const sim = makeSim(sb);
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  assert.deepEqual(labels(sweepCalls(sim)), ['sweep:git-status']);
+  assert.deepEqual(stepGitStatus(sim), []);
+  assert.deepEqual([sweepCalls(sim)[0].o.phase, sweepCalls(sim)[0].o.model, sweepCalls(sim)[0].o.effort], ['Commit', 'haiku', 'low']);
+  assert.deepEqual(commitCalls(sim).flatMap((c) => decodeLoad(c.cmd).steps.map((s) => s.n)), [1, 3]);
+  assert.deepEqual([1, 2, 3].map((n) => commitsOf(sb, n)), [2, 1, 1]);
+}));
+
+test('E127: an unreadable sweep output commits nothing again', async () => {
+  const bad = [
+    { exit: 0, stdout: 'garbage' },
+    { exit: 0, stdout: null },
+    { exit: 1, stdout: '{"ok":true,"dirty":[1]}' },
+    { exit: 0, stdout: '{"ok":false,"dirty":[1]}' },
+    { exit: 0, stdout: '{"ok":true,"dirty":"1"}' },
+  ];
+  for (const answer of bad) {
+    await withSandbox(async (sb) => {
+      await deadWithDirtyT1(sb);
+      const sim = makeSim(sb, { runner: (rec) => (rec.o.label === 'sweep:git-status' ? answer : undefined) });
+      const r = await sim.go(launchArgs(sb));
+      assert.equal(r.status, 'done', JSON.stringify(r));
+      assert.equal(sweepCalls(sim).length, 1);
+      assert.deepEqual([1, 2, 3].map((n) => commitsOf(sb, n)), [1, 1, 1], JSON.stringify(answer));
+    });
+  }
+});
+
+// Eight steps whose paths are so long that their files do not fit one command.
+const longPaths = () => widePlan(8).replace(/"src\/m(\d+)\.mjs"/g, `"src/${['d', 'e', 'f', 'g'].map((c) => c.repeat(220)).join('/')}/m$1.mjs"`);
+
+test('E127: a sweep above the command cap is split into consecutive calls', () => withSandbox(async (sb) => {
+  const first = makeSim(sb);
+  const r = await first.go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  assert.deepEqual(sweepCalls(first), [], 'nothing committed yet: no sweep call');
+  put(sb, readState(sb).steps[7].files[0], '// fixed after the commit\n');
+  const sim = makeSim(sb);
+  const r2 = await sim.go(launchArgs(sb));
+  assert.equal(r2.status, 'done', JSON.stringify(r2));
+  const calls = sweepCalls(sim);
+  assert.ok(calls.length > 1);
+  assert.deepEqual(labels(calls), calls.map((_, k) => `sweep:git-status-${k + 1}`));
+  assert.ok(calls.every((c) => c.cmd.length <= 6000));
+  const sent = calls.flatMap((c) => JSON.parse(decodeURIComponent(/--dirty '([^']*)'/.exec(c.cmd)[1])).map((s) => s.n));
+  assert.deepEqual(sent, [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual([1, 8].map((n) => commitsOf(sb, n)), [1, 2]);
+}, { plan: longPaths() }));
+
+test('E127 R6: --dirty marks every step that lists a changed file, in order and once, also inside an untracked folder', () => withSandbox((sb) => {
+  put(sb, 'src/new/shared.mjs', 'x\n');
+  put(sb, 'src/new/own.mjs', 'x\n');
+  const r = dirtyOf(sb, [{ n: 3, files: ['check.mjs'] }, { n: 2, files: ['src/new/shared.mjs', 'src/new/own.mjs'] }, { n: 1, files: ['src/new/shared.mjs'] }]);
+  assert.equal(r.exit, 0, r.stderr);
+  assert.deepEqual(r.out, { ok: true, dirty: [1, 2] });
+  assert.deepEqual(dirtyOf(sb, [{ n: 3, files: ['check.mjs'] }]).out, { ok: true, dirty: [] });
+}));
+
+test('E127 R6: --dirty marks a rename by both of its paths', () => withSandbox((sb) => {
+  put(sb, 'src/old-name.mjs', 'a long enough line to be found as a rename\n');
+  put(sb, 'src/z.mjs', 'z\n');
+  commitAll(sb, ['src/old-name.mjs', 'src/z.mjs'], 'base');
+  sh(sb.dir, 'git', ['mv', 'src/old-name.mjs', 'src/new-name.mjs']);
+  put(sb, 'src/z.mjs', 'changed\n');
+  assert.match(sh(sb.dir, 'git', ['status', '--porcelain']), /^R {2}src\/old-name\.mjs -> src\/new-name\.mjs$/m);
+  const r = dirtyOf(sb, [{ n: 1, files: ['src/old-name.mjs'] }, { n: 2, files: ['src/new-name.mjs'] }, { n: 3, files: ['src/z.mjs'] }, { n: 4, files: ['check.mjs'] }]);
+  assert.equal(r.exit, 0, r.stderr);
+  assert.deepEqual(r.out, { ok: true, dirty: [1, 2, 3] });
+}));
+
+test('E127 R6: --dirty reads the listed files as names, never as globs or pathspec magic', () => withSandbox((sb) => {
+  // A leading colon is pathspec magic without --literal-pathspecs; Windows has no such file name.
+  const odd = process.platform === 'win32' ? 'odd[1].txt' : ':odd[1].txt';
+  put(sb, odd, 'x\n');
+  put(sb, 'a1.txt', 'x\n');
+  const r = dirtyOf(sb, [{ n: 1, files: ['a[1].txt'] }, { n: 2, files: [odd] }]);
+  assert.equal(r.exit, 0, r.stderr);
+  assert.deepEqual(r.out, { ok: true, dirty: [2] });
+}));
+
+test('E127: --dirty gives the status stage on a git error and exits 2 on a bad load', () => withSandbox((sb) => {
+  const failed = runCommitStep(['--root', join(sb.dir, 'nowhere'), '--dirty', encodeURIComponent('[{"n":1,"files":["a"]}]')]);
+  assert.equal(failed.exit, 1, failed.stderr);
+  assert.deepEqual([failed.out.ok, failed.out.stage], [false, 'status']);
+  assert.ok(failed.out.error.length > 0 && failed.out.error.length <= 400);
+  const bad = [{}, [], [null], [{ n: '1', files: ['a'] }], [{ n: 1 }], [{ n: 1, files: [] }], [{ n: 1, files: [''] }]];
+  for (const args of [...bad.map((load) => dirtyArgs(sb, load)), ['--root', sb.dir, '--dirty', '%'], ['--dirty', encodeURIComponent('[{"n":1,"files":["a"]}]')], [...dirtyArgs(sb, [{ n: 1, files: ['a'] }]), '--nonce', 'N']]) {
+    const r = runCommitStep(args);
+    assert.equal(r.exit, 2, args.join(' '));
+    assert.equal(r.out, null);
+    assert.match(r.stderr, /usage/i);
+    assert.match(r.stderr, /--dirty/);
+  }
+}));
