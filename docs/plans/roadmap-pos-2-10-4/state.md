@@ -11,7 +11,7 @@ Estratégia v1.0 -- 2026-12-04
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
 | E103 | spec | `docs/plans/pos-2-10-4-E103/spec.md` | plano e implementação em modo Agent |
-| E104 | spec | `docs/plans/pos-2-10-4-E104/spec.md` | plano e implementação da Parte 1; lote pago depois do roteiro sem custo |
+| E104 | executando | `docs/plans/pos-2-10-4-E104/spec.md`, `feat/pos-2-10-4-E104` | Parte 1 em implementação; depois roteiro sem custo e lote |
 | E105 | nao-iniciado | - | - |
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
 | E107 | nao-iniciado | - | - |
@@ -24,7 +24,7 @@ Estratégia v1.0 -- 2026-12-04
 | E114 | nao-iniciado | - | - |
 | E115 | nao-iniciado | - | - |
 | E116 | nao-iniciado | - | - |
-| E117 | spec | `docs/plans/pos-2-10-4-E117/spec.md` | plano e implementação em modo Agent |
+| E117 | executando | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117` | revisado; integra depois do E103 (DEC-020) |
 | E118 | nao-iniciado | - | - |
 | E119 | nao-iniciado | - | - |
 | E120 | nao-iniciado | - | - |
@@ -56,6 +56,8 @@ Estratégia v1.0 -- 2026-12-04
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
+| feat/pos-2-10-4-E104 | viva | - |
+| feat/pos-2-10-4-E117 | viva | - |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)
