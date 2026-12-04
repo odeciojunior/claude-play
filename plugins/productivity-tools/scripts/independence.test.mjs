@@ -300,6 +300,26 @@ test('E13: no file of the plugin mentions superpowers', () => {
   assert.deepEqual(hits, []);
 });
 
+// E103: so a secao `## Antigravity` do README, com duas linhas de texto, ainda cita o porte removido.
+test('E103: no non-test file of the plugin mentions agy, antigravity or run_workflow outside the README note', () => {
+  const readme = read('README.md').split('\n');
+  const start = readme.indexOf('## Antigravity');
+  const next = readme.findIndex((l, i) => i > start && l.startsWith('## '));
+  const end = next < 0 ? readme.length : next;
+  const hits = [];
+  for (const rel of filesUnder('.')) {
+    const path = rel.replace(/^\.\//, '');
+    if (path.endsWith('.test.mjs')) continue;
+    read(path).split('\n').forEach((l, i) => {
+      if (path === 'README.md' && start >= 0 && i >= start && i < end) return;
+      if (/agy|antigravity|run_workflow/i.test(l)) hits.push(`${path}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(hits, []);
+  assert.ok(start >= 0, 'README sem a secao ## Antigravity');
+  assert.equal(readme.slice(start + 1, end).filter((l) => l.trim() !== '').length, 2);
+});
+
 // T11: lint limpo.
 const REPO = join(PLUGIN, '..', '..');
 

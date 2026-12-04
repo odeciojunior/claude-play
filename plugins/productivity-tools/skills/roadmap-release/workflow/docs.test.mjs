@@ -207,13 +207,6 @@ test('E94: the delivery checklist of roadmap-release.js checks the parity with t
   assert.doesNotMatch(s, /\bG\d+\b/, 'the checklist cites no gate ID of one roadmap');
 });
 
-test('E94: the README keeps open only the parity checklist gap of the plan coordinator', () => {
-  const readme = read(path.join(SKILL, '..', '..', 'README.md'));
-  assert.ok(!readme.includes('parity between the `.js` and `.py` workflows'), 'the gap of both workflows left the README');
-  const gaps = readme.split('\n').filter((l) => l.includes('no delivery checklist item checks the parity'));
-  assert.deepEqual(gaps, ['  - no delivery checklist item checks the parity between `coordinator.js` and `coordinator-agy.py`;'], 'only the coordinator gap stays open');
-});
-
 test('E94: operator.md denies the mark to any subject that does not start with one', () => {
   const s = section(operatorMd, '## Known limits');
   assert.ok(s.includes('A subject that does not start with one of these marks, with the whole `E<n> T<m>` prefix included, is not a mark.'));
