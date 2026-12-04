@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E104 | Lote pago fechado: 3 validas, US$ 12,254656 de 18, sobras 0, lote-gate fechar (exit 3); copia do token apagada e worktree da tag removida | `e08340c8` |
 | 2026-12-04 | E113 | Plano do E113 aprovado pelo delegado opus com ajustes aplicados | `e75f9634` |
 | 2026-12-04 | E111 | Plano do E111 aprovado pelo delegado opus com ajustes aplicados | `e75f9634` |
 | 2026-12-04 | E109 | E109 integrado; revisão final sem bloqueio; AC2 passou no teste de comportamento e reteste; a linha Heavy diverge da letra do desenho (as duas lentes substituem lens: all) | `2d5f232c` |
