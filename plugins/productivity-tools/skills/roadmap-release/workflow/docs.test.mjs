@@ -261,3 +261,21 @@ test('E113 F1: config.md lists explain among the uses of the verify-run rule', (
   assert.ok(line, 'config.md cites the rule');
   assert.match(line, /explain/);
 });
+
+const BARE_YES = 'except for items from the `preflight --authorize-external` list, where a bare yes frees nothing: the person must name each item (deliverable plus task number or criterion when titles repeat).';
+const NO_RESUME_WITH = 'For items from that list there is no `resumeWith`: launch a new `run` (fresh preflight, step 4) whose `authorizeExternal` holds only the exact `@fingerprint` items the person named.';
+
+test('E112 AC2: SKILL.md and operator.md say a bare yes frees nothing of the authorization list', () => {
+  const rule = skillMd.split('\n').find((l) => l.startsWith('- `authorizeExternal` grows only by the person\'s answer.'));
+  assert.ok(rule, 'SKILL.md has the authorizeExternal rule');
+  assert.ok(rule.includes(`listed by name, ${BARE_YES}`), 'SKILL.md rule');
+  const second = section(operatorMd, '## Authorizing external effects').split('\n').find((l) => l.startsWith('2. '));
+  assert.ok(second.includes(`listed by name, ${BARE_YES}`), 'operator.md item 2');
+});
+
+test('E112 AC2: step 6 item 4 of SKILL.md launches a new run for the items of the list, without resumeWith', () => {
+  const step = skillMd.slice(skillMd.indexOf('\n6. **Report.**'));
+  const line = step.split('\n').find((l) => l.startsWith('   4. **On a yes.**'));
+  assert.ok(line, 'step 6 has the On a yes item');
+  assert.ok(line.includes(NO_RESUME_WITH));
+});
