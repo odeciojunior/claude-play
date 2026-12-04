@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E105 | Revisao da spec e do plano apos as revisoes finais aprovada pelo delegado opus com 7 ajustes aplicados | `2376ff85` |
+| 2026-12-04 | E111 | Integrado; revisao final opus aprovou na terceira rodada (sinal a grupo alheio e orfao no grupo corrigidos); residuos: descendente fora do grupo sobrevive ao prazo, membros restantes se o trabalhador morre apos o lider (R10); H1 no Git Bash do Windows pendente | `20dc7b0d` |
 | 2026-12-04 | E107 | AC1 verde apos o ajuste do R4: contexto do primeiro pedido do decision-delegate caiu para 5610 tokens (teto 16000); antes 17092 e 17224 | `88065945` |
 | 2026-12-04 | E107 | Ajuste do R4 integrado (omitClaudeMd e linha que manda ler o CLAUDE.md quando a questao pede), revisao opus sem bloqueio; AC1 a medir de novo na proxima decisao delegada | `bddc4807` |
 | 2026-12-04 | E107 | AC1 medido pelo coletor: contexto do primeiro pedido 17092 tokens, acima de 16000 (vermelho); segue o ajuste do ruling R4, omitClaudeMd | `5569f413` |

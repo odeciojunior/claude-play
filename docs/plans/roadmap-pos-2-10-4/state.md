@@ -17,7 +17,7 @@ Estratégia v1.3 -- 2026-12-04
 | E108 | na-branch | `98432f11`, `9de5e6d5`, `5a77a9b7` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E109 | na-branch | `71fde01f`, `6d052f45`, `2d5f232c` | publicar no E118 |
 | E110 | na-branch | `98432f11`, `9de5e6d5`, `ef79c784` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
-| E111 | executando | `9ee299f4`, `e75f9634` | implementar, revisar e integrar |
+| E111 | na-branch | `9ee299f4`, `e75f9634`, `20dc7b0d` | publicacao no E118 |
 | E112 | executando | `9a959e40`, `29d00c8c` | tarefas 1 a 5, revisao e integrar |
 | E113 | na-branch | `9ee299f4`, `e75f9634`, `74657891` | publicacao no E118 |
 | E114 | na-branch | `98432f11`, `9de5e6d5`, `d01dcf40` | na release/pos-2.10.4; aviso de entregas em andamento entra na nota da 2.11.0 (E118) |
@@ -59,6 +59,7 @@ Estratégia v1.3 -- 2026-12-04
 - (dono) E109 (DEC-018, tabela de roteamento): esforço da revisão do card no nível Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent
 - (dono) E105: sessões pagas da sonda pedem login numa configuração descartável; a DEC-032 valia só para o E104 (cópia já apagada). Falta sua autorização (copiar o token da sessão de novo, ou fazer o login em pessoa)
 - (dono) Habilitar measurements.md neste roadmap (files.measurements e null)? O lote do E104 ficou so no log
+- (dono) E111 H1: sonda de destacamento no Git Bash do Windows (no win32 o capture bloqueia como antes)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
