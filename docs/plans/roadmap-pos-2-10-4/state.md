@@ -1,10 +1,9 @@
 Estratégia v1.1 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. E109: plano/1, implementação e integração; é o último Must antes do E118. Runs: executor. Approves: dono delegado. Depends on: E108.
-2. E104: terminar o lote pago (DEC-025, DEC-031, DEC-032), apagar a cópia de login e escrever o relatório. Runs: executor. Approves: dono delegado. Depends on: E104 Parte 1.
+1. E104: terminar o lote pago (DEC-025, DEC-031, DEC-032), apagar a cópia de login e escrever o relatório. Runs: executor. Approves: dono delegado. Depends on: E104 Parte 1.
+2. E115, E111 e E113: implementar, revisar e integrar nessa ordem; depois E112 e E116. Runs: executor. Approves: dono delegado. Depends on: E103, E109, E110.
 3. Spec do E119 (DEC-008) e E105 (sonda, DEC-026) e E107 (agente de decisões). Runs: executor. Approves: dono delegado. Depends on: E103.
-4. Publicar a 2.11.0 (E118): push, tag e publicação só com o dono em pessoa. Runs: dono. Approves: dono. Depends on: E103, E108, E109, E110, E114.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -15,7 +14,7 @@ Estratégia v1.1 -- 2026-12-04
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
 | E107 | nao-iniciado | - | - |
 | E108 | na-branch | `98432f11`, `9de5e6d5`, `5a77a9b7` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
-| E109 | executando | `71fde01f`, `6d052f45` | implementar, revisar, teste de comportamento e integrar; depois estratégia v1.1 |
+| E109 | na-branch | `71fde01f`, `6d052f45`, `2d5f232c` | publicar no E118 |
 | E110 | na-branch | `98432f11`, `9de5e6d5`, `ef79c784` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E111 | spec | `9ee299f4` | plano/1; integração E115, E111, E109, E113, E112 |
 | E112 | nao-iniciado | - | - |
@@ -55,6 +54,7 @@ Estratégia v1.1 -- 2026-12-04
 - (executor) Restos de texto para card futuro: comentário '--page stays for the agy bridge' em flow.test.mjs e fallback ask_question em spec-writer e plan-writer
 - (executor) implementer.md diz 'full suite once' sem nomear o comando nem a trava; neste repositório a suíte inclui testes que usam a porta fixa do sandbox
 - (dono) E111: sonda no Git Bash de uma sessão do Claude Code no Windows (wait-max destacado sobrevive?); até lá o win32 bloqueia como hoje
+- (dono) E109 (DEC-018, tabela de roteamento): esforço da revisão do card no nível Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
