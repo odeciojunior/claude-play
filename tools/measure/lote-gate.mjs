@@ -199,13 +199,15 @@ function listedSessionsFault(runDir, k) {
 
 // The transcripts folder of attempt k must hold one .jsonl per listed session plus one per session outside the summaries
 // (extraSessions): a copy that failed only warned in run-batch, and its spending would be missing from the total.
-// private/attempts.json does not list a denied run; the summary that carried the denial is still one session.
+// private/attempts.json does not list a denied run: its entry in aggregate.json carries the count (sessionCount).
 function missingTranscriptsFault(runDir, entry, copied) {
   const extra = entry.extraSessions ?? 0;
   if (!Number.isInteger(extra) || extra < 0) return 'extraSessions não é uma contagem';
+  const denied = entry.status === 'denied';
+  if (denied && !(Number.isInteger(entry.sessionCount) && entry.sessionCount > 0)) return 'sessionCount ausente ou não é um inteiro positivo na execução negada';
   const list = readJson(join(runDir, 'private', 'attempts.json'))?.attempts;
   const own = Array.isArray(list) ? list.find((a) => a?.n === entry.n)?.sessions : null;
-  const listed = Array.isArray(own) ? new Set(own).size : entry.status === 'denied' ? 1 : 0;
+  const listed = denied ? entry.sessionCount : Array.isArray(own) ? new Set(own).size : 0;
   const expected = listed + extra;
   return copied < expected ? `transcrições: ${copied} .jsonl, menos que ${expected} (sessões listadas e extraSessions)` : null;
 }

@@ -2643,7 +2643,8 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
     extraSessions = extras.length;
     copyTranscripts(opts.configDir, [...sessions, ...extras], join(priv, 'transcripts', String(k)), k);
     if (denied) {
-      attempts.push({ n: k, status: 'denied', ...extraCount() });
+      // private/attempts.json does not list a denied attempt: the count (no ids) tells the gate how many transcripts to expect
+      attempts.push({ n: k, status: 'denied', sessionCount: new Set(sessions).size, ...extraCount() });
       if (opts.stopOnDenial) break;
       continue;
     }

@@ -102,7 +102,7 @@ function writeRun(out, { attempt = {}, aggregate = {}, sessions = [{}], agents =
 
 const valid = (out, costUsd = 1, extra = {}) => writeRun(out, { ...extra, attempt: { costUsd, ...extra.attempt } });
 const denied = (out, usd = 0.5, extra = {}) =>
-  writeRun(out, { privateAttempts: false, sessions: [{ usd }], ...extra, attempt: { status: 'denied', integrated: undefined, costUsd: undefined, counters: undefined, sessionModels: undefined, ...extra.attempt } });
+  writeRun(out, { privateAttempts: false, sessions: [{ usd }], ...extra, attempt: { status: 'denied', sessionCount: 1, integrated: undefined, costUsd: undefined, counters: undefined, sessionModels: undefined, ...extra.attempt } });
 
 // ---- authorization ----
 
@@ -284,6 +284,35 @@ test('extraSessions que não é contagem é parar', (t) => {
     const r = l.run();
     assert.equal(r.verdict, 'parar', String(extraSessions));
     assert.match(r.reason, /extraSessions/);
+  }
+});
+
+test('negada com menos transcrições que sessionCount mais extraSessions é parar', (t) => {
+  for (const [attempt, expected] of [
+    [{ sessionCount: 2 }, 2],
+    [{ sessionCount: 2, extraSessions: 1 }, 3],
+  ]) {
+    const sessions = Array.from({ length: expected }, (_, i) => ({ id: `sid-fab-${i}` }));
+    const short = lot(t);
+    denied(short.out, 0.5, { attempt, sessions: sessions.slice(1) });
+    const r = short.run();
+    assert.equal(r.verdict, 'parar', JSON.stringify(attempt));
+    assert.equal(r.nextMaxBudgetUsd, null);
+    assert.match(r.reason, new RegExp(`transcrições: ${expected - 1} \\.jsonl, menos que ${expected} `));
+    const full = lot(t);
+    denied(full.out, 0.5, { attempt, sessions });
+    assert.equal(full.run().verdict, 'pode-seguir', full.run().reason);
+  }
+});
+
+test('negada sem sessionCount inteiro e positivo é parar', (t) => {
+  for (const sessionCount of [undefined, null, '1', 0, -1, 1.5]) {
+    const l = lot(t);
+    denied(l.out, 0.5, { attempt: { sessionCount } });
+    const r = l.run();
+    assert.equal(r.verdict, 'parar', String(sessionCount));
+    assert.equal(r.nextMaxBudgetUsd, null, String(sessionCount));
+    assert.match(r.reason, /sessionCount ausente ou não é um inteiro positivo/, String(sessionCount));
   }
 });
 
@@ -819,4 +848,12 @@ test('real format: a run denied on the resume is invalida, without attempts.json
   assert.ok(e.costUsd > 0);
   assert.equal(r.invalid, 1);
   assert.equal(r.verdict, 'pode-seguir', r.reason);
+  assert.equal(l.batch.aggregate.attempts[0].sessionCount, 2);
+  // one of the two transcripts of the denied resume is lost: its spending would be missing from the total
+  rmSync(join(l.batch.dir, 'private', 'transcripts', '1', `${l.issued[0]}.jsonl`));
+  rmSync(join(l.batch.dir, 'private', 'transcripts', '1', l.issued[0]), { recursive: true });
+  seal(l.batch.dir);
+  const short = l.run();
+  assert.equal(short.verdict, 'parar', short.reason);
+  assert.match(short.reason, /transcrições: 1 \.jsonl, menos que 2 /);
 });

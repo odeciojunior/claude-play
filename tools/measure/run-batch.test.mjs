@@ -3688,9 +3688,16 @@ test('E51 C2: a resume without session_id leaves retomada null and does not coun
 
 test('E51 a denied attempt records neither sessionModels nor modelDivergence', async () => {
   const { r, a, stderr } = await modelRun({ extra: { variant: 'completo' }, fake: { denyOn: 1, modelOf: () => SONNET } });
-  assert.deepEqual(a, { n: 1, status: 'denied' });
+  assert.deepEqual(a, { n: 1, status: 'denied', sessionCount: 1 });
   assert.deepEqual(r.aggregate.modelDivergence, []);
   assert.doesNotMatch(stderr, DIVERGENCE);
+});
+
+test('a denied resume publishes the count of the sessions of both phases, without ids', async () => {
+  const { r, a, priv } = await modelRun({ fake: { stopResume: true, denyOn: 2 } });
+  assert.deepEqual(a, { n: 1, status: 'denied', sessionCount: 2 });
+  assert.ok(!UUID.test(JSON.stringify(r.aggregate)), 'UUID pattern in aggregate');
+  assert.deepEqual(priv, []); // private/attempts.json keeps its shape: a denied attempt is not listed
 });
 
 // ---- E51 T3 (#22): transcripts in private/ and SHA256SUMS ----
@@ -3792,7 +3799,7 @@ test('sessão nova fora do resumo é copiada para private/transcripts/<k>/ e o a
     assert.ok(assertSums(r.dir).includes(`private/transcripts/1/${extraId}.jsonl`));
   });
   await transcriptRun({ fake: { extraOn1: true, denyOn: 1 } }, ({ s, r }) => {
-    assert.deepEqual(r.aggregate.attempts[0], { n: 1, status: 'denied', extraSessions: 1 });
+    assert.deepEqual(r.aggregate.attempts[0], { n: 1, status: 'denied', sessionCount: 1, extraSessions: 1 });
     assertTranscript(s, r.dir, 1, extraId);
   });
   await transcriptRun({}, ({ r }) => assert.equal('extraSessions' in r.aggregate.attempts[0], false));
