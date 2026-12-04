@@ -60,9 +60,8 @@ Estratégia v1.3 -- 2026-12-04
 - (dono) E119: incluir release-specplan.js no embed --check do G5 (gate canonico, revisao de estrategia)
 - (executor) Lote da 2.13.0 (até US$ 18) pede DEC de gasto (SRC-02)
 - (executor) Defeito anterior ao E127: correção do portão final em passo já commitado pode não ser commitada se a execução morrer antes do veredito (a varredura pula review-owed e roda uma vez); pede card próprio
-- (executor) E127 residuos: passo devolvido ao commit sem commit achavel pelo assunto grava o HEAD como sha; folga de 449 caracteres no orcamento do coordinator.js (95.000)
 - (user) E129: a retomada só reaproveita a medida se a execução foi cortada antes do relatório; paradas que chegam ao resultado final movem o alvo (relatório, registro de bloqueio) e medem de novo; cobrir pede card novo em revisão da estratégia
-- (executor) E123 residuos: estratégia dentro da pasta do roadmap faria a revisão de um card ser absorvida pela parada cedo (saída: nota ou commit vazio); texto do doNow impreciso sobre o alvo; depois do commit de atualização a revisão final roda inteira (medir no E128)
+- (executor) Residuos E123/E127: estrategia dentro da pasta do roadmap seria absorvida pela parada cedo; doNow impreciso sobre o alvo; passo sem commit achavel pelo assunto grava o HEAD como sha; coordinator.js com 449 de folga
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
