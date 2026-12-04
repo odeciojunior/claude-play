@@ -3984,6 +3984,15 @@ test('E122 T7: a first read-back without a numeric checker.errors keeps the rule
   assert.equal(second.merge.docsOk, true, second.concerns.join('\n'));
 });
 
+test('E122 T7 AC3: the baseline stays fixed, so a later record fails on an error that the first read-back did not hold', async () => {
+  const over = checkerReads((l) => (l.startsWith('E2:status-') ? { errors: 1, errorCodes: ['fresh-error'] } : OLD));
+  const x = await exec({ cards: [card('E1'), card('E2', { deps: ['E1'] })], deliverables: ['E1', 'E2'], over });
+  const [first, second] = ['E1', 'E2'].map((id) => x.r.results.find((r) => r.id === id));
+  assert.doesNotMatch(first.concerns.join('\n'), NOT_RECORDED);
+  assert.equal(first.merge.docsOk, true, first.concerns.join('\n'));
+  assert.match(second.concerns.join('\n'), /"executing" roadmap record failed \([^)]*checker reports 1 error\(s\), baseline 1; new code\(s\): fresh-error/);
+});
+
 test('recordCommands: statusEvidence limita só o set-status; o log segue com a lista inteira', () => {
   const ev = ['a'.repeat(40), 'gates G1, G2', 'docs/s.md', 'docs/p.md', 'docs/r.md'];
   const r = PU.recordCommands({ ...RC, evidence: ev, statusEvidence: [ev[0]] });
