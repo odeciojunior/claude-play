@@ -16,7 +16,7 @@ Estratégia v1.0 -- 2026-12-04
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
 | E107 | nao-iniciado | - | - |
 | E108 | spec | `98432f11` | plano/1 e revisão; ordem de integração E108, E114, E110, depois E109 |
-| E109 | nao-iniciado | - | - |
+| E109 | spec | `71fde01f` | plano/1 e revisão; integra depois do E108 |
 | E110 | spec | `98432f11` | plano/1 e revisão; ordem de integração E108, E114, E110, depois E109 |
 | E111 | nao-iniciado | - | - |
 | E112 | nao-iniciado | - | - |
