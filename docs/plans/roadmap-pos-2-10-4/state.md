@@ -1,0 +1,65 @@
+Estratégia v1.0 -- 2026-12-04
+
+<!-- roadmap:now -->
+1. Revisar o commit do roadmap em release/pos-2.10.4. Runs: dono. Approves: dono. Depends on: -.
+2. Iniciar E103 (remover o agy), nível Pesado. Runs: executor. Approves: dono delegado. Depends on: -.
+3. Em paralelo, iniciar E104 (linha de base): higiene da #42 antes de gastar (DEC-025). Runs: executor. Approves: dono delegado. Depends on: -.
+4. E105 (sonda, DEC-026) e E107 (agente de decisões) quando couber. Runs: executor. Approves: dono delegado. Depends on: -.
+5. Depois de integrar E103, começar a spec de E119 em paralelo à 2.11.0 (DEC-008). Runs: executor. Approves: dono delegado. Depends on: E103.
+<!-- /roadmap:now -->
+<!-- roadmap:panel -->
+| Entregável | Status | Evidência | Próximo passo |
+|---|---|---|---|
+| E103 | nao-iniciado | - | - |
+| E104 | nao-iniciado | - | - |
+| E105 | nao-iniciado | - | - |
+| E106 | bloqueado (BLQ-1) | - | BLQ-1 |
+| E107 | nao-iniciado | - | - |
+| E108 | nao-iniciado | - | - |
+| E109 | nao-iniciado | - | - |
+| E110 | nao-iniciado | - | - |
+| E111 | nao-iniciado | - | - |
+| E112 | nao-iniciado | - | - |
+| E113 | nao-iniciado | - | - |
+| E114 | nao-iniciado | - | - |
+| E115 | nao-iniciado | - | - |
+| E116 | nao-iniciado | - | - |
+| E117 | nao-iniciado | - | - |
+| E118 | nao-iniciado | - | - |
+| E119 | nao-iniciado | - | - |
+| E120 | nao-iniciado | - | - |
+| E121 | nao-iniciado | - | - |
+| E122 | nao-iniciado | - | - |
+| E123 | nao-iniciado | - | - |
+| E124 | nao-iniciado | - | - |
+| E125 | nao-iniciado | - | - |
+| E126 | nao-iniciado | - | - |
+| E127 | nao-iniciado | - | - |
+| E128 | nao-iniciado | - | - |
+<!-- /roadmap:panel -->
+<!-- roadmap:blockers -->
+| ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
+|---|---|---|---|---|
+| BLQ-1 | I1 suspenso com a execução no WSL (DEC-028) | E106 | 2026-12-04 | o coletor medir que o preparo do linux-run pesa no WSL; restores E106 to nao-iniciado; restaura E106 para nao-iniciado |
+<!-- /roadmap:blockers -->
+<!-- roadmap:pending -->
+- (dono) Push, tag e publicação de cada versão e das voltas pedem autorização em pessoa (DEC-015, DEC-021)
+- (dono) I3 e I6 mudam o gate canônico: só com o dono (DEC-015)
+- (dono) N24, esforço do revisor no nível Leve e adoção do N19 mexem na tabela de roteamento (DEC-018)
+- (executor) Cenário fixo depois da 2.12.0 (até US$ 12) e lote da 2.13.0 (até US$ 18) pedem DEC de gasto (SRC-02)
+- (executor) Decidir o teto do coordinator.js antes de card da 2.13.0 que o cresça (DEC-010)
+- (executor) DEC do delegado confirma, na integração do N13a, que o gatilho de lote não se aplica (DEC-017)
+- (executor) Conferir os testes pulados em cada ambiente (ver a linha de base dos gates) e regravar as linhas de base depois do primeiro card
+- (executor) Pendências do pós-2.8.0 sem card continuam em docs/plans/roadmap-pos-2-8-0/state.md
+- (dono) O relatório de métricas de 2026-11-30 fica fora do git; no WSL está excluído em .git/info/exclude
+<!-- /roadmap:pending -->
+<!-- roadmap:inflight -->
+| Branch | Tipo | Nota |
+|---|---|---|
+<!-- /roadmap:inflight -->
+<!-- roadmap:donot -->
+- Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)
+- Não portar nem manter o agy, nem rodar o CLI agy (DEC-002)
+- Não avaliar o context-mode (DEC-029)
+- Não publicar, dar push nem tag sem o dono em pessoa (DEC-015)
+<!-- /roadmap:donot -->

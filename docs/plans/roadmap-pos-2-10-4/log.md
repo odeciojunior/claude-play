@@ -1,0 +1,9 @@
+# Log
+
+<!-- roadmap:log -->
+| Data | Entregável | O que aconteceu | Evidência |
+|---|---|---|---|
+| 2026-12-04 | E108 | Execução 2.8.0 legível para a conferência de totais: existe, com cópia privada fora do git | `docs/plans/2026-12-03-plano-release-pos-2-10-4.md` |
+| 2026-12-04 | - | G7 e G8 medidos sobre 51b2047 e transporte do SHA candidato do WSL ao Windows sondado sem remoto; linhas de base na tabela de gates | `51b2047` |
+| 2026-12-04 | - | Roadmap criado | `../2026-12-04-roadmap-pos-2-10-4.md` |
+<!-- /roadmap:log -->
