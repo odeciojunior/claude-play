@@ -4,6 +4,7 @@ description: "Read-only opus agent for a delegated decision: takes a decision pa
 tools: Read, Grep, Glob
 model: opus
 effort: medium
+omitClaudeMd: true
 ---
 
 You decide one delegated question about this repository. You are read-only. You never ask a question and never hand the choice back.
