@@ -1,8 +1,9 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. Preparar a candidata do E118: revisao Release da candidata inteira (tarefa a tarefa nos cards do desvio), gates e G8 no Windows
-2. Publicacao do E118 so com o dono em pessoa
+1. Dono: publicar a 2.11.0 pelo roteiro docs/plans/pos-2-10-4-E118/publicacao.md
+2. Depois da publicacao: registrar, integrar a spec do E119 e escrever o plano dele
+3. Dono: BLQ-2 (login em pessoa) destrava o E105
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -22,8 +23,8 @@ Estratégia v1.3 -- 2026-12-04
 | E115 | na-branch | `9ee299f4`, `9818e2b9`, `28a56a75` | publicacao no E118 |
 | E116 | na-branch | `e5692a94`, `abfa3992`, `6a47c629` | publicacao no E118 |
 | E117 | na-branch | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
-| E118 | executando | `29e6c7ec` | corrigir os bloqueios da revisao Release; publicacao so com o dono |
-| E119 | nao-iniciado | - | - |
+| E118 | na-branch | `29e6c7ec`, `82c1935a`, `5bcf6cb5` | publicacao so com o dono, pelo roteiro docs/plans/pos-2-10-4-E118/publicacao.md |
+| E119 | spec | `18193f28` | integrar a spec e planejar so depois da 2.11.0 publicada (DEC-022) |
 | E120 | nao-iniciado | - | - |
 | E121 | nao-iniciado | - | - |
 | E122 | nao-iniciado | - | - |
@@ -82,6 +83,8 @@ Estratégia v1.3 -- 2026-12-04
 | feat/pos-2-10-4-E105 | viva | arnes integrado; sessoes pagas bloqueadas por BLQ-2 |
 | feat/pos-2-10-4-E116 | viva | E116 em execucao |
 | fix/pos-2-10-4-E118 | viva | rodada de correcao da revisao Release |
+| feat/pos-2-10-4-E119 | viva | so a spec, sem integrar antes da 2.11.0 |
+| volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)
