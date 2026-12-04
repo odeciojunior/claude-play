@@ -7496,3 +7496,66 @@ test('E119 AC2 C3: a resume after a death in the plan commit, with committed tas
   });
   assert.deepEqual(seen, { status: 'needs-operator', result: E119_B_RESULT, operatorActions: E119_B_ACTIONS, cached: E119_B_CACHED, labels: E119_B_LIVE });
 });
+
+// ---- E120 T1: parity of the reads that take several slices, recorded on the base tree before the slices go out together (REQ-067)
+// A longer decision list than the one of LONG_READ (ids at the 20 characters buildRead keeps; it already holds the 100 ids kept): the re-read takes 3 slices.
+const E120_READ = () => LONG_READ({ pendingDecisions: cliJson({ result: { decisions: Array.from({ length: 100 }, (_, i) => ({ id: 'DEC-' + (100 + i) + '-'.repeat(13) })) } }) });
+// No attempt fails: the discovery (big cards), the re-read E1:status-d-read and the spec load E1:spec-load1 (a check output over the copy limit, so tailCut > 0) all take several slices.
+const e120Arrange = () => ({
+  cards: BIG(20),
+  deliverables: ['E1'],
+  over: (l, p) => {
+    if (isStatusRead(l)) return { exit: 0, stdout: readStdout(p, E120_READ()) };
+    if (l === 'E1:spec-load1') return { ...specLoadOk('E1', { acceptance: [{ id: 'AC1', text: 'works' }] }), checkStdout: 'x\n'.repeat(MAX_COPY_BYTES) };
+    return undefined;
+  },
+});
+// The calls of each of the three sliced reads, and the least number of slices of each.
+const E120_READS = [[/^discovery(-redo)?(-slice\d+)?(-retry\d)?$/, 4], [/^E1:status-d-read(-redo)?(-slice\d+)?(-retry\d)?$/, 3], [/^E1:spec-load1-slice\d+(-retry\d)?$/, 3]];
+const e120IsSliced = (label) => E120_READS.some(([re]) => re.test(label));
+const E120_HAPPY = [
+  ['discovery', 'haiku', 'low'], ['discovery-slice1', 'haiku', 'low'], ['discovery-slice2', 'haiku', 'low'], ['discovery-slice3', 'haiku', 'low'], ['discovery-slice4', 'haiku', 'low'],
+  ['discovery-slice5', 'haiku', 'low'], ['preflight', 'sonnet', 'medium'], ['E1:setup', 'haiku', 'low'], ['E1:spec', null, null], ['E1:spec-load1', 'haiku', 'low'],
+  ['E1:spec-load1-slice0', 'haiku', 'low'], ['E1:spec-load1-slice1', 'haiku', 'low'], ['E1:spec-load1-slice2', 'haiku', 'low'], ['E1:spec-load1-slice3', 'haiku', 'low'],
+  ['E1:spec-load1-emit', 'haiku', 'low'], ['E1:spec-load1-blob', 'haiku', 'low'], ['E1:spec-load1-head', 'haiku', 'low'], ['E1:spec-load1-porcelain', 'haiku', 'low'], ['E1:spec-commit', 'haiku', 'low'],
+  ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'], ['E1:plan-load1-emit', 'haiku', 'low'], ['E1:plan-load1-blob', 'haiku', 'low'],
+  ['E1:plan-load1-head', 'haiku', 'low'], ['E1:plan-load1-porcelain', 'haiku', 'low'], ['E1:plan-commit', 'haiku', 'low'], ['E1:plan-review1', 'opus', 'medium'], ['E1:status-d', 'haiku', 'low'],
+  ['E1:status-d-read', 'haiku', 'low'], ['E1:status-d-read-slice1', 'haiku', 'low'], ['E1:status-d-read-slice2', 'haiku', 'low'], ['E1:progress', 'haiku', 'low'], ['E1:t1:impl', 'sonnet', 'medium'],
+  ['E1:t1:spec1', 'opus', 'medium'], ['E1:t1:quality1', 'opus', 'medium'], ['E1:sync', 'sonnet', 'medium'], ['E1:test-integrity', 'haiku', 'low'], ['E1:final-1-r1', 'opus', 'high'],
+  ['E1:gates1-1', 'sonnet', 'medium'], ['E1:gates1-2', 'sonnet', 'medium'], ['E1:evidence1', 'sonnet', 'medium'], ['E1:review-log', 'sonnet', 'medium'], ['E1:pre-merge', 'haiku', 'low'],
+  ['E1:resync', 'sonnet', 'medium'], ['E1:delta-review1', 'opus', 'high'], ['E1:review-log-resync', 'sonnet', 'medium'], ['E1:regates1-1', 'sonnet', 'medium'], ['E1:regates1-2', 'sonnet', 'medium'],
+  ['E1:evidence2', 'sonnet', 'medium'], ['E1:merge', 'sonnet', 'medium'], ['E1:merge-gates1-1', 'sonnet', 'medium'], ['E1:merge-gates1-2', 'sonnet', 'medium'], ['E1:docs1', 'sonnet', 'medium'],
+  ['E1:docs-read1', 'haiku', 'low'], ['E1:cleanup', 'haiku', 'low'], ['E1:prune-evidence', 'haiku', 'low'], ['report', 'sonnet', 'medium'],
+];
+// sha256 of the prompts of the calls of the three sliced reads, in call order: it fixes their commands and nonces. A change of those commands records it again.
+const E120_PROMPTS = '38d36dfabe18bc5c26d445a11a4042a5395e3d60cfd5b55cb70e6fc035db1bda';
+
+test('E120 T1: paridade das leituras de varias fatias', async () => {
+  const { r, calls, labels } = await exec(e120Arrange());
+  assert.equal(r.results[0].merged, true);
+  assert.deepEqual(r.results[0].concerns, []);
+  assert.deepEqual(labels.filter((l) => /-retry\d|-redo|^E1:spec-load2/.test(l)), []);
+  for (const [re, least] of E120_READS) assert.ok(labels.filter((l) => re.test(l)).length >= least, `${re}: ${labels.filter((l) => re.test(l)).join()}`);
+  assert.deepEqual(calls.map((c) => [c.label, c.opts.model ?? null, c.opts.effort ?? null]), E120_HAPPY);
+  assert.equal(createHash('sha256').update(calls.filter((c) => e120IsSliced(c.label)).map((c) => c.prompt).join('')).digest('hex'), E120_PROMPTS);
+});
+
+const E120_CACHED = [
+  'discovery', 'discovery-slice1', 'discovery-slice2', 'discovery-slice3', 'discovery-slice4', 'discovery-slice5', 'preflight', 'E1:setup',
+  'E1:spec', 'E1:spec-load1', 'E1:spec-load1-slice0', 'E1:spec-load1-slice1', 'E1:spec-load1-slice2', 'E1:spec-load1-slice3', 'E1:spec-load1-emit', 'E1:spec-load1-blob',
+  'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-commit', 'E1:spec-review1', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob',
+  'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan-commit', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:status-d-read-slice1', 'E1:status-d-read-slice2',
+  'E1:progress',
+];
+const E120_LIVE = [
+  'E1:t1:impl', 'E1:t1:spec1', 'E1:t1:quality1', 'E1:sync', 'E1:test-integrity', 'E1:final-1-r1', 'E1:gates1-1', 'E1:gates1-2', 'E1:evidence1', 'E1:review-log', 'E1:pre-merge', 'E1:resync',
+  'E1:delta-review1', 'E1:review-log-resync', 'E1:regates1-1', 'E1:regates1-2', 'E1:evidence2', 'E1:merge', 'E1:merge-gates1-1', 'E1:merge-gates1-2', 'E1:docs1', 'E1:docs-read1', 'E1:cleanup', 'E1:prune-evidence',
+  'report',
+];
+
+test('E120 T1: retomada depois de uma discovery de varias fatias', async () => {
+  const seen = await e119Resume('E1:t1:impl', e120Arrange);
+  assert.equal(seen.status, 'done');
+  assert.deepEqual(seen.cached, E120_CACHED);
+  assert.deepEqual(seen.labels, E120_LIVE);
+});
