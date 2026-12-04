@@ -12,7 +12,7 @@ Estratégia v1.3 -- 2026-12-04
 | E104 | na-branch | `docs/plans/pos-2-10-4-E104/spec.md`, `feat/pos-2-10-4-E104`, `6a9ff9da`, `9f6c499e` | publicar no E118 |
 | E105 | executando | `43b2aa34`, `9aab9ccc` | tarefas 1 a 5, revisao, integrar e bloquear no login |
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
-| E107 | executando | `d1973930`, `6f046b83` | tarefas 1 e 2, revisao |
+| E107 | na-branch | `d1973930`, `6f046b83`, `0a1fe607` | medir AC1 na proxima decisao delegada; publicacao no E118 |
 | E108 | na-branch | `98432f11`, `9de5e6d5`, `5a77a9b7` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E109 | na-branch | `71fde01f`, `6d052f45`, `2d5f232c` | publicar no E118 |
 | E110 | na-branch | `98432f11`, `9de5e6d5`, `ef79c784` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
