@@ -1326,3 +1326,140 @@ test('E73 waveTest: known field, carried by emit and leanEmit only when declared
   assert.equal(lean.digest, planDigest({ plan: lean.plan, source: lean.source }));
   assert.ok(!('waveTest' in leanEmit(emit(PLAN_TEXT).out).plan));
 });
+
+// ---- E125: load (check, emit enxuto e os três comandos git numa saída só) ----
+
+function git(wt, ...args) {
+  const r = spawnSync('git', ['-C', wt, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' });
+  assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
+  return r.stdout.trim();
+}
+
+const LOAD_REL = 'docs/plans/x/plan-tool/plan.md';
+
+// Repositório temporário com o plano e o spec de exemplo em pastas irmãs, commitados.
+function loadRepo(text = PLAN_TEXT) {
+  const wt = tmpDir();
+  git(wt, 'init', '-q');
+  const file = path.join(wt, ...LOAD_REL.split('/'));
+  const spec = path.join(path.dirname(file), '..', 'spec-tool', 'spec.md');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.mkdirSync(path.dirname(spec), { recursive: true });
+  fs.writeFileSync(file, text);
+  fs.writeFileSync(spec, SPEC_TEXT);
+  git(wt, 'add', 'docs');
+  git(wt, 'commit', '-q', '-m', 'plan');
+  return { wt, file, spec };
+}
+
+function runLoad(argv) {
+  const r = runMainCapture(['load', ...argv]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, JSON.stringify(JSON.parse(r.stdout)) + '\n');
+  return JSON.parse(r.stdout);
+}
+
+// O que check --json e emit dão em separado, no formato de load.
+function separate(argv) {
+  const check = runMainCapture(['check', ...argv, '--json']);
+  const emitted = runMainCapture(['emit', ...argv]);
+  return {
+    check: { exit: check.status, out: JSON.parse(check.stdout) },
+    emit: {
+      exit: emitted.status,
+      out: emitted.status === 0 ? JSON.parse(emitted.stdout) : null,
+      errors: emitted.stderr ? emitted.stderr.replace(/\n$/, '').split('\n') : [],
+    },
+  };
+}
+
+test('E125 AC2: plan-tool load devolve check, emit enxuto, blob, head e porcelain iguais aos comandos separados', () => {
+  const { wt, file, spec } = loadRepo();
+  for (const flags of [['--spec', spec], ['--no-spec']]) {
+    const j = runLoad([file, ...flags, '--worktree', wt]);
+    assert.deepEqual(Object.keys(j), ['tool', 'command', 'path', 'check', 'emit', 'blob', 'head', 'porcelain']);
+    assert.equal(j.tool, 'plan-tool');
+    assert.equal(j.command, 'load');
+    assert.equal(j.path, file);
+    const sep = separate([file, ...flags]);
+    assert.deepEqual(j.check, sep.check);
+    assert.deepEqual(j.emit, sep.emit);
+    assert.equal(j.blob, git(wt, 'rev-parse', `HEAD:${LOAD_REL}`));
+    assert.equal(j.head, git(wt, 'rev-parse', 'HEAD'));
+    assert.deepEqual(j.porcelain, { exit: 0, bytes: 0 });
+  }
+  const withSpec = runLoad([file, '--spec', spec, '--worktree', wt]);
+  assert.equal(withSpec.check.exit, 0);
+  assert.equal(withSpec.emit.exit, 0);
+  const full = JSON.parse(runMainCapture(['emit', file, '--spec', spec, '--full']).stdout);
+  assert.deepEqual(withSpec.emit.out, leanEmit(full));
+  assert.notDeepEqual(withSpec.emit.out, full);
+
+  fs.writeFileSync(path.join(wt, 'solto.txt'), 'x');
+  const dirty = runLoad([file, '--spec', spec, '--worktree', wt]);
+  assert.equal(dirty.porcelain.exit, 0);
+  assert.ok(dirty.porcelain.bytes > 0);
+});
+
+test('E125 AC2: plan-tool load com check reprovado deixa check.exit 1 e o JSON válido', () => {
+  const { wt, file, spec } = loadRepo(mutate((d) => { delete d.tasks; }));
+  const j = runLoad([file, '--spec', spec, '--worktree', wt]);
+  assert.equal(j.check.exit, 1);
+  assert.ok(j.check.out.errors.length > 0);
+  assert.equal(j.emit.exit, 1);
+  assert.equal(j.emit.out, null);
+  assert.ok(j.emit.errors.length > 0);
+  assert.ok(j.emit.errors.every((l) => l.startsWith('ERROR ') && !l.includes('\n')), JSON.stringify(j.emit.errors));
+  assert.deepEqual({ check: j.check, emit: j.emit }, separate([file, '--spec', spec]));
+  assert.equal(runCli(['load', file, '--spec', spec, '--worktree', wt]).status, 0);
+});
+
+test('E125 C2: plan-tool load de arquivo não commitado dá blob vazio', () => {
+  const { wt, spec } = loadRepo();
+  const file = path.join(path.dirname(path.join(wt, ...LOAD_REL.split('/'))), 'novo.md');
+  fs.writeFileSync(file, PLAN_TEXT);
+  const j = runLoad([file, '--spec', spec, '--worktree', wt]);
+  assert.equal(j.blob, '');
+  assert.equal(j.head, git(wt, 'rev-parse', 'HEAD'));
+  assert.equal(j.check.exit, 0);
+  assert.equal(j.porcelain.exit, 0);
+  assert.ok(j.porcelain.bytes > 0);
+});
+
+test('E125 AC2: plan-tool load sem --worktree, com --spec e --no-spec juntos ou com --full sai 2', () => {
+  const { wt, file, spec } = loadRepo();
+  for (const argv of [
+    [file],
+    [file, '--worktree'],
+    ['--worktree', wt],
+    [file, '--spec', spec, '--no-spec', '--worktree', wt],
+    [file, '--worktree', wt, '--full'],
+    [file, '--worktree', wt, '--json'],
+    [file, '--worktree', wt, '--max-width', '2'],
+    [file, '--worktree', wt, '--out', 'x'],
+    [file, '--worktree', wt, '--task', '1'],
+    [file, '--worktree', wt, '--lang', 'pt'],
+    [file, '--worktree', wt, '--nope'],
+  ]) {
+    const r = runMainCapture(['load', ...argv]);
+    assert.equal(r.status, 2, JSON.stringify(argv));
+    assert.equal(r.stdout, '');
+    assert.ok(r.stderr.includes('node plan-tool.mjs load <plan.md> [--spec <spec.md> | --no-spec] --worktree <wt>'), r.stderr);
+  }
+  assert.equal(runMainCapture(['check', file, '--worktree', wt]).status, 2);
+});
+
+test('E125 AC2: plan-tool load de arquivo ilegível sai 0 com check { exit: 2, out: null } e emit { exit: 2, out: null, errors: [mensagem] }', () => {
+  const { wt } = loadRepo();
+  const missing = path.join(wt, 'nao-existe.md');
+  const j = runLoad([missing, '--no-spec', '--worktree', wt]);
+  const emitted = runMainCapture(['emit', missing, '--no-spec']);
+  assert.equal(emitted.status, 2);
+  assert.equal(j.path, missing);
+  assert.deepEqual(j.check, { exit: 2, out: null });
+  assert.deepEqual(j.emit, { exit: 2, out: null, errors: [emitted.stderr.replace(/\n$/, '')] });
+  assert.equal(j.blob, '');
+  assert.equal(j.head, git(wt, 'rev-parse', 'HEAD'));
+  assert.deepEqual(j.porcelain, { exit: 0, bytes: 0 });
+  assert.equal(runCli(['load', missing, '--no-spec', '--worktree', wt]).status, 0);
+});
