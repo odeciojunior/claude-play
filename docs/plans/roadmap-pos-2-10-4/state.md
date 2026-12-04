@@ -10,7 +10,7 @@ Estratégia v1.3 -- 2026-12-04
 |---|---|---|---|
 | E103 | publicado | `docs/plans/pos-2-10-4-E103/spec.md`, `feat/pos-2-10-4-E103`, `e3e07de6`, `82c1935a8e69` | - |
 | E104 | publicado | `docs/plans/pos-2-10-4-E104/spec.md`, `feat/pos-2-10-4-E104`, `6a9ff9da`, `9f6c499e`, `82c1935a8e69` | - |
-| E105 | executando | `28acf3fd` | sonda do prefixo com a copia de token da DEC-040 |
+| E105 | medido | `28acf3fd`, `4dd5e51aa700`, `82c1935a` | - |
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
 | E107 | publicado | `d1973930`, `6f046b83`, `0a1fe607`, `88065945`, `82c1935a8e69` | - |
 | E108 | publicado | `98432f11`, `9de5e6d5`, `5a77a9b7`, `82c1935a8e69` | - |
@@ -24,8 +24,8 @@ Estratégia v1.3 -- 2026-12-04
 | E116 | publicado | `e5692a94`, `abfa3992`, `6a47c629`, `82c1935a8e69` | - |
 | E117 | publicado | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580`, `82c1935a8e69` | - |
 | E118 | publicado | `29e6c7ec`, `82c1935a`, `5bcf6cb5` | - |
-| E119 | integrado | `18193f28`, `11ec15e4`, `433c679e`, `4dd5e51a` | na release/pos-2.10.4; publica na 2.12.0 (E121) |
-| E120 | integrado | `d514ab70`, `e4876d4c`, `7a9c07eb`, `4dd5e51a` | na release/pos-2.10.4; publica na 2.12.0 (E121) |
+| E119 | publicado | `18193f28`, `11ec15e4`, `433c679e`, `4dd5e51a` | - |
+| E120 | publicado | `d514ab70`, `e4876d4c`, `7a9c07eb`, `4dd5e51a` | - |
 | E121 | executando | `a1f4207c`, `4dd5e51a` | roteiro sem custo e cenario fixo na 2.12.0 (DEC-039, DEC-040) |
 | E122 | nao-iniciado | - | - |
 | E123 | nao-iniciado | - | - |
@@ -83,13 +83,13 @@ Estratégia v1.3 -- 2026-12-04
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 | feat/pos-2-10-4-E120 | viva | spec em escrita |
 | volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
-| feat/pos-2-10-4-E105 | viva | arnes integrado; sessoes pagas liberadas pela DEC-040 |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
 |---|---|---|---|---|---|
 | productivity-tools 2.11.0 (tag productivity-tools--v2.11.0) | E103 E104 E107 E108 E109 E110 E111 E112 E113 E114 E115 E116 E117 E118 | publicado; sem lote pago; cache 2.11.0 igual ao commit, so .in_use a mais; volta 021e212b (2.11.1) | `82c1935a` | 2026-12-04 | marketplace claude-play |
 | productivity-tools 2.12.0 (tag productivity-tools--v2.12.0) | E119 E120 | publicado; sem execucao real ainda; cache 2.12.0 igual a tag, so .in_use a mais; volta 603c92e2 (2.12.1) | `4dd5e51a` | 2026-12-04 | marketplace claude-play |
+| tools do E105 na tag productivity-tools--v2.11.0 | E105 | arnes da sonda ja na tag; E105 so mexe em tools, sem mudanca no plugin | `82c1935a` | 2026-12-04 | repositorio claude-play |
 <!-- /roadmap:releases -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)

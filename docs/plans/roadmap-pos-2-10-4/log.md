@@ -3,6 +3,12 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E105 | pacote tools do E105 na tag productivity-tools--v2.11.0 publicado em repositorio claude-play | `docs/reports/2026-12-04-sonda-prefixo-cache.md` |
+| 2026-12-04 | E105 | E105 integrada(s) em main via release/pos-2.10.4 | `4dd5e51aa700` |
+| 2026-12-04 | E105 | Copias do token apagadas ao fim do E121 e do E105 | `DEC-040` |
+| 2026-12-04 | E105 | AC1 aprovado pelo revisor opus delegado com ajustes aplicados; criteria compared: none changed | `docs/reports/2026-12-04-sonda-prefixo-cache.md` |
+| 2026-12-04 | E105 | Retrato do git e a causa: aciona o criterio 3 do E112 e o criterio 3 do E124; N12 deixa de depender fraco do N23 (DEC-027) | `docs/reports/2026-12-04-sonda-prefixo-cache.md` |
+| 2026-12-04 | E105 | Sonda paga: 8 sessoes haiku, US$ 0,0153 de 1 (DEC-026); a piloto confirmou que a CLI funciona com a lista de ambiente | `docs/reports/2026-12-04-sonda-prefixo-cache.md` |
 | 2026-12-04 | E121 | Execucao 1: uma repeticao, spec-load1-emit-slice0-retry2; trava pode-seguir com 3.00 | `DEC-042` |
 | 2026-12-04 | E121 | Execucao paga 1 valida: US$ 4,109494, card integrado, haiku 51 sonnet 12 opus 5, peso 491 | `4dd5e51a` |
 | 2026-12-04 | E121 | Limite: run-batch nao grava costUsd em tentativa invalida ou negada; a trava as soma pelo preco de tabela | `8ccb311c` |
