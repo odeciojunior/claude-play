@@ -7404,8 +7404,8 @@ test('E119 AC1: the happy path of one deliverable makes the same calls, with the
   assert.deepEqual(calls.map((c) => [c.label, c.opts.model ?? null, c.opts.effort ?? null]), E119_HAPPY);
 });
 
-// What a resumed run reports: the two status fields, the outcome of the deliverable, the operator actions, the calls answered by the journal and the live ones.
-const e119Seen = ({ r, labels }, s) => ({ status: r.status, result: { status: r.results[0].status, merged: r.results[0].merged, failKind: r.results[0].failKind, error: r.results[0].error }, operatorActions: r.operatorActions, cached: s.cached, labels });
+// What a resumed run reports: the run status, the whole result of the deliverable, the operator actions, the calls answered by the journal and the live ones.
+const e119Seen = ({ r, labels }, s) => ({ status: r.status, result: r.results[0], operatorActions: r.operatorActions, cached: s.cached, labels });
 const e119Resume = async (killAt, arrange) => {
   const j = makeJournal();
   await exec({ ...arrange(), journal: j.start(killAt) }).catch(() => null);
@@ -7423,9 +7423,17 @@ const E119_A_LIVE = [
   'E1:prune-evidence', 'report',
 ];
 
+const E119_A_RESULT = {
+  id: 'E1', merged: true, broken: false, planOnly: false, skipped: undefined, error: undefined, failKind: undefined, held: undefined, branch: undefined,
+  spec: 'docs/plans/x-E1/spec.md',
+  plan: 'docs/plans/x-E1/plan.md',
+  merge: { commit: 'e100000000000000000000000000000000000000', conflicts: 0, gates: 'lint: exit 0, log p (baseline: exit 0, log p) | unit: exit 0, total 10, skipped 0, failing [], log p (baseline: exit 0, total 10, skipped 0, failing [], log p)', docsOk: true },
+  tasks: 1, concerns: [], acceptedRisks: [], decisions: 0, human: [],
+};
+
 test('E119 AC2: a resume with the spec and the plan reused reports the same result', async () => {
   const seen = await e119Resume('E1:t1:impl', () => ({ cards: [card('E1')], deliverables: ['E1'], over: planSetup({ nativeSpec: true, nativePlan: true }) }));
-  assert.deepEqual(seen, { status: 'done', result: { status: undefined, merged: true, failKind: undefined, error: undefined }, operatorActions: [], cached: E119_A_CACHED, labels: E119_A_LIVE });
+  assert.deepEqual(seen, { status: 'done', result: E119_A_RESULT, operatorActions: [], cached: E119_A_CACHED, labels: E119_A_LIVE });
 });
 
 const E119_RESUME = { config: { gates: [{ name: 'lint', cmd: 'npm run lint', kind: 'exit' }, { name: 'unit', cmd: 'npm test', kind: 'tests', needsLock: 'db' }], locks: ['db'], projectContext: '', install: 'npm ci', generated: true }, deliverables: ['E1'], targetBranch: 'integracao/x', today: '2026-11-09', wtRoot: '/wt', trackerCli: '/p/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs', notes: { E1: 'rewrite task 2' } };
@@ -7456,6 +7464,14 @@ const E119_B_LIVE = [
   'E1:plan-commit', 'E1:review-log-failed', 'E1:status-blocked', 'E1:status-blocked-read', 'report',
 ];
 
+const E119_B_RESULT = {
+  id: 'E1', merged: false, broken: false, planOnly: false, skipped: undefined,
+  error: 'the owner instruction rewrote committed task(s) of the plan: task 2 is committed but changed in the new plan',
+  failKind: 'conteudo', held: undefined, branch: 'feat/E1',
+  spec: 'docs/plans/x-E1/spec.md',
+  plan: undefined, merge: undefined, tasks: 0, concerns: [], acceptedRisks: [], decisions: 0, human: [],
+};
+
 test('E119 AC2 C3: a resume after a death in the plan commit, with committed tasks and an owner note, stops the same way', async () => {
   const P0 = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false), tk(3, false)] };
   const P1 = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false, { title: 'changed by the note' }), tk(3, false)] };
@@ -7464,5 +7480,5 @@ test('E119 AC2 C3: a resume after a death in the plan commit, with committed tas
     return { cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: 'rewrite task 2' } },
       over: both(planSetup({ taskCommits: 2, committedTasks: [1, 2], nativeSpec: true, nativePlan: true }), (l) => (l === 'E1:plan-load1' ? planLoadOf(n++ === 0 ? P0 : P1, 'E1') : undefined)) };
   });
-  assert.deepEqual(seen, { status: 'needs-operator', result: { status: undefined, merged: false, failKind: 'conteudo', error: 'the owner instruction rewrote committed task(s) of the plan: task 2 is committed but changed in the new plan' }, operatorActions: E119_B_ACTIONS, cached: E119_B_CACHED, labels: E119_B_LIVE });
+  assert.deepEqual(seen, { status: 'needs-operator', result: E119_B_RESULT, operatorActions: E119_B_ACTIONS, cached: E119_B_CACHED, labels: E119_B_LIVE });
 });
