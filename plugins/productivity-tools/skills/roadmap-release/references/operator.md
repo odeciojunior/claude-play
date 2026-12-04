@@ -189,7 +189,7 @@ In every level, `productivity-tools:spec-author` runs with the agent default (op
 
 The whole-card review runs on opus with high effort in every level. Lowering it in Light needs a measurement and the person's decision.
 
-The plan review is a read-only review of the plan against the spec and the card, through the Agent tool with `subagent_type` `productivity-tools:workflow-reviewer`, with `model: opus` and `effort: medium` in the call (the agent fixes neither). Its prompt names the files it checks: the spec, the card, the roadmap's `decisions.md` and the project's rules file, for the test commands (the agent does not load `CLAUDE.md`).
+The plan review is a read-only review of the plan against the spec and the card, through the Agent tool with `subagent_type` `productivity-tools:workflow-reviewer`, with `model: opus` and `effort: medium` in the call (the agent fixes neither). Its prompt names the files it checks: the plan, the spec, the file that holds the card (with the card id), the roadmap's `decisions.md` and the project's rules files (`CLAUDE.md` and any file under `.claude/rules/` that covers the plan's files), for the test commands and the conventions (the agent does not load `CLAUDE.md`). The prompt also asks for each finding with a severity (`critical`, `important` or `minor`), a category (`defeito`, `decisao`, `ambiente`, `fora-do-escopo` or `pelo-plano`), the file and what to change, and says that a `minor` finding never blocks, that a `critical` or `important` `defeito` or `decisao` finding blocks, and so does a `critical` one of another category, except an `ambiente` one that cites a registered blocker.
 
 Classify in this order and stop at the first rule that matches:
 

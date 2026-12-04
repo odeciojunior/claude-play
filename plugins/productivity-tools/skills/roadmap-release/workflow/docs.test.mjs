@@ -349,7 +349,8 @@ test('E124: operator.md reviews the plan on workflow-reviewer', () => {
   const review = agentMode.split('\n').find((l) => l.startsWith('The plan review is a read-only review'));
   assert.ok(review, 'Agent mode has the plan review paragraph');
   assert.ok(review.includes('of the plan against the spec and the card, through the Agent tool with `subagent_type` `productivity-tools:workflow-reviewer`, with `model: opus` and `effort: medium` in the call (the agent fixes neither).'));
-  assert.ok(review.includes('Its prompt names the files it checks: the spec, the card, the roadmap\'s `decisions.md` and the project\'s rules file, for the test commands (the agent does not load `CLAUDE.md`).'));
+  assert.ok(review.includes('Its prompt names the files it checks: the plan, the spec, the file that holds the card (with the card id), the roadmap\'s `decisions.md` and the project\'s rules files (`CLAUDE.md` and any file under `.claude/rules/` that covers the plan\'s files), for the test commands and the conventions (the agent does not load `CLAUDE.md`).'));
+  assert.ok(review.includes('The prompt also asks for each finding with a severity (`critical`, `important` or `minor`), a category (`defeito`, `decisao`, `ambiente`, `fora-do-escopo` or `pelo-plano`), the file and what to change, and says that a `minor` finding never blocks, that a `critical` or `important` `defeito` or `decisao` finding blocks, and so does a `critical` one of another category, except an `ambiente` one that cites a registered blocker.'));
   for (const gone of ['with no `subagent_type`', 'No agent of this plugin reviews plans', 'The only exception is the plan review']) {
     assert.ok(!operatorMd.includes(gone), gone);
   }
