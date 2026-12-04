@@ -181,7 +181,7 @@ function checkConfigDir(configDir) {
 }
 
 const ENV_ALLOWED = ['PATH', 'LANG', 'LC_ALL', 'TMPDIR', 'TERM'];
-const ENV_ALLOWED_WIN = ['SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP'];
+const ENV_ALLOWED_WIN = ['SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP', 'CLAUDE_CODE_GIT_BASH_PATH'];
 
 // Ambiente da sessao paga, por lista de permitidos: nada mais de quem lanca chega ao claude.
 export function sandboxEnv(base, { home, configDir, platform = process.platform }) {

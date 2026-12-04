@@ -77,7 +77,7 @@ const writeCosts = (work, costs) => costs.forEach((cost, i) => writeRun(work, 'a
 test('o roteiro traz os quatro subcomandos, o H1, o teto e o destino do relatorio', () => {
   const roteiro = fs.readFileSync(path.join(here, 'sonda-e105-prefixo.md'), 'utf8').replace(/\r\n/g, '\n');
   for (const sub of ['prepare', 'next', 'run', 'summarize']) assert.match(roteiro, new RegExp('sonda-e105-prefixo\\.mjs ' + sub + ' --work'));
-  for (const text of ['H1', 'DEC-026', 'DEC-032', 'mktemp', 'fora do reposit', '--max-budget-usd 0.10', '--model haiku', 'abortada-', 'docs/reports/', 'roadmap-tracker', 'E112', 'E124', 'lista de permitidos', 's-<braço>-<rodada>-<n>', '.sandbox', 'export E105_WORK']) {
+  for (const text of ['H1', 'DEC-026', 'DEC-032', 'mktemp', 'fora do reposit', '--max-budget-usd 0.10', '--model haiku', 'abortada-', 'docs/reports/', 'roadmap-tracker', 'E112', 'E124', 'lista de permitidos', 's-<braço>-<rodada>-<n>', '.sandbox', 'export E105_WORK', 'CLAUDE_CODE_GIT_BASH_PATH']) {
     assert.ok(roteiro.includes(text), 'o roteiro nao traz ' + text);
   }
 });
@@ -424,11 +424,11 @@ test('main run sem io.exec sai com 2 sem criar nada', withTmp(async (dir) => {
 }));
 
 const ALLOWED = ['PATH', 'LANG', 'LC_ALL', 'TMPDIR', 'TERM'];
-const ALLOWED_WIN = ['SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP'];
+const ALLOWED_WIN = ['SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP', 'CLAUDE_CODE_GIT_BASH_PATH'];
 const SECRETS = { E105_FAKE_SECRET: 'segredo', GH_TOKEN: 'segredo', ANTHROPIC_API_KEY: 'segredo', CLAUDE_CODE_SUBAGENT_MODEL: 'opus', BASH_ENV: 'segredo', GIT_DIR: undefined };
 
 test('sandboxEnv so deixa passar a lista de permitidos, com HOME e configuracao proprios', () => {
-  const base = Object.fromEntries([...ALLOWED, ...ALLOWED_WIN, ...Object.keys(SECRETS), 'HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_GIT_BASH_PATH', 'SHELL'].map((k) => [k, 'de-quem-lanca']));
+  const base = Object.fromEntries([...ALLOWED, ...ALLOWED_WIN, ...Object.keys(SECRETS), 'HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR', 'SHELL'].map((k) => [k, 'de-quem-lanca']));
   const common = { ...Object.fromEntries(ALLOWED.map((k) => [k, 'de-quem-lanca'])), HOME: 'vazia', CLAUDE_CONFIG_DIR: path.resolve('cfg'), CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0' };
   assert.deepEqual(sandboxEnv(base, { home: 'vazia', configDir: 'cfg', platform: 'linux' }), common);
   const win = { ...common, ...Object.fromEntries(ALLOWED_WIN.map((k) => [k, 'de-quem-lanca'])), USERPROFILE: 'vazia' };

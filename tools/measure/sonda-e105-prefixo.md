@@ -49,7 +49,7 @@ Comando base de referência, montado pelo `run` no sandbox da sessão (`--settin
 HOME=<home vazia> CLAUDE_CONFIG_DIR=<cfg> CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p "<pedido>" --model haiku --setting-sources project,local --strict-mcp-config --tools Agent,Bash --allowedTools Agent "Bash(git commit:*)" --max-budget-usd 0.10 --output-format json
 ```
 
-A sessão não herda o ambiente de quem lança. O ambiente vem de uma lista de permitidos: `PATH`, `LANG`, `LC_ALL`, `TMPDIR` e `TERM` (no Windows também `SystemRoot`, `ComSpec`, `PATHEXT`, `TEMP` e `TMP`), mais `HOME` (e `USERPROFILE` no Windows) numa pasta vazia nova `<work>/home-*`, `CLAUDE_CONFIG_DIR` e `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`.
+A sessão não herda o ambiente de quem lança. O ambiente vem de uma lista de permitidos: `PATH`, `LANG`, `LC_ALL`, `TMPDIR` e `TERM` (no Windows também `SystemRoot`, `ComSpec`, `PATHEXT`, `TEMP`, `TMP` e `CLAUDE_CODE_GIT_BASH_PATH`), mais `HOME` (e `USERPROFILE` no Windows) numa pasta vazia nova `<work>/home-*`, `CLAUDE_CONFIG_DIR` e `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`.
 
 Cada tentativa roda num sandbox que nenhuma outra usou: a primeira em `<work>/s-<braço>-<rodada>`, as seguintes em `<work>/s-<braço>-<rodada>-<n>`, criado na hora. O nome fica no campo `sandbox` do JSON da sessão (e no `.pending`), e o `summarize` conta os commits nele.
 
