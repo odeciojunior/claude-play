@@ -32,7 +32,7 @@ Estratégia v1.3 -- 2026-12-04
 | E124 | nao-iniciado | - | - |
 | E125 | nao-iniciado | - | - |
 | E126 | nao-iniciado | - | - |
-| E127 | nao-iniciado | - | - |
+| E127 | spec | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135` | - |
 | E128 | nao-iniciado | - | - |
 | E129 | spec | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d` | - |
 <!-- /roadmap:panel -->
