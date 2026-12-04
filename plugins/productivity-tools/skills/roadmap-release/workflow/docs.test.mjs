@@ -344,6 +344,22 @@ test('E112: config.md names the environment field and the authorization list opt
   assert.ok(line.endsWith('With `--authorize-external \'<current JSON list>\' --deliverable <E>[,<E>...]` it runs no permission preflight and prints only the list of authorizations, which authorizes nothing (operator.md, "The list before the run").'));
 });
 
+test('E124: operator.md reviews the plan on workflow-reviewer', () => {
+  const agentMode = section(operatorMd, '## Agent mode and the integration queue');
+  const review = agentMode.split('\n').find((l) => l.startsWith('The plan review is a read-only review'));
+  assert.ok(review, 'Agent mode has the plan review paragraph');
+  assert.ok(review.includes('of the plan against the spec and the card, through the Agent tool with `subagent_type` `productivity-tools:workflow-reviewer`, with `model: opus` and `effort: medium` in the call (the agent fixes neither).'));
+  assert.ok(review.includes('Its prompt names the files it checks: the spec, the card, the roadmap\'s `decisions.md` and the project\'s rules file, for the test commands (the agent does not load `CLAUDE.md`).'));
+  for (const gone of ['with no `subagent_type`', 'No agent of this plugin reviews plans', 'The only exception is the plan review']) {
+    assert.ok(!operatorMd.includes(gone), gone);
+  }
+  assert.ok(agentMode.split('\n').includes('- Each role runs on its plugin agent through the Agent tool, never `general-purpose`.'));
+  const launch = section(operatorMd, '## Launch and discovery');
+  assert.ok(launch.includes('After installing or updating the plugin, run `/reload-plugins` or restart the session before launching the workflow or the agents; without that, the first call typed with a new agent may fail.'));
+  const diagnosis = section(operatorMd, '## Diagnosing a stop');
+  assert.ok(diagnosis.includes('Right after a plugin update, a stop with "null preflight agent" (action `preflight:other`) or "the do-not check returned nothing" (a discovery error) may mean that the session has not loaded the new agents: run `/reload-plugins` or restart the session before running again.'));
+});
+
 test('E112 AC3: operator.md recommends includeGitInstructions false in the launching session', () => {
   const s = section(operatorMd, '## Launch and discovery');
   assert.match(s, /session that launches the workflow/);
