@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E105 | BLQ-2 resolvido: dono autorizou copiar o token de acesso para E121 e E105 | `DEC-040` |
+| 2026-12-04 | E105 | coberta pela copia autorizada do token | `DEC-040` |
+| 2026-12-04 | E121 | 2.12.0 publicada: main, tag e volta no GitHub; cache 2.12.0 igual a tag | `4dd5e51a` |
+| 2026-12-04 | E119, E120 | pacote productivity-tools 2.12.0 (tag productivity-tools--v2.12.0) publicado em marketplace claude-play | `DEC-038` |
+| 2026-12-04 | E119, E120 | E119, E120 integrada(s) em main via release/pos-2.10.4 | `4dd5e51a` |
 | 2026-12-04 | E121 | Roteiro de publicacao escrito; publicacao, gasto e login aguardam o dono em pessoa | `be0d2b45` |
 | 2026-12-04 | E121 | Volta 2.12.1: G2-G7 3399 testes, 0 falhas; G8 Windows 3399, 3369 passam, 0 falhas | `603c92e2` |
 | 2026-12-04 | E121 | Candidata: G2-G7 3437 testes, 0 falhas; G8 Windows 3437, 3407 passam, 0 falhas, 30 pulados | `4dd5e51a` |
