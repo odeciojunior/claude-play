@@ -17,7 +17,7 @@ Estratégia v1.3 -- 2026-12-04
 | E109 | na-branch | `71fde01f`, `6d052f45`, `2d5f232c` | publicar no E118 |
 | E110 | na-branch | `98432f11`, `9de5e6d5`, `ef79c784` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E111 | executando | `9ee299f4`, `e75f9634` | implementar, revisar e integrar |
-| E112 | spec | `9a959e40` | plano/1 |
+| E112 | executando | `9a959e40`, `29d00c8c` | tarefas 1 a 5, revisao e integrar |
 | E113 | na-branch | `9ee299f4`, `e75f9634`, `74657891` | publicacao no E118 |
 | E114 | na-branch | `98432f11`, `9de5e6d5`, `d01dcf40` | na release/pos-2.10.4; aviso de entregas em andamento entra na nota da 2.11.0 (E118) |
 | E115 | na-branch | `9ee299f4`, `9818e2b9`, `28a56a75` | publicacao no E118 |
@@ -75,6 +75,7 @@ Estratégia v1.3 -- 2026-12-04
 | feat/pos-2-10-4-E113 | viva | E113 em execução |
 | feat/pos-2-10-4-E107 | viva | E107 em execucao |
 | feat/pos-2-10-4-E105 | viva | E105 em execucao, tarefas offline |
+| feat/pos-2-10-4-E112 | viva | E112 em execucao |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)
