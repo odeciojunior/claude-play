@@ -1,4 +1,4 @@
-Estratégia v1.1 -- 2026-12-04
+Estratégia v1.2 -- 2026-12-04
 
 <!-- roadmap:now -->
 1. E104: terminar o lote pago (DEC-025, DEC-031, DEC-032), apagar a cópia de login e escrever o relatório. Runs: executor. Approves: dono delegado. Depends on: E104 Parte 1.
@@ -34,6 +34,7 @@ Estratégia v1.1 -- 2026-12-04
 | E126 | nao-iniciado | - | - |
 | E127 | nao-iniciado | - | - |
 | E128 | nao-iniciado | - | - |
+| E129 | nao-iniciado | - | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |

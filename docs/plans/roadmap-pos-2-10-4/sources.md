@@ -8,6 +8,7 @@
 | SRC-03 | `docs/plans/roadmap-pos-2-8-0/{state.md,decisions.md} e docs/plans/2026-11-30-roadmap-pos-2-8-0.md` | pendências deixadas, decisões vigentes citadas pelo plano e gates do roadmap anterior | 2026-12-04 | registro do roadmap anterior, estratégia v1.12; leitura parcial: pending, DECs citadas e gates |
 | SRC-04 | `execução de health-report.sh --full e --check-services no WSL, productivity-tools 2.10.4, main 51b2047 (2026-12-04)` | dois defeitos de exibição na seção WSL: Windows Drives (linha 242) e versão do WSL com letras espaçadas, porque wsl.exe emite UTF-16LE (conferido com od na mesma data); o wslinfo --version, nativo, devolveu só o número da versão, 3.0.5.0 | 2026-12-04 | medição direta desta data |
 | SRC-05 | `G7 e G8 rodados a partir do WSL sobre 51b2047 (2026-12-04)` | linhas de base do gate em contêiner e da suíte no Windows, e sonda do transporte do SHA candidato sem remoto | 2026-12-04 | medição direta desta data |
+| SRC-06 | `docs/reports/2026-12-04-E104-linha-de-base-2-10-4.md` | relatório do lote pago da linha de base da 2.10.4 no cenário fixo; apura por que a reutilização do entregável 102 do roadmap anterior não aparece na retomada | 2026-12-04 | medição direta desta data; revisado pelo delegado opus |
 <!-- /roadmap:sources -->
 
 ## Conflitos
