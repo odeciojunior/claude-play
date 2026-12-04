@@ -11,7 +11,7 @@ Estratégia v1.0 -- 2026-12-04
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
 | E103 | spec | `docs/plans/pos-2-10-4-E103/spec.md` | plano e implementação em modo Agent |
-| E104 | nao-iniciado | - | - |
+| E104 | spec | `docs/plans/pos-2-10-4-E104/spec.md` | plano e implementação da Parte 1; lote pago depois do roteiro sem custo |
 | E105 | nao-iniciado | - | - |
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
 | E107 | nao-iniciado | - | - |
