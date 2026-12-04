@@ -7382,3 +7382,87 @@ test('E91 AC8: a review log that was not written is an operator action, besides 
   const guide = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'references', 'operator.md'), 'utf8');
   assert.ok(guide.includes('| `docs` | Docs or roadmap are inconsistent after a merge, or the review log of a deliverable was not written. | Fix the record and run the roadmap checker on the target; for the review log, write it on the deliverable branch. |'));
 });
+
+// ---- E119 T1: parity of the happy path and of the resume, recorded over the whole parent before spec and plan leave it (REQ-065, REQ-066)
+const E119_HAPPY = [
+  ['discovery', 'haiku', 'low'], ['preflight', 'sonnet', 'medium'], ['E1:setup', 'haiku', 'low'], ['E1:spec', null, null], ['E1:spec-load1', 'haiku', 'low'],
+  ['E1:spec-load1-emit', 'haiku', 'low'], ['E1:spec-load1-blob', 'haiku', 'low'], ['E1:spec-load1-head', 'haiku', 'low'], ['E1:spec-load1-porcelain', 'haiku', 'low'],
+  ['E1:spec-commit', 'haiku', 'low'], ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'], ['E1:plan-load1-emit', 'haiku', 'low'],
+  ['E1:plan-load1-blob', 'haiku', 'low'], ['E1:plan-load1-head', 'haiku', 'low'], ['E1:plan-load1-porcelain', 'haiku', 'low'], ['E1:plan-commit', 'haiku', 'low'],
+  ['E1:plan-review1', 'opus', 'medium'], ['E1:status-d', 'haiku', 'low'], ['E1:status-d-read', 'haiku', 'low'], ['E1:progress', 'haiku', 'low'], ['E1:t1:impl', 'sonnet', 'medium'],
+  ['E1:t1:spec1', 'opus', 'medium'], ['E1:t1:quality1', 'opus', 'medium'], ['E1:sync', 'sonnet', 'medium'], ['E1:test-integrity', 'haiku', 'low'], ['E1:final-1-r1', 'opus', 'high'],
+  ['E1:gates1-1', 'sonnet', 'medium'], ['E1:gates1-2', 'sonnet', 'medium'], ['E1:evidence1', 'sonnet', 'medium'], ['E1:review-log', 'sonnet', 'medium'], ['E1:pre-merge', 'haiku', 'low'],
+  ['E1:resync', 'sonnet', 'medium'], ['E1:delta-review1', 'opus', 'high'], ['E1:review-log-resync', 'sonnet', 'medium'], ['E1:regates1-1', 'sonnet', 'medium'],
+  ['E1:regates1-2', 'sonnet', 'medium'], ['E1:evidence2', 'sonnet', 'medium'], ['E1:merge', 'sonnet', 'medium'], ['E1:merge-gates1-1', 'sonnet', 'medium'],
+  ['E1:merge-gates1-2', 'sonnet', 'medium'], ['E1:docs1', 'sonnet', 'medium'], ['E1:docs-read1', 'haiku', 'low'], ['E1:cleanup', 'haiku', 'low'], ['E1:prune-evidence', 'haiku', 'low'],
+  ['report', 'sonnet', 'medium'],
+];
+
+test('E119 AC1: the happy path of one deliverable makes the same calls, with the same model and effort', async () => {
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'] });
+  assert.equal(r.results[0].merged, true);
+  assert.deepEqual(calls.map((c) => [c.label, c.opts.model ?? null, c.opts.effort ?? null]), E119_HAPPY);
+});
+
+// What a resumed run reports: the two status fields, the outcome of the deliverable, the operator actions, the calls answered by the journal and the live ones.
+const e119Seen = ({ r, labels }, s) => ({ status: r.status, result: { status: r.results[0].status, merged: r.results[0].merged, failKind: r.results[0].failKind, error: r.results[0].error }, operatorActions: r.operatorActions, cached: s.cached, labels });
+const e119Resume = async (killAt, arrange) => {
+  const j = makeJournal();
+  await exec({ ...arrange(), journal: j.start(killAt) }).catch(() => null);
+  const s = j.start();
+  return e119Seen(await exec({ ...arrange(), journal: s }), s);
+};
+
+const E119_A_CACHED = [
+  'discovery', 'preflight', 'E1:setup', 'E1:spec-load1', 'E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-review1', 'E1:plan-load1',
+  'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:progress', 'E1:resume-review-log',
+];
+const E119_A_LIVE = [
+  'E1:t1:impl', 'E1:t1:spec1', 'E1:t1:quality1', 'E1:sync', 'E1:test-integrity', 'E1:final-1-r1', 'E1:gates1-1', 'E1:gates1-2', 'E1:evidence1', 'E1:review-log', 'E1:pre-merge', 'E1:resync',
+  'E1:delta-review1', 'E1:review-log-resync', 'E1:regates1-1', 'E1:regates1-2', 'E1:evidence2', 'E1:merge', 'E1:merge-gates1-1', 'E1:merge-gates1-2', 'E1:docs1', 'E1:docs-read1', 'E1:cleanup',
+  'E1:prune-evidence', 'report',
+];
+
+test('E119 AC2: a resume with the spec and the plan reused reports the same result', async () => {
+  const seen = await e119Resume('E1:t1:impl', () => ({ cards: [card('E1')], deliverables: ['E1'], over: planSetup({ nativeSpec: true, nativePlan: true }) }));
+  assert.deepEqual(seen, { status: 'done', result: { status: undefined, merged: true, failKind: undefined, error: undefined }, operatorActions: [], cached: E119_A_CACHED, labels: E119_A_LIVE });
+});
+
+const E119_RESUME = { config: { gates: [{ name: 'lint', cmd: 'npm run lint', kind: 'exit' }, { name: 'unit', cmd: 'npm test', kind: 'tests', needsLock: 'db' }], locks: ['db'], projectContext: '', install: 'npm ci', generated: true }, deliverables: ['E1'], targetBranch: 'integracao/x', today: '2026-11-09', wtRoot: '/wt', trackerCli: '/p/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs', notes: { E1: 'rewrite task 2' } };
+const E119_B_ACTIONS = [
+  { kind: 'plan-frozen-tasks',
+    deliverable: 'E1',
+    what: 'the owner instruction for E1 rewrote task(s) already committed on feat/E1, in two author attempts: task 2 is committed but changed in the new plan',
+    doNow: 'Reword the instruction in notes so that it only touches tasks not yet committed (committed: 1, 2), or revert those task commits on feat/E1 first. The plan file docs/plans/x-E1/plan.md was restored to its committed version; no task ran',
+    resumeWith: E119_RESUME },
+  { kind: 'defect',
+    deliverable: 'E1',
+    what: 'the owner instruction rewrote committed task(s) of the plan: task 2 is committed but changed in the new plan',
+    doNow: 'Read the review log on the branch feat/E1; adjust the spec or plan, or pass an instruction in notes, and run again',
+    resumeWith: E119_RESUME },
+  { kind: 'divergence',
+    deliverable: null,
+    what: 'E1: the result says not merged, but its merge commit is on integracao/x',
+    doNow: 'Check git log and git status of the target',
+    resumeWith: null },
+];
+const E119_B_CACHED = [
+  'discovery', 'preflight', 'E1:setup', 'E1:spec', 'E1:spec-load1', 'E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-commit',
+  'E1:spec-review1', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit',
+  'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head',
+  'E1:plan-load1-porcelain',
+];
+const E119_B_LIVE = [
+  'E1:plan-commit', 'E1:review-log-failed', 'E1:status-blocked', 'E1:status-blocked-read', 'report',
+];
+
+test('E119 AC2 C3: a resume after a death in the plan commit, with committed tasks and an owner note, stops the same way', async () => {
+  const P0 = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false), tk(3, false)] };
+  const P1 = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false, { title: 'changed by the note' }), tk(3, false)] };
+  const seen = await e119Resume('E1:plan-commit', () => {
+    let n = 0;
+    return { cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: 'rewrite task 2' } },
+      over: both(planSetup({ taskCommits: 2, committedTasks: [1, 2], nativeSpec: true, nativePlan: true }), (l) => (l === 'E1:plan-load1' ? planLoadOf(n++ === 0 ? P0 : P1, 'E1') : undefined)) };
+  });
+  assert.deepEqual(seen, { status: 'needs-operator', result: { status: undefined, merged: false, failKind: 'conteudo', error: 'the owner instruction rewrote committed task(s) of the plan: task 2 is committed but changed in the new plan' }, operatorActions: E119_B_ACTIONS, cached: E119_B_CACHED, labels: E119_B_LIVE });
+});
