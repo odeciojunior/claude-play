@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E127 | 5 tarefas com revisão por tarefa, 2 testes de comportamento do SKILL.md e revisão final opus (2 achados corrigidos); G2-G7 3516 testes, 0 falhas; coordinator.js 94.551 de 95.000; publica na 2.13.0 depois do lote pago | `3d9e2d27` |
 | 2026-12-04 | E127 | DEC-047: ordem esperada de um teste das fatias ajustada à leitura paralela | `DEC-047` |
 | 2026-12-04 | E127 | DEC-046: varredura com git status por passo e resposta ilegível devolve os passos ao commit | `DEC-046` |
 | 2026-12-04 | E127 | Desvio do operator.md: E122 e E127, os dois Pesados, correram em paralelo sem arquivos em comum; a partir do E129 um card Pesado por vez | `feat/pos-2-10-4-E127` |

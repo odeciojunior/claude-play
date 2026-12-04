@@ -1,9 +1,9 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. 2.13.0: E122 (retomadas sem repeticao) e E123 (evidencia externa obsoleta para cedo)
-2. E129 antes do E124 (a medida antecipada da retomada nao acha o prep da parada)
-3. Publicar a 2.13.0 e o lote pago (E128) so com o dono em pessoa
+1. 2.13.0: E122 e E127 na release branch; agora E129 (card Pesado sozinho)
+2. Depois do E129: plano e implementação do E123; então E124, E125 e E126
+3. Publicar a 2.13.0 e o lote pago (E128) só com o dono em pessoa
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -32,7 +32,7 @@ Estratégia v1.3 -- 2026-12-04
 | E124 | nao-iniciado | - | - |
 | E125 | nao-iniciado | - | - |
 | E126 | nao-iniciado | - | - |
-| E127 | executando | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882`, `feat/pos-2-10-4-E127` | tarefas 1 a 6 do plano |
+| E127 | na-branch | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882`, `feat/pos-2-10-4-E127`, `3d9e2d27` | - |
 | E128 | nao-iniciado | - | - |
 | E129 | plano | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d`, `docs/plans/pos-2-10-4-E129/plan.md`, `299707e2` | implementar depois do E127 integrado (card Pesado roda sozinho) |
 <!-- /roadmap:panel -->
@@ -59,6 +59,8 @@ Estratégia v1.3 -- 2026-12-04
 - (executor) Restos de texto: '--page stays for the agy bridge' em flow.test.mjs; ask_question em spec-writer e plan-writer; passo 6 do SKILL.md mostra resumeWith com fingerprint e retomada sem resumeWith nao tem pergunta
 - (dono) E119: incluir release-specplan.js no embed --check do G5 (gate canonico, revisao de estrategia)
 - (executor) Lote da 2.13.0 (até US$ 18) pede DEC de gasto (SRC-02)
+- (executor) Defeito anterior ao E127: correção do portão final em passo já commitado pode não ser commitada se a execução morrer antes do veredito (a varredura pula review-owed e roda uma vez); pede card próprio
+- (executor) E127 residuos: passo devolvido ao commit sem commit achavel pelo assunto grava o HEAD como sha; folga de 449 caracteres no orcamento do coordinator.js (95.000)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
@@ -66,7 +68,6 @@ Estratégia v1.3 -- 2026-12-04
 | release/pos-2.10.4 | viva | release branch |
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 | volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
-| feat/pos-2-10-4-E127 | viva | E127 em execucao |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
