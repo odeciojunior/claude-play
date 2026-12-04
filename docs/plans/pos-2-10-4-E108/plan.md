@@ -228,7 +228,9 @@ Depois da integração, o critério 2 é humano: o orquestrador roda `session-me
         "C2",
         "C3",
         "C4",
-        "C5"
+        "C5",
+        "C6",
+        "C7"
       ],
       "testFirst": true,
       "locks": [],
