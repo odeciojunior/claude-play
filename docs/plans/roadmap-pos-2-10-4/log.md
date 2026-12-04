@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E122 | Nível: Pesado (reaproveita aprovação de revisão final gravada em estado) | `08ac999b` |
+| 2026-12-04 | E122 | Plano aprovado pelo revisor opus com 9 ajustes aplicados; teto do card em 251.000 LF no roadmap-release.js | `08ac999b` |
 | 2026-12-04 | E123 | Spec aprovada pelo delegado opus com 6 ajustes; sem os dois primeiros a parada cedo quase nunca dispararia; C4 removido por redundante | `f4c4d66f` |
 | 2026-12-04 | E122 | Spec aprovada pelo delegado opus com 3 ajustes (teto ja decidido, guarda do campo at, base do checker nula) | `f760590c` |
 | 2026-12-04 | E129 | Spec aprovada pelo delegado opus com 3 ajustes; plano depois da integracao do E122 (mesma linha) | `7e8de91d` |
