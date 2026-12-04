@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E115 | Integrado reduzido (DEC-033): revisao final opus sem bloqueio; residuo aceito, gate verde com outro runner na mesma captura conta so o vitest | `28a56a75` |
+| 2026-12-04 | E107 | Integrado; revisao final opus cobrindo as duas tarefas aprovou sem bloqueio (a revisao por tarefa do nivel Pesado foi feita na mesma chamada); AC1 pendente da proxima decisao delegada | `0a1fe607` |
+| 2026-12-04 | E113 | Integrado; revisao final opus aprovou na terceira rodada (resultado cortado e limpeza de caminhos corrigidos); AC2 aprovado por teste de comportamento com juiz opus; residuos aceitos: apostrofo encerra o caminho, nome final com espaco mostra a cauda | `74657891` |
 | 2026-12-04 | E105 | Plano aprovado pelo revisor opus com ajustes aplicados; tarefa 6 so pelo orquestrador depois do login do dono | `9aab9ccc` |
 | 2026-12-04 | E107 | Plano aprovado pelo revisor opus com ajustes aplicados; execucao em worktree propria | `6f046b83` |
 | 2026-12-04 | E111 | Sonda de destacamento passou: run com wait-max 1 saiu 3, trabalhador e comando vivos apos a chamada, wait posterior saiu 0 com a linha assinada; H1 no Git Bash do Windows segue pendente | `5f88f6f8` |
