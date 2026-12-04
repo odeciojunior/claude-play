@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E104 | E104 Parte 1 (tarefas 1-6, tools/measure) merged into release/pos-2.10.4; pre-merge ok, G2-G7 verdes (G7 3175/3167/0/8), reuse true; revisão achou F1 e F2 (bloqueantes), F3, F5, F6 e F7, todos corrigidos. Faltam as tarefas 7-9 (superpowers fixo, roteiro sem custo, lote pago) | `6a9ff9da` |
 | 2026-12-04 | E117 | E117 merged into release/pos-2.10.4; pre-merge ok, G2-G7 verdes (G7 3150/3142/0/8), reuse true; smoke AC1 exit 0; revisão da tarefa passou com um achado menor (comando de versão que falha escrevendo em stdout não vira erro) | `de695580` |
 | 2026-12-04 | E103 | pendência retirada: (executor) Conferir os testes pulados em cada ambiente (ver a linha de base dos gates) e regravar as linhas de base depois do primeiro card | `e3e07de6` |
 | 2026-12-04 | E103 | Linhas de base pós-E103: G1 3142 testes, 3135 pass, 0 fail, 7 skipped, 42 s; G2 58 OK; G7 3134 pass, 8 pulados, 41 s; G8 3140 pass, 2 skipped, 296 s. 1ª rodada do G8 deu EADDRINUSE com testes do WSL em paralelo | `d110d4446ad99430e1affad0edcd83242e0b9ee8` |
