@@ -1646,13 +1646,13 @@ test('E110 AC1: durationMs mede so o comando com o now injetado', () => {
   });
 });
 
-test('E115 C10: o vitest escreve a secao Failed Tests em stderr e o resumo em stdout', () => {
+test('E115 C10: vitest vermelho da null com a secao Failed Tests em stderr ou em stdout, e verde da lista vazia', () => {
   withRepo((repo) => {
     const section = ['', '⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯', '', ' FAIL  src/soma.test.ts > soma > falha um', 'AssertionError: expected 2 to be 3', '', '⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯', ''].join('\n');
     const summary = (tests) => ['', ' Test Files  1 failed (1)', `      Tests  ${tests}`, '   Start at  10:00:00', '   Duration  200ms', ''].join('\n');
     const cases = [
       ['dividido', 'process.stderr.write', '1 failed | 2 passed (3)', 1, null],
-      ['junto', 'process.stdout.write', '1 failed | 2 passed (3)', 1, ['src/soma.test.ts > soma > falha um']],
+      ['junto', 'process.stdout.write', '1 failed | 2 passed (3)', 1, null],
       ['verde', null, '3 passed (3)', 0, []],
     ];
     for (const [label, sink, tests, exit, names] of cases) {

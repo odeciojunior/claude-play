@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Extrator deterministico da saida do node:test (TAP e spec) e do vitest, com o ANSI removido antes de decidir o formato.
 // Formato e contagens saem da ultima linha de resumo valida (runnerSummary).
-// Puro: o exit vem de quem chama. No vitest os nomes saem da secao Failed Tests e failedNames so e null quando a lista nao e confiavel (vitestNames).
+// Puro: o exit vem de quem chama. No vitest failedNames e [] numa execucao verde e unica, e null em qualquer outro caso: os nomes que falharam nao sao lidos (vitestNames).
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -63,12 +63,8 @@ function specNames(lines) {
 }
 
 const VITEST_TESTS = /^\s*Tests\s+(.+?)\s+\((\d+)\)\s*$/;
-// Secoes do vitest: a de testes que falharam, qualquer cabecalho (os separadores [1/2] nao casam) e a linha FAIL.
-const VITEST_FAILED_TESTS = /^\s*⎯+\s*Failed Tests\s+(\d+)\s*⎯+\s*$/;
-const VITEST_SECTION = /^\s*⎯+\s*[A-Za-z][A-Za-z ]*(?:\s+\d+)?\s*⎯+\s*$/;
-const VITEST_FAIL = /^\s*FAIL\s+(.+?)\s*$/;
 const VITEST_FILES = /^\s*Test Files\s+.+\(\d+\)\s*$/;
-// Falhas que a linha Tests nao conta: com uma delas na saida a lista de nomes nao e confiavel.
+// Falhas que a linha Tests nao conta: com uma delas na saida nao ha lista.
 const VITEST_UNCOUNTED = /^\s*⎯+\s*(?:Failed Suites|Unhandled Errors)(?:\s+\d+)?\s*⎯+\s*$/;
 const VITEST_ERRORS = /^\s*Errors\s+\d+\s+errors?\s*$/;
 // Cabecalho de uma execucao do vitest (RUN ou DEV seguido da versao).
@@ -86,24 +82,15 @@ function vitestSummary(line) {
   return counts;
 }
 
-// Nomes da unica secao Failed Tests antes do resumo, ou null quando a lista nao e confiavel: nomes unicos em numero diferente de fail
-// ou da contagem do cabecalho, falha que fail nao conta, exit diferente de 0 com fail 0, mais de uma execucao do vitest ou resumo do node na saida.
+// Lista vazia so quando a saida e de uma unica execucao verde do vitest: exit 0, nenhum teste falhou, nenhuma falha que a linha Tests nao conta
+// e nenhum resumo do node. Com exit diferente de 0 ou teste que falhou devolve null: o texto nao prova que os nomes lidos explicam o exit.
 function vitestNames(lines, counts, exit) {
-  if (exit !== 0 && counts.fail === 0) return null;
+  if (exit !== 0 || counts.fail !== 0) return null;
   if (lines.some((l) => VITEST_UNCOUNTED.test(l) || VITEST_ERRORS.test(l))) return null;
   const count = (re) => lines.filter((l) => re.test(l)).length;
-  if (count(VITEST_TESTS) > 1 || count(VITEST_FILES) > 1 || count(VITEST_RUN) > 1 || count(VITEST_FAILED_TESTS) > 1) return null;
+  if (count(VITEST_TESTS) > 1 || count(VITEST_FILES) > 1 || count(VITEST_RUN) > 1) return null;
   if (nodeBlocks(lines).length > 0) return null;
-  const summary = lines.findLastIndex((l) => VITEST_TESTS.test(l));
-  const start = lines.slice(0, summary).findLastIndex((l) => VITEST_FAILED_TESTS.test(l));
-  if (start >= 0 && Number(VITEST_FAILED_TESTS.exec(lines[start])[1]) !== counts.fail) return null;
-  const names = new Set();
-  for (let i = start + 1; start >= 0 && i < summary; i++) {
-    if (VITEST_SECTION.test(lines[i]) || VITEST_FILES.test(lines[i]) || VITEST_TESTS.test(lines[i])) break;
-    const m = VITEST_FAIL.exec(lines[i]);
-    if (m) names.add(m[1]);
-  }
-  return names.size === counts.fail ? [...names].sort() : null;
+  return [];
 }
 
 // Blocos do resumo do node, na ordem das linhas: "<prefixo> tests N" em coluna 0 e as linhas contiguas do mesmo prefixo.

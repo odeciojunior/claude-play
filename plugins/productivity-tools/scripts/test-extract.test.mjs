@@ -1028,7 +1028,7 @@ test('E115 AC2: extrato do node --test fixo, com texto de vitest na mensagem de 
   }
 });
 
-// E115: nomes que falharam no vitest. Toda saida abaixo e sintetica, escrita a mao no formato do vitest 4.
+// E115: no vitest so a execucao verde da lista vazia. Toda saida abaixo e sintetica, escrita a mao no formato do vitest 4.
 const vtHeader = (title) => `⎯⎯⎯⎯⎯⎯⎯ ${title} ⎯⎯⎯⎯⎯⎯⎯`;
 const vtFail = (name) => ` FAIL  ${name}`;
 const VT_UM = 'src/soma.test.ts > soma > falha um';
@@ -1101,7 +1101,7 @@ const VT_AC1_SGR = [
   '\x1b[2m   Start at \x1b[22m 10:00:00',
   '\x1b[2m   Duration \x1b[22m 200ms',
 ];
-const VT_AC1_EXTRACT = { format: 'vitest', exit: 1, total: 5, pass: 3, fail: 2, skipped: 0, failedNames: [VT_DOIS, VT_UM] };
+const VT_AC1_EXTRACT = { format: 'vitest', exit: 1, total: 5, pass: 3, fail: 2, skipped: 0, failedNames: null };
 
 // Saida curta: secoes de falha, resumo e as linhas extras do resumo (Errors).
 const vtOutput = ({ sections = [], tests, summary = [] }) => [
@@ -1117,17 +1117,29 @@ const vtOutput = ({ sections = [], tests, summary = [] }) => [
 const vtSection = (title, ...names) => [vtHeader(title), '', ...names.flatMap((name) => [vtFail(name), 'Error: x', ''])];
 const vtCounts = (total, pass, fail) => ({ format: 'vitest', exit: 1, total, pass, fail, skipped: 0 });
 const VT_ONE = '1 failed | 2 passed (3)';
+// Vitest verde (exit 0, nenhum teste falhou) e o extrato dele sem failedNames.
+const VT_GREEN = vtOutput({ tests: '3 passed (3)' });
+const vtGreen = (total) => ({ format: 'vitest', exit: 0, total, pass: total, fail: 0, skipped: 0 });
+const VT_RED = vtOutput({ sections: vtSection('Failed Tests 1', VT_UM), tests: VT_ONE });
 
-test('E115 AC1: nomes que falharam no vitest, sem cor e com SGR', () => {
+test('E115 AC1: vitest verde da lista vazia e vitest com falhas da null, sem cor e com SGR', () => {
   const plain = VT_AC1.join('\n');
   const colored = VT_AC1_SGR.join('\n');
   assert.equal(stripAnsi(colored), plain);
   for (const text of [plain, colored]) assert.deepEqual(extractTests(text, 1), VT_AC1_EXTRACT);
+  assert.equal(stripAnsi(VITEST_PASS_SGR), VITEST_PASS);
+  for (const text of [VITEST_PASS, VITEST_PASS_SGR]) assert.deepEqual(extractTests(text, 0), { ...vtGreen(97), failedNames: [] });
+  assert.deepEqual(extractTests(VT_GREEN, 0), { ...vtGreen(3), failedNames: [] });
 });
 
-test('E115 C1: dois erros do mesmo teste contam um nome', () => {
-  const text = vtOutput({ sections: vtSection('Failed Tests 1', VT_UM, VT_UM), tests: VT_ONE });
-  assert.deepEqual(extractTests(text, 1), { ...vtCounts(3, 2, 1), failedNames: [VT_UM] });
+test('E115 C1: com teste que falhou a lista e null, por mais completa que seja a secao Failed Tests', () => {
+  assert.deepEqual(extractTests(VT_RED, 1), { ...vtCounts(3, 2, 1), failedNames: null });
+  assert.deepEqual(extractTests(VT_RED, 0), { ...vtCounts(3, 2, 1), exit: 0, failedNames: null });
+  assert.deepEqual(extractTests(VT_RED, null), { ...vtCounts(3, 2, 1), exit: null, failedNames: null });
+  const twice = vtOutput({ sections: vtSection('Failed Tests 1', VT_UM, VT_UM), tests: VT_ONE });
+  assert.deepEqual(extractTests(twice, 1), { ...vtCounts(3, 2, 1), failedNames: null });
+  const two = vtOutput({ sections: vtSection('Failed Tests 2', VT_UM, VT_DOIS), tests: '2 failed | 1 passed (3)' });
+  assert.deepEqual(extractTests(two, 1), { ...vtCounts(3, 1, 2), failedNames: null });
 });
 
 test('E115 C2: suite que nao carrega com todos os testes passando da null', () => {
@@ -1138,28 +1150,13 @@ test('E115 C2: suite que nao carrega com todos os testes passando da null', () =
   assert.equal(extractTests(broken, 0).failedNames, null);
 });
 
-test('E115 C2b: suite que nao carrega ao lado de um teste que falhou da null', () => {
-  const tests = vtSection('Failed Tests 1', VT_UM);
-  const suites = vtSection('Failed Suites 1', 'src/quebrada.test.ts [ src/quebrada.test.ts ]');
-  assert.deepEqual(extractTests(vtOutput({ sections: tests, tests: VT_ONE }), 1).failedNames, [VT_UM]);
-  assert.deepEqual(extractTests(vtOutput({ sections: [...suites, ...tests], tests: VT_ONE }), 1), { ...vtCounts(3, 2, 1), failedNames: null });
-});
-
-test('E115 C3: menos nomes que fail no resumo da null', () => {
-  const output = (...names) => vtOutput({ sections: vtSection('Failed Tests 2', ...names), tests: '2 failed | 1 passed (3)' });
-  assert.deepEqual(extractTests(output(VT_UM, VT_DOIS), 1).failedNames, [VT_DOIS, VT_UM]);
-  assert.deepEqual(extractTests(output(VT_UM), 1), { ...vtCounts(3, 1, 2), failedNames: null });
-});
-
-test('E115 C6: erro nao tratado da null, pelo cabecalho ou pela linha Errors', () => {
-  const tests = vtSection('Failed Tests 1', VT_UM);
+test('E115 C6: erro nao tratado da null mesmo com exit 0, pelo cabecalho ou pela linha Errors', () => {
   const header = [vtHeader('Unhandled Errors'), '', 'Error: solto', ''];
   const errors = ['     Errors  1 error'];
-  const control = vtOutput({ sections: tests, tests: VT_ONE });
-  assert.deepEqual(extractTests(control, 1).failedNames, [VT_UM]);
+  assert.deepEqual(extractTests(VT_GREEN, 0), { ...vtGreen(3), failedNames: [] });
   for (const [label, sections, summary] of [['os dois', header, errors], ['so o cabecalho', header, []], ['so a linha Errors', [], errors]]) {
-    const text = vtOutput({ sections: [...tests, ...sections], tests: VT_ONE, summary });
-    assert.deepEqual(extractTests(text, 1), { ...vtCounts(3, 2, 1), failedNames: null }, label);
+    const text = vtOutput({ sections, tests: '3 passed (3)', summary });
+    assert.deepEqual(extractTests(text, 0), { ...vtGreen(3), failedNames: null }, label);
   }
 });
 
@@ -1169,43 +1166,49 @@ test('E115 R1: exit diferente de 0 com fail 0 da null; com exit 0 a lista e vazi
   assert.deepEqual(extractTests(text, 1), { ...vtCounts(3, 3, 0), failedNames: null });
 });
 
-test('E115 limites da secao: linhas FAIL fora da secao Failed Tests nao entram', () => {
-  const at = VT_AC1.indexOf(vtHeader('Failed Tests 2'));
-  const text = [
-    ...VT_AC1.slice(0, at),
-    'stdout | src/soma.test.ts > soma > passa um',
-    vtFail('src/soma.test.ts > soma > antes'),
-    '',
-    ...VT_AC1.slice(at),
-    vtFail('src/soma.test.ts > soma > depois'),
-  ].join('\n');
-  assert.deepEqual(extractTests(text, 1), VT_AC1_EXTRACT);
-});
-
-test('E115 C7: duas execucoes do vitest na mesma captura dao null', () => {
-  const runA = vtOutput({ sections: vtSection('Failed Tests 1', 'src/a.test.ts > nova falha'), tests: '1 failed | 9 passed (10)' });
-  const runB = vtOutput({ sections: vtSection('Failed Tests 1', VT_UM), tests: VT_ONE });
-  assert.deepEqual(extractTests(runB, 1).failedNames, [VT_UM]);
-  assert.deepEqual(extractTests([runA, runB].join('\n'), 1), { ...vtCounts(3, 2, 1), failedNames: null });
-  const greenA = vtOutput({ tests: '10 passed (10)' });
-  assert.deepEqual(extractTests([greenA, runB].join('\n'), 1), { ...vtCounts(3, 2, 1), failedNames: null });
-  const crashed = [' RUN  v4.1.12 /proj', '', 'Error: configuracao invalida'].join('\n');
-  assert.deepEqual(extractTests([crashed, runB].join('\n'), 1), { ...vtCounts(3, 2, 1), failedNames: null });
-});
-
-test('E115 C8: resumo do node --test antes do vitest da null', () => {
-  const runB = vtOutput({ sections: vtSection('Failed Tests 1', VT_UM), tests: VT_ONE });
-  const spec = ['✖ nova falha do node (1ms)', 'ℹ tests 3', 'ℹ suites 0', 'ℹ pass 2', 'ℹ fail 1', 'ℹ skipped 0'];
-  const tap = ['TAP version 13', 'not ok 1 - nova falha do node', '1..1', '# tests 1', '# pass 0', '# fail 1'];
-  for (const [label, node] of [['spec', spec], ['tap', tap]]) {
-    assert.deepEqual(extractTests([...node, runB].join('\n'), 1), { ...vtCounts(3, 2, 1), failedNames: null }, label);
+test('E115 C7: mais de uma execucao do vitest na mesma captura da null', () => {
+  assert.deepEqual(extractTests(VT_GREEN, 0), { ...vtGreen(3), failedNames: [] });
+  const before = {
+    'duas execucoes inteiras': vtOutput({ tests: '10 passed (10)' }),
+    'so outra linha Tests': '      Tests  10 passed (10)',
+    'so outra linha Test Files': ' Test Files  4 passed (4)',
+    'so outro cabecalho RUN': [' RUN  v4.1.12 /outro', '', 'Error: configuracao invalida'].join('\n'),
+  };
+  for (const [label, first] of Object.entries(before)) {
+    assert.deepEqual(extractTests([first, VT_GREEN].join('\n'), 0), { ...vtGreen(3), failedNames: null }, label);
   }
 });
 
-test('E115 C9: contagem do cabecalho Failed Tests diferente de fail da null', () => {
-  const output = (title) => vtOutput({ sections: vtSection(title, VT_UM), tests: VT_ONE });
-  assert.deepEqual(extractTests(output('Failed Tests 1'), 1).failedNames, [VT_UM]);
-  assert.deepEqual(extractTests(output('Failed Tests 2'), 1), { ...vtCounts(3, 2, 1), failedNames: null });
+test('E115 C8: resumo do node --test na mesma captura do vitest verde da null', () => {
+  const spec = ['✔ passa no node (1ms)', 'ℹ tests 2', 'ℹ suites 0', 'ℹ pass 2', 'ℹ fail 0', 'ℹ skipped 0'];
+  const tap = ['TAP version 13', 'ok 1 - passa no node', '1..1', '# tests 1', '# pass 1', '# fail 0'];
+  for (const [label, node] of [['spec', spec], ['tap', tap]]) {
+    assert.deepEqual(extractTests([...node, VT_GREEN].join('\n'), 0), { ...vtGreen(3), failedNames: null }, label);
+  }
+});
+
+test('E115 C12: captura com exit diferente de 0 por causa que a linha Tests nao conta da null', () => {
+  const npmErr = ['npm error Lifecycle script `test` failed with error:', 'npm error code 1', ''];
+  const startup = ['> a@1.0.0 test', '> vitest run', '', vtHeader('Startup Error'), 'Error: Cannot find module "x"', '', ...npmErr];
+  const config = ['> a@1.0.0 test', '> vitest run', '', 'failed to load config from /repo/a/vitest.config.ts', ...npmErr];
+  const jest = ['FAIL src/a.test.js', '  ● a › nova falha', '', 'Tests:       1 failed, 9 passed, 10 total', 'Test Suites: 1 failed, 1 total', ...npmErr];
+  const coverage = ['ERROR: Coverage for lines (50%) does not meet global threshold (80%)'];
+  const inside = VT_RED.split('\n');
+  inside.splice(2, 0, ...jest);
+  const cases = [
+    ['partida do vitest falha num workspace, vitest vermelho no seguinte', [...startup, VT_RED], vtCounts(3, 2, 1)],
+    ['partida do vitest falha num workspace, vitest verde no seguinte', [...startup, VT_GREEN], vtCounts(3, 3, 0)],
+    ['config que nao carrega num workspace, vitest vermelho no seguinte', [...config, VT_RED], vtCounts(3, 2, 1)],
+    ['jest que falha antes do vitest vermelho', [...jest, VT_RED], vtCounts(3, 2, 1)],
+    ['jest que falha depois do vitest vermelho', [VT_RED, ...jest], vtCounts(3, 2, 1)],
+    ['jest que falha no meio do vitest vermelho', inside, vtCounts(3, 2, 1)],
+    ['jest que falha antes do vitest verde', [...jest, VT_GREEN], vtCounts(3, 3, 0)],
+    ['limite de cobertura depois do vitest vermelho', [VT_RED, ...coverage], vtCounts(3, 2, 1)],
+    ['limite de cobertura depois do vitest verde', [VT_GREEN, ...coverage], vtCounts(3, 3, 0)],
+  ];
+  for (const [label, lines, counts] of cases) {
+    assert.deepEqual(extractTests(lines.join('\n'), 1), { ...counts, failedNames: null }, label);
+  }
 });
 
 test('E115 C11: removed com saida do vitest marca cada par como nao verificado', () => {
