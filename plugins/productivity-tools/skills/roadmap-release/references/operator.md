@@ -83,6 +83,8 @@ Launching by name loads the cache copy of `workflow/roadmap-release.js` (in the 
 
 Do not commit to the base branch (nor the target) while roadmap-release runs. The discovery reads them in several slices, each one a new read of git, so a commit in between loses it, and a lost discovery costs about 23 agents and 250 thousand tokens. When a slice is asked past the new count, the error says that the discovery changed and, unless it was read from the working tree, names the branch and its SHA. Run again.
 
+In the session that launches the workflow, the person is advised to set `includeGitInstructions: false` (in `.claude/settings.local.json`, or with `--settings` on `claude -p`). The git snapshot in the system prompt changes with each commit, so an agent launched after a commit reads only part of the cached prefix of the agent before it: 83.8% after a commit against 100% with the setting, measured with `haiku` through the Agent tool on CLI 2.1.336. It was not measured for agents started by the Workflow runtime, nor what an agent loses without the snapshot. The skill never changes settings.
+
 ## Resuming a run
 
 The result carries `resumeArgs`, the args to pass back. Run the Workflow again with them:
