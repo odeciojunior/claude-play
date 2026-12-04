@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E113 | Integrado; revisao final opus aprovou na terceira rodada (resultado cortado e limpeza de caminhos corrigidos); AC2 aprovado por teste de comportamento com juiz opus; residuos aceitos: apostrofo encerra o caminho, nome final com espaco mostra a cauda | `74657891` |
+| 2026-12-04 | E105 | Plano aprovado pelo revisor opus com ajustes aplicados; tarefa 6 so pelo orquestrador depois do login do dono | `9aab9ccc` |
 | 2026-12-04 | E107 | Plano aprovado pelo revisor opus com ajustes aplicados; execucao em worktree propria | `6f046b83` |
 | 2026-12-04 | E111 | Sonda de destacamento passou: run com wait-max 1 saiu 3, trabalhador e comando vivos apos a chamada, wait posterior saiu 0 com a linha assinada; H1 no Git Bash do Windows segue pendente | `5f88f6f8` |
 | 2026-12-04 | E115 | Nível: Pesado (test-extract.mjs, script de evidência) | `a6f1e475` |
