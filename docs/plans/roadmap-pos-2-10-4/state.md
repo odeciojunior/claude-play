@@ -1,8 +1,8 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. E120: spec, plano e implementacao (leituras em paralelo no pai e no filho)
-2. Depois do E120: candidata 2.12.0 (E121); publicacao so com o dono
+1. E121: preparar a candidata 2.12.0 (versoes, nota, volta, gates com Windows)
+2. E121: publicacao e gasto do cenario fixo so com o dono
 3. Dono: BLQ-2 (login em pessoa) destrava o E105
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
@@ -25,7 +25,7 @@ Estratégia v1.3 -- 2026-12-04
 | E117 | publicado | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580`, `82c1935a8e69` | - |
 | E118 | publicado | `29e6c7ec`, `82c1935a`, `5bcf6cb5` | - |
 | E119 | na-branch | `18193f28`, `11ec15e4`, `433c679e` | na release/pos-2.10.4; publica na 2.12.0 (E121) |
-| E120 | executando | `d514ab70`, `e4876d4c` | implementar na branch, modo Agent |
+| E120 | na-branch | `d514ab70`, `e4876d4c`, `7a9c07eb` | na release/pos-2.10.4; publica na 2.12.0 (E121) |
 | E121 | nao-iniciado | - | - |
 | E122 | nao-iniciado | - | - |
 | E123 | nao-iniciado | - | - |

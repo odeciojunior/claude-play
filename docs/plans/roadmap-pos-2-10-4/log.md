@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E120 | Integrado na release; pai 246928 e filho 75181 caracteres LF; nada rodou no Workflow real | `7a9c07eb` |
+| 2026-12-04 | E120 | Limite: spec diz sem medir que sonnet tem limite de taxa proprio; o cenario fixo do E121 e a guarda | `12ff53f3` |
+| 2026-12-04 | E120 | Limite: sem orcamento de tokens, a discovery em paralelo sai como slice k: no answer e esconde a causa | `12ff53f3` |
+| 2026-12-04 | E120 | Pares vermelho/verde de T2, T3 e T4 capturados na execucao, vermelho em assercao | `12ff53f3` |
+| 2026-12-04 | E120 | Revisao por tarefa e do card (opus alto) sem bloqueante; G2-G7: 3437 testes, 0 falhas, 8 pulados | `12ff53f3` |
 | 2026-12-04 | E120 | Level: Heavy (workflow, 5 tarefas) | `e4876d4c` |
 | 2026-12-04 | E120 | Plano revisado (opus): aprovado com 4 ajustes menores, aplicados | `e4876d4c` |
 | 2026-12-04 | E120 | Spec aprovada pelo delegado com 3 ajustes; preflight-early segue em serie (R1) | `d514ab70` |
