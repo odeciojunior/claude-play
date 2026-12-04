@@ -331,3 +331,13 @@ test('E112: config.md names the environment field and the authorization list opt
   assert.ok(line.includes('plus `missingDirs`, `missingDirsHint`, `environment` (the probes of `flock`, `jq` and, on Windows, `core.fileMode` and process creation; a gate that runs a broken tool gives an `environment:` error), `trackerCli`,'));
   assert.ok(line.endsWith('With `--authorize-external \'<current JSON list>\' --deliverable <E>[,<E>...]` it runs no permission preflight and prints only the list of authorizations, which authorizes nothing (operator.md, "The list before the run").'));
 });
+
+test('E112 AC3: operator.md recommends includeGitInstructions false in the launching session', () => {
+  const s = section(operatorMd, '## Launch and discovery');
+  assert.match(s, /session that launches the workflow/);
+  assert.match(s, /`includeGitInstructions: false`/);
+  assert.match(s, /not measured for agents started by the Workflow runtime/);
+  assert.match(s, /The skill never changes settings/);
+  assert.match(s, /83\.8% after a commit against 100% with the setting/);
+  assert.match(s, /`\.claude\/settings\.local\.json`/);
+});
