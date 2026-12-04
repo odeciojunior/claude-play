@@ -1,16 +1,16 @@
 Estratégia v1.0 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. Revisar o commit do roadmap em release/pos-2.10.4. Runs: dono. Approves: dono. Depends on: -.
-2. Iniciar E103 (remover o agy), nível Pesado. Runs: executor. Approves: dono delegado. Depends on: -.
-3. Em paralelo, iniciar E104 (linha de base): higiene da #42 antes de gastar (DEC-025). Runs: executor. Approves: dono delegado. Depends on: -.
+1. Integrar E117 e a Parte 1 do E104 na fila, um por vez, sobre e3e07de6. Runs: executor. Approves: dono delegado. Depends on: -.
+2. E104: roteiro sem custo e lote pago (DEC-025, DEC-031, DEC-032). Runs: executor. Approves: dono delegado. Depends on: E104 Parte 1.
+3. Specs dos cards da 2.11.0 (E108 primeiro, depois E109, E110, E114) e começar a spec do E119 (DEC-008). Runs: executor. Approves: dono delegado. Depends on: E103.
 4. E105 (sonda, DEC-026) e E107 (agente de decisões) quando couber. Runs: executor. Approves: dono delegado. Depends on: -.
-5. Depois de integrar E103, começar a spec de E119 em paralelo à 2.11.0 (DEC-008). Runs: executor. Approves: dono delegado. Depends on: E103.
+5. Publicar a 2.11.0 (E118): push, tag e publicação só com o dono em pessoa. Runs: dono. Approves: dono. Depends on: E103, E108, E109, E110, E114.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E103 | executando | `docs/plans/pos-2-10-4-E103/spec.md`, `feat/pos-2-10-4-E103` | implementação, revisões e fila de integração |
+| E103 | na-branch | `docs/plans/pos-2-10-4-E103/spec.md`, `feat/pos-2-10-4-E103`, `e3e07de6` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E104 | executando | `docs/plans/pos-2-10-4-E104/spec.md`, `feat/pos-2-10-4-E104` | Parte 1 em implementação; depois roteiro sem custo e lote |
 | E105 | nao-iniciado | - | - |
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
@@ -49,9 +49,11 @@ Estratégia v1.0 -- 2026-12-04
 - (executor) Cenário fixo depois da 2.12.0 (até US$ 12) e lote da 2.13.0 (até US$ 18) pedem DEC de gasto (SRC-02)
 - (executor) Decidir o teto do coordinator.js antes de card da 2.13.0 que o cresça (DEC-010)
 - (executor) DEC do delegado confirma, na integração do N13a, que o gatilho de lote não se aplica (DEC-017)
-- (executor) Conferir os testes pulados em cada ambiente (ver a linha de base dos gates) e regravar as linhas de base depois do primeiro card
 - (executor) Pendências do pós-2.8.0 sem card continuam em docs/plans/roadmap-pos-2-8-0/state.md
 - (dono) O relatório de métricas de 2026-11-30 fica fora do git; no WSL está excluído em .git/info/exclude
+- (executor) Não rodar G8 no Windows com testes do WSL em paralelo: rede espelhada divide a porta 48731 do sandbox
+- (executor) Teste instável: tools/gate/linux-run.test.mjs, /999/ casa com tempo de execução; corrigir em card próprio
+- (executor) Restos de texto para card futuro: comentário '--page stays for the agy bridge' em flow.test.mjs e fallback ask_question em spec-writer e plan-writer
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
@@ -59,6 +61,7 @@ Estratégia v1.0 -- 2026-12-04
 | feat/pos-2-10-4-E104 | viva | - |
 | feat/pos-2-10-4-E117 | viva | - |
 | feat/pos-2-10-4-E103 | viva | - |
+| release/pos-2.10.4 | viva | release branch |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)
