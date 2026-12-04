@@ -15,7 +15,7 @@ Estratégia v1.0 -- 2026-12-04
 | E105 | nao-iniciado | - | - |
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
 | E107 | nao-iniciado | - | - |
-| E108 | executando | `98432f11`, `9de5e6d5` | implementar, revisar e integrar na ordem E108, E114, E110, E109 |
+| E108 | na-branch | `98432f11`, `9de5e6d5`, `5a77a9b7` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E109 | spec | `71fde01f` | plano/1 e revisão; integra depois do E108 |
 | E110 | executando | `98432f11`, `9de5e6d5` | implementar, revisar e integrar na ordem E108, E114, E110, E109 |
 | E111 | nao-iniciado | - | - |
