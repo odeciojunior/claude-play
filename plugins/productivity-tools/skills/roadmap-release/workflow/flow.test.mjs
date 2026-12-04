@@ -8394,3 +8394,227 @@ test('E120 T3 C5: uma tarefa do parallel que lanca erro conta como fatia sem res
   const x = await exec({ cards: BIG(20), deliverables: ['E1'], over: lost }).catch((e) => ({ r: { status: 'rejected', error: String(e) } }));
   assert.equal(x.r.error, 'discovery failed: slice 2: no answer');
 });
+
+// ---- E124: every agent() call of the two workflows names an agent type
+const E124_DIR = dirname(fileURLToPath(import.meta.url));
+const E124_FILES = ['roadmap-release.js', 'release-specplan.js'];
+const e124Source = (file) => readFileSync(join(E124_DIR, file), 'utf8').split('\r\n').join('\n');
+
+// Walks JavaScript source from index i, skipping strings, comments, regex literals and template literals, until the bracket that
+// closes the one before i. Returns that index and, for each argument at depth zero, its code with the literals blanked.
+function e124Walk(src, i) {
+  const args = [''];
+  let depth = 0;
+  let prev = '';  // the last significant character, which tells a regex literal from a division
+  const quoted = (q) => {
+    for (i++; i < src.length && src[i] !== q; i++) {
+      if (src[i] === '\\') i++;
+      else if (q === '`' && src[i] === '$' && src[i + 1] === '{') i = e124Walk(src, i + 2).end;
+    }
+    if (i >= src.length) throw new Error('unterminated literal');
+  };
+  const regex = () => {
+    for (let set = false, j = i + 1; j < src.length && src[j] !== '\n'; j++) {
+      if (src[j] === '\\') j++;
+      else if (src[j] === '[') set = true;
+      else if (src[j] === ']') set = false;
+      else if (src[j] === '/' && !set) { i = j; return; }
+    }
+    throw new Error('unterminated regex literal');
+  };
+  for (; i < src.length; i++) {
+    const c = src[i];
+    if (c === '/' && src[i + 1] === '/') { const n = src.indexOf('\n', i); i = n < 0 ? src.length : n; continue; }
+    if (c === '/' && src[i + 1] === '*') { const n = src.indexOf('*/', i + 2); i = n < 0 ? src.length : n + 1; continue; }
+    let code = c;
+    if (c === "'" || c === '"' || c === '`') { quoted(c); code = '""'; prev = '"'; }
+    else if (c === '/' && (prev === '' || '(,=:[!&|?{};>'.includes(prev) || /\breturn\s*$/.test(src.slice(Math.max(0, i - 12), i)))) { regex(); code = '""'; prev = '"'; }
+    else {
+      if ('([{'.includes(c)) depth++;
+      else if (')]}'.includes(c)) { if (!depth) return { end: i, args }; depth--; }
+      if (!/\s/.test(c)) prev = c;
+      if (c === ',' && !depth) { args.push(''); continue; }
+    }
+    args[args.length - 1] += code;
+  }
+  throw new Error('unclosed parenthesis');
+}
+
+// Every agent( outside a comment line, with its line number and whether its options argument names a type.
+function e124Calls(src) {
+  const found = [];
+  for (const m of src.matchAll(/\bagent\(/g)) {
+    const start = src.lastIndexOf('\n', m.index) + 1;
+    if (src.slice(start, m.index).trimStart().startsWith('//')) continue;
+    const line = src.slice(0, m.index).split('\n').length;
+    let walked;
+    try { walked = e124Walk(src, m.index + m[0].length); } catch (e) { throw new Error(`line ${line}: ${e.message}`); }
+    const args = walked.args.filter((a) => a.trim());
+    const options = args.length > 1 ? args[args.length - 1] : '';
+    found.push({ line, typed: /\bagentType:|\.\.\.FRA\b/.test(options) });
+  }
+  return found;
+}
+const e124Untyped = (src) => e124Calls(src).filter((c) => !c.typed).map((c) => c.line);
+
+test('E124 AC1 estático: o varredor acha a chamada sem tipo e ignora literais', () => {
+  const tricky = 'const a = await agent(`x ${y ? `in )( ${z}` : \'(\'} agentType: no`, { agentType: T, label: \')\', schema: s.replace(/`)/g, \'\') })';
+  assert.deepEqual(e124Calls(tricky), [{ line: 1, typed: true }]);
+  assert.deepEqual(e124Untyped(`// agent(p)\nconst a = 1\nawait agent(p,\n  { label: 'x' /* agentType: no ) */ })`), [3]);
+  assert.deepEqual(e124Untyped("agent(`agentType: ${k}`, { label: 'agentType: x' })"), [1]);
+  assert.deepEqual(e124Untyped("agent('agentType: x')"), [1]);
+  assert.deepEqual(e124Untyped("agent(p, { ...FRA, label: 'f' },)"), []);
+  assert.deepEqual(e124Untyped("revAgent(p, {}); commitAgent(a)"), []);
+  assert.throws(() => e124Calls("const x = 1\nagent(p, { label: ')'"), /line 2: unclosed parenthesis/);
+});
+
+test('E124 AC1 estático: toda chamada agent() dos dois workflows tem agentType', () => {
+  for (const file of E124_FILES) {
+    const src = e124Source(file);
+    const calls = e124Calls(src);
+    const written = src.split('\n').filter((l) => !l.trimStart().startsWith('//')).join('\n').match(/\bagent\(/g) || [];
+    assert.ok(calls.length > 0, file);
+    assert.equal(calls.length, written.length, file);
+    assert.deepEqual(calls.filter((c) => !c.typed).map((c) => `${file}:${c.line}`), []);
+  }
+});
+
+test('E124 AC1 estático: todo agentType literal dos dois workflows tem o arquivo do agente', () => {
+  const workflows = readdirSync(E124_DIR).filter((f) => f.endsWith('.js')).map((f) => /export const meta = \{\s*name: '([\w-]+)'/.exec(e124Source(f))[1]);
+  for (const file of E124_FILES) {
+    const names = [...e124Source(file).matchAll(/(['"`])productivity-tools:([\w-]+)\1/g)].map((m) => m[2]).filter((n) => !workflows.includes(n));
+    assert.ok(names.length > 0, file);
+    for (const n of names) {
+      const path = join(E124_DIR, '..', '..', '..', 'agents', `${n}.md`);
+      assert.ok(existsSync(path), `${file}: 'productivity-tools:${n}' has no agents/${n}.md`);
+      assert.match(readFileSync(path, 'utf8').split(/^---\r?$/m)[1] || '', new RegExp(`^name: ${n}\\r?$`, 'm'), `${file}: 'productivity-tools:${n}'`);
+    }
+  }
+});
+
+// The inventory of the plan, one entry per inline call. Anchored, so that no entry matches a call that already had a type.
+const E124_STEPS = {
+  'preflight-early': /^preflight-early$/, 'discovery-donot': /^discovery-donot$/, preflight: /^preflight$/,
+  gateOnce: /:(re|merge-)?gates\d+(-\d+)?(-retry\d*)?$/, 'review-log': /^E\d+:review-log(-[a-z-]+)?$/, 'resume-review-log': /^E\d+:resume-review-log$/,
+  'clean-<stage>': /^E\d+:clean-[a-z]+$/, 'merge-risks': /^E\d+:merge-risks$/, 'merge-effects': /^E\d+:merge-effects$/, docs: /^E\d+:docs\d+$/,
+  'docs-measure': /^E\d+:docs-measure\d+$/, cleanup: /^E\d+:cleanup$/, 'merge-fix-probe': /^E\d+:merge-fix-probe$/,
+  'resume-test-integrity': /^E\d+:resume-test-integrity$/, setup: /^E\d+:setup$/, progress: /^E\d+:progress$/,
+  'awaiting-person': /^E\d+:t\d+:awaiting-person$/, 'clear-awaiting': /^E\d+:t\d+:clear-awaiting$/, 'effect-completed': /^E\d+:t\d+:effect-completed$/,
+  launching: /^E\d+:t\d+:launching$/, sync: /^E\d+:sync$/, resync: /^E\d+:resync$/, evidence: /:evidence\d+(-retry)?$/, 'pre-merge': /^E\d+:pre-merge$/,
+  'merge-locate': /^E\d+:merge-locate$/, rollback: /^E\d+:rollback$/, 'rollback-retry': /^E\d+:rollback-retry$/, merge: /^E\d+:merge$/, report: /^report$/,
+  commit: /^E\d+:(spec|plan)-commit[^:]*$/, 'spec-fix': /^E\d+:spec-fix[^:]*$/, 'plan-fix': /^E\d+:plan-fix[^:]*$/,
+};
+const E124_REVIEWS = {
+  'sync-review': /^E\d+:sync-review$/, 'resync-review': /^E\d+:resync-review$/, 'merge-review': /^E\d+:merge-review$/,
+  'merge-fix-review': /^E\d+:merge-fix-review$/, 'resume-fix-review': /^E\d+:resume-fix-review$/, 'gates-fix-review': /gates-fix\d+-review$/,
+  'delta-review': /^E\d+:delta-review\d+$/, 'spec-review': /^E\d+:spec-review[^:]*$/, 'plan-review': /^E\d+:plan-review[^:]*$/,
+};
+// Entries that only the static test can cover, each with its reason. None.
+const E124_STATIC_ONLY = {};
+const E124_OLDER = ['script-runner', 'implementer', 'task-reviewer', 'test-integrity', 'final-reviewer', 'spec-author', 'plan-author'].map((n) => `productivity-tools:${n}`);
+
+function e124Typed(calls, reached, run) {
+  for (const c of calls) {
+    const type = c.opts.agentType;
+    assert.ok(type, `${run}: ${c.label} has no agentType`);
+    const step = Object.keys(E124_STEPS).filter((k) => E124_STEPS[k].test(c.label));
+    const review = Object.keys(E124_REVIEWS).filter((k) => E124_REVIEWS[k].test(c.label));
+    assert.ok(step.length + review.length <= 1, `${run}: ${c.label} matches ${[...step, ...review].join(', ')}`);
+    if (step.length) assert.equal(type, 'productivity-tools:workflow-step', `${run}: ${c.label}`);
+    else if (review.length) assert.equal(type, 'productivity-tools:workflow-reviewer', `${run}: ${c.label}`);
+    else assert.ok(E124_OLDER.includes(type), `${run}: ${c.label} is in no table and has type ${type}`);
+    for (const k of [...step, ...review]) reached.add(k);
+  }
+}
+
+test('E124 AC1 dinâmico: os passos inline usam workflow-step e as revisões workflow-reviewer em todos os caminhos', async () => {
+  const one = (over, extra = {}) => exec({ cards: [card('E1')], deliverables: ['E1'], over, ...extra });
+  const clean = (head) => ({ issues: [], headSha: head, clean: true, commitsInRange: 1 });
+  const wrongParent = (l) => (/:merge$/.test(l) ? { mergeCommit: FULL('e1'), firstParent: 'abc1234', secondParent: 'zzz9999', conflicts: 0, clean: true } : undefined);
+  const specIssue = { issues: [defect], headSha: 'a1', clean: true, commitsInRange: 2 };
+  const P0 = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false)] };
+  const P1 = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false, { title: 'changed by the note' })] };
+  let gateRuns = 0, planLoads = 0;
+  const runs = {
+    happy: () => one(),
+    early: () => earlyRun(),
+    donot: () => one((l) => (l === 'discovery-donot' ? { donotHolds: [] } : undefined), { discOver: { donot: ['do not migrate X'] } }),
+    conflicts: () => one((l) => {
+      if (l === 'E1:sync') return { ok: true, head: 'a2', conflictsResolved: 1, targetTip: 'abc1234', deltaFiles: [] };
+      if (l === 'E1:resync') return { ok: true, head: 'a2', conflictsResolved: 1, targetTip: 'def5678', deltaFiles: ['src/x.js'] };
+      if (/:(sync|resync)-review$/.test(l)) return clean('a2');
+      if (/:merge$/.test(l)) return { mergeCommit: FULL('e1'), firstParent: 'abc1234', secondParent: 'a3', conflicts: 1, clean: true };
+      if (l === 'E1:merge-review') return { ...clean('e1'), issues: [riskIssue] };
+      return undefined;
+    }),
+    mergeFix: () => one(both(planRows([extRow]), evOk, (l) => {
+      if (/^E1:merge-gates1/.test(l)) return gm('e1', { exit: 1, failedNames: ['t'] });
+      if (l === 'E1:merge-fix') return { status: 'DONE', summary: 's', checks: [] };
+      if (l === 'E1:merge-fix-review') return clean('m8');
+      if (/^E1:merge-gates2/.test(l)) return gm('m8');
+      return undefined;
+    }), { args: { authorizeExternal: ['E1:AC1'] } }),
+    gatesFix: () => one((l) => {
+      if (l === 'E1:gates1-2' && gateRuns++ === 0) return gm('a2', { exit: 1, failedNames: ['new'] });
+      if (l === 'E1:gates-fix1') return { status: 'DONE', summary: 'f', checks: [] };
+      if (l === 'E1:gates-fix1-review') return clean('a2b');
+      if (/^E1:gates2-/.test(l)) return gm('a2c');
+      if (l === 'E1:evidence1') return { headSha: 'a2c', clean: true, results: [{ ac: 'AC1', command: 'npm test -- a', exit: 0 }] };
+      return undefined;
+    }),
+    resumeMerge: () => resume(probeWith(fixCommits.commits)),
+    locate: () => one(mergedProbe),
+    rollback: () => one(both(wrongParent, (l) => (l === 'E1:rollback' ? null : undefined))),
+    cleanSetup: () => one(both(planSetup({ clean: false }), (l) => (l === 'E1:clean-setup' ? { ok: true, head: 'a1', clean: true } : undefined))),
+    docsMeasure: () => one(undefined, { config: { docsStage: { instructions: 'x', measure: 'm' } } }),
+    external: () => one(withPlan(ext1), { args: extArgs }),
+    awaiting: () => one(withPlan(ext1, (l) => (l === 'E1:t1:impl' ? needsHuman : undefined)), { args: extArgs }),
+    clearAwaiting: () => one(withPlan(ext1, pendingProgress), { args: extArgs }),
+    specFix: () => one((l) => (/^E1:spec-review[12]$/.test(l) ? specIssue : /^E1:spec-fix/.test(l) ? { specPath: 'x', slug: 'x', decisions: [], humanInputs: [] } : undefined)),
+    planFix: () => one((l) => (/^E1:plan-review[12]$/.test(l) ? { ...specIssue, measuredPlanBlob: B1 } : /^E1:plan-fix/.test(l) ? planWith([tk(1, false)]) : undefined)),
+    frozen: () => one(both(planSetup({ taskCommits: 2, committedTasks: [1, 2], nativeSpec: true, nativePlan: true }), (l) => (l === 'E1:plan-load1' ? planLoadOf(planLoads++ === 0 ? P0 : P1, 'E1') : undefined)), { args: { notes: { E1: 'rewrite task 2' } } }),
+  };
+  const reached = new Set();
+  const seen = {};
+  for (const [name, start] of Object.entries(runs)) {
+    seen[name] = await start();
+    e124Typed(seen[name].calls, reached, name);
+  }
+  assert.deepEqual(seen.happy.calls.map((c) => [c.label, c.opts.model ?? null, c.opts.effort ?? null]), E119_HAPPY);
+  // The spec fix starts at opus, so a repeated finding stops it; the plan fix starts at sonnet and escalates.
+  for (const [kind, models] of [['spec', ['opus']], ['plan', ['sonnet', 'opus']]]) {
+    const fixes = seen[`${kind}Fix`].calls.filter((c) => new RegExp(`^E1:${kind}-fix\\d$`).test(c.label));
+    assert.deepEqual(fixes.map((c) => c.opts.model), models, kind);
+  }
+  const wanted = [...Object.keys(E124_STEPS), ...Object.keys(E124_REVIEWS)];
+  assert.deepEqual(wanted.filter((k) => !reached.has(k) && !E124_STATIC_ONLY[k]), [], 'entries no run reached');
+});
+
+// E124 C4 (conformance, R1): an agent type missing from the registry gives no answer or throws; either way the run stops before any write.
+const e124NoPreflight = (x) => {
+  assert.equal(x.r.status, 'needs-operator');
+  const act = x.r.operatorActions.find((o) => o.kind === 'preflight:other');
+  assert.ok(act, JSON.stringify(x.r.operatorActions));
+  assert.equal(act.what, 'null preflight agent');
+  assert.deepEqual(x.labels.filter((l) => l !== 'preflight-early' && l !== 'preflight' && !isDisc(l)), []);
+  assert.equal(x.labels.at(-1), 'preflight');
+};
+
+test('E124 C4: preflight nulo termina em needs-operator antes de qualquer escrita', async () => {
+  const early = await earlyRun({ early: null, also: (l) => (l === 'preflight' ? null : undefined) });
+  assert.equal(early.labels[0], 'preflight-early');
+  e124NoPreflight(early);
+  const late = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'preflight' ? null : undefined) });
+  noEarly(late);
+  e124NoPreflight(late);
+});
+
+test('E124 C4: uma excecao em preflight-early derruba o workflow e discovery-donot nulo devolve erro sem preflight', async () => {
+  const after = [];
+  await assert.rejects(exec({ cards: [card('E1')], deliverables: ['E1'], args: { repo: '/r' }, over: (l) => { after.push(l); if (l === 'preflight-early') throw new Error('unknown agent type'); return undefined; } }), /unknown agent type/);
+  assert.deepEqual(after, ['preflight-early']);
+  const donot = await exec({ cards: [card('E1')], deliverables: ['E1'], discOver: { donot: ['do not migrate X'] }, over: (l) => (l === 'discovery-donot' ? null : undefined) });
+  assert.equal(donot.r.status, 'error');
+  assert.equal(donot.r.error, 'discovery failed: the do-not check returned nothing');
+  assert.ok(!donot.labels.includes('preflight'), donot.labels.join(' '));
+});
