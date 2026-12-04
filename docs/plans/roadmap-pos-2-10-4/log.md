@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E119 | Level: Heavy (workflow dividido e lib embutida, 8 tarefas) | `11ec15e4` |
 | 2026-12-04 | E118 | Issues #16 e #32 fechadas com comentario; nota declara a remocao do agy | `DEC-035` |
 | 2026-12-04 | E103, E104, E107, E108, E109, E110, E111, E112, E113, E114, E115, E116, E117, E118 | pacote productivity-tools 2.11.0 (tag productivity-tools--v2.11.0) publicado em marketplace claude-play | `DEC-035` |
 | 2026-12-04 | E103, E104, E107, E108, E109, E110, E111, E112, E113, E114, E115, E116, E117 | E103, E104, E107, E108, E109, E110, E111, E112, E113, E114, E115, E116, E117 integrada(s) em main via release/pos-2.10.4 | `82c1935a8e69` |
