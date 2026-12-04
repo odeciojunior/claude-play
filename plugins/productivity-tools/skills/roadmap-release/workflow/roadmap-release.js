@@ -1900,13 +1900,14 @@ const rereadMeasure = async (defs, m, nonceOf, dir, task, label, ph) => {
 const rereadPreflight = (m, dir) => rereadMeasure(GATES, m, i => gateNonce('preflight', i), dir, 'preflight-gates', 'preflight', 'Preflight')
 const opInvalidBaseline = (m, expectedSha, wt) => op('preflight:baseline-invalid', null, `the baseline measure is invalid: ${measureProblems(m, expectedSha, GATES).join('; ')}`,
   `Check the integration worktree and the gate commands, then run again${wt ? ` (${wt}: checkout of ${PRE_TARGET}; if that is the integrationBranch, pass allowIntegrationBranch: true or remove it: git -C "${A.repo}" worktree remove "${wt}")` : ''}`, { ...A })
+const RR = `${pluginRootOf(A.trackerCli)}/scripts/run-record.mjs`
 const EARLY_ON = MODE === 'run' && !!PRE_TARGET && !!A.repo && !lowBudget()
 let EARLY = null  // the accepted early measure
 if (EARLY_ON) {
   const r = await agent(`EARLY BASELINE (once per run, before the discovery; run token ${RUN_TOKEN}). You HOLD every lock.
 Rules: fix nothing; git history is read-only (nothing is recorded, merged or pushed, and no branch is created, moved or switched; the only git write allowed is the worktree add of step 2); never perform an external effect; asking the user is FORBIDDEN (do not use AskUserQuestion); temporary files only in ${WT}/_tmp/preflight-early/; stop every process you started before returning.
 When a step says skipped=true, return only that and do nothing else.
-1. If git -C "${A.repo}" rev-parse --verify --quiet ${shq('refs/heads/' + PRE_TARGET)} fails: skipped=true.
+1. If git -C "${A.repo}" rev-parse --verify --quiet ${shq('refs/heads/' + PRE_TARGET)} fails, or node "${RR}" baseline "${A.repo}" ${shq(PRE_TARGET)} ${GATES_KEY} prints JSON: skipped=true.
 2. Integration worktree: if git -C "${A.repo}" worktree list already shows ${PRE_TARGET}, that is its path; otherwise git -C "${A.repo}" worktree add "${WT}/_integracao" ${shq(PRE_TARGET)}. skipped=true if the path is not ${WT}/_integracao (the person's own checkout, authorized or not: touch nothing in it), if a command of this step fails, if a merge is in progress (git rev-parse -q --verify MERGE_HEAD succeeds there) or if git status --porcelain is not empty there (do not abort or clean anything). Never remove, move or recreate a worktree.
 3. In the integration worktree (the path of step 2), in this order: ${SETUP_CMDS.length ? `environment setup, in order: ${SETUP_CMDS.map(c => `"${c}"`).join('; ')}; if one fails, skipped=true. Then ` : ''}record clean (git status --porcelain empty) and headSha (the full output of git rev-parse HEAD, 40 hex); install${INSTALL ? ` (${INSTALL})` : ' (nothing to install)'}; measure every gate. ${measureTxt(GATES, i => gateNonce('preflight', i), '"<integration worktree>"', 'preflight-gates')}
 Return skipped=false, integrationWorktree, headSha, clean, gates.
@@ -1962,7 +1963,6 @@ ${disc.cards.map(c => `  * ${c.id}: ${c.title || ''}${(c.acceptance || []).lengt
 
 const TODAY = A.today || disc.today
 const REPO = A.repo || disc.repo
-const RR = `${pluginRootOf(A.trackerCli)}/scripts/run-record.mjs`
 const RM = disc.roadmapDir
 const STRAT = disc.strategy
 const INTEG = disc.integrationBranch
