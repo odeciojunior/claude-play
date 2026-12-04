@@ -24,7 +24,7 @@ Estratégia v1.0 -- 2026-12-04
 | E114 | nao-iniciado | - | - |
 | E115 | nao-iniciado | - | - |
 | E116 | nao-iniciado | - | - |
-| E117 | executando | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117` | revisado; integra depois do E103 (DEC-020) |
+| E117 | na-branch | `docs/plans/pos-2-10-4-E117/spec.md`, `feat/pos-2-10-4-E117`, `de695580` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
 | E118 | nao-iniciado | - | - |
 | E119 | nao-iniciado | - | - |
 | E120 | nao-iniciado | - | - |
