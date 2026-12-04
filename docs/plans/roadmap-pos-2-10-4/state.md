@@ -34,7 +34,7 @@ Estratégia v1.3 -- 2026-12-04
 | E126 | nao-iniciado | - | - |
 | E127 | executando | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882`, `feat/pos-2-10-4-E127` | tarefas 1 a 6 do plano |
 | E128 | nao-iniciado | - | - |
-| E129 | spec | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d` | - |
+| E129 | plano | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d`, `docs/plans/pos-2-10-4-E129/plan.md`, `299707e2` | implementar depois do E127 integrado (card Pesado roda sozinho) |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |

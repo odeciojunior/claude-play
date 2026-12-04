@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E127 | Desvio do operator.md: E122 e E127, os dois Pesados, correram em paralelo sem arquivos em comum; a partir do E129 um card Pesado por vez | `feat/pos-2-10-4-E127` |
+| 2026-12-04 | E129 | Plano de 3 tarefas aprovado pelo opus com 6 ajustes; card Pesado (roadmap-release.js) | `299707e2` |
 | 2026-12-04 | E127 | DEC-045: fila gravada antes de cada lote; fecha a retomada com passo commitado e revisão pendente | `DEC-045` |
 | 2026-12-04 | E122 | Notas menores adiadas pela revisão final: motivo spec-not-reused na linha do plano e parâmetro specSkip sem uso; base do checker tardia; falso novo com lista cortada em 10; comentário perto de roadmap-release.js:2258; record opcional em S_SETUP e S_SYNC | `docs/plans/pos-2-10-4-E122/plan.md` |
 | 2026-12-04 | E122 | 9 tarefas com revisão por tarefa e revisão final opus sem bloqueio; G2-G7 3481 testes, 0 falhas; roadmap-release.js 249.993 de 251.000; publica na 2.13.0 | `73684f1f` |
