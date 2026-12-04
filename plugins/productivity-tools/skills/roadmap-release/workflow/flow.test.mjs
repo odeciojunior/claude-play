@@ -7559,3 +7559,19 @@ test('E120 T1: retomada depois de uma discovery de varias fatias', async () => {
   assert.deepEqual(seen.cached, E120_CACHED);
   assert.deepEqual(seen.labels, E120_LIVE);
 });
+
+// ---- E120 T2: logical time in the simulated executor (R5): calls that go out together finish on one tick, so distinct ticks are latencies in series
+test('E120 T2: o executor simulado conta latencias em serie', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], latency: true });
+  assert.ok(Array.isArray(x.ticks));
+  assert.equal(x.ticks.length, x.calls.length);
+  assert.deepEqual(x.ticks.map((t) => t.label), x.labels);
+  const tickOf = (label) => x.ticks.find((t) => t.label === label).tick;
+  assert.ok(tickOf('discovery') < tickOf('preflight'), `${tickOf('discovery')} ${tickOf('preflight')}`);
+  assert.equal(tickOf('E1:gates1-1'), tickOf('E1:gates1-2'));
+  assert.deepEqual(x.calls.map((c) => [c.label, c.opts.model ?? null, c.opts.effort ?? null]), E119_HAPPY);
+  // C1: a discovery of one slice is one call and one tick
+  assert.deepEqual(x.ticks.filter((t) => /^discovery/.test(t.label)).map((t) => t.label), ['discovery']);
+  const plain = await exec({ cards: [card('E1')], deliverables: ['E1'] });
+  assert.ok(!('ticks' in plain), 'without the option nothing changes');
+});
