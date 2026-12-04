@@ -12,7 +12,7 @@ import {
   MAX_WORKFLOW_LAUNCH_BYTES, workflowFilePath,
   probeEnvironment, environmentFindings, listAuthorizations,
 } from './preflight.mjs';
-import { loadPure, loadReleasePure } from '../workflow/load-pure.mjs';
+import { loadPure } from '../workflow/load-pure.mjs';
 import { readBlocks, parseTable, parseRoadmap, loadRoadmap } from '../../roadmap-tracker/scripts/check-roadmap.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -1531,53 +1531,6 @@ test('E34 AC2: runPreflight accepts a workflow file of exactly 524288 bytes (C1)
   rmSync(tmp, { recursive: true, force: true });
 });
 
-// ---- E119 AC4: every file listed in plugin.json "workflows" has the same launch limit ----
-// A fake plugin: .claude-plugin/plugin.json (manifest text as given) and the workflow files, each with the given size in bytes.
-function fakeWorkflowPlugin(manifest, sizes) {
-  const root = mkdtempSync(join(tmpdir(), 'wfplugin-'));
-  mkdirSync(join(root, '.claude-plugin'), { recursive: true });
-  writeFileSync(join(root, '.claude-plugin', 'plugin.json'), manifest);
-  const wfDir = join(root, 'skills', 'roadmap-release', 'workflow');
-  mkdirSync(wfDir, { recursive: true });
-  for (const [name, size] of Object.entries(sizes)) writeFileSync(join(wfDir, name), Buffer.alloc(size, 0x61));
-  const path = (name) => join(wfDir, name).split(sep).join('/');
-  return { root, path };
-}
-const TWO_WORKFLOWS = JSON.stringify({ workflows: ['./skills/roadmap-release/workflow/roadmap-release.js', './skills/roadmap-release/workflow/release-specplan.js'] });
-
-test('E119 AC4: runPreflight rejects a file listed in plugin.json workflows above 524288 bytes, with its path and size', () => {
-  const { dir } = repoWithRoadmap(true);
-  const home = mkdtempSync(join(tmpdir(), 'home-'));
-  const p = fakeWorkflowPlugin(TWO_WORKFLOWS, { 'roadmap-release.js': 10, 'release-specplan.js': 524289 });
-  const r = runPreflight(dir, { home, configDir: null, ref: 'rel', workflowPath: p.path('roadmap-release.js') });
-  assert.deepEqual(r.errors, [`plugin workflow file exceeds 524.288 bytes (512 KiB): ${p.path('release-specplan.js')} has 524289 bytes (limit is 524288 bytes); launching productivity-tools:release-specplan by name will fail with 'not found'`]);
-  rmSync(p.root, { recursive: true, force: true });
-});
-
-test('E119 AC4: two listed files within the limit give no size error, and the parent over it is reported once', () => {
-  const { dir } = repoWithRoadmap(true);
-  const home = mkdtempSync(join(tmpdir(), 'home-'));
-  const ok = fakeWorkflowPlugin(TWO_WORKFLOWS, { 'roadmap-release.js': 524288, 'release-specplan.js': 524288 });
-  assert.deepEqual(runPreflight(dir, { home, configDir: null, ref: 'rel', workflowPath: ok.path('roadmap-release.js') }).errors, []);
-  const over = fakeWorkflowPlugin(TWO_WORKFLOWS, { 'roadmap-release.js': 524289, 'release-specplan.js': 10 });
-  const r = runPreflight(dir, { home, configDir: null, ref: 'rel', workflowPath: over.path('roadmap-release.js') });
-  assert.equal(r.errors.length, 1);
-  assert.match(r.errors[0], /^release workflow file exceeds 524\.288 bytes/);
-  for (const p of [ok, over]) rmSync(p.root, { recursive: true, force: true });
-});
-
-test('E119 AC4: an unreadable plugin.json, or one without workflows, keeps the measure of the parent only', () => {
-  const { dir } = repoWithRoadmap(true);
-  const home = mkdtempSync(join(tmpdir(), 'home-'));
-  for (const manifest of ['{ not json', '{}', '{"workflows":"x"}', 'null']) {
-    const p = fakeWorkflowPlugin(manifest, { 'roadmap-release.js': 524289, 'release-specplan.js': 524289 });
-    const r = runPreflight(dir, { home, configDir: null, ref: 'rel', workflowPath: p.path('roadmap-release.js') });
-    assert.equal(r.errors.length, 1, manifest);
-    assert.ok(r.errors[0].startsWith('release workflow file exceeds') && r.errors[0].includes(p.path('roadmap-release.js')), manifest);
-    rmSync(p.root, { recursive: true, force: true });
-  }
-});
-
 test('E34 C3: runPreflight reports both config validation errors and the 524.288-byte workflow size error', () => {
   const { dir } = repoWithRoadmap(false);
   writeFileSync(join(dir, 'release.config.json'), JSON.stringify({ projectContext: '', install: '', gates: [] }));
@@ -2498,7 +2451,7 @@ const realGit = (root, args) => { try { return execFileSync('git', args, { cwd: 
 test('E112 R2: a blob that is not a hash gives a warning, no item and no fingerprint, and planFingerprint is not called', async () => {
   const { root, dir } = listRepo();
   let called = 0;
-  const load = () => ({ ...loadReleasePure(), planFingerprint: (...a) => { called += 1; return loadPure().planFingerprint(...a); } });
+  const load = () => ({ ...loadPure(), planFingerprint: (...a) => { called += 1; return loadPure().planFingerprint(...a); } });
   const bad = (r, args) => (args.some((a) => a.endsWith(PLAN_PATH)) ? 'fatal: not a blob\n' : realGit(r, args));
   const check = async (extra) => {
     const out = await list(dir, { load, git: bad, ...extra });
@@ -2525,7 +2478,7 @@ test('E112 R1: a load that throws, or that lacks one of the six functions, rejec
   await assert.rejects(list(dir, { load: () => { throw new Error('markers not found'); } }), /did not load: markers not found/);
   await assert.rejects(list(dir, { load: async () => null }), /does not provide/);
   for (const name of ['planFingerprint', 'tasksFromPlan', 'externalHold', 'normalizePlanAc', 'evidenceHolds', 'evidenceGaps']) {
-    const load = () => ({ ...loadReleasePure(), [name]: undefined });
+    const load = () => ({ ...loadPure(), [name]: undefined });
     await assert.rejects(list(dir, { load }), new RegExp(`does not provide ${name}$`), name);
     // Also with nothing to compute: the check comes before any output.
     await assert.rejects(list(dir, { load, deliverables: ['E2'] }), new RegExp(name), name);

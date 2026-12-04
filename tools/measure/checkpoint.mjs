@@ -14,7 +14,6 @@ export { armMatches };
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const WORKFLOW = 'plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js';
-const CHILD_WORKFLOW = 'plugins/productivity-tools/skills/roadmap-release/workflow/release-specplan.js';
 const ARMS_DIR = 'tools/measure/arms';
 const ARMS = { planReview: `${ARMS_DIR}/plan-review-atual.md`, planFix: `${ARMS_DIR}/plan-fix-atual.md` };
 const PLAN_CLASS = 'plano-semeado';
@@ -25,13 +24,11 @@ const costSide = (agg) => {
   return xs.length ? { median: median(xs), min: Math.min(...xs), max: Math.max(...xs), n: xs.length } : null;
 };
 
-// Every *-atual.md arm is checked against the workflow (parent, else the release-specplan child; a child unreadable at that
-// commit leaves the parent only); only the two plan arms decide the plan-class block (spec arms are reported).
+// Every *-atual.md arm is checked against the workflow; only the two plan arms decide the plan-class block (spec arms are reported).
 function armStatus(readAt, listAt) {
   const check = (armFile) => {
     try {
-      const arm = readAt(armFile);
-      return armMatches(arm, readAt(WORKFLOW)) || armMatches(arm, readAt(CHILD_WORKFLOW));
+      return armMatches(readAt(armFile), readAt(WORKFLOW));
     } catch {
       return false;
     }

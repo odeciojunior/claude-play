@@ -26,7 +26,6 @@ function setup({ withPlugins = true } = {}) {
     // the measured workflow: --stage spec/plan with --arm atual checks the arms against it
     mkdirSync(join(installed, 'skills', 'roadmap-release', 'workflow'), { recursive: true });
     copyFileSync(WORKFLOW, join(installed, 'skills', 'roadmap-release', 'workflow', 'roadmap-release.js'));
-    copyFileSync(CHILD, join(installed, 'skills', 'roadmap-release', 'workflow', 'release-specplan.js'));
     writeFileSync(
       join(dirs.configDir, 'plugins', 'installed_plugins.json'),
       JSON.stringify({ version: 2, plugins: { 'productivity-tools@claude-play': [{ version: '9.9.9', gitCommitSha: 'abc1234', installPath: join(base, 'cfg', 'plugins', 'cache', 'claude-play', 'productivity-tools', '9.9.9') }] } }),
@@ -494,8 +493,6 @@ test('code seeded validity requires resumed tasks and the task 3 review', async 
 const REPO = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: here, encoding: 'utf8' }).stdout.trim();
 const WORKFLOW_REL = 'plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js';
 const WORKFLOW = join(REPO, WORKFLOW_REL);
-// E119: the spec and plan stages live in the child workflow
-const CHILD = join(dirname(WORKFLOW), 'release-specplan.js');
 // fixture congelada: roadmap-release.js em ccac3c5, antes de E29; só o braço unica a lê
 const WORKFLOW_SINGLE = join(REPO, 'tools/measure/fixtures/workflow-com-single/roadmap-release.js');
 const ARMS = join(here, 'arms');
@@ -521,7 +518,7 @@ test('current arms record the workflow commit they were copied from', () => {
 });
 
 test('current arms quote the workflow block list verbatim', () => {
-  const script = readFileSync(CHILD, 'utf8');
+  const script = readFileSync(WORKFLOW, 'utf8');
   for (const f of ['spec-review-atual.md', 'plan-review-atual.md']) {
     const text = readFileSync(join(ARMS, f), 'utf8');
     assert.ok(norm(text).split('\n').some((l) => l.startsWith('Blocks')), `${f}: no Blocks line`);
@@ -530,7 +527,7 @@ test('current arms quote the workflow block list verbatim', () => {
 });
 
 test('drift check fails when the block list changes', () => {
-  const script = readFileSync(CHILD, 'utf8');
+  const script = readFileSync(WORKFLOW, 'utf8');
   const arm = readFileSync(join(ARMS, 'plan-review-atual.md'), 'utf8');
   const line = norm(arm).split('\n').find((l) => l.startsWith('Blocks'));
   const changed = norm(script).replace(line, line.replace('an acceptance criterion', 'an extra an acceptance criterion'));
@@ -1717,13 +1714,11 @@ test('aggregate.harness records harnessCommit and a different plugin commit prin
 // ---- E26 A2: stale arm refusal, armCommits ----
 const { armMatches: armMatchesRB, assertArmsCurrent } = await import('./run-batch.mjs');
 
-// childText: the measured release-specplan.js (the real one unless told otherwise); null leaves it out.
-function pluginDirWithWorkflow(parent, workflowText, childText = readFileSync(CHILD, 'utf8')) {
+function pluginDirWithWorkflow(parent, workflowText) {
   const dir = pluginDirAt(parent);
   const wfDir = join(dir, 'skills', 'roadmap-release', 'workflow');
   mkdirSync(wfDir, { recursive: true });
   writeFileSync(join(wfDir, 'roadmap-release.js'), workflowText);
-  if (childText !== null) writeFileSync(join(wfDir, 'release-specplan.js'), childText);
   return dir;
 }
 const claudeCalls = (fake) => fake.calls.filter((c) => c.cmd === 'claude');
@@ -1746,15 +1741,12 @@ test('A2: assertArmsCurrent refuses a stale arm and names the file', () => {
   assert.doesNotThrow(() => assertArmsCurrent({ ...h, fixCheck: null }, wf.replace('run check', 'run nothing')));
   assert.doesNotThrow(() => assertArmsCurrent({ stage: 'task-review', arm: 'atual', review: null, fixArm: null, fixCheck: null }, 'nothing'));
   assert.doesNotThrow(() => assertArmsCurrent({ ...h, arm: 'perguntas' }, 'nothing'));
-  // E119: an arm is current when it matches one of the texts (parent or child), each arm on its own
-  assert.doesNotThrow(() => assertArmsCurrent(h, 'x Review it P now.', 'y Fix it Q\nI z run check T'));
-  assert.throws(() => assertArmsCurrent(h, 'x Review it P now.', 'z run check T'), (e) => e instanceof UsageError && /fix/.test(e.message));
 });
 
 test('A2: a stale arm against the --plugin-dir workflow is refused before any claude call', async () => {
   const s = setup();
   try {
-    const stale = pluginDirWithWorkflow(s.base, 'nothing alike', 'nothing alike');
+    const stale = pluginDirWithWorkflow(s.base, 'nothing alike');
     const fake = makeFake(s.configDir);
     await assert.rejects(runBatch(seededOpts(s, 'plano-semeado-A', { stage: 'plan-review', pluginDir: stale }), { exec: fake.exec, now: NOW }), (e) => e instanceof UsageError && /plan-review/.test(e.message));
     assert.equal(claudeCalls(fake).length, 0);
@@ -1811,34 +1803,6 @@ test('A2 review: an installed plugin without roadmap-release.js is refused for -
   }
 });
 
-test('E119: the installed release-specplan.js is read for the spec and plan arms', async () => {
-  const s = setup();
-  try {
-    const stale = pluginDirWithWorkflow(s.base, readFileSync(WORKFLOW, 'utf8'), 'nothing alike');
-    const fake = makeFake(s.configDir);
-    await assert.rejects(runBatch(seededOpts(s, 'plano-semeado-A', { stage: 'plan-review', pluginDir: stale }), { exec: fake.exec, now: NOW }), (e) => e instanceof UsageError && /stale arm/.test(e.message));
-    assert.equal(claudeCalls(fake).length, 0);
-  } finally {
-    s.done();
-  }
-});
-
-test('E119: a measured plugin without release-specplan.js is a UsageError with the path, before any claude call', async () => {
-  const s = setup();
-  try {
-    const missing = join(s.installed, 'skills', 'roadmap-release', 'workflow', 'release-specplan.js');
-    rmSync(missing);
-    const fake = makeFake(s.configDir);
-    await assert.rejects(runBatch(seededOpts(s, 'plano-semeado-A', { stage: 'plan-review' }), { exec: fake.exec, now: NOW }), (e) => e instanceof UsageError && e.message.includes(missing));
-    assert.equal(claudeCalls(fake).length, 0);
-    const dir = pluginDirWithWorkflow(s.base, readFileSync(WORKFLOW, 'utf8'), null);
-    await assert.rejects(runBatch(seededOpts(s, 'plano-semeado-A', { stage: 'plan-review', pluginDir: dir }), { exec: fake.exec, now: NOW }), (e) => e instanceof UsageError && e.message.includes(join(dir, 'skills', 'roadmap-release', 'workflow', 'release-specplan.js')));
-    assert.equal(claudeCalls(fake).length, 0);
-  } finally {
-    s.done();
-  }
-});
-
 // ---- E26 A1: frozen single-round script (T5) ----
 const sha256Of = (t) => createHash('sha256').update(t).digest('hex');
 // sha256 of the whole review-only.js of plano-semeado-A (single round, arm atual, FIX_PROMPT included) with the sandbox path as <SB>.
@@ -1886,7 +1850,7 @@ test('A1: --rounds loop writes the loop script from the measured workflow and re
     const bodyLine = text.split('\n').find((l) => l.startsWith('const H_REVIEW_BODY = '));
     assert.ok(!bodyLine.includes('${RM}') && bodyLine.includes('**Roadmap:** docs/plans/roadmap-sandbox/'), bodyLine);
     assert.ok(text.length <= 200000);
-    const lines = readFileSync(CHILD, 'utf8').split(/\r?\n/);
+    const lines = readFileSync(WORKFLOW, 'utf8').split(/\r?\n/);
     const pure = lines.slice(lines.findIndex((l) => l.trim() === '// <pure>') + 1, lines.findIndex((l) => l.trim() === '// </pure>')).join('\n');
     assert.equal(r.aggregate.harness.rounds, 'loop');
     assert.equal(r.aggregate.harness.pureSha256, sha256Of(pure));
@@ -1905,13 +1869,11 @@ test('A1: --rounds refusals exit 2 before any claude call', async () => {
   try {
     const wf = readFileSync(WORKFLOW, 'utf8');
     const good = pluginDirWithWorkflow(s.base, wf);
-    const child = readFileSync(CHILD, 'utf8');
-    const noLoop = pluginDirWithWorkflow(s.base, wf, child.replace('async function runReviewLoop(', 'async function otherLoop('));
+    const noLoop = pluginDirWithWorkflow(s.base, wf.replace('async function runReviewLoop(', 'async function otherLoop('));
     const noMax = pluginDirWithWorkflow(s.base, wf.replace('intArg(A.maxFixRounds, 2, 0)', 'intArg(A.maxFixRounds, 4, 0)'));
-    const at = child.indexOf("reviewLoop('plan',");
-    const lit = "{ tier: 'sonnet', reviewModel: 'opus' })";
-    assert.ok(at >= 0 && child.slice(at).includes(lit));
-    const drift = pluginDirWithWorkflow(s.base, wf, child.slice(0, at) + child.slice(at).replace(lit, "{ tier: 'opus', reviewModel: 'opus' })"));
+    const at = wf.indexOf("reviewLoop('plan',");
+    const next = wf.indexOf('reviewLoop(', at + 1);
+    const drift = pluginDirWithWorkflow(s.base, wf.slice(0, at) + wf.slice(at, next).replace("{ tier: 'sonnet', reviewModel: 'opus' })", "{ tier: 'opus', reviewModel: 'opus' })") + wf.slice(next));
     const cases = [
       ['plano-semeado-A', ['--stage', 'plan-review', '--plugin-dir', noLoop, '--rounds', 'loop']],
       ['plano-semeado-A', ['--stage', 'plan-review', '--plugin-dir', noMax, '--rounds', 'loop']],
@@ -2541,16 +2503,6 @@ test('B3: a stale final arm is a UsageError', () => {
   assert.doesNotThrow(() => assertArmsCurrent(h, wf));
   assert.throws(() => assertArmsCurrent(h, wf.replace('Mode: review, lens:', 'Mode: look, lens:')), (e) => e instanceof UsageError && /review/.test(e.message));
   assert.throws(() => assertArmsCurrent(h, wf.replace('Fix the final review problems below', 'Mend the final review problems below')), (e) => e instanceof UsageError && /fix/.test(e.message));
-});
-
-test('E119: each current spec, plan and final arm matches exactly one of the parent and child workflow files', () => {
-  const texts = [WORKFLOW, CHILD].map((f) => readFileSync(f, 'utf8'));
-  const arms = readdirSync(ARMS).filter((f) => /^(spec|plan|final)-.*-atual\.md$/.test(f)).sort();
-  assert.deepEqual(arms, [...ARM_FILES, ...FINAL_ARMS, 'plan-fix-check-atual.md'].sort());
-  for (const f of arms) {
-    const { text } = readArm(join(ARMS, f), { requireSource: true });
-    assert.equal(texts.filter((t) => armMatchesRB(text, t)).length, 1, `${f}: must match one file only, so a stale copy in one cannot be covered by the other`);
-  }
 });
 
 test('B3: the final arm placeholders are the ones the harness fills', () => {

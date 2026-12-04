@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadReleasePure } from './load-pure.mjs';
+import { loadPure } from './load-pure.mjs';
 
-const { isHard, nextTier, sameFinding, parseVerifyTag, evidenceGaps, closedBlockers, lastContiguousDone, resumeAction, parseAuthorizeExternal, externalHold, planFingerprint, bindAuthorizations, externalGaps, testFirstGap, tasksFromPlan } = loadReleasePure();
+const { isHard, nextTier, sameFinding, parseVerifyTag, evidenceGaps, closedBlockers, lastContiguousDone, resumeAction, parseAuthorizeExternal, externalHold, planFingerprint, bindAuthorizations, externalGaps, testFirstGap, tasksFromPlan } = loadPure();
 const statuses = { onBranch: 'na-branch', integrated: ['integrada', 'publicada'], blocked: 'bloqueada', discarded: 'descartada' };
 
 test('isHard: no category, defeito and decisao are hard; critical is hard unless a registered environment blocker', () => {
@@ -98,8 +98,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const SRC = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'roadmap-release.js'), 'utf8');
-const CHILD_SRC = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'release-specplan.js'), 'utf8');
-const P2 = loadReleasePure();
+const P2 = loadPure();
 const TEXT = 'Given a number, when doubled, then it is even';
 const card1 = { id: 'AC1', text: `${TEXT} {verify: test; evidence: npm test}` };
 
@@ -149,14 +148,12 @@ test('the same no-evidence gap repeats as the same finding while id and received
 });
 
 test('contract: the plan comes from the emit, so S_PLAN is gone and the evidence ac is the criterion id; plan author and plan-fix prompts require it', () => {
-  for (const text of [SRC, CHILD_SRC]) {
-    assert.doesNotMatch(text, /const S_PLAN\b/);
-    assert.doesNotMatch(text, /evidenceRowGaps|hideRowGaps|roadmapHeader === false/);
-  }
+  assert.doesNotMatch(SRC, /const S_PLAN\b/);
+  assert.doesNotMatch(SRC, /evidenceRowGaps|hideRowGaps|roadmapHeader === false/);
   const rows = P4.evidenceFromPlan({ evidence: [{ ac: 'AC1', kind: 'test', command: 'npm test', external: false }, { ac: 'AC2', kind: 'human' }] });
   assert.deepEqual(rows.map((r) => r.ac), ['AC1', 'AC2']);
-  assert.match(CHILD_SRC, /ac of each evidence row is ONLY the criterion id/);
-  assert.match(CHILD_SRC, /Fix the plan[\s\S]*?ONLY the criterion id/);
+  assert.match(SRC, /ac of each evidence row is ONLY the criterion id/);
+  assert.match(SRC, /Fix the plan[\s\S]*?ONLY the criterion id/);
 });
 
 test('m3: parseVerifyTag accepts the grammar of the checker and strips backticks around the evidence', () => {
@@ -167,7 +164,7 @@ test('m3: parseVerifyTag accepts the grammar of the checker and strips backticks
   for (const bad of ['x {verify: test}', 'x {verify: blocked}', 'x {verify: human BLQ-1}', 'x {verify: magic}']) assert.equal(parseVerifyTag(bad).invalid, true, bad);
 });
 
-const P3 = loadReleasePure();
+const P3 = loadPure();
 test('I1: normalizePlanAc resolves a plan row to the card id, preferring the id over a text match', () => {
   const cards = [{ id: 'AC1', text: 'works' }, { id: 'AC2', text: 'also fast' }];
   const out = P3.normalizePlanAc(cards, [{ ac: 'AC2: works too', kind: 'test' }, { ac: 'AC1: works', kind: 'test' }, { ac: 'also fast', kind: 'test' }, { ac: 'AC9', kind: 'test' }]);
@@ -279,13 +276,13 @@ test('item 14: evidenceGaps no longer reports a closed blocker, closedBlockers d
 });
 
 test('I2: parseAuthorizeExternal accepts criterion items only in the numbered form', () => {
-  const P2 = loadReleasePure();
+  const P2 = loadPure();
   assert.equal(P2.parseAuthorizeExternal(['E18:AC1', 'E18:AC12@abcd1234']).error, null);
   for (const bad of ['E18:AC0', 'E18:AC1@xyz', 'E18:AC']) assert.ok(P2.parseAuthorizeExternal([bad]).error, bad);
 });
 
 test('I2: evidenceHolds holds external and flagless command rows, one item per criterion, and respects bare and bound items', () => {
-  const { evidenceHolds } = loadReleasePure();
+  const { evidenceHolds } = loadPure();
   const rows = [{ ac: 'AC1', kind: 'smoke', command: 'a', external: true, externalDedupe: 'd' }, { ac: 'AC1', kind: 'smoke', command: 'b', external: true }, { ac: 'AC2', kind: 'test', command: 'c' }, { ac: 'AC3', kind: 'test', command: 'x', external: false }, { ac: 'AC4', kind: 'human' }];
   assert.deepEqual(evidenceHolds(rows, 'E1', [], 'ff').map((h) => [h.item, h.commands]), [['E1:AC1@ff', ['a', 'b']], ['E1:AC2@ff', ['c']]]);
   assert.deepEqual(evidenceHolds(rows, 'E1', ['E1:AC1', 'E1:AC2@ff'], 'ff'), []);
@@ -293,7 +290,7 @@ test('I2: evidenceHolds holds external and flagless command rows, one item per c
 });
 
 test('I2: evidenceExternalGaps rejects a missing flag, an external row with no dedupe and one that names no criterion', () => {
-  const { evidenceExternalGaps } = loadReleasePure();
+  const { evidenceExternalGaps } = loadPure();
   const cards = [{ id: 'AC1', text: 'w' }];
   const gaps = (r) => evidenceExternalGaps(cards, r).map((g) => g.description).join('|');
   assert.match(gaps([{ ac: 'AC1', kind: 'test', command: 'a' }]), /must declare external/);
@@ -303,12 +300,12 @@ test('I2: evidenceExternalGaps rejects a missing flag, an external row with no d
 });
 
 test('I2: bindAuthorizations binds bare criterion items of that deliverable only', () => {
-  const { bindAuthorizations } = loadReleasePure();
+  const { bindAuthorizations } = loadPure();
   assert.deepEqual(bindAuthorizations(['E1:AC1', 'E10:AC1', 'E1:AC2@aa', 'gate:E1:AC1'], 'E1', 'ff'), ['E1:AC1@ff', 'E10:AC1', 'E1:AC2@aa', 'gate:E1:AC1']);
 });
 
 // ---- leva 2, bloco A
-const P4 = loadReleasePure();
+const P4 = loadPure();
 const acCard = [{ id: 'AC1', text: 'works', tag: null }];
 const row = (command, external = true, ac = 'AC1') => ({ ac, kind: 'smoke', command, external, externalDedupe: 'd' });
 
@@ -548,11 +545,10 @@ test('AC1: only the per-task reviewLoop of runDeliverable passes byId', () => {
   const body = SRC.slice(SRC.indexOf('async function runDeliverable'));
   const task = body.slice(body.indexOf('reviewLoop(`T${t.n}:${kind}`'));
   assert.match(task.slice(0, task.indexOf('if (loop.halted)')), /byId: true/);
-  const stages = CHILD_SRC.slice(CHILD_SRC.indexOf('async function stage()')); // the spec and plan loops live in the child
-  for (const [st, text] of [['spec', stages], ['plan', stages], ['final', body], ['delta', body]]) {
-    const at = text.indexOf(`reviewLoop('${st}'`);
+  for (const st of ['spec', 'plan', 'final', 'delta']) {
+    const at = body.indexOf(`reviewLoop('${st}'`);
     assert.ok(at > -1, st);
-    assert.doesNotMatch(text.slice(at, at + 3500).split('reviewLoop(')[1] || '', /byId/);
+    assert.doesNotMatch(body.slice(at, at + 3500).split('reviewLoop(')[1] || '', /byId/);
   }
 });
 
@@ -997,7 +993,7 @@ test('E41 T3: the call site passes the nonce prefix of the task', () => {
 });
 
 test('E41 T3: fmtChecks shows path, sha256, exit and the tail of a capture line, and the old text otherwise', () => {
-  const { fmtChecks } = loadReleasePure();
+  const { fmtChecks } = loadPure();
   const o = JSON.parse(redRun.line);
   const txt = fmtChecks([asCheck(redRun)]);
   assert.ok(txt.includes('$ node gen.mjs'));
@@ -1033,7 +1029,7 @@ test('DEC-054: testFirstGap accepts a red/green pair of real --brief lines and r
 });
 
 test('DEC-054: fmtChecks tells the reviewer to read the file for a --brief line and keeps the tail otherwise', () => {
-  const { fmtChecks } = loadReleasePure();
+  const { fmtChecks } = loadPure();
   const brief = fmtChecks([asCheck(briefRed)]);
   assert.ok(brief.includes('output: read the file at path (Read, offset/limit)'));
   assert.ok(brief.includes(JSON.parse(briefRed.line).path));

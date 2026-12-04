@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadReleasePure } from './load-pure.mjs';
+import { loadPure } from './load-pure.mjs';
 import { commitTrailerOf } from '../scripts/preflight.mjs';
 import { canon, fnv1a, sliceEnvelopes, MAX_COPY_BYTES, utf8Length, commandDigest } from '../../../lib/plan-digest.mjs';
 import { truthDivergences, buildRead } from '../scripts/verify-run.mjs';
@@ -1101,7 +1101,7 @@ test('the plan prompt asks for external and externalDedupe and the plan review b
 });
 
 // ---- external-effect authorization (Task 4)
-const PU = loadReleasePure();
+const PU = loadPure();
 const tk = (n, external, extra = {}) => ({ n, title: 't' + n, tier: 'sonnet', external, ...(external ? { externalDedupe: 'checks outbox.log first' } : {}), ...extra });
 const planWith = (tasks) => ({ planPath: 'docs/p.md', planBlob: B1, roadmapHeader: true, ac: [{ ac: 'AC1', kind: 'test', command: 'npm test -- a', external: false }], tasks });
 const fpOf = (tasks) => PU.planFingerprint(tasks, B1);
@@ -3955,17 +3955,7 @@ test('E25 AC3: plugin.json registers the release workflow file', () => {
   assert.ok(Array.isArray(p.workflows));
   assert.ok(p.workflows.includes('./skills/roadmap-release/workflow/roadmap-release.js'));
   assert.ok(existsSync(join(PLUGIN_ROOT3, 'skills/roadmap-release/workflow/roadmap-release.js')));
-  assert.equal(p.version, '2.12.0');
-});
-
-test('E119 T4: plugin.json registers the child of spec and plan, which says it is never called directly', () => {
-  assert.ok(pluginJson3().workflows.includes('./skills/roadmap-release/workflow/release-specplan.js'));
-  const meta = readFileSync(join(HERE3, 'release-specplan.js'), 'utf8').replace(/\r\n/g, '\n').match(/^export const meta = \{\n[\s\S]*?\n\}/);
-  assert.ok(meta);
-  const m = new Function(`return ${meta[0].replace('export const meta = ', '')}`)();
-  assert.equal(m.name, 'release-specplan');
-  assert.match(m.description, /never call directly/);
-  assert.deepEqual(m.phases.map((x) => x.title), ['Spec', 'Plan']);
+  assert.equal(p.version, '2.12.1');
 });
 
 test('E25 AC3: the workflow name is release-workflow and is no skill\'s name', async () => {
@@ -3990,16 +3980,17 @@ test('E25 AC3: the skill launches by that name', () => {
   const step4 = step4of();
   assert.ok(step4.includes('`name` set to `productivity-tools:release-workflow`'));
   assert.ok(!/Call the `Workflow` tool with `scriptPath`/.test(step4));
-  // E119 R5: no reserve launch by path, which would not reach the spec and plan child by name
-  assert.doesNotMatch(step4, /with `scriptPath` set to|<dir>\/workflow\/roadmap-release\.js|fallback/i);
-  assert.match(step4, /Do not launch the script by its path/);
+  const mentions = step4.split('\n').filter((l) => l.includes('scriptPath'));
+  assert.ok(mentions.length >= 1);
+  for (const l of mentions) {
+    assert.ok(/not found|unknown/.test(l) || /--add-dir/.test(l), 'scriptPath only in the fallback paragraph');
+  }
+  assert.ok(/not found|unknown/.test(step4) && step4.includes('--add-dir'));
   assert.ok(body.split('\n')[3].includes('productivity-tools:release-workflow'), 'opening line names the workflow');
 });
 
 test('E25 AC3: the fallback is only for an unknown name and a permission denial shows the rule', () => {
   const step4 = step4of();
-  // E119 R5: an unknown name is reported as is and ends the launch, naming the required version
-  assert.match(step4, /name is unknown or not found[\s\S]{0,300}report the literal error, say that this skill requires the Claude Code version in its `compatibility`, and stop, with no further attempt\./);
   assert.ok(/permission/i.test(step4));
   assert.ok(step4.includes('Workflow(productivity-tools:release-workflow)'));
   assert.ok(/do not try the path|does not try the path|never try the path|not try the path/i.test(step4));
@@ -4009,8 +4000,7 @@ test('E25 AC3: compatibility declares the minimum version', () => {
   const { front } = skillParts3();
   const m = front.match(/^compatibility:\s*"([^"]*)"$/m);
   assert.ok(m, 'compatibility present');
-  assert.ok(m[1].includes('2.1.332'));
-  assert.doesNotMatch(m[1], /2\.1\.322|script path/);
+  assert.ok(m[1].includes('2.1.322'));
   assert.ok(m[1].length < 500);
 });
 
@@ -4037,18 +4027,15 @@ import { route as libRoute } from '../../../lib/routing.mjs';
 import { planDigest as libPlanDigest } from '../../../lib/plan-digest.mjs';
 
 const WF_PATH = join(dirname(fileURLToPath(import.meta.url)), 'roadmap-release.js');
-const CHILD_PATH = join(dirname(fileURLToPath(import.meta.url)), 'release-specplan.js');
-const CHILD_SRC = readFileSync(CHILD_PATH, 'utf8');
 const PLAN_TOOL_FIX = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'scripts', 'fixtures', 'plan-tool');
 
 test('embedded copies of routing and plan-digest are not stale', () => {
   assert.equal(embedFile(WF_PATH, { check: true }).stale, false);
-  assert.equal(embedFile(CHILD_PATH, { check: true }).stale, false);
 });
 
 test('embedded route and planDigest equal the lib ones', () => {
   const table = JSON.parse(readFileSync(join(PLAN_TOOL_FIX, 'routing-table.json'), 'utf8'));
-  const pure = loadReleasePure();
+  const pure = loadPure();
   for (const row of table.rows) {
     const i = row.input;
     const t = {
@@ -4068,7 +4055,7 @@ test('embedded route and planDigest equal the lib ones', () => {
 });
 
 test('artifactPaths follows DEC-026', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   assert.deepEqual(pure.artifactPaths('evolucao-skills', 'E8'), {
     dir: 'docs/plans/evolucao-skills-E8/',
     spec: 'docs/plans/evolucao-skills-E8/spec.md',
@@ -4080,7 +4067,7 @@ test('artifactPaths follows DEC-026', () => {
 });
 
 test('pluginRootOf strips the tracker suffix or returns null', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   assert.equal(pure.pluginRootOf('/p/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs'), '/p/productivity-tools');
   assert.equal(pure.pluginRootOf('C:\\p\\pt\\skills\\roadmap-tracker\\scripts\\roadmap.mjs'), 'C:/p/pt');
   assert.equal(pure.pluginRootOf('/t/roadmap.mjs'), null);
@@ -4091,7 +4078,7 @@ import { stopsOf } from '../../../scripts/spec-tool.mjs';
 const rl = (o) => ({ id: 'R1', decision: 'Use X.', alternative: 'Y', costIfWrong: 'low', reversible: true, scope: 'local', contradicts: null, ...o });
 
 test('stopOrCarry stops equal spec-tool stopsOf', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const table = [
     { rulings: [rl({ id: 'R1' })], needsPerson: [] },
     { rulings: [rl({ id: 'R1', contradicts: 'DEC-12' })], needsPerson: [] },
@@ -4121,7 +4108,7 @@ test('stopOrCarry stops equal spec-tool stopsOf', () => {
 });
 
 test('stopOrCarry releases an approved costly ruling only for the same text', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const r = rl({ id: 'R2', decision: 'Drop  the\ntable.', costIfWrong: 'high', reversible: false });
   assert.match(pure.approveKey(r), /^R2:[0-9a-f]+$/);
   assert.equal(pure.approveKey(r), pure.approveKey({ ...r, decision: 'Drop the table.' }));
@@ -4135,7 +4122,7 @@ test('stopOrCarry releases an approved costly ruling only for the same text', ()
 });
 
 test('rulingDecisions maps scope and alternative', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   assert.deepEqual(
     pure.rulingDecisions([rl({ decision: 'A.', scope: 'contract', alternative: 'B' }), rl({ decision: 'C.', scope: 'local', alternative: 'D' })]),
     [{ text: 'A.', scope: 'contrato', discarded: 'B', act: 'R1' }, { text: 'C.', scope: 'local', discarded: 'D', act: 'R1' }],
@@ -4143,14 +4130,14 @@ test('rulingDecisions maps scope and alternative', () => {
 });
 
 test('specCardMismatch ignores verify when the card criterion has no tag', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const card = { id: 'E8', acceptance: [{ id: 'AC1', text: 'Plain criterion.' }] };
   const item = verify => ({ id: 'AC1', text: 'Plain criterion.', textWithoutTag: 'Plain criterion.', verify });
   assert.deepEqual(pure.specCardMismatch({ id: 'E8', acceptance: [item({ kind: 'test', blq: null, evidence: 'node x' })] }, 'E8', card), []);
   assert.deepEqual(pure.specCardMismatch({ id: 'E8', acceptance: [item(null)] }, 'E8', card), []);
 });
 test('specCardMismatch compares ids, text and verify', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const card = { id: 'E8', acceptance: [
     { id: 'AC1', text: 'Does  a thing. {verify: test; evidence: node --test x}' },
     { id: 'AC2', text: 'Human thing. {verify: human}' },
@@ -4173,7 +4160,7 @@ test('specCardMismatch compares ids, text and verify', () => {
 });
 
 test('heldBy holds transitive dependents and never the owner', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const cards = [
     { id: 'E1', deps: [] },
     { id: 'E2', deps: ['E1'] },
@@ -4197,7 +4184,7 @@ const emitFixture = () => execFileSync('node', [PLAN_TOOL, 'emit', join(PLAN_TOO
 const fixtureEmit = () => JSON.parse(emitFixture());
 
 test('loadPlanEmit accepts a faithful emit', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const e = fixtureEmit();
   const r = pure.loadPlanEmit(JSON.stringify(e), { E: 'E1', RM: 'docs/plans/roadmap-exemplo/' });
   assert.equal(r.ok, true);
@@ -4214,7 +4201,7 @@ test('loadPlanEmit accepts a faithful emit', () => {
 });
 
 test('loadPlanEmit rejects a wrong digest, id, roadmap, tool or schema', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const e = fixtureEmit();
   const args = { E: 'E1', RM: 'docs/plans/roadmap-exemplo/' };
   const bad = (mut, re) => {
@@ -4233,7 +4220,7 @@ test('loadPlanEmit rejects a wrong digest, id, roadmap, tool or schema', () => {
 });
 
 test('loadPlanEmit rejects a route that differs from the recalculated one', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const e = fixtureEmit();
   e.plan.tasks[1].route = { ...e.plan.tasks[1].route, tier: 'opus', reviewTier: 'opus' };
   e.digest = libPlanDigest({ plan: e.plan, source: e.source });
@@ -4243,7 +4230,7 @@ test('loadPlanEmit rejects a route that differs from the recalculated one', () =
 });
 
 test('tasksFromPlan merges files and copies locks and external', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const { plan } = fixtureEmit();
   const ts = pure.tasksFromPlan(plan);
   assert.equal(ts.length, plan.tasks.length);
@@ -4259,7 +4246,7 @@ test('tasksFromPlan merges files and copies locks and external', () => {
 });
 
 test('evidenceFromPlan keeps the row fields', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const { plan } = fixtureEmit();
   const rows = pure.evidenceFromPlan(plan);
   assert.equal(rows.length, 3);
@@ -4268,7 +4255,7 @@ test('evidenceFromPlan keeps the row fields', () => {
 });
 
 test('DEC-640: the lean emit printed by plan-tool loads, and a change in a frozen task is still detected', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const e = fixtureEmit();
   assert.equal(e.plan.rulings, undefined);
   assert.equal(e.plan.tasks[0].checks, undefined);
@@ -4283,7 +4270,7 @@ test('DEC-640: the lean emit printed by plan-tool loads, and a change in a froze
 });
 
 test('frozenTaskDiffs flags a changed or missing committed task and ignores the others', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const prev = fixtureEmit().plan;
   const next = JSON.parse(JSON.stringify(prev));
   assert.deepEqual(pure.frozenTaskDiffs(prev, next, [1, 2]), []);
@@ -4518,9 +4505,8 @@ test('E78 AC2: human-input tells to record a decision through the roadmap-tracke
 
 test('E78 AC2: no human-input stop asks for a decision in notes alone', () => {
   const src = readFileSync(new URL('./roadmap-release.js', import.meta.url), 'utf8');
-  const child = readFileSync(new URL('./release-specplan.js', import.meta.url), 'utf8');
-  for (const text of [src, child]) assert.doesNotMatch(text, /Provide the data \(or the decision\)/);
-  assert.equal((src + child).split('for a decision, ${OWNER_DEC}').length - 1, 2, 'spec stop and task stop');
+  assert.doesNotMatch(src, /Provide the data \(or the decision\)/);
+  assert.equal(src.split('for a decision, ${OWNER_DEC}').length - 1, 2, 'spec stop and task stop');
 });
 
 test('E78: operator.md says the same for human-input and approve-ruling', () => {
@@ -5388,7 +5374,7 @@ test('AC3: default spec and quality reviews on the task-reviewer agent', async (
 });
 
 test('E23: runKey and skipReview compare every recorded value', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   assert.equal(pure.runKey('not json'), null);
   const cur = { recorded: { schema: 'run/1', spec: { spec: 's1' }, plan: { spec: 's1', plan: 'p1' }, final: { spec: 's1', plan: 'p1', tree: 't1', target: 'T1' } }, spec: 's1', plan: 'p1', tree: 't1' };
   const k = pure.runKey(JSON.stringify(cur));
@@ -5412,7 +5398,7 @@ test('E23: runKey and skipReview compare every recorded value', () => {
 });
 
 test('E23: recordCmd builds the approve command', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const payload = { trailer: "it's", prep: { gatesKey: 'g' } };
   const enc = encodeURIComponent(JSON.stringify(payload)).replace(/'/g, '%27');
   assert.equal(
@@ -5426,7 +5412,7 @@ test('E23: recordCmd builds the approve command', () => {
 });
 
 test('E23: recordedBaseline accepts only a matching valid measure', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const defs = [{ name: 'g1', kind: 'exit' }];
   const baseline = { clean: true, headSha: 'abc1234'.padEnd(40, '0'), gates: [{ name: 'g1', ran: true, exit: 0 }] };
   const out = JSON.stringify({ targetHead: 'abc1234', gatesKey: 'k', baseline });
@@ -5440,7 +5426,7 @@ test('E23: recordedBaseline accepts only a matching valid measure', () => {
 });
 
 test('E36 T4: recordedBaseline accepts a baseline whose tests gates carry outPath and outSha', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const defs = [{ name: 'u', kind: 'tests' }];
   const baseline = { clean: true, headSha: 'abc1234'.padEnd(40, '0'), gates: [{ name: 'u', ran: true, exit: 0, total: 3, skipped: 0, failedNames: [], outPath: '/r/.git/pt-evidence/E1-T1/0001-stdout.txt', outSha: 'a'.repeat(64) }] };
   const out = JSON.stringify({ targetHead: 'abc1234', gatesKey: 'k', baseline });
@@ -5620,7 +5606,7 @@ test('E86 AC2: a note that starts with executor: reuses the committed spec and p
 const PREP_LINE = `Run first: node "${RR_PATH}" prep "/r" '`;
 const prepCmdOf = (prompt) => { const m = /node "[^"]*run-record\.mjs" prep "[^"]*" '[^']*'/.exec(prompt); return m ? m[0] : ''; };
 const prepOf = (prompt) => JSON.parse(decodeURIComponent(prepCmdOf(prompt).split("'")[1]));
-const gatesKeyOf = () => loadReleasePure().fnv1a(JSON.stringify(loadReleasePure().canon(GATES)));
+const gatesKeyOf = () => loadPure().fnv1a(JSON.stringify(loadPure().canon(GATES)));
 
 test('E86 AC3: with the spec and plan reviews skipped, progress records the baseline in force by run-record prep', async () => {
   const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup(RUN_REC) });
@@ -5690,7 +5676,7 @@ test('E23: progress records spec and plan only after a review ran', async () => 
   const pay = payloadOf(p);
   assert.equal(typeof pay.trailer, 'string');
   assert.equal(pay.prep.targetHead, FULL('abc1234'));
-  assert.equal(pay.prep.gatesKey, loadReleasePure().fnv1a(JSON.stringify(loadReleasePure().canon(GATES))));
+  assert.equal(pay.prep.gatesKey, loadPure().fnv1a(JSON.stringify(loadPure().canon(GATES))));
   assert.equal(pay.prep.baseline.headSha, 'abc1234'.padEnd(40, '0'));
   const skipped = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup(RUN_REC) });
   const sp = skipped.calls.find((c) => c.label === 'E1:progress').prompt;
@@ -5706,7 +5692,7 @@ const approveCalls = (calls) => calls.filter((c) => c.prompt.includes(`node "${R
 const approveCmd = (p) => { const a = p.indexOf('node "' + RR_PATH + '" approve'); const q = p.indexOf(" '", a) + 2; return p.slice(a, p.indexOf("'", q) + 1); };
 
 test('E37 T8 (S3-30): recordCmd drops prep above CMD_CAP, calls the callback once, and keeps a small prep', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const big = { trailer: 't', prep: { baseline: 'x'.repeat(9000) } };
   const seen = [];
   const cmd = pure.recordCmd('/p/rr/run-record.mjs', '/w/E1', 'docs/plans/x-E1/', 'E1', 'spec,plan', null, big, (n) => seen.push(n));
@@ -5766,7 +5752,7 @@ test('E23: plan-only records spec and plan in the review log', async () => {
 const recordedPre = (rec) => (l) => (l === 'preflight' ? { ok: true, integrationWorktree: '/wt/_integracao', targetHead: FULL('abc1234'), clean: true, envFacts: 'x', recorded: rec } : undefined);
 
 test('AC3: an unchanged target reuses the recorded gates baseline', async () => {
-  const key = loadReleasePure().fnv1a(JSON.stringify(loadReleasePure().canon(GATES)));
+  const key = loadPure().fnv1a(JSON.stringify(loadPure().canon(GATES)));
   const prep = { targetHead: FULL('abc1234'), gatesKey: key, baseline: gm('abc1234') };
   const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedPre(JSON.stringify(prep)) });
   assert.ok(calls.find((c) => c.label === 'preflight').prompt.includes('run-record.mjs" baseline'));
@@ -5783,7 +5769,7 @@ test('AC3: an unchanged target reuses the recorded gates baseline', async () => 
 });
 
 test('AC3: a recorded baseline wins over a partial baseline returned by the preflight', async () => {
-  const key = loadReleasePure().fnv1a(JSON.stringify(loadReleasePure().canon(GATES)));
+  const key = loadPure().fnv1a(JSON.stringify(loadPure().canon(GATES)));
   const prep = { targetHead: FULL('abc1234'), gatesKey: key, baseline: gm('abc1234') };
   const over = (l) => (l === 'preflight' ? { ok: true, integrationWorktree: '/wt/_integracao', targetHead: FULL('abc1234'), clean: true, envFacts: 'x', recorded: JSON.stringify(prep), baseline: { headSha: 'abc1234', clean: true, gates: [] } } : undefined);
   const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
@@ -6292,7 +6278,7 @@ test('E36 T5: the merge gates floor drops by the verified n only and the next ba
   assert.ok(!ok.labels.includes('E1:merge-fix'));
   const low = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withSpecRemoved(removedOver({ extra: (l, p, o) => (l === 'E1:merge-fix' ? { status: 'DONE', summary: 's', checks: [] } : l === 'E1:merge-fix-review' ? { issues: [], headSha: 'HEAD', clean: true, commitsInRange: 1 } : l === 'E1:merge-gates2-2' ? gm('f7') : mergeAt(7)(l, p, o)) })) });
   assert.ok(low.labels.includes('E1:merge-fix'), 'a total of 7 is below the floor of 8 (10 - 2 verified)');
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const defs = [{ name: 'unit', kind: 'tests' }];
   const next = pure.refreshBaseline({ unit: { name: 'unit', ran: true, exit: 0, total: 10, skipped: 0, failedNames: [] } }, defs, gm('e1', { total: 8 }), []);
   assert.equal(next.unit.total, 8);
@@ -6503,7 +6489,7 @@ test('E47 AC1: deleted test files covered by the signed removed --merge line do 
 });
 
 test('E47 AC1: integrityNetOfDeclared removes only exact entries and keeps every other field', () => {
-  const pure = loadReleasePure();
+  const pure = loadPure();
   const integ = { deletedTests: ['t/a.test.js', 'x/t/a.test.js'], removedAsserts: 2, skipsAdded: 1, prodChanged: 3, assertsAdded: 4 };
   assert.deepEqual(pure.integrityNetOfDeclared(integ, ['t/a.test.js']), { ...integ, deletedTests: ['x/t/a.test.js'] });
   assert.deepEqual(pure.integrityNetOfDeclared(integ, ['a.test.js', './t/a.test.js']), integ);
@@ -7271,7 +7257,7 @@ test('E87 AC3: tarefa interna testFirst com só um check verde segue reprovada, 
 
 test('E87 C2: a religação vem depois de BOUND[E] = fp, só com arquivo de plano na branch e a partir do blob do começo da execução', () => {
   assert.match(SRC, /BOUND\[E\] = fp\r?\n\s*if \(hasPlanFile\) AUTH\.items = rebindCommitted\(AUTH\.items, E, fp, committedTasks, planFingerprint\(0, blob0 \|\| planBlobNow\)\)\r?\n/);
-  assert.match(CHILD_SRC, /prevPlan = first\.plan\r?\n\s*blob0 = first\.blob\r?\n/);
+  assert.match(SRC, /prevPlan = first\.plan\r?\n\s*blob0 = first\.blob\r?\n/);
 });
 
 // A tarefa 1 (externa) já está commitada e foi autorizada no plano de blob B1.
@@ -7395,221 +7381,4 @@ test('E91 AC8: a review log that was not written is an operator action, besides 
   assert.ok(r.results[0].concerns.some((c) => /review log.*not written: null agent/.test(c)));
   const guide = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'references', 'operator.md'), 'utf8');
   assert.ok(guide.includes('| `docs` | Docs or roadmap are inconsistent after a merge, or the review log of a deliverable was not written. | Fix the record and run the roadmap checker on the target; for the review log, write it on the deliverable branch. |'));
-});
-
-// ---- E119 T1: parity of the happy path and of the resume, recorded over the whole parent before spec and plan leave it (REQ-065, REQ-066)
-const E119_HAPPY = [
-  ['discovery', 'haiku', 'low'], ['preflight', 'sonnet', 'medium'], ['E1:setup', 'haiku', 'low'], ['E1:spec', null, null], ['E1:spec-load1', 'haiku', 'low'],
-  ['E1:spec-load1-emit', 'haiku', 'low'], ['E1:spec-load1-blob', 'haiku', 'low'], ['E1:spec-load1-head', 'haiku', 'low'], ['E1:spec-load1-porcelain', 'haiku', 'low'],
-  ['E1:spec-commit', 'haiku', 'low'], ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'], ['E1:plan-load1-emit', 'haiku', 'low'],
-  ['E1:plan-load1-blob', 'haiku', 'low'], ['E1:plan-load1-head', 'haiku', 'low'], ['E1:plan-load1-porcelain', 'haiku', 'low'], ['E1:plan-commit', 'haiku', 'low'],
-  ['E1:plan-review1', 'opus', 'medium'], ['E1:status-d', 'haiku', 'low'], ['E1:status-d-read', 'haiku', 'low'], ['E1:progress', 'haiku', 'low'], ['E1:t1:impl', 'sonnet', 'medium'],
-  ['E1:t1:spec1', 'opus', 'medium'], ['E1:t1:quality1', 'opus', 'medium'], ['E1:sync', 'sonnet', 'medium'], ['E1:test-integrity', 'haiku', 'low'], ['E1:final-1-r1', 'opus', 'high'],
-  ['E1:gates1-1', 'sonnet', 'medium'], ['E1:gates1-2', 'sonnet', 'medium'], ['E1:evidence1', 'sonnet', 'medium'], ['E1:review-log', 'sonnet', 'medium'], ['E1:pre-merge', 'haiku', 'low'],
-  ['E1:resync', 'sonnet', 'medium'], ['E1:delta-review1', 'opus', 'high'], ['E1:review-log-resync', 'sonnet', 'medium'], ['E1:regates1-1', 'sonnet', 'medium'],
-  ['E1:regates1-2', 'sonnet', 'medium'], ['E1:evidence2', 'sonnet', 'medium'], ['E1:merge', 'sonnet', 'medium'], ['E1:merge-gates1-1', 'sonnet', 'medium'],
-  ['E1:merge-gates1-2', 'sonnet', 'medium'], ['E1:docs1', 'sonnet', 'medium'], ['E1:docs-read1', 'haiku', 'low'], ['E1:cleanup', 'haiku', 'low'], ['E1:prune-evidence', 'haiku', 'low'],
-  ['report', 'sonnet', 'medium'],
-];
-
-test('E119 AC1: the happy path of one deliverable makes the same calls, with the same model and effort', async () => {
-  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'] });
-  assert.equal(r.results[0].merged, true);
-  assert.deepEqual(calls.map((c) => [c.label, c.opts.model ?? null, c.opts.effort ?? null]), E119_HAPPY);
-});
-
-// What a resumed run reports: the run status, the whole result of the deliverable, the operator actions, the calls answered by the journal and the live ones.
-const e119Seen = ({ r, labels }, s) => ({ status: r.status, result: r.results[0], operatorActions: r.operatorActions, cached: s.cached, labels });
-const e119Resume = async (killAt, arrange) => {
-  const j = makeJournal();
-  await exec({ ...arrange(), journal: j.start(killAt) }).catch(() => null);
-  const s = j.start();
-  return e119Seen(await exec({ ...arrange(), journal: s }), s);
-};
-
-const E119_A_CACHED = [
-  'discovery', 'preflight', 'E1:setup', 'E1:spec-load1', 'E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-review1', 'E1:plan-load1',
-  'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:progress', 'E1:resume-review-log',
-];
-const E119_A_LIVE = [
-  'E1:t1:impl', 'E1:t1:spec1', 'E1:t1:quality1', 'E1:sync', 'E1:test-integrity', 'E1:final-1-r1', 'E1:gates1-1', 'E1:gates1-2', 'E1:evidence1', 'E1:review-log', 'E1:pre-merge', 'E1:resync',
-  'E1:delta-review1', 'E1:review-log-resync', 'E1:regates1-1', 'E1:regates1-2', 'E1:evidence2', 'E1:merge', 'E1:merge-gates1-1', 'E1:merge-gates1-2', 'E1:docs1', 'E1:docs-read1', 'E1:cleanup',
-  'E1:prune-evidence', 'report',
-];
-
-const E119_A_RESULT = {
-  id: 'E1', merged: true, broken: false, planOnly: false, skipped: undefined, error: undefined, failKind: undefined, held: undefined, branch: undefined,
-  spec: 'docs/plans/x-E1/spec.md',
-  plan: 'docs/plans/x-E1/plan.md',
-  merge: { commit: 'e100000000000000000000000000000000000000', conflicts: 0, gates: 'lint: exit 0, log p (baseline: exit 0, log p) | unit: exit 0, total 10, skipped 0, failing [], log p (baseline: exit 0, total 10, skipped 0, failing [], log p)', docsOk: true },
-  tasks: 1, concerns: [], acceptedRisks: [], decisions: 0, human: [],
-};
-
-test('E119 AC2: a resume with the spec and the plan reused reports the same result', async () => {
-  const seen = await e119Resume('E1:t1:impl', () => ({ cards: [card('E1')], deliverables: ['E1'], over: planSetup({ nativeSpec: true, nativePlan: true }) }));
-  assert.deepEqual(seen, { status: 'done', result: E119_A_RESULT, operatorActions: [], cached: E119_A_CACHED, labels: E119_A_LIVE });
-});
-
-const E119_RESUME = { config: { gates: [{ name: 'lint', cmd: 'npm run lint', kind: 'exit' }, { name: 'unit', cmd: 'npm test', kind: 'tests', needsLock: 'db' }], locks: ['db'], projectContext: '', install: 'npm ci', generated: true }, deliverables: ['E1'], targetBranch: 'integracao/x', today: '2026-11-09', wtRoot: '/wt', trackerCli: '/p/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs', notes: { E1: 'rewrite task 2' } };
-const E119_B_ACTIONS = [
-  { kind: 'plan-frozen-tasks',
-    deliverable: 'E1',
-    what: 'the owner instruction for E1 rewrote task(s) already committed on feat/E1, in two author attempts: task 2 is committed but changed in the new plan',
-    doNow: 'Reword the instruction in notes so that it only touches tasks not yet committed (committed: 1, 2), or revert those task commits on feat/E1 first. The plan file docs/plans/x-E1/plan.md was restored to its committed version; no task ran',
-    resumeWith: E119_RESUME },
-  { kind: 'defect',
-    deliverable: 'E1',
-    what: 'the owner instruction rewrote committed task(s) of the plan: task 2 is committed but changed in the new plan',
-    doNow: 'Read the review log on the branch feat/E1; adjust the spec or plan, or pass an instruction in notes, and run again',
-    resumeWith: E119_RESUME },
-  { kind: 'divergence',
-    deliverable: null,
-    what: 'E1: the result says not merged, but its merge commit is on integracao/x',
-    doNow: 'Check git log and git status of the target',
-    resumeWith: null },
-];
-const E119_B_CACHED = [
-  'discovery', 'preflight', 'E1:setup', 'E1:spec', 'E1:spec-load1', 'E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-commit',
-  'E1:spec-review1', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit',
-  'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head',
-  'E1:plan-load1-porcelain',
-];
-const E119_B_LIVE = [
-  'E1:plan-commit', 'E1:review-log-failed', 'E1:status-blocked', 'E1:status-blocked-read', 'report',
-];
-
-const E119_B_RESULT = {
-  id: 'E1', merged: false, broken: false, planOnly: false, skipped: undefined,
-  error: 'the owner instruction rewrote committed task(s) of the plan: task 2 is committed but changed in the new plan',
-  failKind: 'conteudo', held: undefined, branch: 'feat/E1',
-  spec: 'docs/plans/x-E1/spec.md',
-  plan: undefined, merge: undefined, tasks: 0, concerns: [], acceptedRisks: [], decisions: 0, human: [],
-};
-
-test('E119 AC2 C3: a resume after a death in the plan commit, with committed tasks and an owner note, stops the same way', async () => {
-  const P0 = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false), tk(3, false)] };
-  const P1 = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false, { title: 'changed by the note' }), tk(3, false)] };
-  const seen = await e119Resume('E1:plan-commit', () => {
-    let n = 0;
-    return { cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: 'rewrite task 2' } },
-      over: both(planSetup({ taskCommits: 2, committedTasks: [1, 2], nativeSpec: true, nativePlan: true }), (l) => (l === 'E1:plan-load1' ? planLoadOf(n++ === 0 ? P0 : P1, 'E1') : undefined)) };
-  });
-  assert.deepEqual(seen, { status: 'needs-operator', result: E119_B_RESULT, operatorActions: E119_B_ACTIONS, cached: E119_B_CACHED, labels: E119_B_LIVE });
-});
-
-// ---- E120 T1: parity of the reads that take several slices, recorded on the base tree before the slices go out together (REQ-067)
-// A longer decision list than the one of LONG_READ (ids at the 20 characters buildRead keeps; it already holds the 100 ids kept): the re-read takes 3 slices.
-const E120_READ = () => LONG_READ({ pendingDecisions: cliJson({ result: { decisions: Array.from({ length: 100 }, (_, i) => ({ id: 'DEC-' + (100 + i) + '-'.repeat(13) })) } }) });
-// No attempt fails: the discovery (big cards), the re-read E1:status-d-read and the spec load E1:spec-load1 (a check output over the copy limit, so tailCut > 0) all take several slices.
-const e120Arrange = () => ({
-  cards: BIG(20),
-  deliverables: ['E1'],
-  over: (l, p) => {
-    if (isStatusRead(l)) return { exit: 0, stdout: readStdout(p, E120_READ()) };
-    if (l === 'E1:spec-load1') return { ...specLoadOk('E1', { acceptance: [{ id: 'AC1', text: 'works' }] }), checkStdout: 'x\n'.repeat(MAX_COPY_BYTES) };
-    return undefined;
-  },
-});
-// The calls of each of the three sliced reads, and the least number of slices of each.
-const E120_READS = [[/^discovery(-redo)?(-slice\d+)?(-retry\d)?$/, 4], [/^E1:status-d-read(-redo)?(-slice\d+)?(-retry\d)?$/, 3], [/^E1:spec-load1-slice\d+(-retry\d)?$/, 3]];
-const e120IsSliced = (label) => E120_READS.some(([re]) => re.test(label));
-const E120_HAPPY = [
-  ['discovery', 'haiku', 'low'], ['discovery-slice1', 'haiku', 'low'], ['discovery-slice2', 'haiku', 'low'], ['discovery-slice3', 'haiku', 'low'], ['discovery-slice4', 'haiku', 'low'],
-  ['discovery-slice5', 'haiku', 'low'], ['preflight', 'sonnet', 'medium'], ['E1:setup', 'haiku', 'low'], ['E1:spec', null, null], ['E1:spec-load1', 'haiku', 'low'],
-  ['E1:spec-load1-slice0', 'haiku', 'low'], ['E1:spec-load1-slice1', 'haiku', 'low'], ['E1:spec-load1-slice2', 'haiku', 'low'], ['E1:spec-load1-slice3', 'haiku', 'low'],
-  ['E1:spec-load1-emit', 'haiku', 'low'], ['E1:spec-load1-blob', 'haiku', 'low'], ['E1:spec-load1-head', 'haiku', 'low'], ['E1:spec-load1-porcelain', 'haiku', 'low'], ['E1:spec-commit', 'haiku', 'low'],
-  ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'], ['E1:plan-load1-emit', 'haiku', 'low'], ['E1:plan-load1-blob', 'haiku', 'low'],
-  ['E1:plan-load1-head', 'haiku', 'low'], ['E1:plan-load1-porcelain', 'haiku', 'low'], ['E1:plan-commit', 'haiku', 'low'], ['E1:plan-review1', 'opus', 'medium'], ['E1:status-d', 'haiku', 'low'],
-  ['E1:status-d-read', 'haiku', 'low'], ['E1:status-d-read-slice1', 'haiku', 'low'], ['E1:status-d-read-slice2', 'haiku', 'low'], ['E1:progress', 'haiku', 'low'], ['E1:t1:impl', 'sonnet', 'medium'],
-  ['E1:t1:spec1', 'opus', 'medium'], ['E1:t1:quality1', 'opus', 'medium'], ['E1:sync', 'sonnet', 'medium'], ['E1:test-integrity', 'haiku', 'low'], ['E1:final-1-r1', 'opus', 'high'],
-  ['E1:gates1-1', 'sonnet', 'medium'], ['E1:gates1-2', 'sonnet', 'medium'], ['E1:evidence1', 'sonnet', 'medium'], ['E1:review-log', 'sonnet', 'medium'], ['E1:pre-merge', 'haiku', 'low'],
-  ['E1:resync', 'sonnet', 'medium'], ['E1:delta-review1', 'opus', 'high'], ['E1:review-log-resync', 'sonnet', 'medium'], ['E1:regates1-1', 'sonnet', 'medium'], ['E1:regates1-2', 'sonnet', 'medium'],
-  ['E1:evidence2', 'sonnet', 'medium'], ['E1:merge', 'sonnet', 'medium'], ['E1:merge-gates1-1', 'sonnet', 'medium'], ['E1:merge-gates1-2', 'sonnet', 'medium'], ['E1:docs1', 'sonnet', 'medium'],
-  ['E1:docs-read1', 'haiku', 'low'], ['E1:cleanup', 'haiku', 'low'], ['E1:prune-evidence', 'haiku', 'low'], ['report', 'sonnet', 'medium'],
-];
-// sha256 of the prompts of the calls of the three sliced reads, in call order: it fixes their commands and nonces. A change of those commands records it again.
-const E120_PROMPTS = '38d36dfabe18bc5c26d445a11a4042a5395e3d60cfd5b55cb70e6fc035db1bda';
-
-test('E120 T1: paridade das leituras de varias fatias', async () => {
-  const { r, calls, labels } = await exec(e120Arrange());
-  assert.equal(r.results[0].merged, true);
-  assert.deepEqual(r.results[0].concerns, []);
-  assert.deepEqual(labels.filter((l) => /-retry\d|-redo|^E1:spec-load2/.test(l)), []);
-  for (const [re, least] of E120_READS) assert.ok(labels.filter((l) => re.test(l)).length >= least, `${re}: ${labels.filter((l) => re.test(l)).join()}`);
-  assert.deepEqual(calls.map((c) => [c.label, c.opts.model ?? null, c.opts.effort ?? null]), E120_HAPPY);
-  assert.equal(createHash('sha256').update(calls.filter((c) => e120IsSliced(c.label)).map((c) => c.prompt).join('')).digest('hex'), E120_PROMPTS);
-});
-
-const E120_CACHED = [
-  'discovery', 'discovery-slice1', 'discovery-slice2', 'discovery-slice3', 'discovery-slice4', 'discovery-slice5', 'preflight', 'E1:setup',
-  'E1:spec', 'E1:spec-load1', 'E1:spec-load1-slice0', 'E1:spec-load1-slice1', 'E1:spec-load1-slice2', 'E1:spec-load1-slice3', 'E1:spec-load1-emit', 'E1:spec-load1-blob',
-  'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-commit', 'E1:spec-review1', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob',
-  'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan-commit', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:status-d-read-slice1', 'E1:status-d-read-slice2',
-  'E1:progress',
-];
-const E120_LIVE = [
-  'E1:t1:impl', 'E1:t1:spec1', 'E1:t1:quality1', 'E1:sync', 'E1:test-integrity', 'E1:final-1-r1', 'E1:gates1-1', 'E1:gates1-2', 'E1:evidence1', 'E1:review-log', 'E1:pre-merge', 'E1:resync',
-  'E1:delta-review1', 'E1:review-log-resync', 'E1:regates1-1', 'E1:regates1-2', 'E1:evidence2', 'E1:merge', 'E1:merge-gates1-1', 'E1:merge-gates1-2', 'E1:docs1', 'E1:docs-read1', 'E1:cleanup', 'E1:prune-evidence',
-  'report',
-];
-
-test('E120 T1: retomada depois de uma discovery de varias fatias', async () => {
-  const seen = await e119Resume('E1:t1:impl', e120Arrange);
-  assert.equal(seen.status, 'done');
-  assert.deepEqual(seen.cached, E120_CACHED);
-  assert.deepEqual(seen.labels, E120_LIVE);
-});
-
-// ---- E120 T2: logical time in the simulated executor (R5): calls that go out together finish on one tick, so distinct ticks are latencies in series
-test('E120 T2: o executor simulado conta latencias em serie', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], latency: true });
-  assert.ok(Array.isArray(x.ticks));
-  assert.equal(x.ticks.length, x.calls.length);
-  assert.deepEqual(x.ticks.map((t) => t.label), x.labels);
-  const tickOf = (label) => x.ticks.find((t) => t.label === label).tick;
-  assert.ok(tickOf('discovery') < tickOf('preflight'), `${tickOf('discovery')} ${tickOf('preflight')}`);
-  assert.equal(tickOf('E1:gates1-1'), tickOf('E1:gates1-2'));
-  assert.deepEqual(x.calls.map((c) => [c.label, c.opts.model ?? null, c.opts.effort ?? null]), E119_HAPPY);
-  // C1: a discovery of one slice is one call and one tick
-  assert.deepEqual(x.ticks.filter((t) => /^discovery/.test(t.label)).map((t) => t.label), ['discovery']);
-  const plain = await exec({ cards: [card('E1')], deliverables: ['E1'] });
-  assert.ok(!('ticks' in plain), 'without the option nothing changes');
-});
-
-// ---- E120 T3: slice 0 alone gives the count, slices 1..n-1 go out together (parent and child)
-const e120Ticks = (x, re) => new Set(x.ticks.filter((t) => re.test(t.label)).map((t) => t.tick)).size;
-
-test('E120 T3 AC1: cada leitura fatiada leva no maximo 2 latencias em serie', async () => {
-  const x = await exec({ ...e120Arrange(), latency: true });
-  assert.equal(x.r.results[0].merged, true);
-  for (const [re, least] of E120_READS) {
-    assert.ok(x.ticks.filter((t) => re.test(t.label)).length >= least, `${re}: the read takes several slices`);
-    const ticks = e120Ticks(x, re);
-    assert.ok(ticks <= 2, `${re}: ${ticks} latencies in series`);
-  }
-});
-
-test('E120 T3 C3: de duas fatias que nunca conferem vale o motivo da menor, e cada fatia termina a propria regra', async () => {
-  const x = await exec({ cards: BIG(20), deliverables: ['E1'], over: (l) => (/^discovery-slice[13](-retry\d)?$/.test(l) ? { exit: 0, stdout: 'not json' } : undefined) });
-  assert.equal(x.r.status, 'error');
-  assert.match(x.r.error, /^discovery failed: slice 1: /);
-  const first = E120_HAPPY.map(([l]) => l).filter((l) => /^discovery/.test(l));
-  const want = first.flatMap((l) => (/slice[13]$/.test(l) ? [l, ...[2, 3, 4, 5].map((t) => `${l}-retry${t}`)] : [l]));
-  assert.deepEqual([...x.labels].sort(), want.sort());
-});
-
-test('E120 T3 C4: uma releitura com fatias de leituras diferentes recomeca uma vez, em ate 4 latencias', async () => {
-  const a = e120Arrange();
-  const mix = (l, p) => (l === 'E1:status-d-read-slice1' ? { exit: 0, stdout: readStdout(p, { ...E120_READ(), head: 'abc1235' }) } : a.over(l, p));
-  const x = await exec({ ...a, over: mix, latency: true });
-  assert.ok(x.labels.includes('E1:status-d-read-redo') && x.labels.includes('E1:status-d-read-redo-slice1'), 'the read starts again once');
-  assert.equal(x.r.results[0].merged, true);
-  const ticks = e120Ticks(x, /^E1:status-d-read/);
-  assert.ok(ticks <= 4, `${ticks} latencies in series`);
-});
-
-test('E120 T3 C5: uma tarefa do parallel que lanca erro conta como fatia sem resposta', async () => {
-  const lost = (l) => { if (l === 'discovery-slice2') throw new Error('the call was lost'); return undefined; };
-  const x = await exec({ cards: BIG(20), deliverables: ['E1'], over: lost }).catch((e) => ({ r: { status: 'rejected', error: String(e) } }));
-  assert.equal(x.r.error, 'discovery failed: slice 2: no answer');
 });

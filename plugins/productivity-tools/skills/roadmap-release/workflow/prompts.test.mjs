@@ -3,17 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadReleasePure } from './load-pure.mjs';
+import { loadPure } from './load-pure.mjs';
 import { exec, card, gm } from './fixtures/flow-exec.mjs';
 
-const P = loadReleasePure();
+const P = loadPure();
 const ctx = {
   base: 'BASE RULES', envFacts: 'bash 5.2; node 22', baseline: 'unit: exit 0', E: 'E7', wt: '/wt/E7',
   planPath: 'docs/plan.md', specPath: 'docs/spec.md', start: 'abc123', locks: ['db'], round: 2, prev: '1. [critical/defeito] a.js bug',
-  capture: { path: '/plug/scripts/capture.mjs', noncePrefix: 'ab12cd34:E7:T3:', task: 'E7-T3' },
 };
 const here = dirname(fileURLToPath(import.meta.url));
-const childText = () => readFileSync(join(here, 'release-specplan.js'), 'utf8'); // the spec and plan stages (E119)
 const reviewerAgent = () => readFileSync(join(here, '..', '..', '..', 'agents', 'task-reviewer.md'), 'utf8').replace(/\r\n/g, '\n');
 const task = { n: 3, title: 'Add parser', files: ['src/p.js', 'src/p.test.js'], tier: 'haiku' };
 const impl = { status: 'DONE', summary: 'done', checks: [{ command: 'npm test', output: '12 passing', exit: 0 }, { command: 'npm run lint', output: 'boom', exit: 1 }] };
@@ -125,10 +123,9 @@ test('criteriaOpen lists criteria with no executable evidence', () => {
 });
 
 test('workflow script has no project-specific terms and no nondeterministic calls', () => {
-  for (const src of [readFileSync(join(here, 'roadmap-release.js'), 'utf8'), childText()]) {
-    assert.doesNotMatch(src, /supabase|\bdeno\b|\bRLS\b|docker|\budv\b|estado-atual/i);
-    assert.doesNotMatch(src, /Date\.now\(|Math\.random\(|new Date\(\)|^import /m);
-  }
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'roadmap-release.js'), 'utf8');
+  assert.doesNotMatch(src, /supabase|\bdeno\b|\bRLS\b|docker|\budv\b|estado-atual/i);
+  assert.doesNotMatch(src, /Date\.now\(|Math\.random\(|new Date\(\)|^import /m);
 });
 
 test('criteriaOpen: a human/blocked tag or row always opens the criterion', () => {
@@ -303,7 +300,7 @@ test('reviewLoop re-reviews an escalated fix at the larger of reviewer model and
 });
 
 test('every agent call that passes a model also passes an explicit effort', () => {
-  const src = [readFileSync(join(here, 'roadmap-release.js'), 'utf8'), childText()].join('\n').split(/\r?\n/);
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'roadmap-release.js'), 'utf8').split(/\r?\n/);
   const withModel = src.map((l, i) => [i + 1, l]).filter(([, l]) => /\bmodel: /.test(l));
   assert.ok(withModel.length >= 40, 'found the agent option objects');
   for (const [n, l] of withModel) assert.match(l, /model: [^}]*effort: /, 'line ' + n + ' has model without effort');
@@ -312,17 +309,16 @@ test('every agent call that passes a model also passes an explicit effort', () =
 
 test('an external effect the card requires is a plan task: common rule, plan prompt and plan review say so', () => {
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'roadmap-release.js'), 'utf8');
-  const child = childText();
   assert.match(src, /the workflow asks the person for it when it reaches a plan task or an acceptance-evidence row declared external\. Open roadmap blockers/);
-  assert.equal(((src + child).match(/- Delivery: there is no other delivery stage, so an external effect the card or the spec requires is performed by an external task of the plan \(an external evidence row may check that effect, never replaces the task\)\./g) || []).length, 2, 'spec and plan prompts');
-  assert.match(child, /Blocks:[^\n]*a design or autonomous decision that leaves an external effect the card requires to the workflow, the operator or a later stage instead of a task of the plan, except merging the target into the integration branch and pushing it, which are the owner's \(a criterion that needs them is a human act\) \(defeito\); a design or autonomous decision that has a task/);
-  assert.match(child, /Every external effect the card or the spec requires is a task of the plan with \\`external: true\\`, except merging the target[^;]*; "not a task of this plan" does not apply to it/);
-  assert.match(child, /Blocks \(defeito\):[^\n]*an external effect that the card or the spec requires \(a delivery, a send, a deploy\) and that no task declared external performs/);
+  assert.equal((src.match(/- Delivery: there is no other delivery stage, so an external effect the card or the spec requires is performed by an external task of the plan \(an external evidence row may check that effect, never replaces the task\)\./g) || []).length, 2, 'spec and plan prompts');
+  assert.match(src, /Blocks:[^\n]*a design or autonomous decision that leaves an external effect the card requires to the workflow, the operator or a later stage instead of a task of the plan, except merging the target into the integration branch and pushing it, which are the owner's \(a criterion that needs them is a human act\) \(defeito\); a design or autonomous decision that has a task/);
+  assert.match(src, /Every external effect the card or the spec requires is a task of the plan with \\`external: true\\`, except merging the target[^;]*; "not a task of this plan" does not apply to it/);
+  assert.match(src, /Blocks \(defeito\):[^\n]*an external effect that the card or the spec requires \(a delivery, a send, a deploy\) and that no task declared external performs/);
   assert.doesNotMatch(src, /the workflow asks the person for it\. Open roadmap blockers/);
 });
 
 test('reviews block a task or effect run after the merge; the briefing says the integration worktree runs only the workflow stages', () => {
-  const src = childText();
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'roadmap-release.js'), 'utf8');
   assert.match(src, /Blocks \(defeito\):[^\n]*a task of the plan, or an external effect, marked to run after the merge, in the integration worktree or in the target \(defeito, critical\)/);
   assert.match(src, /Blocks:[^\n]*a design or autonomous decision that has a task of the plan, or an external effect of the design, run after the merge, in the integration worktree or in the target \(defeito\)/);
   assert.match(src, /no task of the plan runs in the integration worktree \(the workflow's own merge, post-merge gates and docs stages run there\)/);
@@ -544,22 +540,15 @@ test('E35 AC1 (S3-24): task-reviewer restricts verdicts to restricted mode and s
   assert.ok(slice('Review mode').includes('return `spec` and `quality` (`pass` or `fail`, only in `review` mode).'));
 });
 
-// The whole implementer prompt of ctx and task without the CAPTURE line, printed by the tree before E120 T4.
-const IMPL_WITHOUT_CAPTURE = `BASE RULES
-ENVIRONMENT MEASURED IN THE PREFLIGHT: bash 5.2; node 22
-GATES AT THE BASE OF THE TARGET (a failure is pre-existing only if it is listed here): unit: exit 0
-
-WORKING DIRECTORY: the deliverable worktree /wt/E7. Your shell does not start there and cd does not carry to the next call: run every command with absolute paths under /wt/E7 or git -C "/wt/E7" (a check written with relative paths runs with them made absolute there); a command that depends on the current directory uses the tool's own directory flag (npm --prefix /wt/E7, make -C /wt/E7, go -C /wt/E7, node --test /wt/E7/tests/...); never cd, never chain with &&.
-Implement ONLY Task 3 ("Add parser") of the plan /wt/E7/docs/plan.md, in that worktree (no task of the plan runs in the integration worktree). STOP after this task: do not start the next one. You HOLD the lock(s): db.
-Do NOT perform any external effect in this task.
-Run the task's checks; a failure is pre-existing only if it is in the BASE of the target or listed as expected in the plan. Commit "E7 T3: ..." with only the task's files (plan list: src/p.js, src/p.test.js).`;
-
-test('E120 T4: o prompt do implementador sempre leva a linha CAPTURE', () => {
-  const p = P.buildImplPrompt(ctx, task);
+test('E41 T3: with ctx.capture the implementer prompt carries the CAPTURE line; without it (agy) the prompt is unchanged', () => {
+  const plain = P.buildImplPrompt(ctx, task);
+  assert.ok(!plain.includes('CAPTURE:'));
+  const capture = { path: '/plug/scripts/capture.mjs', noncePrefix: 'ab12cd34:E7:T3:', task: 'E7-T3' };
+  const p = P.buildImplPrompt({ ...ctx, capture }, task);
   assert.ok(p.includes('\nCAPTURE: node "/plug/scripts/capture.mjs" run --nonce ab12cd34:E7:T3:<k> --task E7-T3 --cwd /wt/E7 --brief -- <command>'), p);
-  // the capture line is the only difference from the base text
-  assert.equal(p.replace(/\nCAPTURE: [^\n]*/, ''), IMPL_WITHOUT_CAPTURE);
-  assert.throws(() => P.buildImplPrompt({ ...ctx, capture: undefined }, task), TypeError);
+  // the capture line is the only addition
+  assert.equal(p.replace(/\nCAPTURE: [^\n]*/, ''), plain);
+  assert.equal(P.buildImplPrompt({ ...ctx, capture: undefined }, task), plain);
 });
 
 test('E41 T3: the implementation context of runDeliverable carries the capture data of the task', () => {
@@ -629,10 +618,8 @@ test('E36 T6: the plan review and the final review carry the removedTests clause
   assert.match(text, /old test/);
   assert.match(text, /renamed, moved or still covers live behavior is a defeito/);
   assert.equal(mk([])(), '', 'no declaration: the prompt stays as it was');
-  const slice = (from, to, text = src) => text.slice(text.indexOf(from), text.indexOf(to));
-  const child = childText().replace(/\r\n/g, '\n');
-  assert.ok(child.split('\n').includes(line), 'the child holds the same RM_CLAUSE line');
-  assert.ok(slice("await reviewLoop('plan',", '${E}:plan-review${round}', child).includes('${RM_CLAUSE()}'), 'plan review prompt');
+  const slice = (from, to) => src.slice(src.indexOf(from), src.indexOf(to));
+  assert.ok(slice("await reviewLoop('plan',", '${E}:plan-review${round}').includes('${RM_CLAUSE()}'), 'plan review prompt');
   assert.ok(slice("await reviewLoop('final',", '${E}:final-${li + 1}-r${round}').includes('${RM_CLAUSE()}'), 'final review prompt');
-  assert.ok(!slice("await reviewLoop('plan',", '${E}:plan-review${round}', child).includes('${RM_CLAUSE()}}'));
+  assert.ok(!slice("await reviewLoop('plan',", '${E}:plan-review${round}').includes('${RM_CLAUSE()}}'));
 });

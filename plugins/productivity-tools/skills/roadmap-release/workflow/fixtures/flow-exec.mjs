@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadReleasePure } from '../load-pure.mjs';
-import { makeWorkflow } from './workflow-stub.mjs';
+import { loadPure } from '../load-pure.mjs';
 import { canon, fnv1a, sliceEnvelopes, MAX_COPY_BYTES, utf8Length, commandDigest } from '../../../../lib/plan-digest.mjs';
 import { planDigest as libPlanDigest } from '../../../../lib/plan-digest.mjs';
 import { route as libRoute } from '../../../../lib/routing.mjs';
@@ -12,9 +11,7 @@ import { truthDivergences, buildRead } from '../../scripts/verify-run.mjs';
 
 export const SRC = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'roadmap-release.js'), 'utf8').replace('export const meta', 'const meta');
 export const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-const parent = new AsyncFunction('args', 'agent', 'parallel', 'phase', 'log', 'budget', 'workflow', SRC);
-const runWith = (workflowOpts, args, agent, parallel, phase, log, budget) => parent(args, agent, parallel, phase, log, budget, makeWorkflow({ agent, parallel, phase, log, budget }, workflowOpts));
-export const run = (args, agent, parallel, phase, log, budget) => runWith(undefined, args, agent, parallel, phase, log, budget);
+export const run = new AsyncFunction('args', 'agent', 'parallel', 'phase', 'log', 'budget', SRC);
 
 export const B1 = '3f2a9c1d8e7b6a5f4c3d2e1f0a9b8c7d6e5f4a3b';
 export const B2 = '9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d';
@@ -53,7 +50,7 @@ export function makeJournal() {
 }
 
 // The JSON of `spec-tool emit` for the card of E (acceptance copied from the card the way the tool derives it).
-export const PURE_X = loadReleasePure();
+export const PURE_X = loadPure();
 export const TOOL_PATH = '/p/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs';
 export function specEmitOf(E, { acceptance, rulings = [], needsPerson = [], removedTests }) {
   const items = acceptance.map((a) => {
@@ -236,29 +233,14 @@ export function loadSlice(prompt, name, t) {
   const text = loadTexts(t)[name][1];
   return { exit: 0, stdout: sliceStdout({ tool: 'capture', command: 'slice', nonce: / --nonce (\S+)/.exec(prompt)[1] }, text == null ? '' : String(text), sliceNo(prompt)) };
 }
-// Logical time (E120 R5): each call waits one tick. The first pending call schedules a setImmediate, which runs once every call that can go out has gone out:
-// it advances the counter and ends all the pending calls, in the order they came in. ticks lists { label, tick } in the order the calls end (labels repeat). No clock.
-function makeClock() {
-  const ticks = [];
-  let now = 0;
-  const pending = [];
-  const pump = () => {
-    now++;
-    for (const { label, end } of pending.splice(0)) { ticks.push({ label, tick: now }); end(); }
-  };
-  return { ticks, wait: (label) => new Promise((end) => { if (!pending.length) setImmediate(pump); pending.push({ label, end }); }) };
-}
 // over(label, prompt, opts) may return a value (including null) to override the default answer.
-// latency: true makes every live call take one tick of logical time and adds ticks to the result; a call answered by the journal does not wait.
-export async function exec({ cards, over, deliverables, config = {}, args = {}, discOver = {}, budget = { total: null }, journal = null, workflowOpts, latency = false }) {
-  const clock = latency ? makeClock() : null;
+export async function exec({ cards, over, deliverables, config = {}, args = {}, discOver = {}, budget = { total: null }, journal = null }) {
   const calls = [];
   const planOf = {};
   const recMock = makeRecordMock(() => (typeof cards === 'function' ? cards() : cards));
   const agent = (prompt, o) => (journal ? journal.call(prompt, o, () => liveAgent(prompt, o)) : liveAgent(prompt, o));
   // E8 T6: a test still answers the plan author (and the plan fixer) with the old transcribed plan; the plan load then returns the plan-tool emit of that plan.
   const liveAgent = async (prompt, o) => {
-    if (clock) await clock.wait(o.label);
     let v = await answerOf(prompt, o);
     const gatesCfg = config.gates || GATES;
     if (v && typeof v === 'object' && Array.isArray(v.gates)) v = withCapture(prompt, v, gatesCfg);
@@ -342,9 +324,9 @@ export async function exec({ cards, over, deliverables, config = {}, args = {}, 
     throw new Error('unmocked ' + l);
   };
   const parallel = (ts) => Promise.all(ts.map((t) => t().catch(() => null)));
-  const r = await runWith(workflowOpts, { config: { gates: GATES, locks: ['db'], projectContext: '', install: 'npm ci', generated: true, ...config }, deliverables, targetBranch: 'integracao/x', today: '2026-11-09', runToken: 'pf-test', wtRoot: '/wt', trackerCli: TOOL_PATH, ...args },
+  const r = await run({ config: { gates: GATES, locks: ['db'], projectContext: '', install: 'npm ci', generated: true, ...config }, deliverables, targetBranch: 'integracao/x', today: '2026-11-09', runToken: 'pf-test', wtRoot: '/wt', trackerCli: TOOL_PATH, ...args },
     agent, parallel, () => {}, () => {}, budget);
-  return { r, calls, labels: calls.map((c) => c.label), ...(clock ? { ticks: clock.ticks } : {}) };
+  return { r, calls, labels: calls.map((c) => c.label) };
 }
 
 // Builds the JSON of `plan-tool emit` with route and digest computed by the lib copies.

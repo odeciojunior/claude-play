@@ -22,14 +22,6 @@ test('the release workflow stays within the size launched by name', () => {
   assert.ok(MAX_WORKFLOW_CHARS - size > 10000, `roadmap-release.js slack is ${MAX_WORKFLOW_CHARS - size} chars, expected > 10000 (DEC-034: stay below the 290000 trigger of DEC-003)`);
 });
 
-// E119: spec and plan live in a child workflow; each file has its own cap, measured the same way.
-test('E119 AC3: the parent and the child of spec and plan each stay within their cap', () => {
-  for (const [name, cap] of [['roadmap-release.js', 255000], ['release-specplan.js', 120000]]) {
-    const size = workflowChars(readFileSync(new URL(`./${name}`, import.meta.url), 'utf8'));
-    assert.ok(size <= cap, `${name} has ${size} chars, cap is ${cap}`);
-  }
-});
-
 test('a CRLF working copy measures the same as the committed LF text', () => {
   const lf = 'const a = 1\nconst b = 2\n\nexport { a, b }\n';
   const crlf = lf.replace(/\n/g, '\r\n');

@@ -528,23 +528,6 @@ function checkMarketplaceClones({ userBase, trackerFrom, wfPath, loadedByName, e
   }
 }
 
-// Every other file listed in "workflows" of the plugin.json of `wfPath`'s plugin has the same launch limit, in bytes on disk.
-// The plugin root is three levels above the folder of `wfPath`. An unreadable manifest, or one without the list, adds nothing.
-function checkListedWorkflows({ wfPath, errors }) {
-  const root = resolve(dirname(wfPath), '../../..');
-  const listed = readJson(join(root, '.claude-plugin', 'plugin.json'))?.workflows;
-  if (!Array.isArray(listed)) return;
-  for (const entry of listed) {
-    if (typeof entry !== 'string') continue;
-    const path = resolve(root, entry).split(sep).join('/');
-    if (path === wfPath || !existsSync(path)) continue;
-    const size = statSync(path).size;
-    if (size <= MAX_WORKFLOW_LAUNCH_BYTES) continue;
-    const name = /export const meta\s*=\s*\{[\s\S]*?\bname:\s*['"]([\w-]+)['"]/.exec(readFileSync(path, 'utf8'))?.[1] ?? posix.basename(path, '.js');
-    errors.push(`plugin workflow file exceeds 524.288 bytes (512 KiB): ${path} has ${size} bytes (limit is ${MAX_WORKFLOW_LAUNCH_BYTES} bytes); launching productivity-tools:${name} by name will fail with 'not found'`);
-  }
-}
-
 // Absolute path (with /) of the tracker CLI shipped next to this skill; an error when it is missing or has a double quote
 // (the workflow wraps the path in double quotes).
 export function trackerCliPath(from = HERE) {
@@ -929,7 +912,6 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
     }
     checkMarketplaceClones({ userBase, trackerFrom, wfPath, loadedByName, errors, warnings });
   }
-  checkListedWorkflows({ wfPath, errors });
   let missing = [];
   let pending = [];
   // User, project and local settings, lowest precedence first.
@@ -1007,10 +989,10 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
 const LIST_PURE = ['planFingerprint', 'tasksFromPlan', 'externalHold', 'normalizePlanAc', 'evidenceHolds', 'evidenceGaps'];
 const PLAN_BLOB = /^[0-9a-f]{40,64}$/;
 
-// The functions of the release workflows themselves (parent and child of spec and plan), from the copy of the plugin this script belongs to: the same fingerprint, no copy to drift.
+// The functions of the release workflow itself, from the copy of the plugin this script belongs to: the same fingerprint, no copy to drift.
 async function loadWorkflowPure() {
-  const { loadReleasePure } = await import('../workflow/load-pure.mjs');
-  return loadReleasePure();
+  const { loadPure } = await import('../workflow/load-pure.mjs');
+  return loadPure();
 }
 
 async function requirePure(load) {
