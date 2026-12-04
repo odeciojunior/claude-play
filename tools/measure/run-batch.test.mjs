@@ -6,7 +6,7 @@ import { join, dirname, resolve, isAbsolute, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { redactPaths, runBatch, parseCli, pendingE5, buildQuestionsScript, toAttemptCounters, sumCliCost, rolesByLabel, readJournal, checkValidity, releaseRunValidity, coordinatorGateVazio, resumeRunValidity, ratifyE5Contract, execEnv, e5Integrated, readPlugin, readPanel, panelMatches, PANEL_VARIANTS, EXPECTED_PANEL, detectExternalKiller, checkProcessPreflight, createProcessSentinel } from './run-batch.mjs';
+import { redactPaths, runBatch, parseCli, pendingE5, buildQuestionsScript, toAttemptCounters, sumCliCost, rolesByLabel, readJournal, checkValidity, releaseRunValidity, coordinatorGateVazio, resumeRunValidity, ratifyE5Contract, execEnv, defaultExec, e5Integrated, readPlugin, readPanel, panelMatches, PANEL_VARIANTS, EXPECTED_PANEL, detectExternalKiller, checkProcessPreflight, createProcessSentinel } from './run-batch.mjs';
 import { E5_PATHS, NATIVE_PATHS, seedSourceOf, makeScenario } from './make-scenario.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -953,6 +953,54 @@ test('execEnv: claude espera as tarefas em segundo plano; outros comandos ficam 
   assert.deepEqual(execEnv('claude', base), { PATH: 'x', CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0' });
   assert.equal(execEnv('git', base), base);
   assert.equal(base.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS, undefined);
+});
+
+// fabricated values only
+const inheritedEnv = () => ({
+  PATH: 'x',
+  CLAUDECODE: '1',
+  CLAUDE_CODE_SUBAGENT_MODEL: 'haiku',
+  CLAUDE_EFFORT: 'high',
+  CLAUDE_CONFIG_DIR: join(tmpdir(), 'outra-config'),
+  ANTHROPIC_API_KEY: 'fab-api-key',
+  ANTHROPIC_AUTH_TOKEN: 'fab-auth-token',
+  anthropic_base_url: 'https://example.invalid',
+});
+const cleanEnv = (configDir) => ({ PATH: 'x', CLAUDE_CONFIG_DIR: resolve(configDir), CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0' });
+
+test('execEnv: nenhuma variável CLAUDE* ou ANTHROPIC* herdada chega ao claude e CLAUDE_CONFIG_DIR vem do argumento', () => {
+  const base = inheritedEnv();
+  assert.deepEqual(execEnv('claude', base, { configDir: 'cfg-do-lote', platform: 'linux' }), cleanEnv('cfg-do-lote'));
+  assert.deepEqual(base, inheritedEnv());
+});
+
+test('execEnv: CLAUDE_CODE_GIT_BASH_PATH herdado só passa no Windows', () => {
+  const base = { ...inheritedEnv(), CLAUDE_CODE_GIT_BASH_PATH: 'bash-fab' };
+  assert.deepEqual(execEnv('claude', base, { configDir: 'cfg', platform: 'win32' }), { ...cleanEnv('cfg'), CLAUDE_CODE_GIT_BASH_PATH: 'bash-fab' });
+  assert.deepEqual(execEnv('claude', base, { configDir: 'cfg', platform: 'linux' }), cleanEnv('cfg'));
+});
+
+test('runBatch: o claude -p das fases parada e retomada recebe a configDir que gera o ambiente limpo', async () => {
+  const s = setup();
+  try {
+    const fake = makeFake(s.configDir, { stopResume: true });
+    const claudeOpts = [];
+    const exec = (cmd, args, opts = {}) => {
+      if (cmd === 'claude') claudeOpts.push({ args, opts });
+      return fake.exec(cmd, args, opts);
+    };
+    await runBatch(baseOpts(s, { variant: 'parada-retomada', runs: 1, pollMs: 1 }), { exec, now: () => new Date('2026-12-04T12:00:00Z'), ratify: () => ({ ok: true, ratified: [] }), listProcs: () => [] });
+    const phases = claudeOpts.filter((c) => c.args[0] === '-p');
+    assert.equal(phases.length, 2);
+    for (const { opts } of claudeOpts) assert.deepEqual(execEnv('claude', inheritedEnv(), { configDir: opts.configDir, platform: 'linux' }), cleanEnv(s.configDir));
+    assert.ok(claudeOpts.every((c) => c.opts.configDir === s.configDir));
+  } finally {
+    s.done();
+  }
+});
+
+test('defaultExec: claude sem configDir é recusado sem lançar processo', async () => {
+  await assert.rejects(defaultExec('claude', ['--version'], {}), /configDir/);
 });
 
 test('e5Integrated: verdadeiro só com o merge de E5 na primeira linha de release/sandbox', () => {

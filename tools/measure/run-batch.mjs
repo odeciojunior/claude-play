@@ -30,12 +30,24 @@ const FAMILIES = ['haiku', 'sonnet', 'opus', 'fable', 'other'];
 // Real executor. On abort the whole process tree is ended (taskkill on Windows, process group elsewhere).
 // claude -p stops background tasks (the release Workflow) 10 minutes after its last turn; a measured run must wait for them.
 export const CLAUDE_ENV = { CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0' };
-export const execEnv = (cmd, base = process.env) => (cmd === 'claude' ? { ...base, ...CLAUDE_ENV } : base);
+// claude inherits no CLAUDE* or ANTHROPIC* variable (any case): only what the harness sets here reaches it.
+export function execEnv(cmd, base = process.env, { configDir, platform = process.platform } = {}) {
+  if (cmd !== 'claude') return base;
+  const env = Object.fromEntries(Object.entries(base).filter(([key]) => !/^(claude|anthropic)/i.test(key)));
+  if (configDir) env.CLAUDE_CONFIG_DIR = resolve(configDir);
+  if (platform === 'win32' && base.CLAUDE_CODE_GIT_BASH_PATH !== undefined) env.CLAUDE_CODE_GIT_BASH_PATH = base.CLAUDE_CODE_GIT_BASH_PATH;
+  return { ...env, ...CLAUDE_ENV };
+}
 
-export function defaultExec(cmd, args, { cwd, signal } = {}) {
+export function defaultExec(cmd, args, { cwd, signal, configDir } = {}) {
   return new Promise((resolvePromise, reject) => {
+    // without a configDir claude would fall back to the user's real configuration
+    if (cmd === 'claude' && !configDir) {
+      reject(new Error('defaultExec: claude needs a configDir'));
+      return;
+    }
     const win = process.platform === 'win32';
-    const child = spawn(cmd, args, { cwd, env: execEnv(cmd), detached: !win, stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(cmd, args, { cwd, env: execEnv(cmd, process.env, { configDir }), detached: !win, stdio: ['ignore', 'pipe', 'inherit'] });
     let stdout = '';
     child.stdout.on('data', (d) => (stdout += d));
     const kill = () => {
@@ -2470,7 +2482,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
   mkdirSync(priv, { recursive: true });
   const superpowers = readSuperpowers(opts.configDir);
   const seedSource = seeded ? seedSourceOf(opts.fromRun, { set: artifactOf(variant)?.set }) : undefined;
-  const cli = (await exec('claude', ['--version'], {})).stdout.trim();
+  const cli = (await exec('claude', ['--version'], { configDir: opts.configDir })).stdout.trim();
 
   const attempts = [];
   const privateAttempts = [];
@@ -2572,12 +2584,12 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
             }
           }, opts.pollMs ?? 5000);
           try {
-            r = await exec('claude', args, { cwd: scenario.dir, signal: ac.signal });
+            r = await exec('claude', args, { cwd: scenario.dir, signal: ac.signal, configDir: opts.configDir });
           } finally {
             clearInterval(timer);
           }
         } else {
-          r = await exec('claude', args, { cwd: scenario.dir });
+          r = await exec('claude', args, { cwd: scenario.dir, configDir: opts.configDir });
         }
       } finally {
         sentinel.stop();
