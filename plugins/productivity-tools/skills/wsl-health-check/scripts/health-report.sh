@@ -225,12 +225,22 @@ show_wsl_info() {
     if grep -qi microsoft /proc/version; then
         echo -e "${GREEN}✓ Running in WSL${NC}"
         
-        # Try to get WSL version
-        if command -v wsl.exe &> /dev/null; then
+        # Try to get WSL version: wslinfo first, wsl.exe (UTF-16LE output) on older WSL
+        local wsl_version=""
+        if command -v wslinfo &> /dev/null; then
             print_subheader "WSL Version"
-            wsl.exe --version 2>/dev/null | head -5 || echo "Unable to get WSL version"
+            wsl_version=$(wslinfo --version 2>/dev/null)
+            if [ -n "$wsl_version" ]; then
+                echo "WSL version: $wsl_version"
+            else
+                echo "Unable to get WSL version"
+            fi
+        elif command -v wsl.exe &> /dev/null; then
+            print_subheader "WSL Version"
+            wsl_version=$(wsl.exe --version 2>/dev/null | tr -d '\000\r' | head -5)
+            echo "${wsl_version:-Unable to get WSL version}"
         fi
-        
+
         # Check WSL-specific network
         if [ -f /etc/resolv.conf ]; then
             print_subheader "WSL DNS Configuration"
@@ -239,7 +249,14 @@ show_wsl_info() {
         
         # Check Windows drives mount
         print_subheader "Windows Drives"
-        df -h | grep -E "^/mnt/[a-z]" || echo "No Windows drives mounted"
+        # The mount point is the last df column; one line left means only the header
+        local drives
+        drives=$(df -h | awk 'NR==1 || $NF ~ /^\/mnt\/[a-z]$/')
+        if [ "$(printf '%s\n' "$drives" | wc -l)" -le 1 ]; then
+            echo "No Windows drives mounted"
+        else
+            echo "$drives"
+        fi
     else
         echo -e "${YELLOW}⚠ Not running in WSL${NC}"
     fi
