@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canon, sliceEnvelopes, utf8Length, MAX_COPY_BYTES } from '../../../lib/plan-digest.mjs';
+import { makeWorkflow } from './fixtures/workflow-stub.mjs';
 
 // E41 B2 T1: roadmap-release.js reads the discovery slice by slice (preflight.mjs discover --slice k), every answer fits the copy limit,
 // only the slice that came back wrong is repeated, and slices of different reads are never mixed. The fake runner below answers each
@@ -11,7 +12,8 @@ import { canon, sliceEnvelopes, utf8Length, MAX_COPY_BYTES } from '../../../lib/
 
 const SRC = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'roadmap-release.js'), 'utf8').replace('export const meta', 'const meta');
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-const runWorkflow = new AsyncFunction('args', 'agent', 'parallel', 'phase', 'log', 'budget', SRC);
+const parent = new AsyncFunction('args', 'agent', 'parallel', 'phase', 'log', 'budget', 'workflow', SRC);
+const runWorkflow = (args, agent, parallel, phase, log, budget) => parent(args, agent, parallel, phase, log, budget, makeWorkflow({ agent, parallel, phase, log, budget }));
 const TOOL_PATH = '/p/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs';
 const HEAD = (nonce) => ({ tool: 'release-discovery', command: 'discover', nonce });
 

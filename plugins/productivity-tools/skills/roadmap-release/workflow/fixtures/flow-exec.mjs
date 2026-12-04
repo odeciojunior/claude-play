@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPure } from '../load-pure.mjs';
+import { makeWorkflow } from './workflow-stub.mjs';
 import { canon, fnv1a, sliceEnvelopes, MAX_COPY_BYTES, utf8Length, commandDigest } from '../../../../lib/plan-digest.mjs';
 import { planDigest as libPlanDigest } from '../../../../lib/plan-digest.mjs';
 import { route as libRoute } from '../../../../lib/routing.mjs';
@@ -11,7 +12,9 @@ import { truthDivergences, buildRead } from '../../scripts/verify-run.mjs';
 
 export const SRC = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'roadmap-release.js'), 'utf8').replace('export const meta', 'const meta');
 export const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-export const run = new AsyncFunction('args', 'agent', 'parallel', 'phase', 'log', 'budget', SRC);
+const parent = new AsyncFunction('args', 'agent', 'parallel', 'phase', 'log', 'budget', 'workflow', SRC);
+const runWith = (workflowOpts, args, agent, parallel, phase, log, budget) => parent(args, agent, parallel, phase, log, budget, makeWorkflow({ agent, parallel, phase, log, budget }, workflowOpts));
+export const run = (args, agent, parallel, phase, log, budget) => runWith(undefined, args, agent, parallel, phase, log, budget);
 
 export const B1 = '3f2a9c1d8e7b6a5f4c3d2e1f0a9b8c7d6e5f4a3b';
 export const B2 = '9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d';
@@ -234,7 +237,7 @@ export function loadSlice(prompt, name, t) {
   return { exit: 0, stdout: sliceStdout({ tool: 'capture', command: 'slice', nonce: / --nonce (\S+)/.exec(prompt)[1] }, text == null ? '' : String(text), sliceNo(prompt)) };
 }
 // over(label, prompt, opts) may return a value (including null) to override the default answer.
-export async function exec({ cards, over, deliverables, config = {}, args = {}, discOver = {}, budget = { total: null }, journal = null }) {
+export async function exec({ cards, over, deliverables, config = {}, args = {}, discOver = {}, budget = { total: null }, journal = null, workflowOpts }) {
   const calls = [];
   const planOf = {};
   const recMock = makeRecordMock(() => (typeof cards === 'function' ? cards() : cards));
@@ -324,7 +327,7 @@ export async function exec({ cards, over, deliverables, config = {}, args = {}, 
     throw new Error('unmocked ' + l);
   };
   const parallel = (ts) => Promise.all(ts.map((t) => t().catch(() => null)));
-  const r = await run({ config: { gates: GATES, locks: ['db'], projectContext: '', install: 'npm ci', generated: true, ...config }, deliverables, targetBranch: 'integracao/x', today: '2026-11-09', runToken: 'pf-test', wtRoot: '/wt', trackerCli: TOOL_PATH, ...args },
+  const r = await runWith(workflowOpts, { config: { gates: GATES, locks: ['db'], projectContext: '', install: 'npm ci', generated: true, ...config }, deliverables, targetBranch: 'integracao/x', today: '2026-11-09', runToken: 'pf-test', wtRoot: '/wt', trackerCli: TOOL_PATH, ...args },
     agent, parallel, () => {}, () => {}, budget);
   return { r, calls, labels: calls.map((c) => c.label) };
 }

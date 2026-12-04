@@ -9,6 +9,7 @@ import { canon, sliceEnvelopes, utf8Length, MAX_COPY_BYTES, planDigest } from '.
 import { route } from '../../../lib/routing.mjs';
 import { gitBash } from '../../../scripts/git-bash.mjs';
 import { loadPure } from './load-pure.mjs';
+import { makeWorkflow } from './fixtures/workflow-stub.mjs';
 
 // E41 B2 T4: the spec load and the plan load of roadmap-release.js run each command by capture.mjs run and read an output that does not fit the copy
 // limit back by capture.mjs slice. The fake runner below executes the real capture.mjs on real files of a temporary repository (the spec-tool and
@@ -18,7 +19,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN = join(HERE, '..', '..', '..');
 const SRC = readFileSync(join(HERE, 'roadmap-release.js'), 'utf8').replace('export const meta', 'const meta');
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-const runWorkflow = new AsyncFunction('args', 'agent', 'parallel', 'phase', 'log', 'budget', SRC);
+const parent = new AsyncFunction('args', 'agent', 'parallel', 'phase', 'log', 'budget', 'workflow', SRC);
+const runWorkflow = (args, agent, parallel, phase, log, budget) => parent(args, agent, parallel, phase, log, budget, makeWorkflow({ agent, parallel, phase, log, budget }));
 const fwd = (p) => String(p).replace(/\\/g, '/');
 const BASH = gitBash();
 const NEEDS_BASH = { skip: BASH ? false : 'Git Bash não encontrado; instale o Git ou defina PT_BASH' };
