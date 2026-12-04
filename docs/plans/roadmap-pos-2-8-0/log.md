@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | E101 | Tokens informados, último valor: spec 81312, plano 119957, implementação 73436 e 107964, revisão 94862; delegados opus 111595 e fable 117116 | `docs/plans/pos-2-8-0-E101/plan.md` |
+| 2026-12-03 | E101 | Pré-merge verde na árvore 11dc2d0: G2, G4, G6 e G10 (3359 testes, 0 falhas, 8 pulados); G5 verde; merge reusa a medida; .js, coordinator, lib e agents sem mudança | `1ae978b` |
+| 2026-12-03 | E101 | Revisão por tarefa (sonnet) achou F1: prune --task-prefix apagava fora por junção em review; a exclusão do plano caiu (AC4); corrigido com teste antes | `dcdc5c4` |
 | 2026-12-03 | E101 | E101 execution started: plano de 5 tarefas; spec 81312 tokens, plano 119957 tokens | `01f8fe4` |
 | 2026-12-03 | E99 | DEC-065 recorded: o fable manteve o AC3 fora (sem ganho expressivo) e achou o reuso do E86 inalcançável com a medida antecipada; tokens 117116 | `decisions.md` |
 | 2026-12-03 | E101 | E101 spec started no branch e101-patch | `a4645a1` |
