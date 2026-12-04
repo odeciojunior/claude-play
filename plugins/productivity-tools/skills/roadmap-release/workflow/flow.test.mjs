@@ -6710,6 +6710,43 @@ test('E49 AC1: a miscopied early measure is read back before the discovery and t
   assert.equal(x.r.results[0].merged, true);
   assert.deepEqual(rereads(x.calls).map((c) => c.label), ['preflight:reread-g0', 'preflight:reread-g1']);
   assert.deepEqual(x.labels.slice(0, 4), ['preflight-early', 'preflight:reread-g0', 'preflight:reread-g1', 'discovery']);
+  // E102: with no record that fits, the early measure asks for one and then measures as before
+  assert.ok(callOf(x.calls, 'preflight-early').prompt.includes('run-record.mjs" baseline'));
+});
+
+// E102: the early measure is skipped when run-record.mjs baseline prints a record of the same commit and gates.
+const preflightActions = (r) => r.operatorActions.filter((o) => /^preflight:/.test(o.kind));
+
+test('E102 AC1: a recorded baseline of the same commit and gates is used instead of the early measure', async () => {
+  const key = gatesKeyOf();
+  const prep = { targetHead: FULL('abc1234'), gatesKey: key, baseline: gm('abc1234') };
+  const x = await earlyRun({ early: (p) => (p.includes('run-record.mjs" baseline') ? { skipped: true } : earlyOf(gm('abc1234'))), also: recordedPre(JSON.stringify(prep)) });
+  const early = callOf(x.calls, 'preflight-early').prompt;
+  assert.ok(early.includes(`run-record.mjs" baseline "/r" ${PURE_X.shq('integracao/x')} ${key}`), early);
+  assert.ok(early.includes(` ${key} prints JSON: skipped=true.`), early);
+  assert.deepEqual(x.labels.slice(0, 3), ['preflight-early', 'discovery', 'preflight']);
+  assert.deepEqual(x.labels.filter((l) => l.startsWith('preflight:reread-g')), []);
+  assert.deepEqual(preflightActions(x.r), []);
+  const setup = callOf(x.calls, 'E1:setup').prompt;
+  assert.ok(setup.includes('unit: '), setup.slice(0, 200));
+  const pre = callOf(x.calls, 'preflight').prompt;
+  assert.ok(pre.includes('run-record.mjs" baseline'));
+  assert.ok(!pre.includes('(skip: the gates were measured before the discovery)'));
+});
+
+test('E102 AC1: the prep the workflow writes is accepted back by the preflight', async () => {
+  const first = await earlyRun({ also: fullHeadReread() });
+  const prep = payloadOf(callOf(first.calls, 'E1:progress').prompt).prep;
+  const x = await earlyRun({ early: { skipped: true }, also: recordedPre(JSON.stringify(prep)) });
+  assert.deepEqual(preflightActions(x.r), []);
+  assert.ok(callOf(x.calls, 'E1:setup'), x.labels.join(' '));
+});
+
+test('E102 C2: a record refused by the preflight after a skipped early measure stops the run', async () => {
+  const prep = { targetHead: FULL('abc1234'), gatesKey: gatesKeyOf(), baseline: { ...gm('abc1234'), gates: gm('abc1234').gates.slice(0, 1) } };
+  const x = await earlyRun({ early: { skipped: true }, also: recordedPre(JSON.stringify(prep)) });
+  assert.ok(x.r.operatorActions.some((o) => o.kind === 'preflight:other'), JSON.stringify(x.r.operatorActions));
+  assert.ok(!x.labels.some((l) => /^E1:/.test(l)), x.labels.join(' '));
 });
 
 test('E49 AC1: with a valid early measure the preflight measures nothing and its record and baseline are ignored', async () => {

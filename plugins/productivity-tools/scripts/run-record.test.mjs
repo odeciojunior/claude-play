@@ -146,6 +146,31 @@ test('E99: baseline without branch:dir pairs reads only the prep file (C5)', () 
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 
+test('E102: baseline refuses a prep with a red gate (C1)', () => {
+  const repo = makeRepo();
+  try {
+    const branch = git(repo, 'rev-parse', '--abbrev-ref', 'HEAD');
+    const head = git(repo, 'rev-parse', 'HEAD');
+    const lint = { name: 'lint', ran: true, exit: 0 };
+    const prepOf = (unit) => ({ targetHead: head, gatesKey: 'k1', baseline: { gates: [lint, unit] } });
+    const green = prepOf({ name: 'unit', ran: true, exit: 0 });
+    const reds = [prepOf({ name: 'unit', ran: true, exit: 1 }), prepOf({ name: 'unit', ran: false, exit: 0 }), prepOf(null)];
+    const refused = (r, why) => assert.deepEqual([r.status, r.stdout], [1, ''], `${why}: ${r.stderr}`);
+    for (const red of reds) {
+      rr('prep', repo, payload(red));
+      refused(run('baseline', repo, head, 'k1'), JSON.stringify(red.baseline));
+    }
+    rr('prep', repo, payload(green));
+    const ok = run('baseline', repo, head, 'k1');
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.deepEqual(JSON.parse(ok.stdout), green);
+    // the same rule holds for the run.json of a branch:dir pair, with no matching prep file
+    rmSync(prepPath(repo, 'k1'));
+    rr('approve', repo, DIR, 'E9', 'spec', '-', payload({ prep: reds[0], trailer: TRAILER }));
+    refused(run('baseline', repo, head, 'k1', `${branch}:${DIR}`), 'run.json of the pair');
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
 test('E86: prep records the new baseline outside the history and baseline prints it', () => {
   const repo = makeRepo();
   try {
