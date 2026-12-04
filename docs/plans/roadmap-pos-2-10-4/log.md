@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | - | pendência retirada: (dono) E105: sessões pagas da sonda pedem login numa configuração descartável; a DEC-032 valia só para o E104 (cópia já apagada). Falta sua autorização (copiar o token da sessão de novo, ou fazer o login em pessoa) | `state.md` |
+| 2026-12-04 | E105 | BLQ-2 aberto: H1: login da configuracao descartavel da sonda do prefixo, so o dono (a copia de token autorizada pelo DEC-032 nao se estende a este card) | `28acf3fd` |
+| 2026-12-04 | E105 | Arnes da sonda integrado na release; revisoes opus (correcao e seguranca) aprovaram apos duas rodadas; gates 3343/3335/0; nenhuma sessao paga rodou; a lista de ambiente omite SHELL, USER e proxy, a sessao piloto precisa confirmar que a CLI funciona | `28acf3fd` |
 | 2026-12-04 | E105 | Revisao da spec e do plano apos as revisoes finais aprovada pelo delegado opus com 7 ajustes aplicados | `2376ff85` |
 | 2026-12-04 | E111 | Integrado; revisao final opus aprovou na terceira rodada (sinal a grupo alheio e orfao no grupo corrigidos); residuos: descendente fora do grupo sobrevive ao prazo, membros restantes se o trabalhador morre apos o lider (R10); H1 no Git Bash do Windows pendente | `20dc7b0d` |
 | 2026-12-04 | E107 | AC1 verde apos o ajuste do R4: contexto do primeiro pedido do decision-delegate caiu para 5610 tokens (teto 16000); antes 17092 e 17224 | `88065945` |
