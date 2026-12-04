@@ -25,8 +25,8 @@ function tmp(t) {
   return base;
 }
 
-const row = ({ id = 'DEC-100', deliverable = 'E53', decision = SENTENCE, origin = 'dono', status = 'vigente' } = {}) =>
-  `| ${id} | 2026-11-26 | ${deliverable} | ${decision} | outra \\| coisa | - | - | ${origin} | ${status} |`;
+const row = ({ id = 'DEC-100', entregavel = 'E53', decision = SENTENCE, origin = 'dono', status = 'vigente' } = {}) =>
+  `| ${id} | 2026-11-26 | ${entregavel} | ${decision} | outra \\| coisa | - | - | ${origin} | ${status} |`;
 
 const decisionsText = (...rows) =>
   ['# Decisões', '', '<!-- roadmap:decisions -->', HEADER, '|---|---|---|---|---|---|---|---|---|', ...(rows.length ? rows : [row()]), '<!-- /roadmap:decisions -->', ''].join('\n');
@@ -38,7 +38,7 @@ function lot(t, text = decisionsText()) {
   mkdirSync(out);
   const decisions = join(base, 'decisions.md');
   writeFileSync(decisions, text);
-  const opts = { out, commit: COMMIT, autorizacao: 'DEC-100', decisions };
+  const opts = { out, commit: COMMIT, autorizacao: 'DEC-100', entregavel: 'E53', decisions };
   return { base, out, decisions, opts, run: () => gate(opts) };
 }
 
@@ -102,7 +102,7 @@ function writeRun(out, { attempt = {}, aggregate = {}, sessions = [{}], agents =
 
 const valid = (out, costUsd = 1, extra = {}) => writeRun(out, { ...extra, attempt: { costUsd, ...extra.attempt } });
 const denied = (out, usd = 0.5, extra = {}) =>
-  writeRun(out, { privateAttempts: false, sessions: [{ usd }], ...extra, attempt: { status: 'denied', integrated: undefined, costUsd: undefined, counters: undefined, sessionModels: undefined, ...extra.attempt } });
+  writeRun(out, { privateAttempts: false, sessions: [{ usd }], ...extra, attempt: { status: 'denied', sessionCount: 1, integrated: undefined, costUsd: undefined, counters: undefined, sessionModels: undefined, ...extra.attempt } });
 
 // ---- authorization ----
 
@@ -117,18 +117,28 @@ test('authorization is accepted from the two origins and with the cap at the end
     row({ decision: `Commit ${COMMIT} autorizado com teto de US$ 18.` }),
     row({ decision: `Teto US$ 18 \\| commit ${COMMIT.slice(0, 12)}` }),
   ]) {
-    assert.deepEqual(checkAuthorization({ decisionsText: decisionsText(row({ id: 'DEC-099' }), r), id: 'DEC-100', commit: COMMIT }), { ok: true, why: 'ok' }, r);
+    assert.deepEqual(checkAuthorization({ decisionsText: decisionsText(row({ id: 'DEC-099' }), r), id: 'DEC-100', commit: COMMIT, entregavel: 'E53' }), { ok: true, why: 'ok' }, r);
   }
 });
 
 test('authorization columns are found by the header, whatever their order', () => {
-  const text = ['<!-- roadmap:decisions -->', '| Status | Origem | Decisão | Entregável | ID |', '|---|---|---|---|---|', `| vigente | dono | ${SENTENCE} | E53 | DEC-100 |`, '<!-- /roadmap:decisions -->'].join('\r\n');
-  assert.equal(checkAuthorization({ decisionsText: text, id: 'DEC-100', commit: COMMIT }).ok, true);
+  const table = (entregavel) => ['<!-- roadmap:decisions -->', '| Status | Origem | Decisão | Entregável | ID |', '|---|---|---|---|---|', `| vigente | dono | ${SENTENCE} | ${entregavel} | DEC-100 |`, '<!-- /roadmap:decisions -->'].join('\r\n');
+  assert.equal(checkAuthorization({ decisionsText: table('E53'), id: 'DEC-100', commit: COMMIT, entregavel: 'E53' }).ok, true);
+});
+
+test('authorization: uma DEC do E53 é recusada quando o lote pede E104', (t) => {
+  const a = checkAuthorization({ decisionsText: decisionsText(), id: 'DEC-100', commit: COMMIT, entregavel: 'E104' });
+  assert.deepEqual(a, { ok: false, why: 'DEC-100: entregável diferente de E104' });
+  const r = gate({ ...lot(t).opts, entregavel: 'E104' });
+  assert.equal(r.verdict, 'parar');
+  assert.match(r.reason, /entregável diferente de E104/);
+  const own = lot(t, decisionsText(row({ entregavel: 'E104' })));
+  assert.equal(gate({ ...own.opts, entregavel: 'E104' }).verdict, 'pode-seguir');
 });
 
 const REFUSALS = {
   'missing id': decisionsText(row({ id: 'DEC-101' })),
-  'other deliverable': decisionsText(row({ deliverable: 'E52' })),
+  'other deliverable': decisionsText(row({ entregavel: 'E52' })),
   pendente: decisionsText(row({ status: 'pendente' })),
   'delegated to Fable': decisionsText(row({ origin: 'dono (delegado, Fable)' })),
   'without the SHA': decisionsText(row({ decision: 'Lote autorizado, teto US$ 18,00.' })),
@@ -146,7 +156,7 @@ const REFUSALS = {
 
 for (const [name, text] of Object.entries(REFUSALS)) {
   test(`authorization refused (${name}): parar before the first run`, (t) => {
-    const a = checkAuthorization({ decisionsText: text, id: 'DEC-100', commit: COMMIT });
+    const a = checkAuthorization({ decisionsText: text, id: 'DEC-100', commit: COMMIT, entregavel: 'E53' });
     assert.equal(a.ok, false);
     assert.ok(a.why.length > 0);
     const r = lot(t, text).run();
@@ -234,6 +244,78 @@ test('model divergence: one phase outside opus is a caveat, both are parar, a nu
   }
 });
 
+test('válida com extraSessions soma o maior entre costUsd e o custo das transcrições', (t) => {
+  for (const [attempt, costUsd] of [
+    [{ costUsd: 1, extraSessions: 1 }, 2],
+    [{ costUsd: 3, extraSessions: 1 }, 3],
+    [{ costUsd: 1 }, 1],
+  ]) {
+    const l = lot(t);
+    writeRun(l.out, { attempt, sessions: [{ id: 'listada', usd: 1.5 }, { id: 'extra', usd: 0.5 }], listed: ['listada'] });
+    const r = l.run();
+    assert.equal(r.executions[0].costUsd, costUsd, JSON.stringify(attempt));
+    assert.equal(r.accumulatedUsd, costUsd, JSON.stringify(attempt));
+    assert.equal(r.verdict, 'pode-seguir', r.reason);
+  }
+});
+
+const SHORT_COPY = /transcrições: 1 \.jsonl, menos que 2 \(sessões listadas e extraSessions\)/;
+const invalidRun = (out, extra) => writeRun(out, { ...extra, attempt: { status: 'invalid', reason: 'sem-agentes', integrated: undefined, ...extra.attempt } });
+
+test('extraSessions sem a transcrição copiada é parar em execução válida, inválida e negada', (t) => {
+  for (const [kind, make] of [['valid', (out, extra) => valid(out, 1, extra)], ['invalid', invalidRun], ['denied', (out, extra) => denied(out, 0.5, extra)]]) {
+    const short = lot(t);
+    const run = make(short.out, { attempt: { extraSessions: 1 }, sessions: [{ id: 'sid-fab-a' }], listed: ['sid-fab-a'] });
+    const r = short.run();
+    assert.equal(r.verdict, 'parar', kind);
+    assert.equal(r.nextMaxBudgetUsd, null, kind);
+    assert.match(r.reason, SHORT_COPY, kind);
+    assert.ok(!r.reason.includes('sid-fab') && !r.reason.includes(short.base) && !r.reason.includes(run.dir), kind);
+    const full = lot(t);
+    make(full.out, { attempt: { extraSessions: 1 }, sessions: [{ id: 'sid-fab-a' }, { id: 'sid-fab-b' }], listed: ['sid-fab-a'] });
+    assert.equal(full.run().verdict, 'pode-seguir', `${kind}: ${full.run().reason}`);
+  }
+});
+
+test('extraSessions que não é contagem é parar', (t) => {
+  for (const extraSessions of ['1', -1, 0.5]) {
+    const l = lot(t);
+    valid(l.out, 1, { attempt: { extraSessions } });
+    const r = l.run();
+    assert.equal(r.verdict, 'parar', String(extraSessions));
+    assert.match(r.reason, /extraSessions/);
+  }
+});
+
+test('negada com menos transcrições que sessionCount mais extraSessions é parar', (t) => {
+  for (const [attempt, expected] of [
+    [{ sessionCount: 2 }, 2],
+    [{ sessionCount: 2, extraSessions: 1 }, 3],
+  ]) {
+    const sessions = Array.from({ length: expected }, (_, i) => ({ id: `sid-fab-${i}` }));
+    const short = lot(t);
+    denied(short.out, 0.5, { attempt, sessions: sessions.slice(1) });
+    const r = short.run();
+    assert.equal(r.verdict, 'parar', JSON.stringify(attempt));
+    assert.equal(r.nextMaxBudgetUsd, null);
+    assert.match(r.reason, new RegExp(`transcrições: ${expected - 1} \\.jsonl, menos que ${expected} `));
+    const full = lot(t);
+    denied(full.out, 0.5, { attempt, sessions });
+    assert.equal(full.run().verdict, 'pode-seguir', full.run().reason);
+  }
+});
+
+test('negada sem sessionCount inteiro e positivo é parar', (t) => {
+  for (const sessionCount of [undefined, null, '1', 0, -1, 1.5]) {
+    const l = lot(t);
+    denied(l.out, 0.5, { attempt: { sessionCount } });
+    const r = l.run();
+    assert.equal(r.verdict, 'parar', String(sessionCount));
+    assert.equal(r.nextMaxBudgetUsd, null, String(sessionCount));
+    assert.match(r.reason, /sessionCount ausente ou não é um inteiro positivo/, String(sessionCount));
+  }
+});
+
 // ---- SHA256SUMS and incomplete folders ----
 
 const breaks = {
@@ -286,6 +368,31 @@ test('an incomplete folder with an unpriced transcript has an unknown cost', (t)
   assert.equal(r.executions[0].costUsd, null);
   assert.equal(r.verdict, 'parar');
   assert.match(r.reason, /desconhecido/);
+});
+
+test('uma subpasta sem o prefixo parada-retomada- com aggregate.json é parar e é nomeada sem caminho', (t) => {
+  const l = lot(t);
+  mkdirSync(join(l.out, 'sem-agregado'));
+  assert.equal(l.run().verdict, 'pode-seguir');
+  const stray = join(l.out, 'completo-20261126-120000');
+  mkdirSync(stray);
+  writeFileSync(join(stray, 'aggregate.json'), '{}');
+  const r = l.run();
+  assert.equal(r.verdict, 'parar');
+  assert.equal(r.nextMaxBudgetUsd, null);
+  assert.match(r.reason, /completo-20261126-120000/);
+  assert.ok(!r.reason.includes('sem-agregado') && !r.reason.includes('lote-gate-'));
+  assert.deepEqual(r.executions, []);
+});
+
+test('pasta incompleta sem private/transcripts/ tem custo desconhecido e é parar', (t) => {
+  const l = lot(t);
+  const name = 'parada-retomada-20261126-110000';
+  mkdirSync(join(l.out, name));
+  const r = l.run();
+  assert.deepEqual(r.executions, [{ folder: name, class: 'incompleta', status: null, costUsd: null }]);
+  assert.equal(r.verdict, 'parar');
+  assert.match(r.reason, /desconhecido \(sem pasta de transcrições\)/);
 });
 
 test('an unreadable aggregate.json is incompleta', (t) => {
@@ -553,7 +660,7 @@ function runMain(t, argv) {
   }
 }
 
-const argvOf = (o) => ['--out', o.out, '--commit', o.commit, '--autorizacao', o.autorizacao, '--decisions', o.decisions];
+const argvOf = (o) => ['--out', o.out, '--commit', o.commit, '--autorizacao', o.autorizacao, '--decisions', o.decisions, '--entregavel', o.entregavel];
 
 test('main: a wrong call prints the usage on stderr and returns 2', (t) => {
   const l = lot(t);
@@ -574,6 +681,18 @@ test('main: a wrong call prints the usage on stderr and returns 2', (t) => {
     assert.equal(r.code, 2, argv.join(' '));
     assert.deepEqual(r.out, []);
     assert.match(r.err.join('\n'), /usage:/);
+  }
+});
+
+test('main: sem --entregavel ou com valor fora de ^E\\d+$ sai com código 2', (t) => {
+  const l = lot(t);
+  const ok = argvOf(l.opts);
+  assert.equal(runMain(t, ok).code, 0);
+  for (const argv of [ok.slice(0, -2), ok.slice(0, -1), ...['E', 'e53', '53', 'E53a', 'xE53', ''].map((entregavel) => argvOf({ ...l.opts, entregavel }))]) {
+    const r = runMain(t, argv);
+    assert.equal(r.code, 2, argv.join(' '));
+    assert.deepEqual(r.out, []);
+    assert.match(r.err.join('\n'), /usage:.*--entregavel/);
   }
 });
 
@@ -729,4 +848,12 @@ test('real format: a run denied on the resume is invalida, without attempts.json
   assert.ok(e.costUsd > 0);
   assert.equal(r.invalid, 1);
   assert.equal(r.verdict, 'pode-seguir', r.reason);
+  assert.equal(l.batch.aggregate.attempts[0].sessionCount, 2);
+  // one of the two transcripts of the denied resume is lost: its spending would be missing from the total
+  rmSync(join(l.batch.dir, 'private', 'transcripts', '1', `${l.issued[0]}.jsonl`));
+  rmSync(join(l.batch.dir, 'private', 'transcripts', '1', l.issued[0]), { recursive: true });
+  seal(l.batch.dir);
+  const short = l.run();
+  assert.equal(short.verdict, 'parar', short.reason);
+  assert.match(short.reason, /transcrições: 1 \.jsonl, menos que 2 /);
 });
