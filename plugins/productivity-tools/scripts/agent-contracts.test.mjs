@@ -232,6 +232,17 @@ test('E110 AC2: task-reviewer confia na captura de arvore igual e a retomada ree
   assert.ok(!t.includes('absolute-git-dir'));
 });
 
+test('E110 revisao final: a linha de captura so vale pela checagem com o mesmo exit e a saida do comando relatado', () => {
+  const s = section('task-reviewer.md', '## Rules for every mode', '## Reading a range');
+  assert.ok(s.includes('- A capture line stands for its check only when the `exit` of its `<seq>-line.json` is the exit shown for the check and the file at its `path` is the output of the reported command (the tests of the reported test file or test names appear in it); otherwise the re-run rule applies.\n- Trusted capture:'));
+});
+
+test('E110 revisao final: implementer diz onde vai o redirect com e sem a linha CAPTURE', () => {
+  const s = section('implementer.md', '## Working directory', '## Choosing the mode');
+  assert.ok(s.includes('- Without a `CAPTURE:` line, `command` reports the string with the redirect. With it, the redirect goes after the whole capture call, never inside `--bash "<command>"` (the capture already gives the command no input), and `checks[].command` stays the inner command, without the redirect, identical in the red and the green round.'));
+  assert.ok(!s.includes('- `command` reports the string with the redirect.'));
+});
+
 test('E110 AC2: implementer roda o teste direcionado no vermelho-verde e a suite completa uma vez', () => {
   assert.ok(section('implementer.md', '## Implementation mode', '## Fix mode')
     .includes('- In the red-green cycle run only the targeted test of the task (its test file or test name), red and green with the identical command; run the full suite once, after the last change, through the `CAPTURE:` line when the prompt has one.'));
