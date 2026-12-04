@@ -8,7 +8,7 @@ import {
   validateReleaseConfig, deriveConfig, classifyGate,
   requiredRules, requiredCommands, missingRules, parseGatesTable, runPreflight, readRoadmapStructure,
   WORKFLOW_SCRIPTS, scriptRule, openCardCommands, trackerCliPath,
-  RELEASE_WORKFLOW, releaseWorkflowRule, workflowRuleCovered, discoverRoadmap, discoveryPages, DISCOVERY_PAGE_CHARS,
+  RELEASE_WORKFLOW, releaseWorkflowRule, workflowRuleCovered, discoverRoadmap,
   MAX_WORKFLOW_LAUNCH_BYTES, workflowFilePath,
 } from './preflight.mjs';
 import { readBlocks, parseTable, parseRoadmap, loadRoadmap } from '../../roadmap-tracker/scripts/check-roadmap.mjs';
@@ -1121,54 +1121,6 @@ test('E10 AC1: discover exits 1 with { tool, error } without a roadmap folder, a
   assert.match(JSON.parse(many.stdout).error, /roadmap-y/);
 });
 
-// The agent that copies the stdout of discover sees a Bash output over ~30 KB only as a preview: no page may come near that.
-const BASH_INLINE_SAFE = 16000;
-test('E10 final-fix: discoveryPages keeps the whole data in one page when it fits, else splits the cards', () => {
-  const small = { repo: '/r', cards: [{ id: 'E1' }] };
-  assert.deepEqual(discoveryPages(small), [small]);
-  const cards = Array.from({ length: 40 }, (_, i) => ({ id: `E${i + 1}`, acceptance: [{ id: 'AC1', text: 'x'.repeat(900) }] }));
-  const pages = discoveryPages({ repo: '/r', today: 't', cards, pendingDecisions: [] });
-  const n = pages.length - 1;
-  assert.ok(n > 1);
-  assert.equal(pages[0].pages, n);
-  assert.equal(pages[0].cardCount, 40);
-  assert.equal(pages[0].cards, undefined);
-  assert.deepEqual(pages.slice(1).flatMap((p) => p.cards), cards);
-  pages.slice(1).forEach((p, i) => { assert.equal(p.page, i + 1); assert.equal(p.pages, n); });
-  assert.ok(pages.every((p) => JSON.stringify(p).length <= DISCOVERY_PAGE_CHARS));
-  // a card bigger than the budget still gets its own page
-  const big = discoveryPages({ cards: [{ id: 'E1', t: 'y'.repeat(9000) }, { id: 'E2' }] });
-  assert.deepEqual(big.slice(1).map((p) => p.cards.map((c) => c.id)), [['E1'], ['E2']]);
-});
-
-test('E10 final-fix: discover --page prints each signed page of the project roadmap under a size cap', () => {
-  const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..');
-  const road = 'docs/plans/roadmap-evolucao-skills';
-  if (!existsSync(join(repo, road, 'roadmap.config.json'))) return;
-  const run = (page) => discCli('--repo', repo, '--roadmap', road, '--today', '2026-01-05', '--prefix', 'pf-', '--nonce', 'n-p', ...(page === undefined ? [] : ['--page', String(page)]));
-  const first = run();
-  assert.equal(first.status, 0, first.stderr);
-  assert.ok(first.stdout.length <= BASH_INLINE_SAFE, `page 0 has ${first.stdout.length} chars`);
-  const p0 = JSON.parse(first.stdout);
-  assert.equal(p0.digest, fnv1a(JSON.stringify(canon({ nonce: 'n-p', data: p0.data }))));
-  const n = p0.data.pages ?? 0;
-  const ids = p0.data.cards ? p0.data.cards.map((c) => c.id) : [];
-  for (let p = 1; p <= n; p++) {
-    const r = run(p);
-    assert.equal(r.status, 0, r.stderr);
-    assert.ok(r.stdout.length <= BASH_INLINE_SAFE, `page ${p} has ${r.stdout.length} chars`);
-    const o = JSON.parse(r.stdout);
-    assert.equal(o.digest, fnv1a(JSON.stringify(canon({ nonce: 'n-p', data: o.data }))));
-    assert.equal(o.data.page, p);
-    ids.push(...o.data.cards.map((c) => c.id));
-  }
-  assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, p0.data.cardCount ?? ids.length);
-  const beyond = run(n + 1);
-  assert.equal(beyond.status, 1);
-  assert.match(JSON.parse(beyond.stdout).error, /page/);
-});
-
 // ---- E41 T9: discover --slice ----
 const bigBlockers = (n) => (name, text) => (name === 'state.md'
   ? text.replace('|---|---|---|---|---|\n<!-- /roadmap:blockers -->', `|---|---|---|---|---|\n${Array.from({ length: n }, (_, i) => `| B${i + 1} | blocked by é ${'x'.repeat(200)} | E1 | 2026-01-01 | later |`).join('\n')}\n<!-- /roadmap:blockers -->`)
@@ -1217,11 +1169,13 @@ test('E41 T9: every disc.<field> read by the workflow exists in the rejoined dis
   for (const f of fields) if (!writtenByWorkflow.has(f)) assert.ok(f in data, `disc.${f} missing`);
 });
 
-test('E41 T9: --slice with --page is refused with exit 2', () => {
+test('E103: discover --page is refused as a bad argument with exit 2', () => {
   const { root } = discRepo();
-  const r = discCli('--repo', root, '--roadmap', DISC_ROADMAP, '--prefix', 'pf-', '--nonce', 'n', '--slice', '0', '--page', '0');
-  assert.equal(r.status, 2);
-  assert.match(JSON.parse(r.stdout).error, /slice/);
+  const r = discCli('--repo', root, '--roadmap', DISC_ROADMAP, '--prefix', 'pf-', '--nonce', 'n', '--page', '0');
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  const o = JSON.parse(r.stdout);
+  assert.equal(o.tool, 'release-discovery');
+  assert.match(o.error, /bad argument: --page/);
 });
 
 // ---- E45 T2: the branch changes during the discovery ----
@@ -1879,7 +1833,7 @@ test('E96 C4: a corrupt, edited or malformed file is a doubt: null, a warning an
   doubt('unknown schema', (f) => resignDecl(f, (r) => ({ ...r, schema: 'declared-permissions/2' })));
   doubt('digest does not match', (f) => writeFileSync(f, readFileSync(f, 'utf8').replace(TEXT, 'edited by hand')));
   doubt('digest does not match', (f) => { const r = JSON.parse(readFileSync(f, 'utf8')); delete r.digest; writeFileSync(f, JSON.stringify(r)); });
-  for (const text of ['', '   ', 7, 'agy', ' AGY ']) doubt('it holds no usable text', (f) => resignDecl(f, (r) => ({ ...r, text })));
+  for (const text of ['', '   ', 7]) doubt('it holds no usable text', (f) => resignDecl(f, (r) => ({ ...r, text })));
   for (const declaredAt of ['yesterday', '2026-01-01', 7, null]) doubt('declaredAt is not a valid date', (f) => resignDecl(f, (r) => ({ ...r, declaredAt })));
   for (const unmet of [undefined, null, { rules: 'Bash', dirs: [] }, { rules: [], dirs: null }, { rules: [7], dirs: [] }]) doubt('unknown schema', (f) => resignDecl(f, (r) => ({ ...r, unmet })));
 });
@@ -1979,14 +1933,11 @@ test('E96 AC3: --forget-permissions removes only the stored file, also next to -
   assert.equal(existsSync(c.file), false);
 });
 
-test('E96 AC3: the agy text applies to the run only: never stored, and a stored declaration is left alone', () => {
+test('E103: the declared text agy is stored like any other', () => {
   const c = declCase();
-  for (const text of ['agy', ' AGY ']) assert.deepEqual(stateOf(c.declare(text)), flagState(text));
-  assert.deepEqual(declFiles(join(c.root, '.git')), []);
-  c.declare();
-  const before = readFileSync(c.file);
   assert.deepEqual(stateOf(c.declare('agy')), flagState('agy'));
-  assert.ok(readFileSync(c.file).equals(before));
+  assert.deepEqual(declFiles(join(c.root, '.git')), [DECL_FILE]);
+  assert.deepEqual(stateOf(c.run()), { text: 'agy', source: 'stored', at: c.declaredAt(), warnings: [] });
 });
 
 test('E96 AC3: an empty flag declares nothing and neither reads nor writes the file', () => {

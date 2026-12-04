@@ -75,37 +75,10 @@ deep-researcher → report-analyzer → roadmap-planner → plan-coordinator ⇄
 - A WSL/Linux shell, or pwsh on Windows with WSL installed, for wsl-health-check
 - No other tools or setup required
 
-## Antigravity (agy)
+## Antigravity
 
-The skills of this plugin can also be used on Google Antigravity. `<version>` below is the version of your copy of the plugin.
-
-- **Register the skills** in `~/.gemini/config/skills.json`, with a path relative to the `~/.gemini/config/` folder (for example `"vendor/productivity-tools-<version>/skills"`) or an absolute path written with `/`. Never start the path with `~/`: on Windows no skill is discovered.
-- **Headless runs (`agy -p`)**: pass `--add-dir "<plugin folder>"` when the plugin is outside the workspace, because `spec-writer` and `plan-writer` read `agents/*.md` from disk.
-- **Validation**: `agy plugin validate` rejects the `agents/*.md` files, which use the Claude Code format, although `agy plugin install` exposes the skills.
-- **Open gaps**:
-  - there is no native agy package (#16);
-  - `spec-writer` and `plan-writer` read the agent file from disk and get no tool note;
-  - the base is not measured in advance, before discovery;
-  - in agy, `approve-ruling` and `human-input` still ask for the decision only in notes, and the decision stop (`roadmap-release-agy.py`) neither tells to record it through the roadmap-tracker nor asks for the DEC id (C2, #32): this half of the pair was not ported (DEC-004);
-  - in agy, commands run by subprocess, so `BASH_RUN` and the `CMD_CAP` limit of `run-record approve` do not apply; verdicts go through the same `recordVerdict` as the `.js`;
-  - no delivery checklist item checks the parity between `coordinator.js` and `coordinator-agy.py`;
-  - CAPTURE, the review package and the removed tests floor are proven only in simulated runtime;
-  - the agy `plan-coordinator` still commits a step with several git calls and its own log parsing, not through `commit-step.mjs`;
-  - the agy `plan-coordinator` (`coordinator-agy.py`) still reviews one step at a time, runs the whole test command at every wave gate and does not require the minimum `runToken` length;
-  - in agy, the plan fix of the plan review does not check the committed tasks (C1, REQ-011): `roadmap-release-agy.py` checks them only in the plan authoring, and this half of the pair was not ported;
-  - in agy, the final review still reads the raw diff and `committed_before` still lists a closed local task with no files as to run before (C3b); this half of the pair was not ported (DEC-004). The task review already reads the review package in agy, which builds that prompt with the function of the `.js`;
-  - in agy, `plan_load_fail` still turns a plan refused by a new plan-tool rule into an infra failure, and the frozen-task text given to the plan author does not say that `covers` may drop an id the spec removed (C4); this half of the pair was not ported (DEC-004). The frozen comparison itself already ignores `covers` in agy, which runs the pure functions of the `.js`.
-  - in agy, the final `reviews.md` is still written before the final gates, a wait for authorization or a `BLOCKED` external task still does not record the task state, and the failed `executing` record concern still says the in-flight entry was not recorded (E81); this half of the pair was not ported (DEC-004). The new `recordCommands` order (`inflight-add` first) already applies in agy.
-  - the E83 changes of the plan coordinator (git calls with `-C` in the review prompts, `--brief` on the `CAPTURE:` line, the capture JSON line passed whole to the reviewer, the step and working tree review packages in `.pt-review/`, the diff of the `noCommit` steps for the final reviewer) were not ported to `coordinator-agy.py` (C3a, DEC-004).
-  - in agy, a delivery note that starts with `executor:` still turns off the reuse of spec and plan, the prep is neither written by `run-record.mjs prep` nor built from the baseline in force (the `.js` builds it from that baseline in `run-record approve` and writes it by `prep` only in the progress prompt when both reviews are skipped, so nothing records it after the last merge of a run), and the baseline shown to the agent has no capture log path (E86); this half of the pair was not ported (DEC-004).
-  - in agy, the authorization of a committed task that did not change still falls when the plan fingerprint changes, because `roadmap-release-agy.py` does not call `rebindCommitted` (E87); this half of the pair was not ported (DEC-004). The `test-first-no-test` check of `plan-tool.mjs` already applies in agy.
-  - in agy, the final report keeps the fixed merge and push sentence (`roadmap-release-agy.py`) and does not read `mergePushDecision`, and `args.trailer` is used without the safety rule of the `.js` (E88); this half of the pair was not ported (DEC-004).
-  - in agy, the briefing of the `.py` itself (`roadmap-release-agy.py`) still calls the BASE of the target `CURRENT BASELINE OF THE TARGET` (the prompts agy builds with functions of the `.js` already carry the new label), and the task-fix, final-fix and gates-fix prompts carry no `--cwd` and do not ask for the JSON line of `exit` and `sha256` (E89); this half of the pair was not ported (DEC-004).
-  - in agy, the review loop still does not stop on a regression against earlier rounds, the `final-fix` still fixes a `decisao` finding, and the blocked and post-merge records of `roadmap-release-agy.py` still do not carry the rulings; `add-decision --act` reaches agy through the `rulingDecisions` and `recordCommands` functions of the `.js` (E90); this half of the pair was not ported (DEC-004).
-  - in agy, `notes` given as a list still pass, the task `BLOCKED` does not group the name violations, a measurement with zero lines does not fail, the roadmap checker result reaches the report only after the docs stage, a review log that was not written stays only a concern, and the `check` of `verify-run.mjs` does not verify the cited `reviews.md` because `roadmap-release-agy.py` passes no `slug` (E91); this half of the pair was not ported (DEC-004).
-  - in agy, `roadmap-release-agy.py` and `coordinator-agy.py` have no `#<sha>` item, no "ran and failed" state and no "not applicable" effect: `authorizeExternal` there takes only strings (a `{ item, mark }` object makes `roadmap-release-agy.py` break when it builds the resume), a `#<sha>` item has no effect, and `roadmap-release-agy.py` reads a branch with either new mark as an open launch (E92); this half of the pair was not ported (DEC-004).
-  - in agy, `roadmap-release-agy.py` still measures the gates after every merge, because it does not call `pre-merge.mjs reuse --record-dir` (E99); this half of the pair was not ported (DEC-004).
-  - in agy, there is no early measure, so the `run-record.mjs baseline` query that now comes before it in the `.js` has no pair; the preflight of `roadmap-release-agy.py` reads the same `run-record.mjs baseline`, which now refuses a prep with a red gate (E102), and this half of the pair was not ported (DEC-004, DEC-057).
+The Antigravity (agy) port of this plugin was removed in 2.11.0.
+The last version with it is 2.10.4, tag `productivity-tools--v2.10.4`.
 
 ## License
 

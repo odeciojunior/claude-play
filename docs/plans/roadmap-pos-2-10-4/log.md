@@ -3,6 +3,12 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E103 | pendência retirada: (executor) Conferir os testes pulados em cada ambiente (ver a linha de base dos gates) e regravar as linhas de base depois do primeiro card | `e3e07de6` |
+| 2026-12-04 | E103 | Linhas de base pós-E103: G1 3142 testes, 3135 pass, 0 fail, 7 skipped, 42 s; G2 58 OK; G7 3134 pass, 8 pulados, 41 s; G8 3140 pass, 2 skipped, 296 s. 1ª rodada do G8 deu EADDRINUSE com testes do WSL em paralelo | `d110d4446ad99430e1affad0edcd83242e0b9ee8` |
+| 2026-12-04 | E117 | AC2 do E117 conferido: health-report --wsl mostra 'WSL version: 3.0.5.0' e lista /mnt/c e /mnt/d | `4beb5086` |
+| 2026-12-04 | E103 | E103 merged into release/pos-2.10.4; G2-G7 verdes e pre-merge ok; reuse true, árvores 5439310b iguais; revisão final opus passou, AC1-AC5; remoção conferida (R7: 3 arquivos pyTest ausentes no HEAD, nomes fora da saída do G7); SKILL.md do coordinator 5814 -> 4062 B | `e3e07de6` |
+| 2026-12-04 | E103 | E103 plano revisado por opus, ruling R7 do delegado aplicada, execução iniciada | `docs/plans/pos-2-10-4-E103/plan.md` |
+| 2026-12-04 | E104 | E104 e E117: planos escritos e execução iniciada em worktrees próprias | `docs/plans/pos-2-10-4-E104/plan.md` |
 | 2026-12-04 | E104 | E104 spec aprovada pelo delegado opus com ajustes; DEC-031 e DEC-032 registradas; configuração descartável autenticada com o token copiado | `docs/plans/pos-2-10-4-E104/spec.md` |
 | 2026-12-04 | E117 | E117 spec escrita e aprovada pelo delegado opus | `docs/plans/pos-2-10-4-E117/spec.md` |
 | 2026-12-04 | E103 | E103 spec escrita e aprovada pelo delegado opus | `docs/plans/pos-2-10-4-E103/spec.md` |
