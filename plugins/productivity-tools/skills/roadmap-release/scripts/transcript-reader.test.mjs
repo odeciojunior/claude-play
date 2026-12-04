@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import {
   readJsonl, requestsOf, toolUsesOf, spanOf, findingsOf, pluginVersionOf, listSessions, listAgents,
+  workflowRunsOf, journalOf, timeoutsOf,
 } from './transcript-reader.mjs';
 
 const SID = '00000000-0000-4000-8000-000000000001';
@@ -191,4 +192,113 @@ test('listSessions and listAgents never serialize the project folder or extra me
     assert.deepEqual(listSessions(join(root, 'missing')), []);
     assert.deepEqual(listAgents(join(root, 'missing')), []);
   });
+});
+
+const calls = (hms, ...content) => req(`msg_${content[0].id}`, hms, out(1), { content });
+const answers = (hms, id, toolUseResult, content = '[fab] output') => ({
+  type: 'user',
+  ...(hms ? { timestamp: at(hms) } : {}),
+  message: { content: [{ type: 'tool_result', tool_use_id: id, content }] },
+  ...(toolUseResult === undefined ? {} : { toolUseResult }),
+});
+const note = (id, status, result) => [
+  '<task-notification>',
+  '<task-id>task_fab</task-id>',
+  `<tool-use-id>${id}</tool-use-id>`,
+  `<status>${status}</status>`,
+  '<summary>[fab] summary</summary>',
+  ...(result === undefined ? [] : [`<result>${result}</result>`]),
+  '</task-notification>',
+].join('\r\n');
+const notified = (hms, content) => ({ type: 'user', timestamp: at(hms), message: { content } });
+const launched = (runId, workflowName = 'fab-release') => ({ status: 'async_launched', runId, workflowName });
+
+test('E113: workflowRunsOf pairs each launch with its run id and its first end notification', () => {
+  const launch = calls('10:00:00', use('tu1', 'Workflow', { name: 'fab' }));
+  const elsewhere = note('tu1', 'elsewhere', '{"status":"wrong"}');
+  const runs = workflowRunsOf([
+    launch,
+    { ...launch, timestamp: at('10:00:09') },
+    answers('10:00:01', 'tu1', launched('wf_fab1')),
+    { type: 'queue-operation', timestamp: at('10:04:00'), content: elsewhere, message: { content: elsewhere } },
+    { type: 'attachment', timestamp: at('10:04:01'), message: { content: elsewhere }, attachment: { prompt: elsewhere } },
+    notified('10:04:02', `[fab] the text cites ${elsewhere}`),
+    notified('10:05:00', `  \r\n${note('tu1', 'completed', '{"status":"needs-operator","results":[]}')}`),
+    notified('10:06:00', note('tu1', 'later', '{"status":"later"}')),
+  ]);
+  assert.deepEqual(runs, [{
+    runId: 'wf_fab1',
+    workflowName: 'fab-release',
+    launchedAt: ms('10:00:00'),
+    end: { t: ms('10:05:00'), status: 'completed', result: { status: 'needs-operator', results: [] } },
+  }]);
+});
+
+test('E113: workflowRunsOf gives a null result without a JSON object and a null end without a notification', () => {
+  const lines = [];
+  const results = [undefined, '[fab] not json {', '[1,2]', '"text"', 'null'];
+  results.forEach((result, i) => {
+    lines.push(calls(null, use(`tu${i}`, 'Workflow', {})), answers(null, `tu${i}`, launched(`wf_fab${i}`)));
+    lines.push(notified('10:05:00', [text(note(`tu${i}`, 'failed', result))]));
+  });
+  lines.push(calls('10:10:00', use('tuX', 'Workflow', {})), answers('10:10:01', 'tuX', { runId: 'wf_fabX' }));
+  const runs = workflowRunsOf(lines);
+  assert.deepEqual(runs.slice(0, 5).map((r) => r.end), results.map(() => ({ t: ms('10:05:00'), status: 'failed', result: null })));
+  assert.equal(runs[0].launchedAt, null);
+  assert.deepEqual(runs[5], { runId: 'wf_fabX', workflowName: null, launchedAt: ms('10:10:00'), end: null });
+});
+
+test('E113: workflowRunsOf leaves out launches without a run id and other tools', () => {
+  assert.deepEqual(workflowRunsOf([
+    calls('10:00:00', use('tu1', 'Workflow', {})),
+    answers('10:00:01', 'tu1', 'Error: [fab] denied'),
+    calls('10:00:02', use('tu2', 'Workflow', {})),
+    calls('10:00:03', use('tu3', 'Agent', { prompt: '[fab] p' })),
+    answers('10:00:04', 'tu3', { status: 'async_launched', agentId: 'afab01' }),
+    calls('10:00:05', use('tu4', 'Bash', {})),
+    answers('10:00:06', 'tu4', launched('wf_fab4')),
+    null,
+  ]), []);
+});
+
+test('E113: journalOf lists started and finished agents without prompts or results', () => {
+  inTemp((dir) => {
+    const f = put(join(dir, 'journal.jsonl'), [
+      JSON.stringify({ type: 'started', agentId: 'afab01', key: 'k1', label: 'impl:E1', phase: 'Implement', prompt: '[fab] SECRETPROMPT' }),
+      '{"type":"started","agentId":"afab',
+      'null',
+      JSON.stringify({ type: 'started', agentId: 'afab02' }),
+      JSON.stringify({ type: 'result', agentId: 'afab01', result: { note: '[fab] SECRETRESULT' } }),
+      JSON.stringify({ type: 'log', agentId: 'afab03' }),
+    ].join('\r\n'));
+    const journal = journalOf(f);
+    assert.deepEqual(journal, {
+      started: [{ agentId: 'afab01', label: 'impl:E1', phase: 'Implement' }, { agentId: 'afab02', label: null, phase: null }],
+      finished: ['afab01'],
+    });
+    assert.doesNotMatch(JSON.stringify(journal), /SECRET/);
+    assert.deepEqual(journalOf(join(dir, 'missing.jsonl')), { started: [], finished: [] });
+  });
+});
+
+test('E113: timeoutsOf reads only Bash answers with a numeric timedOutAfterMs', () => {
+  const bash = calls('10:00:00', use('tu1', 'Bash', { command: '[fab] SECRETCOMMAND', description: '[fab] slow', timeout: 5000 }));
+  const found = timeoutsOf([
+    bash,
+    bash,
+    answers('10:00:05', 'tu1', { timedOutAfterMs: 5000, stdout: '[fab] SECRETOUTPUT' }),
+    calls(null, use('tu2', 'Bash', { command: '[fab] c' })),
+    answers(null, 'tu2', { timedOutAfterMs: 120000 }),
+    calls('10:01:00', use('tu3', 'Bash', { description: '[fab] cites it' })),
+    answers('10:01:01', 'tu3', { stdout: '[fab] timed out after 5s' }, '[fab] Command timed out'),
+    calls('10:02:00', use('tu4', 'Bash', {})),
+    answers('10:02:01', 'tu4', { timedOutAfterMs: '5000' }),
+    calls('10:03:00', use('tu5', 'Read', {})),
+    answers('10:03:01', 'tu5', { timedOutAfterMs: 1 }),
+    calls('10:04:00', use('tu6', 'Bash', {})),
+  ]);
+  assert.deepEqual(found, [
+    { t: ms('10:00:00'), description: '[fab] slow', timeoutMs: 5000, afterMs: 5000 },
+    { t: null, description: null, timeoutMs: null, afterMs: 120000 },
+  ]);
 });

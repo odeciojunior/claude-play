@@ -1,6 +1,8 @@
 // Stateless reader of Claude Code transcripts. Returns numbers, tool names, models, timestamps, agent
-// metadata and semvers only: never cwd, branch, prompts or message text. The only free text passed on is
-// the description of tool_use blocks and of agent metadata, for the caller to decide what to emit.
+// metadata and semvers: never cwd, branch, prompts or message text. The free text passed on is the
+// description of tool_use blocks and of agent metadata, and the structured fields of the Workflow result
+// (workflow name, notification status and result object) and of its journal (agent ids, label, phase),
+// for the caller to decide what to emit.
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -218,4 +220,87 @@ export function listAgents(sessionDir) {
   const wfRoot = join(sub, 'workflows');
   for (const wf of dirs(wfRoot).filter((n) => n.startsWith('wf_'))) add(join(wfRoot, wf), true);
   return out;
+}
+
+const stringOr = (value) => (typeof value === 'string' ? value : null);
+
+// Each tool_use of one tool, with the time of its first line and the structured answer of the harness.
+function answeredCalls(lines, name) {
+  const times = new Map();
+  const answers = new Map();
+  for (const o of lines) {
+    for (const b of blocksOf(o)) {
+      if (o.type === 'assistant' && b?.type === 'tool_use' && !times.has(b.id)) times.set(b.id, timeOf(o));
+      if (o.type === 'user' && b?.type === 'tool_result' && !answers.has(b.tool_use_id)) answers.set(b.tool_use_id, o.toolUseResult);
+    }
+  }
+  return toolBlocks(lines)
+    .filter((b) => b.name === name)
+    .map((b) => ({ id: b.id, input: b.input, t: times.get(b.id) ?? null, answer: answers.get(b.id) }));
+}
+
+function jsonObject(text) {
+  try {
+    const value = JSON.parse(text);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+// First <task-notification> per tool use id. Only user messages that start with the mark count: the same
+// text is repeated in other line types and may be quoted inside prose.
+function notificationsOf(lines) {
+  const byId = new Map();
+  for (const o of lines) {
+    if (o?.type !== 'user') continue;
+    for (const raw of textsOf(o.message?.content)) {
+      const text = raw.trimStart();
+      if (!text.startsWith('<task-notification>')) continue;
+      const open = text.indexOf('<result>');
+      const close = text.lastIndexOf('</result>');
+      // the marks are read outside the result, whose text is free
+      const marks = open === -1 || close < open ? text : text.slice(0, open) + text.slice(close);
+      const id = /<tool-use-id>([^<]*)<\/tool-use-id>/.exec(marks)?.[1].trim();
+      if (!id || byId.has(id)) continue;
+      byId.set(id, {
+        t: timeOf(o),
+        status: /<status>([^<]*)<\/status>/.exec(marks)?.[1].trim() ?? null,
+        result: open === -1 || close < open ? null : jsonObject(text.slice(open + '<result>'.length, close)),
+      });
+    }
+  }
+  return byId;
+}
+
+// Workflow launches of the main session that got a run id, each with its end notification or null.
+export function workflowRunsOf(lines) {
+  const ends = notificationsOf(lines);
+  return answeredCalls(lines, 'Workflow')
+    .filter((c) => typeof c.answer?.runId === 'string')
+    .map((c) => ({ runId: c.answer.runId, workflowName: stringOr(c.answer.workflowName), launchedAt: c.t, end: ends.get(c.id) ?? null }));
+}
+
+// Started and finished agents of a workflow journal; what the agents returned stays in the file.
+export function journalOf(file) {
+  const journal = { started: [], finished: [] };
+  if (!existsSync(file)) return journal;
+  for (const o of readJsonl(file)) {
+    if (typeof o?.agentId !== 'string') continue;
+    if (o.type === 'started') journal.started.push({ agentId: o.agentId, label: stringOr(o.label), phase: stringOr(o.phase) });
+    else if (o.type === 'result') journal.finished.push(o.agentId);
+  }
+  return journal;
+}
+
+// Bash commands the harness cut by timeout, told by the structured answer and never by the output text.
+export function timeoutsOf(lines) {
+  return answeredCalls(lines, 'Bash')
+    .filter((c) => typeof c.answer?.timedOutAfterMs === 'number')
+    .map((c) => ({
+      t: c.t,
+      description: stringOr(c.input?.description),
+      timeoutMs: typeof c.input?.timeout === 'number' ? c.input.timeout : null,
+      afterMs: c.answer.timedOutAfterMs,
+    }));
 }
