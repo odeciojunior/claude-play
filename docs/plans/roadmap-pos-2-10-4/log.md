@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E111 | Specs E111, E113 e E115 aprovadas pelo delegado opus com ajustes aplicados; E111 H1 fica sem bloqueio (sonda no Git Bash do Windows com a pessoa) | `9ee299f4` |
 | 2026-12-04 | E109 | Plano do E109 aprovado pelo delegado opus com ajustes aplicados; ele aprova a revisão v1.1 da estratégia (linha do nível no card) depois do merge | `6d052f45` |
 | 2026-12-04 | E110 | E110 merged into release/pos-2.10.4; pre-merge ok, G2-G7 verdes (G7 3222/3214/0/8), reuse true; revisão final opus achou 2 defeitos nos contratos dos agentes, corrigidos em 27dc9623 | `ef79c784` |
 | 2026-12-04 | E114 | E114 merged into release/pos-2.10.4; pre-merge ok, G2-G7 verdes (G7 3213/3205/0/8), reuse true; revisão passou sem achado bloqueante | `d01dcf40` |
