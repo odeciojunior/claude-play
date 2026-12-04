@@ -2671,3 +2671,89 @@ test('E112: --deliverable, --plan-ref or --branch-prefix without --authorize-ext
   assert.equal(swallowed.status, 2);
   assert.equal(existsSync(join(root, '.git', DECL_FILE)), false);
 });
+
+// A repository with a worktree on the branch alvo, clean and with rerere never configured.
+function recheckRepo() {
+  const base = mkdtempSync(join(tmpdir(), 'pfr-'));
+  const repo = join(base, 'repo');
+  const wt = join(base, 'wt');
+  mkdirSync(repo);
+  git(repo, 'init', '-q', '-b', 'main');
+  writeFileSync(join(repo, 'a.txt'), 'a\n');
+  git(repo, 'add', 'a.txt');
+  git(repo, 'commit', '-q', '-m', 'a');
+  git(repo, 'worktree', 'add', '-q', '-b', 'alvo', wt);
+  return { base, repo, wt, head: git(wt, 'rev-parse', 'HEAD').trim() };
+}
+const recheckRun = (...args) => spawnSync(process.execPath, [PF_CLI, 'recheck', ...args], { encoding: 'utf8' });
+const recheckFlags = ({ repo, wt, head }, over = {}) => Object.entries({ repo, worktree: wt, branch: 'alvo', expect: head, ...over })
+  .flatMap(([k, v]) => [`--${k}`, v]);
+function recheckJson(r, status = 0) {
+  assert.equal(r.status, status, r.stderr);
+  assert.match(r.stdout, /^[^\n]+\n$/);
+  return JSON.parse(r.stdout);
+}
+const measured = (head, over = {}) => ({ tool: 'release-preflight', command: 'recheck', ok: false, targetHead: head, clean: true, merging: false, why: '', ...over });
+
+test('E125 AC3: recheck dá ok no caso limpo e grava rerere.enabled', () => {
+  const at = recheckRepo();
+  assert.throws(() => git(at.repo, 'config', '--local', '--get', 'rerere.enabled'));
+  assert.deepEqual(recheckJson(recheckRun(...recheckFlags(at))), measured(at.head, { ok: true }));
+  assert.equal(git(at.repo, 'config', '--local', '--get', 'rerere.enabled').trim(), 'true');
+});
+
+test('E125 C3: recheck dá ok false com cabeça diferente, arquivo sujo, MERGE_HEAD, ramo diferente ou HEAD destacado', () => {
+  const check = (at, over, expected) => assert.deepEqual(recheckJson(recheckRun(...recheckFlags(at, over))), measured(at.head, expected));
+  const other = '0'.repeat(40);
+  const moved = recheckRepo();
+  check(moved, { expect: other }, { why: `HEAD is ${moved.head}, expected ${other}` });
+  // A prefix of the head is not the head.
+  check(moved, { expect: moved.head.slice(0, 7) }, { why: `HEAD is ${moved.head}, expected ${moved.head.slice(0, 7)}` });
+  check(recheckRepo(), { branch: 'main' }, { why: 'branch is alvo, expected main' });
+  const detached = recheckRepo();
+  git(detached.wt, 'checkout', '-q', '--detach');
+  check(detached, {}, { why: 'detached HEAD' });
+  const untracked = recheckRepo();
+  writeFileSync(join(untracked.wt, 'new.txt'), 'n\n');
+  check(untracked, {}, { clean: false, why: 'worktree not clean' });
+  const edited = recheckRepo();
+  writeFileSync(join(edited.wt, 'a.txt'), 'b\n');
+  check(edited, {}, { clean: false, why: 'worktree not clean' });
+  // The strategy ours keeps the tree, so MERGE_HEAD is the only thing wrong.
+  const merging = recheckRepo();
+  git(merging.repo, 'commit', '-q', '--allow-empty', '-m', 'side');
+  git(merging.wt, 'merge', '-q', '--no-commit', '--no-ff', '-s', 'ours', 'main');
+  check(merging, {}, { merging: true, why: 'merge in progress' });
+});
+
+test('E125 C3: recheck sem conseguir gravar rerere.enabled dá ok false', () => {
+  const at = recheckRepo();
+  const r = recheckJson(recheckRun(...recheckFlags(at, { repo: join(at.base, 'absent') })));
+  assert.deepEqual(r, measured(at.head, { why: 'cannot set rerere.enabled' }));
+});
+
+test('E125 C3: recheck sai 1 com ok false quando rev-parse HEAD ou status --porcelain falham', () => {
+  const at = recheckRepo();
+  const unborn = join(at.base, 'unborn');
+  mkdirSync(unborn);
+  git(unborn, 'init', '-q', '-b', 'alvo');
+  assert.deepEqual(recheckJson(recheckRun(...recheckFlags(at, { worktree: unborn })), 1),
+    measured('', { clean: false, why: 'git rev-parse HEAD failed' }));
+  writeFileSync(git(at.wt, 'rev-parse', '--git-path', 'index').trim(), 'not an index');
+  assert.deepEqual(recheckJson(recheckRun(...recheckFlags(at)), 1),
+    measured(at.head, { clean: false, why: 'git status --porcelain failed' }));
+});
+
+test('E125 AC3: recheck sem --expect sai 2', () => {
+  const at = recheckRepo();
+  const all = recheckFlags(at);
+  const without = (flag) => all.filter((_, i) => all[i - (i % 2)] !== flag);
+  for (const args of [without('--expect'), without('--repo'), without('--worktree'), without('--branch'),
+    [...all, 'extra'], [...all, '--other', 'x'], all.slice(0, -1), [...without('--expect'), '--expect', '']]) {
+    const r = recheckRun(...args);
+    assert.equal(r.status, 2, args.join(' '));
+    assert.equal(r.stdout, '', args.join(' '));
+    assert.match(r.stderr, /preflight\.mjs recheck --repo <repo> --worktree <wt> --branch <name> --expect <sha>/, args.join(' '));
+  }
+  assert.throws(() => git(at.repo, 'config', '--local', '--get', 'rerere.enabled'));
+});
