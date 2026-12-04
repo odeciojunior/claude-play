@@ -20,7 +20,8 @@
 //        --task-prefix: apaga as pastas <p><resto> de pt-evidence e os arquivos <p><resto> de pt-evidence/review/ (resto sem hifen,
 //        ex.: final.txt, worktree.diff; subpastas de review/ nunca) e varre o que tem mais de 14 dias. No win32 o prefixo ignora a caixa.
 //        Apaga pela mesma regra os arquivos de <raiz da árvore de trabalho>/.pt-review/ (o .gitignore fica; sem varredura por idade);
-//        os nomes entram em removedReview junto dos de review/.
+//        os nomes entram em removedReview junto dos de review/. review/ ou .pt-review/ que seja link fica intocada, e a
+//        varredura por idade nao segue nem apaga link abaixo da raiz de pt-evidence.
 //        Saida: {tool,command:'prune',[nonce],removed:[pastas],removedReview:[arquivos],swept:[caminhos relativos a pt-evidence
 //        dos arquivos apagados pela varredura de 14 dias],digest}. Se a linha passar de MAX_COPY_BYTES corta swept (depois removedReview e
 //        removed, se ainda assim passar), mantem as primeiras entradas em ordem e acrescenta sweptCut:<n omitidos> (removedReviewCut, removedCut).

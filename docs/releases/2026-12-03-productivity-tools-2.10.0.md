@@ -98,10 +98,14 @@ Patch do productivity-tools sobre a 2.10.0 (E101, DEC-063).
 
 - **`run.json` sem caminho local:** o `approve` do `run-record.mjs` tira `outPath` (além de `log`) dos gates do baseline no `run.json`; o prep local o mantém e `outSha` fica. A atualização não altera um `run.json` já commitado: confira antes de publicar o repositório.
 - **`add-decision --act` não repete a DEC:** a linha sem marca de mesmo texto é devolvida em qualquer posição da entrega, e a ruling cortada gravada pela 2.9.0 é reconhecida quando o sufixo a partir de ` [...] ` é o mesmo e o corpo novo, com pelo menos 40 caracteres, é o começo do antigo até uma fronteira de palavra. Limite aceito: duas rulings da mesma entrega e fonte que só divergem depois do corte são tratadas como a mesma.
-- **Varredura de `pt-evidence` não segue link:** um link abaixo da raiz não é seguido nem apagado; a própria raiz pode ser um link.
+- **Varredura de `pt-evidence` não segue link:** um link abaixo da raiz não é seguido nem apagado; a própria raiz pode ser um link. O `prune --task-prefix` também deixa intocada uma pasta `review/` ou `.pt-review/` que seja link; o que estiver nela não é apagado.
 
 Outros limites aceitos:
 
 - Uma pasta trocada por um link por outro processo entre a conferência e a remoção ainda é seguida (exige escrita no `.git` ou na worktree; não reproduzido).
 - O casamento por corte toma qualquer ` [...] ` como corte: uma ruling com ` [...] ` literal é dada como a de uma linha sem marca da mesma entrega com o mesmo final e que começa pelo corpo novo (40 caracteres ou mais) até uma fronteira de palavra.
 - Uma ruling com comprimento entre o corte atual e o da 2.9.0 foi gravada inteira pela 2.9.0, chega agora cortada e a DEC se repete.
+
+### Como voltar da 2.10.2 (volta 2.10.3)
+
+Há a branch `volta/productivity-tools-2.10.3`, com o conteúdo da 2.10.0 numerado 2.10.3; publicá-la pede autorização explícita do dono. Depois de publicada, atualize com os comandos acima. Ao voltar, o `run.json` torna a levar o `outPath` dos gates do baseline, o `add-decision --act` torna a repetir a DEC nos dois casos corrigidos aqui e o `prune` torna a seguir links.
