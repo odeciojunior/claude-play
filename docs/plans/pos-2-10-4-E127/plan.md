@@ -61,11 +61,11 @@ Commit: `feat(plan-coordinator): commits da onda num lote, com commitBody (E127)
 
 Arquivos: `PC/scripts/commit-step.mjs`, `PC/workflow/coordinator.js`, `PC/workflow/flow.test.mjs`.
 
-Script: `--root <dir> --dirty <carga>`, carga `[{ n, files }]` codificada em URI. Roda um `git --literal-pathspecs status --porcelain -z --untracked-files=all -- <todos os arquivos>` (R6), liga cada caminho por igualdade exata a todos os passos que o listam (nas renomeações, os dois caminhos: em `-z`, uma entrada `R`/`C` traz o caminho de origem no campo seguinte, sem prefixo `XY`) e imprime `{ ok: true, dirty: [n...] }`, sem repetição e em ordem. Erro do git: `{ ok: false, stage: 'status', error }`, saída 1. Carga inválida: saída 2.
+Script: `--root <dir> --dirty <carga>`, carga `[{ n, files }]` codificada em URI. Para cada passo, roda `git --literal-pathspecs status --porcelain -- <arquivos do passo>` e marca o passo se a saída não for vazia. O git casa os caminhos, então entradas com `./`, pasta, `//` ou caminho absoluto dentro da raiz contam como antes, e uma renomeação marca o passo que lista qualquer um dos dois caminhos. Imprime `{ ok: true, dirty: [n...] }`, sem repetição e em ordem (DEC-046). Erro do git: `{ ok: false, stage: 'status', error }`, saída 1. Carga inválida: saída 2.
 
-`sweepCommitted` (`coordinator.js:1610-1620`): mantém os filtros de `:1615-1616`, junta os candidatos e manda uma chamada `sweep:git-status` (fase `Commit`, `json`), dividida em partes consecutivas `sweep:git-status-<k>` quando passa de `CMD_CAP`; sem candidatos, nenhuma chamada. Só `exit` 0, `ok: true` e `dirty` em lista põem passos enviados em `again`; qualquer outra saída não muda nada.
+`sweepCommitted` (`coordinator.js:1610-1620`): mantém os filtros de `:1615-1616`, junta os candidatos e manda uma chamada `sweep:git-status` (fase `Commit`, `json`), dividida em partes consecutivas `sweep:git-status-<k>` quando passa de `CMD_CAP`; sem candidatos, nenhuma chamada. Com `exit` 0, `ok: true` e `dirty` em lista, só os passos de `dirty` vão para `again`. Com qualquer outra saída, todos os passos daquela parte vão para `again`, e o lote de commit os confirma pelo assunto sem commit novo.
 
-Testes em `flow.test.mjs`: retomada com dois passos commitados e um arquivo alterado faz uma só chamada `sweep:git-status`, nenhuma `T<n>:git-status`, e só o dono volta a ser commitado; direto no script, arquivo listado por dois passos marca os dois, renomeação (feita no teste com `git mv`) marca pelos dois caminhos, nome com caracteres de glob é literal; saída ilegível da varredura não recommita.
+Testes em `flow.test.mjs`: retomada com dois passos commitados e um arquivo alterado faz uma só chamada `sweep:git-status`, nenhuma `T<n>:git-status`, e só o dono volta a ser commitado; direto no script, arquivo listado por dois passos marca os dois, renomeação (feita no teste com `git mv`) marca pelos dois caminhos, nome com caracteres de glob é literal; entradas `./src/a.mjs`, `src/dir`, `src/dir/`, `src//a.mjs` e caminho absoluto, com o arquivo alterado, marcam o passo; saída ilegível da varredura manda os passos da parte ao lote, que não cria commit duplicado.
 
 Commit: `feat(plan-coordinator): varredura de retomada com um git status (E127)`.
 
@@ -348,7 +348,7 @@ Sem mudança de código. Rodar a suíte inteira, o `embed.mjs --check` dos 5 alv
     {
       "id": "R6",
       "question": "Como a varredura casa caminhos exatos quando há diretório não rastreado?",
-      "decision": "O git status do modo --dirty usa também --untracked-files=all.",
+      "decision": "Substituído pela DEC-046: com um git status por passo, qualquer saída não vazia marca o passo, e o modo --dirty não precisa de --untracked-files=all.",
       "basis": "Sem a opção o porcelain pode resumir um diretório não rastreado numa entrada só, que não é igual a nenhum arquivo listado.",
       "alternative": "Casar por prefixo de diretório.",
       "costIfWrong": "low",

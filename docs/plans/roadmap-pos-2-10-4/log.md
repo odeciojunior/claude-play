@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E127 | DEC-046: varredura com git status por passo e resposta ilegível devolve os passos ao commit | `DEC-046` |
 | 2026-12-04 | E127 | Desvio do operator.md: E122 e E127, os dois Pesados, correram em paralelo sem arquivos em comum; a partir do E129 um card Pesado por vez | `feat/pos-2-10-4-E127` |
 | 2026-12-04 | E129 | Plano de 3 tarefas aprovado pelo opus com 6 ajustes; card Pesado (roadmap-release.js) | `299707e2` |
 | 2026-12-04 | E127 | DEC-045: fila gravada antes de cada lote; fecha a retomada com passo commitado e revisão pendente | `DEC-045` |
