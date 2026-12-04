@@ -9,7 +9,7 @@ Estratégia v1.1 -- 2026-12-04
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
 | E103 | na-branch | `docs/plans/pos-2-10-4-E103/spec.md`, `feat/pos-2-10-4-E103`, `e3e07de6` | na release/pos-2.10.4; integra na main na publicação da 2.11.0 (E118) |
-| E104 | executando | `docs/plans/pos-2-10-4-E104/spec.md`, `feat/pos-2-10-4-E104`, `6a9ff9da` | lote pago em andamento (DEC-031), depois relatório |
+| E104 | na-branch | `docs/plans/pos-2-10-4-E104/spec.md`, `feat/pos-2-10-4-E104`, `6a9ff9da`, `9f6c499e` | publicar no E118 |
 | E105 | nao-iniciado | - | - |
 | E106 | bloqueado (BLQ-1) | - | BLQ-1 |
 | E107 | spec | `d1973930` | plano/1 |
@@ -56,6 +56,7 @@ Estratégia v1.1 -- 2026-12-04
 - (dono) E111: sonda no Git Bash de uma sessão do Claude Code no Windows (wait-max destacado sobrevive?); até lá o win32 bloqueia como hoje
 - (dono) E109 (DEC-018, tabela de roteamento): esforço da revisão do card no nível Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent
 - (dono) E105: sessões pagas da sonda pedem login numa configuração descartável; a DEC-032 valia só para o E104 (cópia já apagada). Falta sua autorização (copiar o token da sessão de novo, ou fazer o login em pessoa)
+- (dono) Habilitar measurements.md neste roadmap (files.measurements e null)? O lote do E104 ficou so no log
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |

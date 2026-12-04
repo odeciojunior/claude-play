@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E104 | E104 integrado; AC2 aprovado pelo delegado opus com ajustes aplicados; reuso do E102 nao observado tem causa apurada, card novo E129 a abrir | `9f6c499e` |
 | 2026-12-04 | E107 | Spec aprovada pelo delegado opus com ajustes: o agente de decisoes fica sem Bash | `d1973930` |
 | 2026-12-04 | E104 | Lote pago fechado: 3 validas, US$ 12,254656 de 18, sobras 0, lote-gate fechar (exit 3); copia do token apagada e worktree da tag removida | `e08340c8` |
 | 2026-12-04 | E113 | Plano do E113 aprovado pelo delegado opus com ajustes aplicados | `e75f9634` |
