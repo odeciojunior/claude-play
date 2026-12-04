@@ -1,8 +1,8 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. 2.13.0: E122, E127 e E129 na release branch; agora o plano e a implementação do E123
-2. Depois: E124, E125 e E126
+1. 2.13.0: E122, E127, E129 e E123 na release branch; agora E124
+2. Depois: E125 e E126
 3. Publicar a 2.13.0 e o lote pago (E128) só com o dono em pessoa
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
@@ -28,7 +28,7 @@ Estratégia v1.3 -- 2026-12-04
 | E120 | publicado | `d514ab70`, `e4876d4c`, `7a9c07eb`, `4dd5e51a` | - |
 | E121 | medido | `a1f4207c`, `4dd5e51a` | - |
 | E122 | na-branch | `docs/plans/pos-2-10-4-E122/spec.md`, `f760590c`, `docs/plans/pos-2-10-4-E122/plan.md`, `08ac999b`, `feat/pos-2-10-4-E122`, `73684f1f` | - |
-| E123 | executando | `docs/plans/pos-2-10-4-E123/spec.md`, `f4c4d66f`, `feat/pos-2-10-4-E123` | tarefas 1 a 4 do plano |
+| E123 | na-branch | `docs/plans/pos-2-10-4-E123/spec.md`, `f4c4d66f`, `feat/pos-2-10-4-E123`, `d1da3638` | - |
 | E124 | nao-iniciado | - | - |
 | E125 | nao-iniciado | - | - |
 | E126 | nao-iniciado | - | - |
@@ -62,6 +62,7 @@ Estratégia v1.3 -- 2026-12-04
 - (executor) Defeito anterior ao E127: correção do portão final em passo já commitado pode não ser commitada se a execução morrer antes do veredito (a varredura pula review-owed e roda uma vez); pede card próprio
 - (executor) E127 residuos: passo devolvido ao commit sem commit achavel pelo assunto grava o HEAD como sha; folga de 449 caracteres no orcamento do coordinator.js (95.000)
 - (user) E129: a retomada só reaproveita a medida se a execução foi cortada antes do relatório; paradas que chegam ao resultado final movem o alvo (relatório, registro de bloqueio) e medem de novo; cobrir pede card novo em revisão da estratégia
+- (executor) E123 residuos: estratégia dentro da pasta do roadmap faria a revisão de um card ser absorvida pela parada cedo (saída: nota ou commit vazio); texto do doNow impreciso sobre o alvo; depois do commit de atualização a revisão final roda inteira (medir no E128)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
@@ -69,7 +70,6 @@ Estratégia v1.3 -- 2026-12-04
 | release/pos-2.10.4 | viva | release branch |
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 | volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
-| feat/pos-2-10-4-E123 | viva | E123 em execucao |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
