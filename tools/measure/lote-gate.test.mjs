@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { LIMITS, checkAuthorization, costOfTranscripts, checkSums, gate, main } from './lote-gate.mjs';
+import * as lotGate from './lote-gate.mjs';
 import { runBatch } from './run-batch.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -463,6 +464,46 @@ test('a denied run without attempts.json is invalida with the cost of its transc
   assert.equal(r.nextMaxBudgetUsd, null);
 });
 
+const UNFINISHED = [
+  ['invalid', (out, usd, extra) => invalidRun(out, { sessions: [{ usd }], ...extra })],
+  ['denied', (out, usd, extra) => denied(out, usd, extra)],
+];
+
+test('an invalid or denied run counts the larger of its recorded costUsd and the transcript cost', (t) => {
+  for (const [kind, make] of UNFINISHED) {
+    for (const [costUsd, counted] of [[2, 2], [0.2, 0.5], [0, 0.5], [undefined, 0.5], [null, 0.5], ['2', 0.5], [-1, 0.5]]) {
+      const l = lot(t);
+      make(l.out, 0.5, { attempt: { costUsd } });
+      const r = l.run();
+      const label = `${kind} ${JSON.stringify(costUsd)}`;
+      assert.equal(r.executions[0].costUsd, counted, label);
+      assert.equal(r.accumulatedUsd, counted, label);
+      assert.equal(r.verdict, 'pode-seguir', `${label}: ${r.reason}`);
+    }
+  }
+});
+
+test('a recorded costUsd above US$ 6 stops an invalid or denied run', (t) => {
+  for (const [kind, make] of UNFINISHED) {
+    const l = lot(t);
+    make(l.out, 0.5, { attempt: { costUsd: 6.01 } });
+    const r = l.run();
+    assert.equal(r.verdict, 'parar', `${kind}: ${r.reason}`);
+    assert.match(r.reason, /custo US\$ 6\.010000 acima de US\$ 6\.00/, kind);
+  }
+});
+
+test('a recorded costUsd does not hide an unknown transcript cost of an invalid or denied run', (t) => {
+  for (const [kind, make] of UNFINISHED) {
+    const l = lot(t);
+    make(l.out, 0.5, { attempt: { costUsd: 2 }, sessions: [{ lines: [userLine] }] });
+    const r = l.run();
+    assert.equal(r.executions[0].costUsd, null, kind);
+    assert.equal(r.verdict, 'parar', kind);
+    assert.match(r.reason, /desconhecido/, kind);
+  }
+});
+
 test('a valid run without integration is parar', (t) => {
   const l = lot(t);
   valid(l.out, 1, { attempt: { integrated: false } });
@@ -644,6 +685,110 @@ test('three valid runs close the batch; a stop in the first still evaluates the 
   assert.match(s.reason, /SHA256SUMS/);
   assert.match(s.reason, /acima de US\$ 6\.00/);
   assert.deepEqual(s.executions.map((e) => e.folder), [...s.executions.map((e) => e.folder)].sort());
+});
+
+// ---- limits per deliverable ----
+
+// An empty E121 batch whose decision cites the given cap text.
+function lot121(t, cap = 'US$ 12') {
+  const l = lot(t, decisionsText(row({ entregavel: 'E121', decision: `Lote no commit ${COMMIT.slice(0, 7)}, teto ${cap}.` })));
+  const opts = { ...l.opts, entregavel: 'E121' };
+  return { ...l, opts, run: () => gate(opts) };
+}
+
+test('BATCHES is frozen; E53 and E104 keep the limits, E121 has its own, and LIMITS stays the E104 set', () => {
+  const old = { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 };
+  assert.deepEqual(lotGate.BATCHES, { E53: old, E104: old, E121: { capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2 } });
+  assert.ok([lotGate.BATCHES, ...Object.values(lotGate.BATCHES)].every((o) => Object.isFrozen(o)));
+  assert.equal(LIMITS, lotGate.BATCHES.E104);
+});
+
+test('E121: the authorization cites US$ 12; US$ 18 and US$ 12,254656 are refused', (t) => {
+  for (const [cap, ok] of [['US$ 12', true], ['US$ 12,00', true], ['US$ 18', false], ['US$ 12,254656', false]]) {
+    const l = lot121(t, cap);
+    const a = checkAuthorization({ decisionsText: readFileSync(l.decisions, 'utf8'), id: 'DEC-100', commit: COMMIT, entregavel: 'E121' });
+    assert.deepEqual(a, ok ? { ok: true, why: 'ok' } : { ok: false, why: 'DEC-100: a decisão não cita o teto US$ 12' }, cap);
+    assert.equal(l.run().verdict, ok ? 'pode-seguir' : 'parar', cap);
+  }
+});
+
+test('E121: two valid runs close the batch', (t) => {
+  const l = lot121(t);
+  valid(l.out, 1);
+  valid(l.out, 1);
+  const r = l.run();
+  assert.equal(r.verdict, 'fechar', r.reason);
+  assert.match(r.reason, /válidas atingida \(2 de 2\)/);
+  assert.equal(r.nextMaxBudgetUsd, null);
+});
+
+test('E121: two invalid runs close the batch', (t) => {
+  const l = lot121(t);
+  denied(l.out);
+  denied(l.out);
+  const r = l.run();
+  assert.equal(r.verdict, 'fechar', r.reason);
+  assert.match(r.reason, /inválidas \(2\) no limite de 2/);
+});
+
+test('E121: a run above US$ 6 is parar', (t) => {
+  const l = lot121(t);
+  valid(l.out, 6.01);
+  const r = l.run();
+  assert.equal(r.verdict, 'parar', r.reason);
+  assert.match(r.reason, /custo US\$ 6\.010000 acima de US\$ 6\.00/);
+  assert.doesNotMatch(r.reason, /autorização/);
+});
+
+test('E121: the second run may start while the total plus the reserve of US$ 7 is not above US$ 12', (t) => {
+  for (const [build, total, verdict] of [
+    [(out) => valid(out, 4.99), 4.99, 'pode-seguir'],
+    [(out) => valid(out, 5), 5, 'pode-seguir'],
+    [(out) => valid(out, 5.01), 5.01, 'fechar'],
+    [(out) => [valid(out, 4.5), denied(out, 0.5)], 5, 'pode-seguir'],
+    [(out) => [valid(out, 4.5), denied(out, 0.51)], 5.01, 'fechar'],
+  ]) {
+    const l = lot121(t);
+    build(l.out);
+    const r = l.run();
+    assert.equal(r.accumulatedUsd, total);
+    assert.equal(r.verdict, verdict, r.reason);
+    assert.equal(r.nextMaxBudgetUsd, verdict === 'fechar' ? null : '3.00', String(total));
+    if (verdict === 'fechar') assert.match(r.reason, /reserva de US\$ 7\.00 passa de US\$ 12\.00/);
+  }
+});
+
+test('E121: more than US$ 12 accumulated is parar', (t) => {
+  const l = lot121(t);
+  valid(l.out, 6);
+  denied(l.out, 6);
+  assert.equal(l.run().verdict, 'fechar');
+  denied(l.out, 0.01);
+  const r = l.run();
+  assert.equal(r.verdict, 'parar', r.reason);
+  assert.match(r.reason, /acumulado US\$ 12\.010000 acima de US\$ 12\.00/);
+});
+
+test('a deliverable outside BATCHES is refused and never pode-seguir', (t) => {
+  for (const entregavel of ['E999', 'constructor', 'toString', '__proto__']) {
+    const text = decisionsText(row({ entregavel }));
+    const a = checkAuthorization({ decisionsText: text, id: 'DEC-100', commit: COMMIT, entregavel });
+    assert.deepEqual(a, { ok: false, why: `entregável sem limites de lote: ${entregavel}` });
+    const l = lot(t, text);
+    valid(l.out, 1);
+    const r = gate({ ...l.opts, entregavel });
+    assert.equal(r.verdict, 'parar', r.reason);
+    assert.match(r.reason, /sem limites de lote/);
+    assert.equal(r.nextMaxBudgetUsd, null);
+    assert.equal(r.accumulatedUsd, 1);
+  }
+});
+
+test('main: a deliverable outside BATCHES exits with the code of parar', (t) => {
+  const l = lot(t, decisionsText(row({ entregavel: 'E999' })));
+  const r = runMain(t, argvOf({ ...l.opts, entregavel: 'E999' }));
+  assert.equal(r.code, 4, r.out[0]);
+  assert.equal(JSON.parse(r.out[0]).verdict, 'parar');
 });
 
 // ---- main ----
