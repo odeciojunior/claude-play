@@ -12,7 +12,7 @@ Dentro:
 - `plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator.js`: `commitSteps`, `sweepCommitted`, `readSigned`, `validateArgs` e o argumento novo `commitBody`. Todo o código novo fica fora dos blocos `<embed>` (`coordinator.js:32-1107`).
 - `plugins/productivity-tools/skills/plan-coordinator/SKILL.md` (linha 27): uma frase sobre `commitBody`.
 - Testes: `workflow/flow.test.mjs` e `scripts/progress.test.mjs`.
-- `workflow/slices.test.mjs` roda sem regressão depois da mudança em `readSigned`. A frase nova do `SKILL.md` passa pelo teste de comportamento de `.claude/rules/skills.md`: um subagente segue o `SKILL.md` ao pé da letra sobre um plano de `docs/plans/` cujas `constraints` exigem a linha `Co-Authored-By` e monta `commitBody` com ela. Esse é o elo de "Dado um plano que exige corpo de commit" que o teste de fixture não cobre.
+- `workflow/slices.test.mjs` roda sem regressão depois da mudança em `readSigned`; o único ajuste é a ordem esperada no teste da fatia resumida (`slices.test.mjs:261`), que passa a ser 0..n-1 seguida da repetição de K, porque as primeiras tentativas das fatias 1..n-1 saem juntas antes da repetição (DEC-037, DEC-047); as outras asserções desse teste não mudam. A frase nova do `SKILL.md` passa pelo teste de comportamento de `.claude/rules/skills.md`: um subagente segue o `SKILL.md` ao pé da letra sobre um plano de `docs/plans/` cujas `constraints` exigem a linha `Co-Authored-By` e monta `commitBody` com ela. Esse é o elo de "Dado um plano que exige corpo de commit" que o teste de fixture não cobre.
 
 Fora:
 
