@@ -5390,7 +5390,7 @@ test('AC3: default spec and quality reviews on the task-reviewer agent', async (
 test('E23: runKey and skipReview compare every recorded value', () => {
   const pure = loadReleasePure();
   assert.equal(pure.runKey('not json'), null);
-  const cur = { recorded: { schema: 'run/1', spec: { spec: 's1' }, plan: { spec: 's1', plan: 'p1' }, final: { spec: 's1', plan: 'p1', tree: 't1', target: 'T1' } }, spec: 's1', plan: 'p1', tree: 't1' };
+  const cur = { recorded: { schema: 'run/1', spec: { spec: 's1' }, plan: { spec: 's1', plan: 'p1' }, final: { spec: 's1', plan: 'p1', tree: 't1', target: 'T1', version: 'v1' } }, spec: 's1', plan: 'p1', tree: 't1', version: 'v1' };
   const k = pure.runKey(JSON.stringify(cur));
   assert.deepEqual(k, cur);
   assert.equal(pure.skipReview('spec', k, 'T1'), true);
@@ -5404,6 +5404,17 @@ test('E23: runKey and skipReview compare every recorded value', () => {
   assert.equal(pure.skipReview('plan', { ...k, spec: null }, 'T1'), false);
   assert.equal(pure.skipReview('final', { ...k, tree: 't2' }, 'T1'), false);
   assert.equal(pure.skipReview('final', { ...k, tree: '' }, 'T1'), false);
+  // E122: the final approval also needs the plugin version that recorded it; spec and plan do not depend on it
+  const { version, ...oldFinal } = cur.recorded.final;
+  const noVersion = { ...cur, recorded: { ...cur.recorded, final: oldFinal } };
+  assert.equal(pure.skipReview('final', { ...k, version: 'v2' }, 'T1'), false);
+  assert.equal(pure.skipReview('final', noVersion, 'T1'), false);
+  assert.equal(pure.skipReview('final', { ...noVersion, version: undefined }, 'T1'), false);
+  assert.equal(pure.skipReview('final', { ...k, version: '', recorded: { ...cur.recorded, final: { ...oldFinal, version: '' } } }, 'T1'), false);
+  for (const stage of ['spec', 'plan']) {
+    assert.equal(pure.skipReview(stage, { ...k, version: 'v2' }, 'T1'), true);
+    assert.equal(pure.skipReview(stage, { ...noVersion, version: undefined }, 'T1'), true);
+  }
   const noFinal = { ...cur, recorded: { schema: 'run/1', spec: cur.recorded.spec } };
   assert.equal(pure.skipReview('spec', noFinal, 'T1'), true);
   assert.equal(pure.skipReview('plan', noFinal, 'T1'), false);
@@ -5452,13 +5463,14 @@ test('E36 T4: recordedBaseline accepts a baseline whose tests gates carry outPat
 
 // ---- E23 T4: setup reads the record; the spec and plan reviews are skipped; the approval is written by the progress and review-log agents.
 const RUN_REC = { schema: 'run/1', spec: { spec: SB }, plan: { spec: SB, plan: B1 } };
-const recordedSetup = (rec) => (l) => (l === 'E1:setup' ? { ok: true, worktree: '/wt/E1', baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 0, committedTasks: [], nativeSpec: true, nativePlan: true, record: JSON.stringify({ recorded: rec, spec: SB, plan: B1, tree: 't1' }) } : undefined);
+const REC_VER = '9.9.9';
+const recordedSetup = (rec) => (l) => (l === 'E1:setup' ? { ok: true, worktree: '/wt/E1', baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 0, committedTasks: [], nativeSpec: true, nativePlan: true, record: JSON.stringify({ recorded: rec, spec: SB, plan: B1, tree: 't1', version: REC_VER }) } : undefined);
 const RR_PATH = '/p/productivity-tools/scripts/run-record.mjs';
 const approvePrefix = (stages) => `node "${RR_PATH}" approve "/wt/E1" docs/plans/x-E1/ E1 ${stages} - '`;
 const payloadOf = (prompt) => JSON.parse(decodeURIComponent(prompt.slice(prompt.indexOf(" - '") + 4, prompt.indexOf("'", prompt.indexOf(" - '") + 4))));
 
-const FINAL_REC = { ...RUN_REC, final: { spec: SB, plan: B1, tree: 't1', target: 'abc1234' } };
-const withSync = (rec, tip) => (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: tip, deltaFiles: [], record: JSON.stringify({ recorded: rec, spec: SB, plan: B1, tree: 't1' }) } : recordedSetup(rec)(l));
+const FINAL_REC = { ...RUN_REC, final: { spec: SB, plan: B1, tree: 't1', target: 'abc1234', version: REC_VER } };
+const withSync = (rec, tip) => (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: tip, deltaFiles: [], record: JSON.stringify({ recorded: rec, spec: SB, plan: B1, tree: 't1', version: REC_VER }) } : recordedSetup(rec)(l));
 
 test('E33: a spec commit that moved HEAD without returning its hash is not a reuse: the spec review runs', async () => {
   const commitAs = (head) => (l) => (l === 'E1:spec-commit' ? { ok: true, head, commit: '', pending: '' } : undefined);
@@ -5595,7 +5607,7 @@ test('AC1: a resume with every recorded value skips the spec, plan and final rev
   assert.ok(sync.prompt.includes(`node "${RR_PATH}" key "/wt/E1" docs/plans/x-E1/`));
   assert.ok(sync.opts.schema.properties.record);
   // a different tree after the sync: the final review runs
-  const moved = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'abc1234', deltaFiles: [], record: JSON.stringify({ recorded: FINAL_REC, spec: SB, plan: B1, tree: 't2' }) } : recordedSetup(FINAL_REC)(l)) });
+  const moved = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'abc1234', deltaFiles: [], record: JSON.stringify({ recorded: FINAL_REC, spec: SB, plan: B1, tree: 't2', version: REC_VER }) } : recordedSetup(FINAL_REC)(l)) });
   assert.ok(moved.labels.includes('E1:final-1-r1'));
 });
 

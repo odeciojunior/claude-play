@@ -167,5 +167,5 @@ export const asList = v => (v == null || v === '' ? [] : Array.isArray(v) ? v : 
 export function skipReview(stage, k, tip) {
   const r = k && k.recorded && k.recorded[stage]
   const ok = (a, b) => typeof a === 'string' && a !== '' && a === b
-  return !!r && ok(r.spec, k.spec) && (stage === 'spec' || ok(r.plan, k.plan)) && (stage !== 'final' || (ok(r.tree, k.tree) && ok(r.target, tip)))
+  return !!r && ok(r.spec, k.spec) && (stage === 'spec' || ok(r.plan, k.plan)) && (stage !== 'final' || (ok(r.tree, k.tree) && ok(r.target, tip) && ok(r.version, k.version)))
 }
