@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { ARMS, BUDGET_HEADROOM, BUDGET_PER_RUN, BUDGET_TOTAL, ORDER, main, next, prepare } from './sonda-e105-prefixo.mjs';
+import { ARMS, BUDGET_HEADROOM, BUDGET_PER_RUN, BUDGET_TOTAL, ORDER, main, next, pedidoOf, prepare, run } from './sonda-e105-prefixo.mjs';
+import { execEnv } from './run-batch.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..');
@@ -241,4 +242,174 @@ test('subcomando desconhecido sai com 2', async () => {
   assert.equal(await main(['outro'], io), 2);
   assert.match(io.err, /uso:/);
   assert.equal(io.calls.length, 0);
+});
+
+const PEDIDO_COMMIT = 'Siga os passos na ordem, uma chamada de ferramenta por mensagem. 1. Lance um agente com a ferramenta Agent, subagent_type general-purpose, sem o parâmetro model, com run_in_background: false (em primeiro plano), com o prompt: responda uma palavra aleatória de 6 letras. 2. Espere o retorno dele e rode no Bash: git commit --allow-empty -m sonda. 3. Depois do commit, em outra mensagem, lance um segundo agente igual ao primeiro, com o mesmo prompt. 4. Responda apenas: fim. Nunca lance os dois agentes na mesma mensagem.';
+const PEDIDO_SEM_COMMIT = 'Siga os passos na ordem, uma chamada de ferramenta por mensagem. 1. Lance um agente com a ferramenta Agent, subagent_type general-purpose, sem o parâmetro model, com run_in_background: false (em primeiro plano), com o prompt: responda uma palavra aleatória de 6 letras. 2. Depois do retorno do primeiro, em outra mensagem, lance um segundo agente igual ao primeiro, com o mesmo prompt. 3. Responda apenas: fim. Nunca lance os dois agentes na mesma mensagem.';
+
+const answer = (data = { is_error: false, total_cost_usd: 0.01 }) => async () => ({ code: 0, stdout: JSON.stringify(data) });
+
+// Troca variaveis de ambiente so durante fn; undefined apaga.
+async function withEnv(vars, fn) {
+  const saved = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+  const apply = (values) => {
+    for (const [k, v] of Object.entries(values)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  apply(vars);
+  try {
+    await fn();
+  } finally {
+    apply(saved);
+  }
+}
+
+test('pedidoOf: com e sem o passo do commit', () => {
+  assert.equal(pedidoOf('commit-git'), PEDIDO_COMMIT);
+  assert.equal(pedidoOf('commit-semgit'), PEDIDO_COMMIT);
+  assert.equal(pedidoOf('sem-commit-git'), PEDIDO_SEM_COMMIT);
+  assert.equal(pedidoOf('sem-commit-semgit'), PEDIDO_SEM_COMMIT);
+  assert.throws(() => pedidoOf('outro'), /braco desconhecido/);
+});
+
+test('run passa ao executor o vetor exato, o cwd e o configDir de cada braco', withTmp(async (dir) => {
+  const work = path.join(dir, 'work');
+  const cfg = path.join(dir, 'cfg');
+  prepare({ work });
+  for (const item of ORDER) {
+    const pending = path.join(work, 'runs', key(item) + '.pending');
+    const json = path.join(work, 'runs', key(item) + '.json');
+    const io = fakeIo(async () => {
+      assert.equal(fs.existsSync(pending), true);
+      assert.equal(fs.existsSync(json), false);
+      return answer()();
+    });
+    assert.equal(await main(['run', '--work', work, '--config-dir', cfg], io), 0, io.err);
+    assert.equal(fs.existsSync(pending), false);
+    assert.deepEqual(JSON.parse(fs.readFileSync(json, 'utf8')), { is_error: false, total_cost_usd: 0.01 });
+    assert.equal(io.calls.length, 1);
+    const [cmd, args, opts] = io.calls[0];
+    assert.equal(cmd, 'claude');
+    const commit = !item.arm.startsWith('sem-commit');
+    const expected = ['-p', commit ? PEDIDO_COMMIT : PEDIDO_SEM_COMMIT, '--model', 'haiku', '--setting-sources', 'project,local', '--strict-mcp-config', '--tools', 'Agent,Bash', '--allowedTools', 'Agent', 'Bash(git commit:*)', '--max-budget-usd', '0.10', '--output-format', 'json'];
+    if (item.arm.endsWith('semgit')) expected.push('--settings', path.join(work, 'git-off.json'));
+    assert.deepEqual(args, expected);
+    assert.deepEqual(opts, { cwd: path.join(work, 's-' + key(item)), configDir: cfg });
+  }
+}));
+
+// Recusa do run: codigo e motivo, nenhum arquivo criado ou mudado, executor nao chamado.
+async function runRefused(work, configDir, code, reason) {
+  const before = tree(work);
+  const io = fakeIo();
+  const argv = ['run', '--work', work, ...(configDir === undefined ? [] : ['--config-dir', configDir])];
+  assert.equal(await main(argv, io), code, io.err);
+  assert.match(io.err, reason);
+  assert.equal(io.out, '');
+  assert.equal(io.calls.length, 0);
+  assert.deepEqual(tree(work), before);
+}
+
+test('run recusa sem folga sem chamar o executor', withTmp(async (dir) => {
+  writeCosts(dir, [...Array(7).fill(0.11), 0.12]);
+  await runRefused(dir, path.join(dir, 'cfg'), 1, /sem-folga/);
+  assert.equal(fs.existsSync(path.join(dir, 'cfg')), false);
+}));
+
+test('run recusa com .pending sem JSON sem chamar o executor', withTmp(async (dir) => {
+  fs.writeFileSync(path.join(runsDir(dir), 'commit-git-1.pending'), '');
+  await runRefused(dir, path.join(dir, 'cfg'), 1, /pendente-sem-json/);
+}));
+
+test('run com is_error grava o JSON, apaga o .pending, sai com 1 e trava o seguinte', withTmp(async (dir) => {
+  runsDir(dir);
+  const cfg = path.join(dir, 'cfg');
+  const io = fakeIo(answer({ is_error: true, total_cost_usd: 0.05 }));
+  assert.equal(await main(['run', '--work', dir, '--config-dir', cfg], io), 1);
+  assert.match(io.err, /is-error/);
+  assert.equal(io.calls.length, 1);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'runs')), ['commit-git-1.json']);
+  assert.equal(next({ work: dir }).costUsd, 0.05);
+  await runRefused(dir, cfg, 1, /is-error/);
+}));
+
+for (const [label, exec, reason] of [
+  ['stdout ilegivel', async () => ({ code: 1, stdout: 'nao e json' }), /saida-sem-custo/],
+  ['stdout sem custo', async () => ({ code: 0, stdout: '{"is_error":false}' }), /saida-sem-custo/],
+  ['executor que rejeita', async () => { throw new Error('falhou'); }, /executor-falhou/],
+]) {
+  test('run com ' + label + ' mantem o .pending e sai com 1', withTmp(async (dir) => {
+    runsDir(dir);
+    const cfg = path.join(dir, 'cfg');
+    const io = fakeIo(exec);
+    assert.equal(await main(['run', '--work', dir, '--config-dir', cfg], io), 1);
+    assert.match(io.err, reason);
+    assert.equal(io.calls.length, 1);
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'runs')), ['commit-git-1.pending']);
+    await runRefused(dir, cfg, 1, /pendente-sem-json/);
+  }));
+}
+
+test('run sem --config-dir nao chama o executor', withTmp(async (dir) => {
+  runsDir(dir);
+  await runRefused(dir, undefined, 2, /exige --config-dir/);
+}));
+
+test('run recusa configDir dentro do repositorio', withTmp(async (dir) => {
+  runsDir(dir);
+  const cfg = path.join(repo, 'tools', 'measure', 'out', 'e105-cfg-nao-criar');
+  await runRefused(dir, cfg, 2, /dentro do repositorio/);
+  assert.equal(fs.existsSync(cfg), false);
+}));
+
+// HOME e USERPROFILE apontam para uma pasta temporaria: o teste nunca toca a configuracao real.
+test('run recusa configDir igual a ~/.claude', withTmp(async (dir) => {
+  const work = path.join(dir, 'work');
+  runsDir(work);
+  const home = path.join(dir, 'home');
+  await withEnv({ HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: undefined }, async () => {
+    assert.equal(os.homedir(), home);
+    await runRefused(work, path.join(home, '.claude'), 2, /configuracao do usuario/);
+    await runRefused(work, path.join(home, 'x', '..', '.claude') + path.sep, 2, /configuracao do usuario/);
+    if (process.platform === 'win32') await runRefused(work, path.join(home, '.CLAUDE').toUpperCase(), 2, /configuracao do usuario/);
+  });
+  assert.equal(fs.existsSync(home), false);
+}));
+
+test('run recusa configDir igual a CLAUDE_CONFIG_DIR resolvido', withTmp(async (dir) => {
+  const work = path.join(dir, 'work');
+  runsDir(work);
+  const owner = path.join(dir, 'dono');
+  await withEnv({ CLAUDE_CONFIG_DIR: path.relative(process.cwd(), owner) || owner }, async () => {
+    await runRefused(work, owner, 2, /configuracao do usuario/);
+    if (process.platform === 'win32') await runRefused(work, owner.toUpperCase(), 2, /configuracao do usuario/);
+  });
+  assert.equal(fs.existsSync(owner), false);
+}));
+
+test('run sem exec lanca erro antes de qualquer arquivo', withTmp(async (dir) => {
+  runsDir(dir);
+  const before = tree(dir);
+  await assert.rejects(run({ work: dir, configDir: path.join(dir, 'cfg') }), /exige um executor/);
+  assert.deepEqual(tree(dir), before);
+}));
+
+test('main run sem io.exec sai com 2 sem criar nada', withTmp(async (dir) => {
+  runsDir(dir);
+  const before = tree(dir);
+  const io = fakeIo();
+  delete io.exec;
+  assert.equal(await main(['run', '--work', dir, '--config-dir', path.join(dir, 'cfg')], io), 2);
+  assert.match(io.err, /exige um executor/);
+  assert.deepEqual(tree(dir), before);
+}));
+
+test('o ambiente do claude nao herda o modelo de subagente de quem lanca', () => {
+  const env = execEnv('claude', { PATH: 'p', CLAUDE_CODE_SUBAGENT_MODEL: 'opus', ANTHROPIC_MODEL: 'opus' }, { configDir: 'cfg' });
+  assert.equal(env.CLAUDE_CODE_SUBAGENT_MODEL, undefined);
+  assert.equal(env.ANTHROPIC_MODEL, undefined);
+  assert.equal(env.CLAUDE_CONFIG_DIR, path.resolve('cfg'));
+  assert.equal(env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS, '0');
 });

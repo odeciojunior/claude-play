@@ -3,10 +3,14 @@
 // (roteiro em sonda-e105-prefixo.md). Repo-only (nao publicado).
 //   prepare --work <dir>
 //   next    --work <dir>
+//   run     --work <dir> --config-dir <dir>   (unico subcomando que faz chamada paga)
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
+// O defaultExec monta o ambiente com o execEnv: sem CLAUDE* nem ANTHROPIC* herdados.
+import { defaultExec } from './run-batch.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(here, '..', '..');
@@ -107,7 +111,79 @@ export function next({ work } = {}) {
   return { ok: true, arm: item.arm, round: item.round, reason: null, costUsd };
 }
 
-const USAGE = 'uso: sonda-e105-prefixo.mjs prepare --work <dir> | next --work <dir>\n';
+const armOf = (name) => {
+  const arm = ARMS.find((a) => a.name === name);
+  if (!arm) throw new Error('braco desconhecido');
+  return arm;
+};
+
+export function pedidoOf(name) {
+  const agent = 'Lance um agente com a ferramenta Agent, subagent_type general-purpose, sem o parâmetro model, com run_in_background: false (em primeiro plano), com o prompt: responda uma palavra aleatória de 6 letras.';
+  const again = 'em outra mensagem, lance um segundo agente igual ao primeiro, com o mesmo prompt.';
+  const middle = armOf(name).commit
+    ? ['Espere o retorno dele e rode no Bash: git commit --allow-empty -m sonda.', 'Depois do commit, ' + again]
+    : ['Depois do retorno do primeiro, ' + again];
+  const steps = [agent, ...middle, 'Responda apenas: fim.'].map((s, i) => i + 1 + '. ' + s);
+  return ['Siga os passos na ordem, uma chamada de ferramenta por mensagem.', ...steps, 'Nunca lance os dois agentes na mesma mensagem.'].join(' ');
+}
+
+function argsOf(work, name) {
+  const args = [
+    '-p', pedidoOf(name),
+    '--model', 'haiku',
+    '--setting-sources', 'project,local',
+    '--strict-mcp-config',
+    '--tools', 'Agent,Bash',
+    '--allowedTools', 'Agent', 'Bash(git commit:*)',
+    '--max-budget-usd', BUDGET_PER_RUN.toFixed(2),
+    '--output-format', 'json',
+  ];
+  if (!armOf(name).git) args.push('--settings', path.join(path.resolve(work), 'git-off.json'));
+  return args;
+}
+
+const samePath = (a, b) => {
+  const norm = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+  return norm(a) === norm(b);
+};
+
+// A sonda nunca roda na configuracao real de quem lanca: so comparacao de caminhos, nada e lido.
+function checkConfigDir(configDir) {
+  if (!configDir) throw new Error('run exige --config-dir');
+  if (inside(REPO, configDir)) throw new Error('--config-dir fica dentro do repositorio');
+  const owner = [path.join(os.homedir(), '.claude'), process.env.CLAUDE_CONFIG_DIR].filter(Boolean);
+  if (owner.some((p) => samePath(p, configDir))) throw new Error('--config-dir e a configuracao do usuario');
+}
+
+// Uma sessao paga. O .pending so sai quando o custo dela ficou gravado.
+export async function run({ work, configDir } = {}, exec) {
+  if (typeof exec !== 'function') throw new Error('run exige um executor');
+  if (!work) throw new Error('run exige --work');
+  checkConfigDir(configDir);
+  const item = next({ work });
+  if (!item.ok) return item;
+  const base = path.join(runsOf(work), keyOf(item));
+  const result = (reason, costUsd = item.costUsd) => ({ ok: reason === null, arm: item.arm, round: item.round, reason, costUsd });
+  fs.writeFileSync(base + '.pending', '', { flag: 'wx' });
+  let stdout;
+  try {
+    ({ stdout } = await exec('claude', argsOf(work, item.arm), { cwd: sandboxOf(work, item), configDir: path.resolve(configDir) }));
+  } catch {
+    return result('executor-falhou');
+  }
+  let out = null;
+  try {
+    out = JSON.parse(stdout);
+  } catch {
+    // ilegivel
+  }
+  if (!Number.isFinite(out?.total_cost_usd)) return result('saida-sem-custo');
+  fs.writeFileSync(base + '.json', stdout);
+  fs.rmSync(base + '.pending');
+  return result(out.is_error ? 'is-error' : null, money(item.costUsd + out.total_cost_usd));
+}
+
+const USAGE = 'uso: sonda-e105-prefixo.mjs prepare --work <dir> | next --work <dir> | run --work <dir> --config-dir <dir>\n';
 
 function optionsOf(rest) {
   const opts = {};
@@ -136,6 +212,15 @@ export async function main(argv, io = { stdout: process.stdout, stderr: process.
       io.stdout.write('braço: ' + r.arm + '\nrodada: ' + r.round + '\nsoma: US$ ' + r.costUsd.toFixed(4) + '\n');
       return 0;
     }
+    if (cmd === 'run') {
+      const r = await run(opts, io.exec);
+      if (!r.ok) {
+        io.stderr.write('recusa: ' + r.reason + ' (soma US$ ' + r.costUsd.toFixed(4) + ')\n');
+        return 1;
+      }
+      io.stdout.write('gravada: ' + r.arm + ' rodada ' + r.round + '\nsoma: US$ ' + r.costUsd.toFixed(4) + '\n');
+      return 0;
+    }
   } catch (e) {
     io.stderr.write(e.message + '\n');
     return 2;
@@ -144,4 +229,7 @@ export async function main(argv, io = { stdout: process.stdout, stderr: process.
   return 2;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = await main(process.argv.slice(2));
+// So a entrada da CLI entrega o executor real; quem importa o modulo precisa injetar o seu.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exitCode = await main(process.argv.slice(2), { stdout: process.stdout, stderr: process.stderr, exec: defaultExec });
+}
