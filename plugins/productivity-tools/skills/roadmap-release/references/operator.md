@@ -125,24 +125,24 @@ A removed test or assert passes `check` only when declared in `removedTests` of 
 |---|---|---|
 | Light | Only docs and text, or up to 2 tasks | `productivity-tools:spec-author`, then `productivity-tools:plan-author`; short plan review; one `productivity-tools:implementer`; whole-card review by `productivity-tools:final-reviewer` (`Mode: review, lens: all`); gates |
 | Standard | 3 tasks | `productivity-tools:spec-author`; `productivity-tools:plan-author` with `model: sonnet` in the call; plan review; one `productivity-tools:implementer`; whole-card review by `productivity-tools:final-reviewer` (`Mode: review, lens: all`); up to 1 fix round; gates |
-| Heavy | Sensitive path, external effect, deletion of data or evidence, or 4 tasks or more | Standard, plus `productivity-tools:task-reviewer` per task and `productivity-tools:final-reviewer` with high effort (`Mode: review, lens: all`); with an external effect, that review is two calls instead, `lens: correctness` and `lens: security` |
+| Heavy | Sensitive path, external effect, deletion of data or evidence, or 4 tasks or more | Standard, plus `productivity-tools:task-reviewer` per task; with an external effect, the whole-card review is two calls instead of `lens: all`: `lens: correctness` and `lens: security` |
 | Release | Every release candidate; not a card level | `productivity-tools:final-reviewer` on opus with high effort, `Mode: review, lens: all` over the whole candidate, then `Mode: verify` on the blocking findings; the full test gate on the candidate |
 
 In every level, `productivity-tools:spec-author` runs with the agent default (opus, medium effort) and no agent reviews the spec. `productivity-tools:implementer` takes the model and effort of the task's route in the plan, and `productivity-tools:task-reviewer` runs on opus. In Light, `productivity-tools:plan-author` also runs on opus with medium effort, after `productivity-tools:spec-author`, never alongside it.
 
 The whole-card review runs on opus with high effort in every level. Lowering it in Light needs a measurement and the person's decision.
 
-No agent of this plugin reviews plans. The plan review is a read-only review of the plan against the spec and the card, on opus with medium effort.
+No agent of this plugin reviews plans. The plan review is a read-only review of the plan against the spec and the card, on opus with medium effort, through the Agent tool with no `subagent_type`.
 
 Classify in this order and stop at the first rule that matches:
 
-1. A sensitive path, an external effect, deletion of data or evidence, or 4 tasks or more: Heavy.
+1. A sensitive path, an external effect (an entry in the spec's `externalEffects`; see Authorizing external effects), deletion of data or evidence, or 4 tasks or more: Heavy.
 2. Only docs and text: Light.
 3. Up to 2 tasks: Light. 3 tasks: Standard.
 
 Decide on the spec, counting the card's pieces (or the spec's scope blocks, when it divides them) as tasks, and check again after the plan against its task count. During a card the level only goes up (more tasks, or a new sensitive path), never down.
 
-Sensitive paths are these categories, with files of this plugin as examples: workflow scripts (`roadmap-release.js`, `coordinator.js` and every file split from them), agent definitions (`agents/*.md`), `SKILL.md` and `operator.md`, guard and evidence scripts (`capture.mjs`, `pre-merge.mjs`, `plan-tool.mjs`), embedded libs, authorization, external effects, deletion or `prune`, and state records.
+Sensitive paths are these categories, with files of this plugin as examples: workflow scripts (`roadmap-release.js`, `coordinator.js` and every file split from them), agent definitions (`agents/*.md`), `SKILL.md` and `operator.md`, guard and evidence scripts (`capture.mjs`, `pre-merge.mjs`, `plan-tool.mjs`, `test-extract.mjs`), embedded libs, authorization, external effects, deletion or `prune`, and state records.
 
 The orchestrator writes `Level: <level> (<reason>)`, translated into the roadmap's language, in the card body when it classifies, and updates it when the level goes up. When the card sits in a versioned strategy that changes only by approved revision, the orchestrator records the level as a roadmap log line through the `roadmap.mjs` CLI of the roadmap-tracker, and the line enters the card in the next approved revision; outside such a revision it never edits the strategy.
 
