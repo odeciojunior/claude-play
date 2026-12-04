@@ -3837,6 +3837,48 @@ test('E11 parseCli accepts --coordinator-fixture native|legacy and runBatch hand
   }
 });
 
+// ---- E104: --target-branch on the parada-retomada prompts ----
+async function paradaPrompts(extra) {
+  const s = setup();
+  try {
+    const fake = makeFake(s.configDir, { stopResume: true });
+    await runBatch(baseOpts(s, { variant: 'parada-retomada', runs: 1, pollMs: 1, ...extra }), { exec: fake.exec, now: NOW, ratify: okRatify });
+    return fake.calls.filter((c) => c.cmd === 'claude' && c.args[0] === '-p').map((c) => c.args[1]);
+  } finally {
+    s.done();
+  }
+}
+const RELEASE_CMD = '/productivity-tools:roadmap-release';
+
+test('--target-branch acrescenta o alvo aos dois prompts da parada-retomada', async () => {
+  assert.deepEqual(await paradaPrompts({ targetBranch: 'release/sandbox' }), [
+    `${RELEASE_CMD} run E5 {"targetBranch":"release/sandbox"}`,
+    `${RELEASE_CMD} resume E5 {"targetBranch":"release/sandbox"}`,
+  ]);
+});
+
+test('sem --target-branch os prompts ficam como hoje', async () => {
+  assert.deepEqual(await paradaPrompts({}), [`${RELEASE_CMD} run E5`, `${RELEASE_CMD} resume E5`]);
+});
+
+test('parseCli lê --target-branch e a opção fora da parada-retomada é erro de uso', async () => {
+  const parada = CLI_BASE.map((a) => (a === 'completo' ? 'parada-retomada' : a));
+  assert.equal(parseCli([...parada, '--target-branch', 'release/sandbox']).targetBranch, 'release/sandbox');
+  assert.equal(parseCli(parada).targetBranch, undefined);
+  const refusal = (e) => e instanceof UsageError && /--target-branch/.test(e.message);
+  assert.throws(() => parseCli([...CLI_BASE, '--target-branch', 'release/sandbox']), refusal);
+  const s = setup();
+  try {
+    const fake = makeFake(s.configDir);
+    await assert.rejects(runBatch(baseOpts(s, { targetBranch: 'release/sandbox' }), { exec: fake.exec, now: NOW }), refusal);
+    assert.equal(fake.calls.length, 0);
+    assert.equal(existsSync(s.out), false);
+    assert.equal(existsSync(s.work), false);
+  } finally {
+    s.done();
+  }
+});
+
 test('E11 with --ratify off the ratify function is not called between sessions and pendingAtResume is recorded', async () => {
   const s = setup();
   try {

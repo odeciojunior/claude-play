@@ -5,6 +5,7 @@
 //          [--stage spec-review|plan-review|task-review [--arm <nome>] [--arms-dir <dir>] [--review-model haiku|sonnet|opus (required with task-review)]]
 //          [--rounds loop|single] (loop: the product review loop, spec-review/plan-review with --arm atual; default single)
 //          [--plugin-dir <dir>] (passed to every claude -p; the aggregate records that folder's version and commit)
+//          [--target-branch <branch>] (parada-retomada only: both prompts ask the release for that target branch)
 // With --stage the batch runs only that review stage on a seeded artifact (review-only.js harness).
 // Exit codes: 0 all attempts ran, 1 a denied or failed attempt, 2 usage error.
 // aggregate.json never holds session ids, personal paths or agent descriptions; those stay in private/.
@@ -2434,6 +2435,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
   const { variant, runs } = opts;
   const seeded = /semead[oa]|nativo/.test(variant);
   if (opts.fromRun && !seeded) throw new UsageError(`--from-run only applies to seeded variants (got "${variant}")`);
+  requireTargetVariant(opts);
   const h = prepareHarness(opts);
   const pluginDir = opts.pluginDir ? resolve(opts.pluginDir) : null; // claude -p runs in the sandbox: it needs the absolute path
   if (pluginDir) opts = { ...opts, pluginDir };
@@ -2502,7 +2504,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       stoppedBy = 'preflight-processo-matador';
       break;
     }
-    const scenario = await scenarioFn(join(resolve(opts.work), `${variant}-${k}`), variant, { fromRun: opts.fromRun, coordinatorFixture: opts.coordinatorFixture });
+    const scenario = await scenarioFn(join(resolve(opts.work), `${variant}-${k}`), variant, { fromRun: opts.fromRun, coordinatorFixture: opts.coordinatorFixture, targetBranch: opts.targetBranch });
     const sessions = [];
     const cliCosts = [];
     let denied = false;
@@ -2851,7 +2853,11 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
 }
 
 const USAGE =
-  'usage: node tools/measure/run-batch.mjs --variant <v> --runs <n> --work <dir> --out <dir> --config-dir <dir> --permission-mode <modo> --model <m> [--allow <regra>]... [--add-dir <dir>]... [--max-budget-usd <x>] [--stage <spec-review|plan-review|task-review|final-review> [--arm <nome|atual|restrita|unica|adversarial>] [--arms-dir <dir>] [--review-model <haiku|sonnet|opus>: required with task-review] [--rounds loop|single]] [--plugin-dir <dir>] [--from-run <pasta>] [--ratify between|off] [--coordinator-fixture native|legacy] [--stop-on-denial]';
+  'usage: node tools/measure/run-batch.mjs --variant <v> --runs <n> --work <dir> --out <dir> --config-dir <dir> --permission-mode <modo> --model <m> [--allow <regra>]... [--add-dir <dir>]... [--max-budget-usd <x>] [--stage <spec-review|plan-review|task-review|final-review> [--arm <nome|atual|restrita|unica|adversarial>] [--arms-dir <dir>] [--review-model <haiku|sonnet|opus>: required with task-review] [--rounds loop|single]] [--plugin-dir <dir>] [--from-run <pasta>] [--ratify between|off] [--coordinator-fixture native|legacy] [--target-branch <branch> (parada-retomada only)] [--stop-on-denial]';
+
+function requireTargetVariant({ targetBranch, variant }) {
+  if (targetBranch !== undefined && variant !== 'parada-retomada') throw new UsageError(`--target-branch only applies to parada-retomada (got "${variant}")`);
+}
 
 export function parseCli(argv) {
   const o = { allow: [], addDir: [] };
@@ -2860,7 +2866,7 @@ export function parseCli(argv) {
     '--permission-mode': 'permissionMode', '--allow': 'allow', '--add-dir': 'addDir', '--model': 'model',
     '--max-budget-usd': 'maxBudgetUsd', '--stage': 'stage', '--arm': 'arm', '--arms-dir': 'armsDir', '--from-run': 'fromRun',
     '--review-model': 'reviewModel', '--plugin-dir': 'pluginDir', '--rounds': 'rounds',
-    '--ratify': 'ratify', '--coordinator-fixture': 'coordinatorFixture',
+    '--ratify': 'ratify', '--coordinator-fixture': 'coordinatorFixture', '--target-branch': 'targetBranch',
   };
   for (let i = 0; i < argv.length; i += 2) {
     if (argv[i] === '--stop-on-denial') {
@@ -2876,6 +2882,7 @@ export function parseCli(argv) {
   const runs = Number(o.runs);
   if (!o.variant || !o.work || !o.out || !o.configDir || !o.permissionMode || !Number.isInteger(runs) || runs < 1) return null;
   requireModel(o);
+  requireTargetVariant(o);
   o.ratify ??= 'between';
   o.coordinatorFixture ??= 'native';
   if (o.ratify !== 'between' && o.ratify !== 'off') throw new UsageError(`--ratify must be between or off (got "${o.ratify}")`);
