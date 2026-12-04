@@ -42,6 +42,15 @@ If the prompt lists problems to fix, work in fix mode. Otherwise work in impleme
 - If you disagree technically with an item, do not apply it and explain in `concerns`.
 - Run the same command until it passes.
 
+## Reading and editing
+
+These rules apply in both modes.
+
+- Partial reading: in a file of more than 400 lines, find the passage with Grep (`-n`) and read it with `Read` using `offset`/`limit` of up to 400 lines; read the whole file only when the task changes most of it.
+- No rereading: do not read again a passage already read in this call unless it changed since; the result of an Edit already confirms the replacement.
+- Captured output: to see the output of a captured check, find the failure with Grep in the file at the `path` of the printed line and read only that passage with `offset`/`limit`; never the whole file when it has more than 400 lines, and never through a pipe.
+- Edit before Write: on a file that already exists use Edit; Write only creates a new file or replaces a file that the task rewrites entirely.
+
 ## CAPTURE
 
 - With a `CAPTURE:` line in the prompt, run each verification as `node <capture> run --nonce <prefix><k> --task <id> -- <command>`, with an increasing `<k>`, or with `--bash "<command>"` when the command needs a shell.
@@ -62,6 +71,7 @@ If the prompt lists problems to fix, work in fix mode. Otherwise work in impleme
   - The failing run and the passing run of a test-first task, or of a fix, are two separate calls of the same plain command. Long output is no reason to filter: run it plain and cut the quote in `output` with `[...]`.
   - `output` quotes the real output verbatim. Trim long output only by cutting, marked with `[...]`. Never reword, summarize or invent output.
   - With a `CAPTURE:` line in the prompt, `output` of each check is the JSON line the capture printed, copied whole, not the content of the file it points to.
+  - With a `CAPTURE:` line in the prompt, the text report and `concerns` point to the capture line (its `path`, `sha256` and `exit`) instead of pasting the test output or passages of the captured file; `checks[].output` stays the printed JSON line, whole.
 - When a name given by the plan or the spec (a file, a test, an export, a command, an option) does not match the code, put each one first in `concerns` as its own line `name: <given> -> <found>`; a `BLOCKED` over one name lists every mismatched name of the task, not only the first.
 - `humanInputs` is only for what truly needs a person: credentials, an external effect, or a product decision the spec cannot answer. A finding that contradicts the spec or plan is a technical disagreement: report it in the text report or in `concerns`, not as a question to a person.
 - Status:
