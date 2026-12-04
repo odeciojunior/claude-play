@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-03 | - | DEC-066 recorded: 044c250 e a v1.10 vão ao main por push fast-forward de c5da5a9, sem tag | `decisions.md` |
+| 2026-12-03 | - | strategy v1.10: fecha a fase E e o roadmap; absorve DEC-063 a DEC-065; aprovada pelo delegado (opus) | `docs/plans/2026-11-30-roadmap-pos-2-8-0.md` |
+| 2026-12-03 | E101 | E101 criteria compared: none changed (AC1 a AC4 pelos testes no G1 de 340 s e no G10, AC5 cache 2.10.2) | `c5da5a9` |
 | 2026-12-03 | E101 | 2 pendências retiradas: (executor) E96: a varredura de pt-evidence segue link com statSync e apaga fora dela se alguém plantar um link no .git (DEC-059); trocar por lstat e testar com junction antes de nova publicação de capture.mjs; (executor) E97: o reuso pós-merge leva caminhos de log já… | `c5da5a9` |
 | 2026-12-03 | E101 | AC5: 2.10.2 publicada sob a DEC-064 por push atômico de main, tag e volta; cache 2.10.2 conferido igual ao candidato, só .in_use a mais | `c5da5a9` |
 | 2026-12-03 | E101 | Revisão final adversarial (opus, high) de 42ccd19..c5da5a9 sem bloqueante; diff protegido vazio; varredura limpa (só o nome da linha Claude-Session em spec e plano); tokens 178672 | `c5da5a9` |

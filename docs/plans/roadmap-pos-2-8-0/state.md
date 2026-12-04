@@ -1,8 +1,7 @@
-Estratégia v1.9 -- 2026-12-03
+Estratégia v1.10 -- 2026-12-03
 
 <!-- roadmap:now -->
-1. E101: outPath no run.json, ruling duplicada no add-decision e varredura que segue link, fora do roadmap-release.js (DEC-063). Runs: executor. Approves: -. Depends on: -.
-2. Publicar a 2.10.2 sob as condições da DEC-064. Runs: executor. Approves: delegado. Depends on: item 1.
+1. Roadmap encerrado na v1.10: abrir o próximo roadmap com a divisão do roadmap-release.js por workflow() como primeiro card (DEC-056), a REQ-113 pelo desenho da DEC-065 e a lista pending como fonte. Runs: dono. Approves: dono. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -44,7 +43,7 @@ Estratégia v1.9 -- 2026-12-03
 |---|---|---|---|---|
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
-- (dono) Próximo roadmap: o primeiro card divide o roadmap-release.js por workflow() numa etapa contígua, com as mesmas chamadas contadas e retomada equivalente (DEC-023, DEC-056); destrava REQ-113, a peça 2 do E99, dropStaleBound e recordCommands
+- (dono) Próximo roadmap: o primeiro card divide o roadmap-release.js por workflow() numa etapa contígua, com as mesmas chamadas contadas e retomada equivalente (DEC-023, DEC-056); destrava dropStaleBound e recordCommands; a REQ-113 (peça 2 do E99) não depende dela (DEC-065)
 - (dono) agy (DEC-004, DEC-057): porte de C1, C2, C3a, C3b e C4 e a quebra do .py com authorizeExternal em objeto (revisão do E92, achado 5) só com pedido direto do dono
 - (dono) As fontes SRC-07 e SRC-08 ficam fora do git: worktrees não as enxergam; limpar e commitar se um card precisar delas
 - (executor) Issues depois da 2.10.0: #34 (item 1) e #41 (medição paga do caminho antecipado, P02) abertas; #32 pelo agy; #16, #20, #36, #39 e #42 sem comentário (DEC-054, DEC-061)
@@ -52,7 +51,7 @@ Estratégia v1.9 -- 2026-12-03
 - (executor) E73: terceira perda de revisão junto de defeito no mesmo lote reimplementa o passo do zero (revisão do E73, achado 2)
 - (executor) Depois da divisão do .js (DEC-041): plano antigo recusado por evidence-connector para na carga com --no-spec; spec ilegível para como conteúdo; progress.mjs não separa regra nova de plano editado (E80, achados 1, 3 e 4); covers de tarefa commitada ganha id sem acusação (E87)
 - (executor) check-roadmap.test.mjs r2-3 (parsing linear) tem limite de 1000 ms e falhou sob carga no pré-merge do E86
-- (executor) E86: o run.json commitado leva o caminho local em outPath (repositório público) e o prep por gatesKey vale para todos os alvos e não é gravado de forma atômica (achado 6)
+- (executor) E86: o prep por gatesKey vale para todos os alvos e não é gravado de forma atômica (achado 6; o outPath no run.json saiu no E101)
 - (executor) E92: o consumo do item # vive só em memória e uma leitura errada pode relançar; textos depois de not applicable, stopForPerson (autorização que continua válida) e BLOCKED sem a saída ran and failed (preocupações do E92; cobre o achado 4 da revisão do E87)
 - (executor) E87: plano em andamento com tarefa commitada recusada por test-first-no-test só sai editando o plan.md à mão, e nenhum doNow diz isso (revisão do E87, achado 3)
 - (executor) E88: a regra do trailer barra texto livre, mas aceita uma instrução no formato de trailer; uma lista de tokens permitidos fecharia (revisão do E88)
@@ -70,7 +69,7 @@ Estratégia v1.9 -- 2026-12-03
 |---|---|---|
 | volta/productivity-tools-2.9.1 | viva | No remoto; volta da 2.9.0: conteúdo da 2.8.0 numerado 2.9.1 |
 | volta/productivity-tools-2.10.1 | viva | No remoto; volta da 2.10.0: conteúdo de 8edbac1 (2.9.0) numerado 2.10.1, G1 verde em 39c3544 |
-| release/pos-2.8.0 | viva | Só local (DEC-053); 2.9.0 de 8edbac1 e 2.10.0 de b94f026; igual a main depois do fecho; apagar ao abrir o próximo roadmap |
+| release/pos-2.8.0 | viva | Só local (DEC-053); 2.9.0 de 8edbac1, 2.10.0 de b94f026 e 2.10.2 de c5da5a9; igual a main depois do envio da v1.10 (DEC-066); apagar ao abrir o próximo roadmap |
 | volta/productivity-tools-2.10.3 | viva | No remoto; volta da 2.10.2: conteúdo de 42ccd19 (2.10.0) numerado 2.10.3, G1 verde em bd882ad |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
