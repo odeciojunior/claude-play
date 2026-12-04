@@ -1,6 +1,8 @@
 // Stateless reader of Claude Code transcripts. Returns numbers, tool names, models, timestamps, agent
-// metadata and semvers only: never cwd, branch, prompts or message text. The only free text passed on is
-// the description of tool_use blocks and of agent metadata, for the caller to decide what to emit.
+// metadata and semvers: never cwd, branch, prompts or message text. The free text passed on is the
+// description of tool_use blocks and of agent metadata, and the structured fields of the Workflow result
+// (workflow name, notification status and result object) and of its journal (agent ids, label, phase),
+// for the caller to decide what to emit.
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -218,4 +220,151 @@ export function listAgents(sessionDir) {
   const wfRoot = join(sub, 'workflows');
   for (const wf of dirs(wfRoot).filter((n) => n.startsWith('wf_'))) add(join(wfRoot, wf), true);
   return out;
+}
+
+const stringOr = (value) => (typeof value === 'string' ? value : null);
+
+// Each tool_use of one tool, with the time of its first line and the structured answer of the harness.
+function answeredCalls(lines, name) {
+  const times = new Map();
+  const answers = new Map();
+  for (const o of lines) {
+    for (const b of blocksOf(o)) {
+      if (o.type === 'assistant' && b?.type === 'tool_use' && !times.has(b.id)) times.set(b.id, timeOf(o));
+      if (o.type === 'user' && b?.type === 'tool_result' && !answers.has(b.tool_use_id)) answers.set(b.tool_use_id, o.toolUseResult);
+    }
+  }
+  return toolBlocks(lines)
+    .filter((b) => b.name === name)
+    .map((b) => ({ id: b.id, input: b.input, t: times.get(b.id) ?? null, answer: answers.get(b.id) }));
+}
+
+function jsonObject(text) {
+  try {
+    const value = JSON.parse(text);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+// The harness cuts a long <result> and appends this mark, followed by the path of a file with the rest.
+const TRUNCATED = /\r?\n\.\.\. \(truncated \d+ chars, full result in /g;
+
+// Index of the last character of the JSON value starting at start; -1 when the text ends before it does.
+function valueEnd(text, start) {
+  const first = text[start];
+  if (first !== '"' && first !== '{' && first !== '[') {
+    const rest = text.slice(start).search(/[,}]/);
+    return rest <= 0 ? -1 : start + rest - 1;
+  }
+  let depth = 0;
+  let quoted = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '\\') i++;
+      else if (c === '"') {
+        quoted = false;
+        if (depth === 0) return i;
+      }
+    } else if (c === '"') quoted = true;
+    else if (c === '{' || c === '[') depth++;
+    else if ((c === '}' || c === ']') && --depth === 0) return i;
+  }
+  return -1;
+}
+
+// Top-level members of an object cut short, up to the first value that is not whole.
+function wholeMembers(text) {
+  const members = {};
+  const key = /\s*[{,]\s*("(?:[^"\\]|\\.)*")\s*:\s*/y;
+  for (let m = key.exec(text); m; m = key.exec(text)) {
+    const end = valueEnd(text, key.lastIndex);
+    if (end === -1) break;
+    try {
+      members[JSON.parse(m[1])] = JSON.parse(text.slice(key.lastIndex, end + 1));
+    } catch {
+      break;
+    }
+    key.lastIndex = end + 1;
+  }
+  return members;
+}
+
+// What can be trusted of a cut result: its status and, when whole, the operator actions and results.
+// null without the mark or without a whole status. The path after the mark is never read.
+function recoveredResult(text) {
+  const mark = [...text.matchAll(TRUNCATED)].at(-1);
+  if (!mark) return null;
+  const members = wholeMembers(text.slice(0, mark.index));
+  if (typeof members.status !== 'string') return null;
+  const result = { status: members.status };
+  for (const name of ['operatorActions', 'results']) if (Array.isArray(members[name])) result[name] = members[name];
+  return result;
+}
+
+function resultOf(text) {
+  const whole = jsonObject(text);
+  if (whole) return { result: whole };
+  const kept = recoveredResult(text);
+  return kept ? { result: kept, truncated: true } : { result: null };
+}
+
+// First <task-notification> per tool use id. Only user messages that start with the mark count: the same
+// text is repeated in other line types and may be quoted inside prose.
+function notificationsOf(lines) {
+  const byId = new Map();
+  for (const o of lines) {
+    if (o?.type !== 'user') continue;
+    for (const raw of textsOf(o.message?.content)) {
+      const text = raw.trimStart();
+      if (!text.startsWith('<task-notification>')) continue;
+      const open = text.indexOf('<result>');
+      const close = text.lastIndexOf('</result>');
+      // the marks are read outside the result, whose text is free
+      const marks = open === -1 || close < open ? text : text.slice(0, open) + text.slice(close);
+      const id = /<tool-use-id>([^<]*)<\/tool-use-id>/.exec(marks)?.[1].trim();
+      if (!id || byId.has(id)) continue;
+      byId.set(id, {
+        t: timeOf(o),
+        status: /<status>([^<]*)<\/status>/.exec(marks)?.[1].trim() ?? null,
+        ...(open === -1 || close < open ? { result: null } : resultOf(text.slice(open + '<result>'.length, close))),
+      });
+    }
+  }
+  return byId;
+}
+
+// Workflow launches of the main session that got a run id, each with its end notification or null.
+// An end whose result was recovered from a cut text also carries truncated: true.
+export function workflowRunsOf(lines) {
+  const ends = notificationsOf(lines);
+  return answeredCalls(lines, 'Workflow')
+    .filter((c) => typeof c.answer?.runId === 'string')
+    .map((c) => ({ runId: c.answer.runId, workflowName: stringOr(c.answer.workflowName), launchedAt: c.t, end: ends.get(c.id) ?? null }));
+}
+
+// Started and finished agents of a workflow journal; what the agents returned stays in the file.
+export function journalOf(file) {
+  const journal = { started: [], finished: [] };
+  if (!existsSync(file)) return journal;
+  for (const o of readJsonl(file)) {
+    if (typeof o?.agentId !== 'string') continue;
+    if (o.type === 'started') journal.started.push({ agentId: o.agentId, label: stringOr(o.label), phase: stringOr(o.phase) });
+    else if (o.type === 'result') journal.finished.push(o.agentId);
+  }
+  return journal;
+}
+
+// Bash commands the harness cut by timeout, told by the structured answer and never by the output text.
+export function timeoutsOf(lines) {
+  return answeredCalls(lines, 'Bash')
+    .filter((c) => typeof c.answer?.timedOutAfterMs === 'number')
+    .map((c) => ({
+      t: c.t,
+      description: stringOr(c.input?.description),
+      timeoutMs: typeof c.input?.timeout === 'number' ? c.input.timeout : null,
+      afterMs: c.answer.timedOutAfterMs,
+    }));
 }

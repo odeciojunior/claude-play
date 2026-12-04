@@ -8,6 +8,7 @@ What to do with the actions a `roadmap-release` run returns.
 - Authorizing external effects
 - Launch and discovery
 - Resuming a run
+- Diagnosing a stop
 - Without the interface (claude -p)
 - Integrity alerts
 - Releasing parallelism on a generated config
@@ -69,6 +70,33 @@ The result carries `resumeArgs`, the args to pass back. Run the Workflow again w
 - `overrideDonot`, `acceptRisks` and `acceptRedBaseline` are decisions of the person. Add them only when the person asked for them.
 
 A resume skips the spec, plan and final reviews whose values are those of `run.json`, and reuses the recorded gate measurements when the target and the gates are unchanged and no recorded gate is red (a red prep is refused and the gates are measured). A run that measures before the discovery (explicit target and `repo`) reuses them only from the prep file in the git common dir; a record found only in `run.json` leaves its early step measuring every gate again. Here a red gate is any gate whose exit is not 0, including a tests gate with known failures. A run that reaches its final result commits the execution report on the target after the last prep write, so the next run finds another head and measures: the reuse serves mainly the resume of a run that was interrupted before that report. The record does not cover the environment (`install`, `setup`, tool versions, scripts outside the repository): after such a change, delete the prep file before resuming.
+
+## Diagnosing a stop
+
+When a run returns anything but `done`, or dies without a result, summarize it with one command instead of reading transcripts (`<dir>` is the base directory of this skill):
+
+`node "<dir>/scripts/verify-run.mjs" explain [--root <transcripts>] [--cwd <folder>] [--session <sid>] [--run <wf_id>]`
+
+- `--root`: the transcript folder; default `$CLAUDE_CONFIG_DIR/projects`, else `~/.claude/projects`.
+- `--cwd`: the folder the session ran in, which names its project folder; default the current directory.
+- `--session`: default the newest session of that project folder with a Workflow run or a subagent, so a session that only asks is skipped.
+- `--run`: default the latest run launched in the session.
+
+It prints one JSON line:
+
+- `run`: session id (`sid`), run id, workflow name, launch and end times, minutes and number of agents.
+- `phase`: phase and label of the last agent the journal started.
+- `cause`: its `kind` is `result` (the run returned: status, failure classes, operator actions and error), `ended` (an end notification without a readable result: its status), `no-end` (no notification: the run or the session died) or `agent-mode`. With `truncated` true, the harness had cut a long result: only what was whole in the kept part is shown, so empty lists may be incomplete.
+- `open`: agents started and never finished.
+- `longest`: the longest agents, with minutes and requests.
+- `timeouts`: Bash commands cut by timeout, in the main session (`main`) and in the agents.
+- `digest`: signature of the line.
+
+Lists are capped and the line stays under 8000 characters; paths and private names appear as `<redacted>`. A bad argument or nothing found exits 2 with an `error` field.
+
+For a stop in Agent mode, run the same `explain` without `--run`: it summarizes the subagents of the session.
+
+The session that watched the run does not read transcripts, journals or files under `subagents/`. Resume from a clean session, with the committed report and the `explain` output as its source.
 
 ## Without the interface (claude -p)
 

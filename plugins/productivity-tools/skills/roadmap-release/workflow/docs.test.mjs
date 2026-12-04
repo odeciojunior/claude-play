@@ -222,3 +222,42 @@ test('E74: SKILL.md says how to run from the development tree', () => {
   assert.match(line, /claude --plugin-dir <repo>\/plugins\/productivity-tools/);
   assert.match(line, /instead of the cached one/);
 });
+
+test('E113 AC2: step 6 of SKILL.md diagnoses a stop with explain and reads no transcript in the session', () => {
+  const step = skillMd.slice(skillMd.indexOf('\n6. **Report.**'));
+  const line = step.split('\n').find((l) => l.includes('verify-run.mjs" explain'));
+  assert.ok(line, 'step 6 has the diagnosis item');
+  assert.ok(line.includes('`node "<dir>/scripts/verify-run.mjs" explain`'));
+  assert.match(line, /not `done`, or the run died without a result/);
+  assert.match(line, /This session reads no transcript, journal or file under `subagents\/`/);
+  assert.match(line, /from a clean session/);
+  assert.ok(line.includes('`reportPath`'));
+});
+
+test('E113 AC2: operator.md has the Diagnosing a stop section after Resuming a run, listed in Contents', () => {
+  const contents = section(operatorMd, '## Contents');
+  assert.match(contents, /- Resuming a run\n- Diagnosing a stop\n- Without the interface/);
+  assert.match(operatorMd, /\n## Resuming a run\n(?:(?!\n## )[\s\S])*\n## Diagnosing a stop\n/);
+  const s = section(operatorMd, '## Diagnosing a stop');
+  assert.ok(s.includes('node "<dir>/scripts/verify-run.mjs" explain'));
+  for (const flag of ['--root', '--cwd', '--session', '--run']) assert.ok(s.includes(flag), flag);
+  for (const field of ['run', 'phase', 'cause', 'open', 'longest', 'timeouts', 'digest']) assert.ok(s.includes(`\`${field}\``), field);
+  for (const kind of ['result', 'ended', 'no-end', 'agent-mode']) assert.ok(s.includes(`\`${kind}\``), kind);
+  assert.match(s, /exits? 2/);
+  assert.match(s, /clean session/);
+  assert.match(s, /Agent mode[^\n]*without `--run`/);
+});
+
+test('E113 F1: operator.md names the explain folders apart from the skill folder and cites sid and truncated', () => {
+  const s = section(operatorMd, '## Diagnosing a stop');
+  assert.ok(s.includes('explain [--root <transcripts>] [--cwd <folder>] [--session <sid>] [--run <wf_id>]'));
+  assert.ok(s.includes('`sid`'));
+  assert.ok(s.includes('`truncated`'));
+});
+
+test('E113 F1: config.md lists explain among the uses of the verify-run rule', () => {
+  const configMd = read(path.join(SKILL, 'references', 'config.md'));
+  const line = configMd.split('\n').find((l) => l.includes('Bash(node *verify-run.mjs" *)'));
+  assert.ok(line, 'config.md cites the rule');
+  assert.match(line, /explain/);
+});
