@@ -8,6 +8,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canon, fnv1a } from '../../../lib/plan-digest.mjs';
+import { stateDigest } from '../scripts/progress.mjs';
 import { registeredWorkflows } from '../../../../marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -929,6 +930,133 @@ test('E72: wrong usage exits 2 without a JSON line', () => withSandbox((sb) => {
   assert.equal(r.exit, 2);
   assert.equal(r.out, null);
   assert.match(r.stderr, /usage/i);
+}));
+
+// ---- E127: commit-step with a body and the batch mode (several steps and their commit events in one process)
+const runCommitStep = (args) => {
+  const r = spawnSync(process.execPath, [COMMIT_STEP, ...args], { encoding: 'utf8' });
+  return { exit: r.status, out: r.stdout.trim() === '' ? null : JSON.parse(r.stdout), stderr: r.stderr, stdout: r.stdout };
+};
+const AT = '2026-12-04T10:00:00.000Z';
+const BODY = 'linha um com acentuação\n\nCo-Authored-By: X <x@example.com>';
+const batchStep = (n, files, id = 'FX') => ({ n, subject: `${id} T${n}: passo ${n}`, grep: `^${id} T${n}:`, files });
+const batchPayload = (load, digest) => encodeURIComponent(JSON.stringify({ ...load, digest: digest ?? fnv1a(JSON.stringify(canon(load))) }));
+const batchArgs = (sb, payload, nonce = 'N1') => ['--root', sb.dir, '--batch', payload, '--progress', PROGRESS, '--state', sb.stateFile, '--nonce', nonce];
+const batchLoad = (sb, over) => ({ expect: stateDigest(readState(sb)), events: [], at: AT, body: '', ...over });
+const runBatch = (sb, load, nonce) => runCommitStep(batchArgs(sb, batchPayload(load), nonce));
+// Takes T1 of the two-waves fixture to pass.
+const PASS_T1 = [{ type: 'approve-map' }, { type: 'launch', steps: [1, 2] }, { type: 'report', step: 1, value: 'pass' }];
+const PASS_T1_T2 = [...PASS_T1, { type: 'report', step: 2, value: 'pass' }, { type: 'review-result', step: 2, value: 'pass' }];
+const commitEvents = (st) => st.history.filter((h) => h.event === 'commit').map((h) => h.step);
+
+test('E127 AC1: --body of the single step mode reaches the commit, and without it the body stays empty', () => withSandbox((sb) => {
+  put(sb, 'src/a.mjs', 'a\n');
+  const r = runCommitStep(['--root', sb.dir, '--subject', 'FX T1: passo', '--grep', '^FX T1:', '--body', BODY, '--', 'src/a.mjs']);
+  assert.equal(r.exit, 0, r.stderr);
+  assert.deepEqual(r.out, { ok: true, sha: headSha(sb), subject: 'FX T1: passo', committed: true });
+  assert.equal(sh(sb.dir, 'git', ['log', '-1', '--format=%b']), BODY);
+  put(sb, 'src/b.mjs', 'b\n');
+  const bare = runCommitStep(['--root', sb.dir, '--subject', 'FX T2: passo', '--grep', '^FX T2:', '--body', '', '--', 'src/b.mjs']);
+  assert.equal(bare.exit, 0, bare.stderr);
+  assert.equal(sh(sb.dir, 'git', ['log', '-1', '--format=%B']), 'FX T2: passo');
+}));
+
+test('E127 C2: a batch with a stale expect commits but writes no state, and the next batch finds the same commits', () => withSandbox((sb) => {
+  put(sb, 'src/a.mjs', 'a\n');
+  put(sb, 'src/b.mjs', 'b\n');
+  const bytes = readFileSync(sb.stateFile);
+  const before = countCommits(sb);
+  const steps = [batchStep(2, ['src/b.mjs']), batchStep(1, ['src/a.mjs'])];
+  const stale = runBatch(sb, batchLoad(sb, { expect: 'outro', events: PASS_T1_T2, body: BODY, steps }));
+  assert.equal(stale.exit, 1, stale.stderr);
+  assert.equal(stale.stdout.trim().split('\n').length, 1);
+  assert.equal(stale.out.ok, false);
+  assert.equal(stale.out.failed, null);
+  assert.equal(stale.out.apply.code, 'concurrent-change');
+  assert.ok(readFileSync(sb.stateFile).equals(bytes));
+  assert.equal(countCommits(sb), before + 2);
+  // In ascending order of n, whatever the order in the load; the subject is cut to the prefix of the step.
+  assert.deepEqual(stale.out.commits, [
+    { n: 1, sha: sh(sb.dir, 'git', ['rev-parse', 'HEAD~1']), subject: 'FX T1:', committed: true },
+    { n: 2, sha: headSha(sb), subject: 'FX T2:', committed: true },
+  ]);
+  assert.equal(sh(sb.dir, 'git', ['log', '-1', '--format=%b']), BODY);
+
+  const again = runBatch(sb, batchLoad(sb, { events: PASS_T1_T2, body: BODY, steps }), 'N2');
+  assert.equal(again.exit, 0, again.stderr + again.stdout);
+  assert.equal(again.out.ok, true);
+  assert.deepEqual(again.out.commits, stale.out.commits.map((c) => ({ ...c, committed: false })));
+  assert.equal(countCommits(sb), before + 2);
+  // The apply object is the signed line of progress.mjs, literal.
+  const { digest, ...rest } = again.out.apply;
+  assert.equal(digest, fnv1a(JSON.stringify(canon(rest))));
+  assert.deepEqual([rest.tool, rest.command, rest.nonce, rest.ok], ['progress', 'apply', 'N2', true]);
+  const st = readState(sb);
+  assert.equal(rest.stateDigest, stateDigest(st));
+  assert.deepEqual(st.steps.slice(0, 2).map((s) => s.sha), again.out.commits.map((c) => c.sha));
+  assert.deepEqual(commitEvents(st), [1, 2]);
+  assert.deepEqual(st.history.filter((h) => h.event === 'commit').map((h) => h.at), [AT, AT]);
+}));
+
+test('E127 C1: a failure at the second of three steps keeps the first with its event and never runs the third', () => withSandbox((sb) => {
+  for (const f of ['src/a.mjs', 'src/b.mjs', 'src/c.mjs']) put(sb, f, 'x\n');
+  const before = countCommits(sb);
+  const steps = [batchStep(1, ['src/a.mjs']), batchStep(2, ['src/b.mjs', 'src/nope.mjs']), batchStep(3, ['src/c.mjs'])];
+  const r = runBatch(sb, batchLoad(sb, { events: PASS_T1, steps }));
+  assert.equal(r.exit, 1, r.stderr);
+  assert.equal(r.out.ok, false);
+  assert.deepEqual(r.out.commits.map((c) => c.n), [1]);
+  assert.equal(r.out.failed.n, 2);
+  assert.equal(r.out.failed.stage, 'add');
+  assert.match(r.out.failed.error, /nope\.mjs/);
+  assert.equal(r.out.apply.ok, true);
+  assert.equal(countCommits(sb), before + 1);
+  const st = readState(sb);
+  assert.equal(st.steps[0].sha, headSha(sb));
+  assert.ok(!st.steps[1].sha);
+  assert.deepEqual(commitEvents(st), [1]);
+  assert.match(sh(sb.dir, 'git', ['status', '--porcelain', '--untracked-files=all', '--', 'src/c.mjs']), /^\?\? src\/c\.mjs$/);
+
+  // Nothing to apply: no event received and no step committed.
+  const bytes = readFileSync(sb.stateFile);
+  const none = runBatch(sb, batchLoad(sb, { steps: [batchStep(2, ['src/b.mjs', 'src/nope.mjs'])] }), 'N2');
+  assert.equal(none.exit, 1, none.stderr);
+  assert.deepEqual([none.out.ok, none.out.commits, none.out.failed.n, none.out.apply], [false, [], 2, null]);
+  assert.ok(readFileSync(sb.stateFile).equals(bytes));
+}));
+
+test('E127 R2: a batch line above the copy limit leaves without the apply object', () => withSandbox((sb) => {
+  const id = 'P'.repeat(1200);
+  const files = ['src/a.mjs', 'src/b.mjs', 'src/c.mjs'];
+  for (const f of files) put(sb, f, 'x\n');
+  const events = [...PASS_T1_T2, { type: 'wave-gate', value: 'pass' }, { type: 'advance' }, { type: 'launch', steps: [3] }, { type: 'report', step: 3, value: 'pass' }];
+  const r = runBatch(sb, batchLoad(sb, { events, steps: files.map((f, i) => batchStep(i + 1, [f], id)) }));
+  assert.equal(r.exit, 0, r.stderr + r.stdout);
+  assert.deepEqual([r.out.ok, r.out.apply, r.out.commits.length], [true, null, 3]);
+  assert.deepEqual(commitEvents(readState(sb)), [1, 2, 3]);
+}));
+
+// Green before the batch mode too (the old script refused --batch as unknown usage): it guards the refusal.
+test('E127: a batch load with a wrong digest or a bad shape is wrong usage and commits nothing',() => withSandbox((sb) => {
+  put(sb, 'src/a.mjs', 'a\n');
+  const before = countCommits(sb);
+  const step = batchStep(1, ['src/a.mjs']);
+  const good = batchLoad(sb, { steps: [step] });
+  const bad = [
+    batchPayload(good, 'deadbeef'),
+    '%E0%A4%A',
+    encodeURIComponent('not json'),
+    batchPayload({ ...good, steps: [] }),
+    batchPayload({ ...good, steps: [{ ...step, subject: 'passo sem prefixo' }] }),
+    batchPayload({ ...good, steps: [step, { ...batchStep(2, []) }] }),
+  ];
+  for (const payload of bad) {
+    const r = runCommitStep(batchArgs(sb, payload));
+    assert.equal(r.exit, 2, payload);
+    assert.equal(r.out, null, payload);
+    assert.match(r.stderr, /usage/i);
+  }
+  assert.equal(countCommits(sb), before);
 }));
 
 test('E96 C7: a listed name with glob characters commits only that file', () => withSandbox((sb) => {
