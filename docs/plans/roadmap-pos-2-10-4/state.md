@@ -49,7 +49,6 @@ Estratégia v1.3 -- 2026-12-04
 - (executor) Decidir o teto do coordinator.js antes de card da 2.13.0 que o cresça (DEC-010)
 - (executor) DEC do delegado confirma, na integração do N13a, que o gatilho de lote não se aplica (DEC-017)
 - (executor) Pendências do pós-2.8.0 sem card continuam em docs/plans/roadmap-pos-2-8-0/state.md
-- (dono) O relatório de métricas de 2026-11-30 fica fora do git; no WSL está excluído em .git/info/exclude
 - (executor) Não rodar G8 no Windows com testes do WSL em paralelo: rede espelhada divide a porta 48731 do sandbox
 - (executor) Teste instável: tools/gate/linux-run.test.mjs, /999/ casa com tempo de execução; corrigir em card próprio
 - (executor) Restos de texto para card futuro: comentário '--page stays for the agy bridge' em flow.test.mjs e fallback ask_question em spec-writer e plan-writer
@@ -62,6 +61,7 @@ Estratégia v1.3 -- 2026-12-04
 - (executor) E112 residuos: a lista de autorizacoes nao diz se a tarefa ja tem commits; resposta so por titulo repetido entre entregaveis nao tem regra
 - (executor) E111: duas corridas raras no capture.mjs (trabalhador lento regrava job.json sem o estado do reapJob; prune entre o spawn e o registro do comando deixa orfao)
 - (executor) E110: medir na primeira execucao real da 2.11.0 se o redirecionamento de stdin ainda casa com as regras de permissao em acceptEdits
+- (dono) Historico publico: 51b2047 (origin/main) e docs antigos citam projeto privado e caminhos locais; reescrever ou limpar so com o dono. Relatorio de 2026-11-30 segue fora do git
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
