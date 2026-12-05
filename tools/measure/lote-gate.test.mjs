@@ -793,11 +793,20 @@ test('E128: the authorization cites the candidate SHA and US$ 18; US$ 12 and US$
   assert.deepEqual(other, { ok: false, why: 'DEC-100: a decisão não cita o SHA do candidato' });
 });
 
-test('E128: the real DEC-056 row authorizes the candidate commit and the DEC-053 row (origin user) does not', () => {
-  const text = readFileSync(join(here, '..', '..', 'docs', 'plans', 'roadmap-pos-2-10-4', 'decisions.md'), 'utf8');
-  const ask = (id) => checkAuthorization({ decisionsText: text, id, commit: 'cff3d7160b5f65f2abe9b14123789d5ecd48e270', entregavel: 'E128' });
-  assert.deepEqual(ask('DEC-056'), { ok: true, why: 'ok' });
-  assert.deepEqual(ask('DEC-053'), { ok: false, why: 'DEC-053: origem diferente de dono ou dono (delegado, opus)' });
+// Verbatim copies of two rows of the roadmap decisions table.
+const ROW_DEC_053 = '| DEC-053 | 2026-12-04 | E128 | Gasto do lote da 2.13.0 aprovado pelo dono em pessoa: "Até US$ 18 (Recomendado)", três execuções válidas, uma por vez, no máximo US$ 6 cada | Até US$ 12; sem lote agora | - | O total chegar ao teto sem três válidas, ou uma execução passar de US$ 6 | user | vigente |';
+const ROW_DEC_056 = '| DEC-056 | 2026-12-04 | E128 | Gasto do lote da 2.13.0 (complemento da DEC-053, sem mudar valor): o gasto aprovado pelo dono em pessoa vale para o commit cff3d7160b5f65f2abe9b14123789d5ecd48e270, candidata 2.13.0 ainda sem tag, medida com --plugin-dir de uma cópia destacada desse commit; teto US$ 18 no total, no máximo US$ 6 por execução, três válidas uma por vez, duas inválidas fecham o lote; reserva de US$ 7 antes de cada execução, como na DEC-042 (--max-budget-usd 3.00 nas duas sessões mais US$ 0,50 de folga por sessão), então uma execução só começa com até US$ 11 gastos; execução inválida ou negada conta pelo maior entre o custo das transcrições e o costUsd da tentativa; só depois da trava com o E128 revisada e do roteiro sem custo verde na candidata | Reserva de US$ 5,50 do E104 | DEC-053 | O total chegar ao teto sem três válidas, uma execução passar de US$ 6 ou a candidata mudar | dono (delegado, opus) | vigente |';
+
+test('E128: the DEC-056 row (verbatim copy) authorizes only the candidate commit under E128; DEC-053 (origin user) does not', () => {
+  const candidate = 'cff3d7160b5f65f2abe9b14123789d5ecd48e270';
+  const text = decisionsText(ROW_DEC_053, ROW_DEC_056);
+  const ask = ({ id = 'DEC-056', commit = candidate, entregavel = 'E128' } = {}) => checkAuthorization({ decisionsText: text, id, commit, entregavel });
+  assert.deepEqual(ask(), { ok: true, why: 'ok' });
+  assert.deepEqual(ask({ id: 'DEC-053' }), { ok: false, why: 'DEC-053: origem diferente de dono ou dono (delegado, opus)' });
+  assert.deepEqual(ask({ commit: 'cff3d716' + '0'.repeat(32) }), { ok: false, why: 'DEC-056: a decisão não cita o SHA do candidato' });
+  for (const e of ['E53', 'E104', 'E121']) {
+    assert.deepEqual(ask({ entregavel: e }), { ok: false, why: `DEC-056: entregável diferente de ${e}` });
+  }
 });
 
 test('E128: three valid runs close the batch', (t) => {
