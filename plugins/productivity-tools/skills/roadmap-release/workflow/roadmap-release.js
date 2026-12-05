@@ -1930,7 +1930,7 @@ if (MODE === 'run' && !foreignHold) {
   }
 }
 const baseTxt = () => GATES.map(d => `${d.name}: ${resultTxt(BASE[d.name])}`).join(' | ')
-const prepNow = () => ({ targetHead: lastGood, gatesKey: GATES_KEY, baseline: { ...pre.baseline, headSha: lastGood, gates: Object.values(BASE) } })
+const prepNow = () => ({ targetHead: lastGood, gatesKey: GATES_KEY, roadmapDir: RM, baseline: { ...pre.baseline, headSha: lastGood, gates: Object.values(BASE) } })
 const prepRun = () => `node "${RR}" prep "${REPO}" ${qJson(prepNow())}`
 const COMMON_SLIM = () => `${COMMON_SLIM_BASE}
 ENVIRONMENT MEASURED IN THE PREFLIGHT: ${pre.envFacts || '(not reported)'}
@@ -2384,15 +2384,15 @@ Review (read-only) the commits that sit on ${TARGET} after the merge ${mergeSha}
 
   // ---------- Setup
   // The key copied by the setup or the sync is checked; one that does not match is read again, up to twice, by the read alone.
-  const readKey = async (copy, name, phase) => {
+  const readKey = async (copy, name, phase, tip) => {
     let r = signedKey(copy)
     for (let t = 1; t <= 2 && !r.key; t++) {
-      const m = t < 2 ? 'haiku' : 'sonnet', o = await agent(runPrompt(`node "${RR}" key "${wt}" ${AP.dir}`), { agentType: 'productivity-tools:script-runner', label: `${E}:${name}-key-r${t}`, phase, schema: S_RUN, model: m, effort: effortFor(m) })
+      const m = t < 2 ? 'haiku' : 'sonnet', o = await agent(runPrompt(`node "${RR}" key "${wt}" ${AP.dir}${tip ? ` ${tip}` : ''}`), { agentType: 'productivity-tools:script-runner', label: `${E}:${name}-key-r${t}`, phase, schema: S_RUN, model: m, effort: effortFor(m) })
       r = signedKey(o?.exit === 0 ? o.stdout : '')
     }
     return r
   }
-  const recAt = (stages, tip, at) => recordCmd(RR, wt, AP.dir, E, stages, tip, { trailer: TRAILER, ...(at && { at }), ...(MODE !== 'plan-only' && pre.baseline ? { prep: prepNow() } : {}) }, n => { if (!out.concerns.some(c => c.startsWith('run record: prep left out'))) out.concerns.push(`run record: prep left out of run.json, the approve command had ${n} characters, above CMD_CAP; the next run measures the baseline again`) })
+  const recAt = (stages, tip, at) => recordCmd(RR, wt, AP.dir, E, stages, tip, { trailer: TRAILER, roadmapDir: RM, ...(at && { at }), ...(MODE !== 'plan-only' && pre.baseline ? { prep: prepNow() } : {}) }, n => { if (!out.concerns.some(c => c.startsWith('run record: prep left out'))) out.concerns.push(`run record: prep left out of run.json, the approve command had ${n} characters, above CMD_CAP; the next run measures the baseline again`) })
   const setup = await setupLock(() => agent(`${C()}
 
 SETUP of deliverable ${E} (mechanical; do not change tracked files).
@@ -2709,7 +2709,7 @@ ${fmt(iss)}`, { label: `${E}:t${t.n}:${kind}-fix${k}`, phase: 'Implementation', 
   const syncBranch = (label, ref, from) => agent(`${Cs()}
 
 Bring the target state into the branch: headBefore = git -C "${wt}" rev-parse HEAD; git -C "${wt}" merge --no-ff ${ref} -m "${E}: sync with ${TARGET}". Conflicts: keep both parts.${conflictTxt} Do not use any shared resource. Nothing to merge: ok=true without a commit.
-Return ok (false if a conflict stayed unresolved; then git merge --abort), head, conflictsResolved, details, targetTip = git -C "${wt}" rev-parse ${ref}, deltaFiles = git -C "${wt}" diff --name-only ${from}..${ref} (empty when nothing came in), record = the raw stdout of node "${RR}" key "${wt}" ${AP.dir} run after the merge (empty when it fails).`,
+Return ok (false if a conflict stayed unresolved; then git merge --abort), head, conflictsResolved, details, targetTip = git -C "${wt}" rev-parse ${ref}, deltaFiles = git -C "${wt}" diff --name-only ${from}..${ref} (empty when nothing came in), record = the raw stdout of node "${RR}" key "${wt}" ${AP.dir} ${ref} run after the merge (empty when it fails).`,
     { agentType: STEP, label, phase: 'Final review', schema: S_SYNC, model: 'sonnet', effort: 'medium' })
   // Sync with the last validated tip.
   let syncAt = lastGood
@@ -2721,7 +2721,7 @@ Return ok (false if a conflict stayed unresolved; then git merge --abort), head,
     if (!rc.ok) return fail(rc.kind, rc.why)
   }
 
-  const skipFin = skipRev('final', true, (await readKey(sync.record, 'sync', 'Final review')).key, sync.targetTip), TI = TEST_INTEGRITY && !skipFin, IP = `"${WT}/_tmp/${E}-integrity.cjs"`
+  const skipFin = skipRev('final', true, (await readKey(sync.record, 'sync', 'Final review', syncAt)).key, sync.targetTip), TI = TEST_INTEGRITY && !skipFin, IP = `"${WT}/_tmp/${E}-integrity.cjs"`
   const integ = TI ? await agent(`Program: ${IP}\nCommand: cd "${wt}" && node ${IP} "${TARGET}"\n${TEST_INTEGRITY}\n`,
     { agentType: 'productivity-tools:test-integrity', label: `${E}:test-integrity`, phase: 'Final review', schema: S_INTEG, model: 'haiku', effort: 'low' }) : null
   if (TI && (!integ || integ.removedAsserts < 0)) out.concerns.push('test integrity not measured')

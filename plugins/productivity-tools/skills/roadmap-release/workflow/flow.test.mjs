@@ -6300,7 +6300,9 @@ test('E122 T5 AC2: a corrupted key copy at the sync is read again and the approv
   for (const l of x.labels) assert.ok(!/^E1:final-/.test(l), l);
   const r1 = x.calls.find((c) => c.label === 'E1:sync-key-r1');
   assert.deepEqual([r1.opts.agentType, r1.opts.model, r1.opts.effort, r1.opts.phase], ['productivity-tools:script-runner', 'haiku', 'low', 'Final review']);
-  assert.ok(r1.prompt.includes(`\n${KEY_CMD}\n`), r1.prompt);
+  // E131: the reread of the sync asks the key with the tip the sync merged, on the same line.
+  const ref = /merge --no-ff (\S+) -m/.exec(x.calls.find((c) => c.label === 'E1:sync').prompt)[1];
+  assert.ok(r1.prompt.includes(`\n${KEY_CMD} ${ref}\n`), r1.prompt);
 });
 
 test('E122 T5: a sync key that never matches runs the final review, even when the key of the setup approved it', async () => {
@@ -6376,11 +6378,11 @@ test('E122 T6: a skipped review leaves no line; a stage that is not skipped name
 });
 
 // E86: the status record and the head reread after it, with that head as a full sha, so the prep built from it is asserted in 40 hex.
-const fullHeadReread = () => {
+const fullHeadReread = (head = FULL('abc1234')) => {
   const mine = makeRecordMock(() => [card('E1')]);
   return (l, p) => {
     if (!/^E1:status-/.test(l)) return undefined;
-    return /-read/.test(l) ? { ...mine.read('E1'), head: FULL('abc1234') } : { exit: 0, stdout: groupStdout(p, mine.run(p, 'E1').runs) };
+    return /-read/.test(l) ? { ...mine.read('E1'), head } : { exit: 0, stdout: groupStdout(p, mine.run(p, 'E1').runs) };
   };
 };
 
@@ -7577,6 +7579,150 @@ test('E129 C1: plan-only and an unauthorized foreign checkout write no prep and 
     assert.deepEqual(x.calls.filter((c) => c.prompt.includes(PREP_CALL)).map((c) => c.label), [], name);
     assert.ok(!x.labels.includes('E1:progress'), `${name}: ${x.labels.join(' ')}`);
   }
+});
+
+// E131: the resume reuses the green measure and the approved final review when the target only gained the commits of the run.
+const SYNC_KEY = /run-record\.mjs" key "\/wt\/E1" docs\/plans\/x-E1\/(?: (\S+))? run after the merge/;
+const mergedRef = (prompt) => /merge --no-ff (\S+) -m/.exec(prompt)[1];
+const finalLabels = (labels) => labels.filter((l) => /^E1:final-|^E1:test-integrity/.test(l));
+const rereadLabels = (labels) => labels.filter((l) => l.startsWith('preflight:reread-g') || l === 'preflight-recheck');
+const skippedFinal = (x) => x.r.results[0].concerns.some((c) => /final review skipped/.test(c));
+
+test('E131 AC1: the resume asks the key of the sync with the tip it merged, and a carried approval skips the final review and the measure', async () => {
+  const [T0, T1, T2] = [FULL('aaa0000'), FULL('abc1234'), FULL('def5678')];
+  const stored = { ...RUN_REC, final: { spec: SB, plan: B1, tree: 't0', target: T0, version: REC_VER } };
+  const carried = { ...RUN_REC, final: { ...stored.final, tree: 't1', target: T2, carriedFrom: { tree: 't0', target: T0 } } };
+  const prep = { targetHead: T1, gatesKey: gatesKeyOf(), baseline: gm('abc1234'), carriedFrom: T0 };
+  const x = await earlyRun({ early: { skipped: true }, also: both(recordedSetup(stored), recordedPre(JSON.stringify(prep)), fullHeadReread(T2), withSync(carried, T2)) });
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  const sync = callOf(x.calls, 'E1:sync').prompt;
+  assert.equal(mergedRef(sync), T2);
+  assert.equal(SYNC_KEY.exec(sync)?.[1], T2, sync);
+  assert.ok(callOf(x.calls, 'E1:setup').prompt.includes(`${KEY_CMD} (empty when it fails)`), callOf(x.calls, 'E1:setup').prompt);
+  assert.deepEqual(finalLabels(x.labels), []);
+  assert.deepEqual(rereadLabels(x.labels), []);
+  assert.ok(skippedFinal(x), JSON.stringify(x.r.results[0].concerns));
+});
+
+// The stop of the real chain: final review approved, then gates red and the fix blocked, so the failure log records the approval.
+const stopAfterApproval = () => earlyRun({ also: both(reviewedAt(REVIEWED), lintRedNoFix, fullHeadReread(), withSync(null, FULL('abc1234'))) });
+const sentJson = (o) => encodeURIComponent(JSON.stringify(o)).replace(/'/g, '%27');
+const finalPayloadOf = (stop) => JSON.parse(decodeURIComponent(finalApproveOf(logPrompt(stop, 'E1:review-log-failed'))[2]));
+
+// Runs the real run-record script on a temporary repository with the payloads the stop wrote (only the fake SHAs are
+// swapped), commits on the target what the stop commits there plus the extra change of a variant, then the status commit of
+// the resume, and runs the resume of the workflow fed by what the script printed.
+const realResume = async (stop, extra = () => {}) => {
+  const repo = mkdtempSync(join(tmpdir(), 'e131-resume-'));
+  try {
+    const [dir, roadmap, target, br] = ['docs/plans/x-E1/', 'docs/plans/roadmap-x/', 'integracao/x', 'feat/E1'];
+    const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
+    const rr = (...a) => execFileSync(process.execPath, [RR_REAL, ...a], { encoding: 'utf8' }).trim();
+    const commit = (subject, files) => {
+      for (const [rel, body] of Object.entries(files)) {
+        mkdirSync(dirname(join(repo, rel)), { recursive: true });
+        writeFileSync(join(repo, rel), body);
+        git('add', '--', rel);
+      }
+      git('commit', '-q', '-m', subject);
+      return git('rev-parse', 'HEAD');
+    };
+    const onTarget = (change) => {
+      git('checkout', '-q', target);
+      change();
+      const tip = git('rev-parse', 'HEAD');
+      git('checkout', '-q', br);
+      return tip;
+    };
+    const status = (word) => commit(`docs(roadmap): E1 em ${word}`, { [`${roadmap}state.md`]: `${word}\n`, [`${roadmap}log.md`]: `${word}\n` });
+    git('init', '-q');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'user.name', 'T');
+    git('config', 'commit.gpgsign', 'false');
+    const T0 = commit('base', { [`${roadmap}roadmap.config.json`]: '{"files":{"state":"state.md","log":"log.md"}}\n', [`${roadmap}state.md`]: 'state\n', [`${roadmap}log.md`]: 'log\n' });
+    git('branch', target);
+    git('checkout', '-q', '-b', br);
+
+    const progress = logPrompt(stop, 'E1:progress');
+    const onT0 = (p) => ({ ...p, targetHead: T0, baseline: { ...p.baseline, headSha: T0 } });
+    const marked = payloadOf(progress);
+    const prepped = prepOf(progress);
+    commit('E1: spec and plan', { [`${dir}spec.md`]: 'spec\n', [`${dir}plan.md`]: 'plan\n' });
+    rr('approve', repo, dir, 'E1', 'spec,plan', '-', sentJson({ ...marked, prep: onT0(marked.prep) }));
+    rr('prep', repo, sentJson(onT0(prepped)));
+    const at = commit('E1 T1: code', { 'src/a.js': 'a\n' });
+    const approved = finalPayloadOf(stop);
+    rr('approve', repo, dir, 'E1', 'final', T0, sentJson({ ...approved, at, prep: onT0(approved.prep) }));
+    commit('E1: review log', { [`${dir}reviews.md`]: 'review\n' });
+
+    const T1 = onTarget(() => {
+      status('bloqueada');
+      commit('docs: relatorio do E1', { 'docs/reports/2026-11-09-E1-run.md': 'run\n' });
+      extra(commit);
+    });
+    const baseline = spawnSync(process.execPath, [RR_REAL, 'baseline', repo, target, prepped.gatesKey], { encoding: 'utf8' });
+    const T2 = onTarget(() => status('executando'));
+    const setupKey = rr('key', repo, dir);
+    const { spec, plan } = JSON.parse(setupKey);
+
+    const query = `run-record.mjs" baseline "/r" ${PURE_X.shq(target)} ${prepped.gatesKey} prints JSON`;
+    const seen = { answers: [] };
+    // preflight-early skips only because the real baseline found a record
+    const early = (q) => {
+      assert.ok(q.includes(query), q);
+      seen.answers.push(baseline.status === 0 ? { skipped: true } : earlyOf(gm(T1)));
+      return seen.answers.at(-1);
+    };
+    const pre = (l, p) => (l === 'preflight-recheck' ? recheckAnswer(p, { tip: T1 }) : l === 'preflight' ? { ...recordedPre(baseline.stdout)(l), targetHead: T1 } : undefined);
+    const setup = (l) => (l === 'E1:setup' ? { ...recordedSetup(null)(l), record: setupKey } : undefined);
+    const sync = (l, p) => {
+      if (l !== 'E1:sync') return undefined;
+      const ref = mergedRef(p);
+      const tip = SYNC_KEY.exec(p)?.[1];
+      git('merge', '-q', '--no-ff', ref, '-m', `E1: sync with ${target}`);
+      const record = rr('key', repo, dir, ...(tip ? [tip] : []));
+      seen.sync = { ref, tip, key: JSON.parse(record) };
+      return { ok: true, head: 'a2', conflictsResolved: 0, targetTip: git('rev-parse', ref), deltaFiles: [], record };
+    };
+    const x = await earlyRun({ early, also: both(pre, setup, specBlobIs(spec), planBlobIs(plan), fullHeadReread(T2), sync) });
+    return { x, seen, baseline, T0, T1, T2 };
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+};
+
+test('E131 AC1: a stop that reaches the report, then a resume over the real script, reuses the measure and the final review', async () => {
+  const stop = await stopAfterApproval();
+  assert.equal(stop.r.results[0].merged, false);
+  assert.ok(stop.labels.includes('report'), stop.labels.join(' '));
+  const approved = finalPayloadOf(stop);
+  assert.deepEqual([approved.at, approved.roadmapDir, approved.prep?.roadmapDir], [REVIEWED, 'docs/plans/roadmap-x/', 'docs/plans/roadmap-x/']);
+  assert.equal(prepOf(logPrompt(stop, 'E1:progress')).roadmapDir, 'docs/plans/roadmap-x/');
+
+  const { x, seen, baseline, T0, T1, T2 } = await realResume(stop);
+  assert.equal(baseline.status, 0, baseline.stderr);
+  const printed = JSON.parse(baseline.stdout);
+  assert.deepEqual([printed.targetHead, printed.carriedFrom], [T1, T0]);
+  assert.deepEqual(seen.answers, [{ skipped: true }]);
+  assert.deepEqual([seen.sync?.ref, seen.sync?.tip], [T2, T2]);
+  const { final } = seen.sync.key.recorded;
+  assert.deepEqual([final.target, final.carriedFrom?.target], [T2, T0]);
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  assert.deepEqual(finalLabels(x.labels), []);
+  assert.deepEqual(rereadLabels(x.labels), []);
+  assert.deepEqual(preflightActions(x.r), []);
+  assert.ok(skippedFinal(x), JSON.stringify(x.r.results[0].concerns));
+});
+
+test('E131 AC2: one more code commit on the target and the resume over the real script measures and reviews again', async () => {
+  const { x, seen, baseline, T1, T2 } = await realResume(await stopAfterApproval(), (commit) => commit('feat: another change', { 'src/b.js': 'b\n' }));
+  assert.equal(baseline.status, 1, baseline.stdout);
+  assert.equal(baseline.stdout, '');
+  assert.deepEqual(seen.answers, [earlyOf(gm(T1))]);
+  assert.ok(x.labels.includes('preflight-recheck'), x.labels.join(' '));
+  assert.deepEqual([seen.sync?.ref, seen.sync?.tip], [T2, T2]);
+  assert.ok(!('carriedFrom' in seen.sync.key.recorded.final), JSON.stringify(seen.sync.key.recorded.final));
+  assert.ok(x.labels.includes('E1:final-1-r1'), x.labels.join(' '));
+  assert.ok(!skippedFinal(x), JSON.stringify(x.r.results[0].concerns));
+  assert.deepEqual(preflightActions(x.r), []);
 });
 
 test('E49 AC1: with a valid early measure the preflight measures nothing and its record and baseline are ignored', async () => {
