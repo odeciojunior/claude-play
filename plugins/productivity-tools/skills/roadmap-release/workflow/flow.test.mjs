@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadReleasePure } from './load-pure.mjs';
-import { commitTrailerOf } from '../scripts/preflight.mjs';
+import { commitTrailerOf, compactCard } from '../scripts/preflight.mjs';
 import { canon, fnv1a, sliceEnvelopes, MAX_COPY_BYTES, utf8Length, commandDigest } from '../../../lib/plan-digest.mjs';
 import { truthDivergences, buildRead } from '../scripts/verify-run.mjs';
 import { gitBash } from '../../../scripts/git-bash.mjs';
@@ -6077,16 +6077,19 @@ const realKey = (pay, between = () => {}) => {
 };
 // The resume of the first stop. The setup answers with what the real key printed, moving only staleStop.tip to the
 // target head of the mock; edit changes the object before it is signed and copy what the agents return of it.
-const staleResume = async ({ first, between, edit = (o) => o, copy = (s) => s, args = STALE_AUTH, seed = SEED, others = [] } = {}) => {
+// extra gets the last discovery prompt and returns more cards, none of them deliverables.
+const staleResume = async ({ first, between, edit = (o) => o, copy = (s) => s, args = STALE_AUTH, seed = SEED, others = [], extra = () => [] } = {}) => {
   const stop = first || await staleRun();
   const key = realKey(payloadOfFirstStop(stop), between);
   const record = copy(signedOut(edit({ recorded: key.recorded, spec: SB, plan: B1, tree: 't1', version: REC_VER, ...(key.staleStop && { staleStop: { ...key.staleStop, tip: FULL('abc1234') } }) })));
   const answers = (l) => (l === 'E1:setup' ? { ...recordedSetup(null)(l), nativeSpec: false, nativePlan: false, record }
     : /^E1:record-key-r/.test(l) ? { exit: 0, stdout: record } : undefined);
   const children = [];
+  let lastDisc = '';
+  const seenDisc = (l, p) => { if (isDisc(l)) lastDisc = p; };
   const x = await exec({
-    cards: [card('E1', { acceptance: STALE_ROWS.map((p) => ({ id: p.ac, text: 'works' })) }), ...others.map((id) => card(id))], deliverables: ['E1', ...others], config: { beforeEvidence: seed }, args,
-    over: both(answers, planRows(STALE_ROWS), evidence(GREEN, /^E1:evidence1/), evidence(GREEN, /^E1:evidence2/, 'a3'), syncOnly),
+    cards: () => [card('E1', { acceptance: STALE_ROWS.map((p) => ({ id: p.ac, text: 'works' })) }), ...others.map((id) => card(id)), ...extra(lastDisc)], deliverables: ['E1', ...others], config: { beforeEvidence: seed }, args,
+    over: both(seenDisc, answers, planRows(STALE_ROWS), evidence(GREEN, /^E1:evidence1/), evidence(GREEN, /^E1:evidence2/, 'a3'), syncOnly),
     workflowOpts: { onCall: (c) => children.push(c) },
   });
   return { ...x, key, children: children.length };
@@ -8335,7 +8338,8 @@ const E120_HAPPY = [
 // sha256 of the prompts of the calls of the three sliced reads, in call order: it fixes their commands and nonces. A change of those commands records it again.
 // E125 recorded it, and the spec-load1 labels of E120_HAPPY and E120_CACHED, again: each load attempt is one `<tool> load` command, and the slices are
 // now of the one load JSON (check and emit together), which has another size than the old check output.
-const E120_PROMPTS = 'cd350d521f976d0e0a5c305f6e2b68f553b05861fac72aef391c40875b3cb30c';
+// E126 recorded it again: the discovery command gained --compact.
+const E120_PROMPTS = 'bbcd9da66247e4f5ea418840a60b28629bd6dde32847300fe392679d80ae792b';
 
 test('E120 T1: paridade das leituras de varias fatias', async () => {
   const { r, calls, labels } = await exec(e120Arrange());
@@ -8805,4 +8809,84 @@ test('E124 C4: uma excecao em preflight-early derruba o workflow e discovery-don
   assert.equal(donot.r.status, 'error');
   assert.equal(donot.r.error, 'discovery failed: the do-not check returned nothing');
   assert.ok(!donot.labels.includes('preflight'), donot.labels.join(' '));
+});
+
+// ---- E126 T2: the workflow asks for the compact discovery, so a resume copies fewer slices.
+const E126_VOCAB = { integratedStatuses: ['integrada', 'publicada', 'medida'], deliverableStatuses: ['a', 'b', 'c', 'd', 'e'] };
+// 18 cards out of candidacy besides E1, of a realistic size: integrated and on-branch ('e' of the mock) on the target, discarded with no merge.
+const E126_OTHERS = Array.from({ length: 18 }, (_, i) => {
+  const id = `E${i + 2}`;
+  const status = ['integrada', 'e', 'discarded'][i % 3];
+  const merged = status !== 'discarded';
+  const sha = merged ? FULL(`c${i + 2}`) : '';
+  return card(id, {
+    title: `Delivery ${id} of the release roadmap, already out of candidacy`, phase: 'F1', track: 'core', priority: 'P2', reqs: ['R1', 'R2'], critical: false, criticalMissing: false,
+    status, onTarget: merged, mergeFound: merged, mergeCommit: sha.slice(0, 7), mergeSha: sha,
+    onTargetEvidence: merged ? `merge commit ${sha} on integracao/x` : 'no merge commit and no finished code segment with an ancestor on integracao/x',
+    acceptance: Array.from({ length: 3 + (i % 3) }, (_, k) => ({ id: `AC${k + 1}`, text: `Given the state left by ${id}, when step ${k + 1} runs, then the recorded result matches {verify: test; evidence: node --test tests/${id.toLowerCase()}-${k + 1}.test.mjs}` })),
+  });
+});
+const E126_COMPACT = E126_OTHERS.map((c) => compactCard(c, E126_VOCAB));
+const E126_FLAG = / --compact(?!\S)/;
+// The base round delivers the cards whole; the new round delivers them compacted only to a discovery prompt that asks for it.
+const e126Whole = () => E126_OTHERS;
+const e126Flagged = (prompt) => (E126_FLAG.test(prompt) ? E126_COMPACT : E126_OTHERS);
+const e126Run = ({ e1 = card('E1'), over = () => undefined, extra, ...rest }) => {
+  let lastDisc = '';
+  const seenDisc = (l, p) => { if (isDisc(l)) lastDisc = p; };
+  return exec({ cards: () => [e1, ...extra(lastDisc)], deliverables: ['E1'], over: both(seenDisc, over), ...rest });
+};
+const e126Progress = (l) => (l === 'E1:progress' ? { head: 'a1', clean: true, done: [{ n: 1, firstParent: 'h0', last: 'a1' }] } : undefined);
+let e126Stop;
+const E126_PATHS = {
+  base: (extra) => e126Run({ extra }),
+  C1: (extra) => e126Run({ extra, over: both(e126Progress, withSync(RUN_REC, 'abc1234')) }),
+  C1b: (extra) => e126Run({ extra, over: both(e126Progress, withSync(FINAL_REC, 'abc1234')) }),
+  C2: (extra) => e126Run({ extra, e1: unfinished() }),
+  C3: async (extra) => staleResume({ first: await (e126Stop ||= staleRun()), extra }),
+};
+// Measured in the simulated executor: discovery calls (slice 0 included) and all labels, before and after.
+const E126_COUNTS = {
+  base: { disc: [10, 2], total: [48, 40] },
+  C1: { disc: [10, 2], total: [42, 34] },
+  C1b: { disc: [10, 2], total: [40, 32] },
+  C2: { disc: [10, 2], total: [22, 14] },
+  C3: { disc: [10, 2], total: [13, 5] },
+};
+const e126Slices = (x) => x.labels.filter((l) => /^discovery-slice\d+$/.test(l)).length;
+const e126Disc = (x) => x.labels.filter(isDisc).length;
+
+for (const [path, go] of Object.entries(E126_PATHS)) {
+  test(`E126 AC1: ${path}: com --compact a discovery copia menos fatias e o resto do caminho segue igual`, async (t) => {
+    const before = await go(e126Whole);
+    let served;
+    const after = await go((prompt) => (served = e126Flagged(prompt)));
+    const measured = { disc: [e126Disc(before), e126Disc(after)], total: [before.labels.length, after.labels.length] };
+    t.diagnostic(`${path}: discovery ${measured.disc.join(' -> ')}, labels ${measured.total.join(' -> ')}`);
+    assert.ok(measured.disc[0] >= 3, `base discovery: ${measured.disc[0]}`);
+    assert.ok(e126Slices(after) < e126Slices(before), `discovery slices ${e126Slices(before)} -> ${e126Slices(after)}`);
+    assert.ok(measured.total[1] < measured.total[0], `labels ${measured.total.join(' -> ')}`);
+    assert.equal(served.filter((c) => c.acceptanceOmitted).length, 18);
+    assert.deepEqual(after.labels.filter((l) => !isDisc(l)), before.labels.filter((l) => !isDisc(l)));
+    for (const f of ['merged', 'error', 'failKind']) assert.deepEqual(after.r.results[0][f], before.r.results[0][f], f);
+    assert.deepEqual(measured, E126_COUNTS[path]);
+  });
+}
+
+test('E126 C1: todo comando da discovery pede --compact, e com force nenhum pede', async () => {
+  const live = await e126Run({ extra: e126Whole });
+  const asked = live.calls.filter((c) => isDisc(c.label));
+  assert.ok(asked.length >= 3, live.labels.join(' '));
+  for (const c of asked) assert.match(c.prompt, /preflight\.mjs" discover .* --compact(?!\S)/, c.label);
+  const forced = await e126Run({ extra: e126Whole, args: { force: true, mode: 'dry-run' } });
+  const whole = forced.calls.filter((c) => isDisc(c.label));
+  assert.ok(whole.length >= 1, forced.labels.join(' '));
+  for (const c of whole) assert.doesNotMatch(c.prompt, /--compact/, c.label);
+});
+
+test('E126 C5: o veto sobre um card compactado lista o id sem titulo e o E1 continua mesclando', async () => {
+  const x = await e126Run({ extra: e126Flagged, discOver: { donot: ['do not migrate X'] }, over: (l) => (l === 'discovery-donot' ? { donotHolds: [{ text: 'do not migrate X', affects: ['E2'] }] } : undefined) });
+  const prompt = x.calls.find((c) => c.label === 'discovery-donot').prompt;
+  assert.match(prompt, /^  \* E2: $/m);
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
 });
