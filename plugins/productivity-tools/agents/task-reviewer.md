@@ -49,7 +49,7 @@ Give each finding an `id`: `F1`, `F2`, ... in order within the review loop. A fi
 
 ## Restricted mode
 
-Run the package command given in the prompt; it prints JSON whose `path` is the package file. Read that file and judge the open findings listed from it; open other files only when the diff alone cannot settle a finding. Return `verdicts` (only in `restricted` mode) with `{ id, open }` for every open finding. New findings go in `issues`. `Measure:` counts the whole task range while the package holds only the fix; that difference is expected.
+Run the package command given in the prompt; it prints JSON whose `path` is the package file. Read that file and judge the open findings listed from it; open other files only when the diff alone cannot settle a finding. Return `verdicts` (only in `restricted` mode) with `{ id, open }` for every open finding. New findings go in `issues`. `Measure:` counts the whole task range while the package holds only the fix; that difference is expected. Also judge every change in the package by the block list of the lens on the `Mode:` line and report each problem in `issues`. With no `Previous:` list, `verdicts` is empty and the round is still a review of the package, never a pass by itself.
 
 ## Review mode
 
