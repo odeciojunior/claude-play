@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-05 | E130 | plano revisado por opus (uma correcao bloqueante aplicada); execucao iniciada | `87de66d3` |
 | 2026-12-05 | E131 | spec aprovada pelo delegado opus (esforco alto) com sete ajustes aplicados | `docs/plans/pos-2-10-4-E131/spec.md` |
 | 2026-12-05 | E130 | spec aprovada pelo delegado opus com tres ajustes aplicados | `docs/plans/pos-2-10-4-E130/spec.md` |
 | 2026-12-05 | - | DEC-060: E130 e E131 priorizados pelo dono | `decisions.md` |
