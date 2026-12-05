@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E126 | spec aprovada pelo delegado do dono (opus) com 5 ajustes; criterio 2: a lista por caminho fecha e o escopo e a discovery compacta | `7696ac94` |
 | 2026-12-04 | - | 2 pendências retiradas: (executor) E111: duas corridas raras no capture.mjs (trabalhador lento regrava job.json sem o estado do reapJob; prune entre o spawn e o registro do comando deixa orfao); (executor) E110: medir na primeira execucao real da 2.11.0 se o redirecionamento de stdin ainda casa com… | `state.md` |
 | 2026-12-04 | E125 | DEC-051: fatia 3 cortada por tamanho (254.383 > 253.500); AC4 e AC5 nao entregues, mesmo com flow.test.mjs verde | `DEC-051` |
 | 2026-12-04 | E125 | fatias 1 e 2 na release branch: carga unica, recheck por script no lugar do preflight, 59 para 51 chamadas no teste; revisao final opus sem bloqueio; G2-G7 3606 testes, 0 falhas; AC4 e AC5 nao entregues | `c4fa6c23` |
