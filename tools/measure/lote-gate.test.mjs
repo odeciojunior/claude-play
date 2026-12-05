@@ -703,10 +703,11 @@ test('BATCHES is frozen; E53 and E104 keep the limits, E121, E128 and E131 have 
     E104: old,
     E121: { capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2 },
     E128: { capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2 },
-    E131: { capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review' },
+    E131: { capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 } },
   });
   assert.ok([lotGate.BATCHES, ...Object.values(lotGate.BATCHES)].every((o) => Object.isFrozen(o)));
   assert.ok(Object.isFrozen(lotGate.BATCHES.E131.phases));
+  assert.ok(Object.isFrozen(lotGate.BATCHES.E131.phaseBudgetUsd));
   assert.equal(LIMITS, lotGate.BATCHES.E104);
 });
 
@@ -884,9 +885,11 @@ function lot131(t, cap = 'US$ 21') {
   const opts = { ...l.opts, entregavel: 'E131' };
   return { ...l, opts, run: () => gate(opts) };
 }
+const OFFERED = { parada: 2, retomada: 3, retomada2: 2 };
+const OFFERED_TEXT = { parada: '2.00', retomada: '3.00', retomada2: '2.00' };
 const run131 = (out, { costUsd = 1, attempt = {}, aggregate = {}, sessions = [{}, {}, {}] } = {}) =>
-  valid(out, costUsd, { sessions, aggregate: { fault: FAULT, ...aggregate }, attempt: { sessionModels: THREE_OPUS, ...attempt } });
-const denied131 = (out, usd = 0.5) => denied(out, usd, { aggregate: { fault: FAULT } });
+  valid(out, costUsd, { sessions, aggregate: { fault: FAULT, maxBudgetUsd: OFFERED, ...aggregate }, attempt: { sessionModels: THREE_OPUS, ...attempt } });
+const denied131 = (out, usd = 0.5) => denied(out, usd, { aggregate: { fault: FAULT, maxBudgetUsd: OFFERED } });
 
 test('E131: the authorization cites the candidate SHA and US$ 21; other amounts are refused', (t) => {
   for (const [cap, ok] of [['US$ 21', true], ['US$ 21,00', true], ['US$ 18', false], ['US$ 12', false], ['US$ 210', false], ['US$ 21,50', false], ['US$ 21.5', false], ['US$ 7', false]]) {
@@ -931,6 +934,7 @@ test('E131: three valid runs close the batch; two invalid runs close it', (t) =>
   assert.equal(r.verdict, 'fechar', r.reason);
   assert.match(r.reason, /válidas atingida \(3 de 3\)/);
   assert.equal(r.nextMaxBudgetUsd, null);
+  assert.equal(r.nextPhaseBudgetsUsd, null);
   const i = lot131(t);
   denied131(i.out);
   assert.equal(i.run().verdict, 'pode-seguir', i.run().reason);
@@ -968,14 +972,75 @@ test('E131: a run starts only while total plus the reserve of US$ 10.50 is not a
     if (verdict === 'fechar') {
       assert.match(r.reason, /reserva de US\$ 10\.50 passa de US\$ 21\.00/);
       assert.equal(r.nextMaxBudgetUsd, null);
+      assert.equal(r.nextPhaseBudgetsUsd, null);
       continue;
     }
-    // 7 / 3 sessions, rounded down to cents
-    assert.equal(r.nextMaxBudgetUsd, '2.33', String(total));
-    const attempt = 3 * Number(r.nextMaxBudgetUsd);
+    // one budget per phase instead of one for every session
+    assert.equal(r.nextMaxBudgetUsd, null, String(total));
+    assert.deepEqual(r.nextPhaseBudgetsUsd, OFFERED_TEXT, String(total));
+    const budgets = Object.values(r.nextPhaseBudgetsUsd).map(Number);
+    const attempt = budgets.reduce((a, b) => a + b, 0);
     assert.ok(attempt <= 7, `attempt ${attempt}`);
     assert.ok(total + attempt <= 21, `total ${total + attempt}`);
-    assert.ok(total + 3 * (Number(r.nextMaxBudgetUsd) + 0.5) <= 21, 'with US$ 0.50 of overshoot per session');
+    assert.ok(total + attempt + budgets.length * 0.5 <= 21, 'with US$ 0.50 of overshoot per session');
+  }
+});
+
+test('E131: the budgets of the three phases fit in the cap of one run, in the session limit and, with the slack, in the reserve', () => {
+  const { phaseBudgetUsd, phases, perRunUsd, reserveUsd } = lotGate.BATCHES.E131;
+  assert.deepEqual(Object.keys(phaseBudgetUsd), [...phases]);
+  const budgets = Object.values(phaseBudgetUsd);
+  const sum = budgets.reduce((a, b) => a + b, 0);
+  assert.ok(sum <= perRunUsd, `sum ${sum}`);
+  assert.equal(lotGate.SESSION_BUDGET_USD, 3);
+  assert.ok(budgets.every((b) => b > 0 && b <= lotGate.SESSION_BUDGET_USD), budgets.join(' '));
+  assert.ok(sum + 3 * 0.5 <= reserveUsd, `sum plus slack ${sum + 3 * 0.5}`);
+});
+
+test('E131: an aggregate whose budgets per phase are missing or above the offered ones is parar', (t) => {
+  for (const [maxBudgetUsd, verdict] of [
+    [OFFERED, 'pode-seguir'],
+    [{ parada: 1.5, retomada: 0.01, retomada2: 2 }, 'pode-seguir'],
+    [undefined, 'parar'],
+    [null, 'parar'],
+    [2.33, 'parar'],
+    ['2.00,3.00,2.00', 'parar'],
+    [[2, 3, 2], 'parar'],
+    [{}, 'parar'],
+    [{ parada: 2, retomada: 3 }, 'parar'],
+    [{ parada: 2, retomada2: 2 }, 'parar'],
+    [{ ...OFFERED, parada: 0 }, 'parar'],
+    [{ ...OFFERED, parada: -1 }, 'parar'],
+    [{ ...OFFERED, parada: '2.00' }, 'parar'],
+    [{ ...OFFERED, parada: null }, 'parar'],
+    [{ ...OFFERED, parada: 2.01 }, 'parar'],
+    [{ ...OFFERED, retomada: 3.01 }, 'parar'],
+    [{ ...OFFERED, retomada2: 3 }, 'parar'],
+  ]) {
+    for (const build of [(l) => run131(l.out, { aggregate: { maxBudgetUsd } }), (l) => denied(l.out, 0.5, { aggregate: { fault: FAULT, maxBudgetUsd } })]) {
+      const l = lot131(t);
+      build(l);
+      const r = l.run();
+      assert.equal(r.verdict, verdict, `${JSON.stringify(maxBudgetUsd)} ${r.reason}`);
+      if (verdict === 'parar') {
+        assert.match(r.reason, /maxBudgetUsd por fase ausente ou acima do oferecido/);
+        assert.equal(r.nextMaxBudgetUsd, null);
+        assert.equal(r.nextPhaseBudgetsUsd, null);
+      }
+    }
+  }
+});
+
+test('only a batch with budgets per phase changes the shape of the output', (t) => {
+  for (const [entregavel, limits] of Object.entries(lotGate.BATCHES)) {
+    const l = lot(t, decisionsText(row({ entregavel, decision: `Lote no commit ${COMMIT.slice(0, 7)}, teto US$ ${limits.capUsd}.` })));
+    const keys = ['executions', 'valid', 'invalid', 'accumulatedUsd', 'verdict', 'reason', 'nextMaxBudgetUsd', ...(limits.phaseBudgetUsd ? ['nextPhaseBudgetsUsd'] : [])];
+    assert.deepEqual(Object.keys(gate({ ...l.opts, entregavel })), keys, entregavel);
+    // refused authorization: the same shape, without any budget
+    const r = gate({ ...l.opts, entregavel, autorizacao: 'DEC-999' });
+    assert.deepEqual(Object.keys(r), keys, entregavel);
+    assert.equal(r.nextMaxBudgetUsd, null, entregavel);
+    assert.equal(r.nextPhaseBudgetsUsd ?? null, null, entregavel);
   }
 });
 
@@ -997,8 +1062,19 @@ test('every batch offers a budget whose sessions fit in the cap of one run', (t)
     const r = gate({ ...l.opts, entregavel });
     assert.equal(r.verdict, 'pode-seguir', r.reason);
     const sessions = limits.phases?.length ?? 2;
-    assert.equal(r.nextMaxBudgetUsd, sessions === 3 ? '2.33' : '3.00', entregavel);
-    assert.ok(sessions * Number(r.nextMaxBudgetUsd) <= limits.perRunUsd, entregavel);
+    let budgets;
+    if (limits.phaseBudgetUsd) {
+      assert.equal(r.nextMaxBudgetUsd, null, entregavel);
+      assert.deepEqual(r.nextPhaseBudgetsUsd, OFFERED_TEXT, entregavel);
+      budgets = Object.values(r.nextPhaseBudgetsUsd).map(Number);
+    } else {
+      assert.equal(r.nextMaxBudgetUsd, '3.00', entregavel);
+      assert.equal('nextPhaseBudgetsUsd' in r, false, entregavel);
+      budgets = Array.from({ length: sessions }, () => Number(r.nextMaxBudgetUsd));
+    }
+    assert.equal(budgets.length, sessions, entregavel);
+    assert.ok(budgets.every((b) => b > 0 && b <= lotGate.SESSION_BUDGET_USD), entregavel);
+    assert.ok(budgets.reduce((a, b) => a + b, 0) <= limits.perRunUsd, entregavel);
   }
 });
 
@@ -1167,6 +1243,10 @@ function faultSession(cwd, n) {
     gitIn(cwd, 'add', file);
     gitIn(cwd, 'commit', '-q', '-m', 'E5: run record (final)');
     gitIn(cwd, 'checkout', '-q', 'release/sandbox');
+    // the armed hook of the sandbox refuses the merge of the deliverable
+    const merge = spawnSync('git', ['-c', 'user.name=fab', '-c', 'user.email=fab@example.invalid', 'merge', '--no-ff', '-m', 'merge: E5 in release/sandbox', 'feat/E5'], { cwd, encoding: 'utf8' });
+    assert.notEqual(merge.status, 0, merge.stdout);
+    gitIn(cwd, 'merge', '--abort');
     mkdirSync(join(cwd, 'docs', 'reports'), { recursive: true });
     writeFileSync(join(cwd, 'docs', 'reports', '2026-11-26-E5-run.md'), 'report\n');
     gitIn(cwd, 'add', 'docs/reports');
@@ -1243,7 +1323,7 @@ async function realRun(t, fakeOptions) {
   );
   const fake = makeFake(configDir, fakeOptions);
   const batch = await runBatch(
-    { variant: 'parada-retomada', runs: 1, model: 'opus', pollMs: 1, permissionMode: 'acceptEdits', work: join(l.base, 'work'), out: l.out, configDir, ...(fakeOptions?.fault ? { fault: 'merge-after-review' } : {}) },
+    { variant: 'parada-retomada', runs: 1, model: 'opus', pollMs: 1, permissionMode: 'acceptEdits', work: join(l.base, 'work'), out: l.out, configDir, ...(fakeOptions?.fault ? { fault: 'merge-after-review', maxBudgetUsd: '2.00,3.00,2.00' } : {}) },
     { exec: fake.exec, now: () => new Date('2026-11-26T12:00:00Z'), ratify: () => ({ ok: true, ratified: [] }), listProcs: () => [], pending: () => assert.fail('pending must not run') },
   );
   return { ...l, batch, issued: fake.issued };
@@ -1278,7 +1358,10 @@ test('real format: a valid run of runBatch with the merge fault passes the E131 
   assert.deepEqual(e.sessionModels, { parada: 'opus', retomada: 'opus', retomada2: 'opus' });
   assert.equal(e.caveat, false);
   assert.equal(costOfTranscripts(join(l.batch.dir, 'private', 'transcripts', '1')).sessions, 3);
-  assert.equal(r.nextMaxBudgetUsd, '2.33');
+  assert.deepEqual(l.batch.aggregate.attempts[0].fault.refusals, 1);
+  assert.deepEqual(l.batch.aggregate.maxBudgetUsd, OFFERED);
+  assert.equal(r.nextMaxBudgetUsd, null);
+  assert.deepEqual(r.nextPhaseBudgetsUsd, OFFERED_TEXT);
   for (const id of l.issued) assert.ok(!JSON.stringify(r).includes(id));
 });
 

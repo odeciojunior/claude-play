@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Gate of a paid measurement batch (parada-retomada runs, one at a time): reads the authorization decision and the run
 // folders and says whether the next run may start, under the limits of the deliverable (BATCHES below). The budget it
-// offers is per session (--max-budget-usd of run-batch).
+// offers is per session (--max-budget-usd of run-batch): one value for every session (nextMaxBudgetUsd) or, for a batch
+// with phaseBudgetUsd, one per phase (nextPhaseBudgetsUsd, a field only those batches have).
 // Read only: it launches no process, uses no network and changes no file.
 // Usage: node tools/measure/lote-gate.mjs --out <batch folder> --commit <candidate sha> --autorizacao <DEC-NNN> --entregavel <Ennn> --decisions <decisions.md>
 // Exit codes: 0 pode-seguir, 2 usage error, 3 fechar, 4 parar.
@@ -20,7 +21,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 // largest budget of US$ 3.00 plus US$ 0.50 of overshoot slack. E128 has its own too (spend of DEC-053, delegate
 // complement DEC-056), with a reserve of US$ 7 for the same reason as E121. E131 has its own (spend of DEC-064): each run
 // has three sessions (phases) because it is measured with the merge fault of run-batch, and the reserve of US$ 10.50 is
-// three sessions of US$ 3.00 plus the same slack. A deliverable outside the table is refused,
+// three sessions of US$ 3.00 plus the same slack. Its sessions do not spend the same, so each phase has its own budget
+// (phaseBudgetUsd, in sum the US$ 7 of one run). A deliverable outside the table is refused,
 // and no command-line option sets or raises a limit: a change goes back to the delegate.
 const E104_LIMITS = Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 });
 export const BATCHES = Object.freeze({
@@ -28,14 +30,15 @@ export const BATCHES = Object.freeze({
   E104: E104_LIMITS,
   E121: Object.freeze({ capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2 }),
   E128: Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2 }),
-  E131: Object.freeze({ capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review' }),
+  E131: Object.freeze({ capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }) }),
 });
 export const LIMITS = BATCHES.E104;
 const limitsOf = (entregavel) => (Object.hasOwn(BATCHES, entregavel) ? BATCHES[entregavel] : null);
 
-// Largest --max-budget-usd of one claude -p. An attempt has one session per phase, so what is left of the batch and the cap
-// of one run, each divided by that number, bound it too (E131: US$ 7 over three sessions is US$ 2.33).
-const SESSION_BUDGET_USD = 3;
+// Largest --max-budget-usd of one claude -p. An attempt has one session per phase, so without budgets per phase what is
+// left of the batch and the cap of one run, each divided by that number, bound it too. The budgets per phase are fixed:
+// pode-seguir already keeps the reserve, which is above their sum plus the slack.
+export const SESSION_BUDGET_USD = 3;
 const ORIGINS = ['dono', 'dono (delegado, opus)'];
 const FOLDER_PREFIX = 'parada-retomada-';
 const PHASES = ['parada', 'retomada'];
@@ -190,10 +193,14 @@ export function checkSums(runDir) {
 
 // ---- One run folder ----
 
+// Every phase ran with a budget above zero and not above the offered one.
+const withinBudgets = (given, offered) => isObject(given) && Object.entries(offered).every(([phase, usd]) => Number.isFinite(given[phase]) && given[phase] > 0 && given[phase] <= usd);
+
 function contractFaults(aggregate, commit, limits) {
   const faults = [];
   if (aggregate.variant !== 'parada-retomada') faults.push('variant diferente de parada-retomada');
   if (limits?.fault && aggregate.fault !== limits.fault) faults.push(`fault diferente de ${limits.fault}`);
+  if (limits?.phaseBudgetUsd && !withinBudgets(aggregate.maxBudgetUsd, limits.phaseBudgetUsd)) faults.push('maxBudgetUsd por fase ausente ou acima do oferecido');
   if (aggregate.requested !== 1) faults.push('requested diferente de 1');
   if (aggregate.requestedModel !== 'opus') faults.push('requestedModel diferente de opus');
   if (String(aggregate.plugin?.commit).toLowerCase() !== String(commit).toLowerCase()) faults.push('plugin.commit diferente de --commit');
@@ -387,6 +394,8 @@ export function gate({ out, commit, autorizacao, entregavel, decisions }) {
   const sessions = phasesOf(limits).length;
   const perSession = (amount) => Math.floor(amount / sessions / 10000);
   const cents = Math.min(SESSION_BUDGET_USD * 100, perSession(cap - spent), perSession(micro(limits?.perRunUsd ?? 0)));
+  const byPhase = limits?.phaseBudgetUsd;
+  const offer = verdict === 'pode-seguir';
   return {
     executions,
     valid,
@@ -394,7 +403,8 @@ export function gate({ out, commit, autorizacao, entregavel, decisions }) {
     accumulatedUsd,
     verdict,
     reason: reasons.join('; ') || 'ok',
-    nextMaxBudgetUsd: verdict === 'pode-seguir' ? (cents / 100).toFixed(2) : null,
+    nextMaxBudgetUsd: offer && !byPhase ? (cents / 100).toFixed(2) : null,
+    ...(byPhase ? { nextPhaseBudgetsUsd: offer ? Object.fromEntries(Object.entries(byPhase).map(([phase, usd]) => [phase, usd.toFixed(2)])) : null } : {}),
   };
 }
 

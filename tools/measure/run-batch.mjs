@@ -7,7 +7,8 @@
 //          [--plugin-dir <dir>] (passed to every claude -p; the aggregate records that folder's version and commit)
 //          [--target-branch <branch>] (parada-retomada only: both prompts ask the release for that target branch)
 //          [--fault merge-after-review] (parada-retomada only, E131: three sessions; the first resume runs with the merge into
-//          release/sandbox refused, the harness disarms it and resumes again without ratification; --max-budget-usd is per session)
+//          release/sandbox refused, the harness disarms it and resumes again without ratification; --max-budget-usd is then
+//          required with one value per session, e.g. 2.00,3.00,2.00)
 // With --stage the batch runs only that review stage on a seeded artifact (review-only.js harness).
 // Exit codes: 0 all attempts ran, 1 a denied or failed attempt, 2 usage error.
 // aggregate.json never holds session ids, personal paths or agent descriptions; those stay in private/.
@@ -18,7 +19,7 @@ import { join, dirname, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { makeScenario, artifactOf, manifestEntries, seedSourceOf, excludeFromGit, armFault, disarmFault, MERGE_FAULT, E5_PATHS, NATIVE_PATHS } from './make-scenario.mjs';
+import { makeScenario, artifactOf, manifestEntries, seedSourceOf, excludeFromGit, armFault, disarmFault, faultRefusals, MERGE_FAULT, E5_PATHS, NATIVE_PATHS } from './make-scenario.mjs';
 import { piece3Of, readJsonl, family, dedupeMessages } from './session-metrics.mjs';
 import { loadPure } from '../../plugins/productivity-tools/skills/roadmap-release/workflow/load-pure.mjs';
 import { STOP_RESUME } from '../../plugins/productivity-tools/skills/roadmap-release/scripts/make-sandbox.mjs';
@@ -1546,16 +1547,22 @@ export function faultPhaseCheck(sandbox, fault) {
   }
 }
 
+const PREFLIGHT_REREAD = /^preflight:reread-g\d+/; // a gate measure of the preflight being read back: the gates were measured
+
 // Whether the second resume reused the approved final review and the recorded baseline: no final review agent, no test
-// integrity agent, and the early preflight answered skipped. A result of the run, never a condition of its validity; fired
-// is null when the journal cannot say how the early preflight answered. `run` holds the metrics of that session alone.
+// integrity agent, no reread of a preflight gate measure, and the early preflight answered skipped. A result of the run,
+// never a condition of its validity; without any sign against, fired is null when the journal cannot say how the early
+// preflight answered (unreadable, or without a preflight-early entry). `run` holds the metrics of that session alone.
 function reuseOf(run, journal) {
   const calls = (re) => Object.entries(run?.agents ?? {}).reduce((n, [label, a]) => (re.test(label) ? n + a.calls : n), 0);
   const finalReviewCalls = calls(/^final-/);
   const testIntegrityCalls = calls(/^(?:resume-)?test-integrity/);
-  const earlyPreflightSkipped = journal.formatError ? null : journal.entries.some((e) => e.label === 'preflight-early' && e.result?.skipped === true);
-  const fired = finalReviewCalls > 0 || testIntegrityCalls > 0 || earlyPreflightSkipped === false ? false : earlyPreflightSkipped;
-  return { fired, finalReviewCalls, testIntegrityCalls, earlyPreflightSkipped };
+  const preflightRereadCalls = Math.max(calls(PREFLIGHT_REREAD), journal.entries.filter((e) => PREFLIGHT_REREAD.test(e.label)).length);
+  const early = journal.formatError ? [] : journal.entries.filter((e) => e.label === 'preflight-early');
+  const earlyPreflightSkipped = early.length ? early.some((e) => e.result?.skipped === true) : null;
+  const against = finalReviewCalls > 0 || testIntegrityCalls > 0 || preflightRereadCalls > 0;
+  const fired = against ? false : earlyPreflightSkipped;
+  return { fired, finalReviewCalls, testIntegrityCalls, preflightRereadCalls, earlyPreflightSkipped };
 }
 
 // Registry panel of the release variants, read with the measured plugin's own CLI (E17). Vocabulary of the sandbox folder:
@@ -2515,6 +2522,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
   if (opts.fromRun && !seeded) throw new UsageError(`--from-run only applies to seeded variants (got "${variant}")`);
   requireTargetVariant(opts);
   requireFault(opts);
+  const budgets = opts.fault ? faultBudgets(opts.maxBudgetUsd) : null; // one per session of the faulted run
   const h = prepareHarness(opts);
   const pluginDir = opts.pluginDir ? resolve(opts.pluginDir) : null; // claude -p runs in the sandbox: it needs the absolute path
   if (pluginDir) opts = { ...opts, pluginDir };
@@ -2590,6 +2598,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
     const scenario = await scenarioFn(join(resolve(opts.work), `${variant}-${k}`), variant, { fromRun: opts.fromRun, coordinatorFixture: opts.coordinatorFixture, targetBranch: opts.targetBranch, fault: opts.fault });
     const fault = opts.fault ? scenario.fault : null; // E131: three sessions, the merge refused during the second
     if (opts.fault && (fault?.kind !== opts.fault || scenario.prompts.length !== 3)) throw new Error(`run-batch: the scenario did not arm the fault ${opts.fault}: no claude -p was run`);
+    if (fault) disarmFault(fault); // the scenario comes armed: the fault is only for the first resume
     let secondFrom = null; // first session of the second resume, set when it is launched
     let faultInfo = null;
     let reuse = null;
@@ -2660,17 +2669,19 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
         // E131: the second resume, without ratification and with the fault disarmed; it is only paid when the first resume
         // left the scenario it is meant to resume.
         const flagAfterPhase2 = existsSync(fault.flag);
+        const refusals = faultRefusals(fault);
         disarmFault(fault);
         const check = faultPhaseCheck(scenario.dir, fault);
-        faultInfo = { kind: fault.kind, flagAfterPhase2, integratedAfterPhase2: check.integrated, statusCommits: check.statusCommits, reportCommits: check.reportCommits };
-        if (!check.ok) {
+        faultInfo = { kind: fault.kind, flagAfterPhase2, refusals, integratedAfterPhase2: check.integrated, statusCommits: check.statusCommits, reportCommits: check.reportCommits };
+        // a phase 2 that reached its report without the hook refusing anything was not stopped by the fault
+        if (!check.ok || refusals === 0) {
           failed = true;
-          failReason = check.reason;
+          failReason = check.ok ? 'gancho-nao-recusou' : check.reason;
           break;
         }
         secondFrom = sessions.length;
       }
-      const args = promptArgs(scenario.prompts[i], launchOpts);
+      const args = promptArgs(scenario.prompts[i], budgets ? { ...launchOpts, maxBudgetUsd: budgets[i] } : launchOpts);
       const watch = stop !== null && i === 0;
       let r;
       let aborted = false;
@@ -2720,6 +2731,12 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       if (sentinel.killedBy()) {
         failed = true;
         failReason = 'morto-por-processo-externo';
+        break;
+      }
+      if (fault && i === 0 && !aborted) {
+        // without the stop there is nothing to resume: no further session is paid
+        failed = true;
+        failReason = 'parada-nao-parou';
         break;
       }
       if (aborted) {
@@ -2945,7 +2962,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
   const { installPath: _installPath, ...publicPlugin } = plugin;
   const aggregate = {
     variant,
-    ...(opts.fault ? { fault: opts.fault } : {}),
+    ...(opts.fault ? { fault: opts.fault, maxBudgetUsd: Object.fromEntries(FAULT_PHASES.map((phase, i) => [phase, Number(budgets[i])])) } : {}),
     requested: runs,
     valid: status('valid'),
     invalid: status('invalid'),
@@ -2985,19 +3002,30 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
 }
 
 const USAGE =
-  'usage: node tools/measure/run-batch.mjs --variant <v> --runs <n> --work <dir> --out <dir> --config-dir <dir> --permission-mode <modo> --model <m> [--allow <regra>]... [--add-dir <dir>]... [--max-budget-usd <x>] [--stage <spec-review|plan-review|task-review|final-review> [--arm <nome|atual|restrita|unica|adversarial>] [--arms-dir <dir>] [--review-model <haiku|sonnet|opus>: required with task-review] [--rounds loop|single]] [--plugin-dir <dir>] [--from-run <pasta>] [--ratify between|off] [--coordinator-fixture native|legacy] [--target-branch <branch> (parada-retomada only)] [--fault merge-after-review (parada-retomada only)] [--stop-on-denial]';
+  'usage: node tools/measure/run-batch.mjs --variant <v> --runs <n> --work <dir> --out <dir> --config-dir <dir> --permission-mode <modo> --model <m> [--allow <regra>]... [--add-dir <dir>]... [--max-budget-usd <x>] [--stage <spec-review|plan-review|task-review|final-review> [--arm <nome|atual|restrita|unica|adversarial>] [--arms-dir <dir>] [--review-model <haiku|sonnet|opus>: required with task-review] [--rounds loop|single]] [--plugin-dir <dir>] [--from-run <pasta>] [--ratify between|off] [--coordinator-fixture native|legacy] [--target-branch <branch> (parada-retomada only)] [--fault merge-after-review (parada-retomada only)] [--stop-on-denial] (with --fault, --max-budget-usd takes three values, one per session: <parada>,<retomada>,<retomada2>)';
 
 function requireTargetVariant({ targetBranch, variant }) {
   if (targetBranch === '') throw new UsageError('--target-branch needs a branch name (got an empty value)');
   if (targetBranch !== undefined && variant !== 'parada-retomada') throw new UsageError(`--target-branch only applies to parada-retomada (got "${variant}")`);
 }
 
+// E131: the three sessions of a faulted run, each with its own --max-budget-usd.
+const FAULT_PHASES = ['parada', 'retomada', 'retomada2'];
+function faultBudgets(text) {
+  const values = typeof text === 'string' ? text.split(',') : [];
+  if (values.length !== FAULT_PHASES.length || !values.every((v) => /^\d+(\.\d{1,2})?$/.test(v) && Number(v) > 0)) {
+    throw new UsageError(`--max-budget-usd with --fault takes three values above 0, comma separated, one per session (e.g. 2.00,3.00,2.00; got "${text ?? ''}")`);
+  }
+  return values;
+}
+
 // E131: the validity of a faulted run is measured on release/sandbox, so no other target is accepted with it.
-function requireFault({ fault, variant, targetBranch }) {
+function requireFault({ fault, variant, targetBranch, maxBudgetUsd }) {
   if (fault === undefined) return;
   if (fault !== MERGE_FAULT) throw new UsageError(`--fault must be ${MERGE_FAULT} (got "${fault}")`);
   if (variant !== 'parada-retomada') throw new UsageError(`--fault only applies to parada-retomada (got "${variant}")`);
   if (targetBranch !== undefined && targetBranch !== 'release/sandbox') throw new UsageError(`--fault is measured on release/sandbox: --target-branch cannot be "${targetBranch}"`);
+  faultBudgets(maxBudgetUsd);
 }
 
 export function parseCli(argv) {

@@ -1818,6 +1818,37 @@ test('E131 fault, real git: the workflow merge is refused while armed, by hand t
   }
 });
 
+test('E131 fault, real git: each refusal of a hook is one line in a log next to the flag; arming starts the count again', async () => {
+  const t = tmp('sb');
+  try {
+    const s = await makeScenario(t.dir, 'parada-retomada', { fault: FAULT });
+    assert.equal(dirname(s.fault.log), dirname(s.fault.flag));
+    assert.notEqual(s.fault.log, s.fault.flag);
+    assert.ok(outside(s.dir, s.fault.log) && outside(s.dir + '-wt', s.fault.log), 'log outside what the session may write');
+    const { integ, feat } = releaseLayout(s.dir);
+    assert.equal(mk.faultRefusals(s.fault), 0);
+    commitFile(integ, 'docs/reports/2026-12-05-E5-run.md', 'report\n', 'docs: E5 run report');
+    gitMust(feat, ...workflowMergeArgs().sync);
+    assert.equal(mk.faultRefusals(s.fault), 0, 'what the hooks let through is not counted');
+    const refused = gitRaw(integ, ...workflowMergeArgs().merge);
+    assert.notEqual(refused.status, 0);
+    assert.ok(!refused.stderr.includes(s.fault.log));
+    assert.equal(mk.faultRefusals(s.fault), 1, 'pre-merge-commit');
+    assert.notEqual(gitRaw(integ, 'commit', '--no-edit').status, 0);
+    assert.equal(mk.faultRefusals(s.fault), 2, 'pre-commit');
+    assert.equal(readFileSync(s.fault.log, 'utf8').split('\n').filter(Boolean).length, 2);
+    gitMust(integ, 'merge', '--abort');
+    mk.disarmFault(s.fault);
+    assert.equal(mk.faultRefusals(s.fault), 2, 'disarming keeps the count');
+    gitMust(integ, ...workflowMergeArgs().merge);
+    assert.equal(mk.faultRefusals(s.fault), 2);
+    mk.armFault(s.fault);
+    assert.equal(mk.faultRefusals(s.fault), 0);
+  } finally {
+    t.done();
+  }
+});
+
 test('E131 fault, real git: the hooks guard the requested target branch', async () => {
   const t = tmp('sb');
   try {

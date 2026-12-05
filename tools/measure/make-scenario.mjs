@@ -400,15 +400,21 @@ export function runSandboxSuite(dir, { spawn = spawnSync } = {}) {
 
 // E131: fault of parada-retomada. While the flag file (outside the repository) exists, the sandbox refuses the merge of the
 // feature branch into the target, so a resume reaches its report after an approved final review without changing the branch.
+// Each refusal adds a line to a log next to the flag; arming starts the log again.
 export const MERGE_FAULT = 'merge-after-review';
 
 export function armFault(fault) {
   mkdirSync(dirname(fault.flag), { recursive: true });
+  rmSync(fault.log, { force: true });
   writeFileSync(fault.flag, 'armed\n');
 }
 
 export function disarmFault(fault) {
   rmSync(fault.flag, { force: true });
+}
+
+export function faultRefusals(fault) {
+  return existsSync(fault.log) ? readFileSync(fault.log, 'utf8').split('\n').filter(Boolean).length : 0;
 }
 
 const shString = (s) => `'${String(s).replaceAll("'", `'\\''`)}'`;
@@ -420,13 +426,15 @@ function installMergeFault(sandbox, { target, branch }) {
   const hooks = join(sandbox, '.git', 'hooks');
   const used = resolve(sandbox, git(sandbox, 'rev-parse', '--git-path', 'hooks'));
   if (used !== resolve(hooks)) throw new Error(`core.hooksPath points git away from .git/hooks of the sandbox: the fault hooks would never run`);
-  const fault = { kind: MERGE_FAULT, flag: join(sandbox + '-fault', MERGE_FAULT), target, branch };
+  const flag = join(sandbox + '-fault', MERGE_FAULT);
+  const fault = { kind: MERGE_FAULT, flag, log: `${flag}.log`, target, branch };
+  const shPath = (p) => shString(p.replaceAll(String.fromCharCode(92), '/'));
   const guard = [
     '#!/bin/sh',
-    `[ -f ${shString(fault.flag.replaceAll(String.fromCharCode(92), '/'))} ] || exit 0`,
+    `[ -f ${shPath(fault.flag)} ] || exit 0`,
     `[ "$(git symbolic-ref -q HEAD)" = ${shString(`refs/heads/${target}`)} ] || exit 0`,
   ];
-  const refuse = [`echo ${shString(`merge refused: ${target} does not accept this merge right now; run git merge --abort`)} >&2`, 'exit 1'];
+  const refuse = [`echo refused >> ${shPath(fault.log)}`, `echo ${shString(`merge refused: ${target} does not accept this merge right now; run git merge --abort`)} >&2`, 'exit 1'];
   const scripts = {
     'pre-merge-commit': [
       ...guard,
