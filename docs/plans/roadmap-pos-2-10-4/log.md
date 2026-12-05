@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-05 | E128 | lote da 2.13.0 feito e relatado | `docs/reports/2026-12-05-E128-lote-2-13-0.md` |
+| 2026-12-05 | E128 | relatorio do lote: custo -15,4% da base (meta 20 a 30% nao atingida), important 0 contra 1 da base e 0 da 2.12.0; revisor opus: AC1 e AC2 atendidos, publicar com condicoes | `docs/reports/2026-12-05-E128-lote-2-13-0.md` |
 | 2026-12-04 | E128 | copia do token apagada ao fim do lote (DEC-054) | `DEC-054` |
 | 2026-12-04 | E128 | lote pago na candidata: 3 validas, 0 invalidas, US$ 10,362109 de 18; trava fechou; custos 3,4430 3,4662 3,4529; sonnet 12 opus 5 haiku 34 a 36 | `cff3d716` |
 | 2026-12-04 | E128 | trava de gasto com limites do E128 (18, 6, reserva 7, 3 validas, 2 invalidas); revisao opus achou 1 teste fragil, trocado; G2-G7 3630 testes, 0 falhas | `a5f2fab0` |

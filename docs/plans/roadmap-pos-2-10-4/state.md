@@ -1,8 +1,7 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. E128: lote pago feito (3 validas, US$ 10,36); relatorio em analise
-2. Depois do relatorio revisado: pedir ao dono a publicacao
+1. E128: relatorio do lote aprovado pelo revisor; falta o dono autorizar a publicacao (DEC-055)
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -59,8 +58,8 @@ Estratégia v1.3 -- 2026-12-04
 - (executor) Residuos E110/E111: duas corridas raras no capture.mjs (job.json do reapJob; orfao no prune); medir na primeira execucao real se o redirecionamento de stdin ainda casa com as regras em acceptEdits
 - (executor) E125: AC4/AC5 (lentes spec e quality em paralelo, quality restrita) nao entregues; flow.test.mjs verde nao os prova (DEC-051); pede card novo em revisao da estrategia
 - (executor) Residuos E123/E124/E126/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md e ponteiro do CLAUDE.md; agentes novos apos reload; medir no E128 o '23 agentes, 250 mil tokens' dos docs
-- (executor) Lote da 2.13.0 (até US$ 18) pede DEC de gasto (SRC-02), complemento com o SHA e entrada E128 no lote-gate; no relatório, ler ratified de cada execução antes de julgar o E129 AC3
 - (user) E129/E122: retomada real não reaproveita medida nem revisão final aprovada quando o relatório e o status movem o alvo (DEC-052); cobrir pede card novo em revisão da estratégia
+- (executor) E128: pôr o trailer nos commits de sync e merge do workflow; medir a revisão de spec e plano no agente enxuto com CLAUDE.md ou defeito semeado (gasto novo); preflight-recheck sem execução real
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
