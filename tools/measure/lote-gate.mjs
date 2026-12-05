@@ -16,13 +16,15 @@ const here = dirname(fileURLToPath(import.meta.url));
 // Limits per deliverable: cap of the batch, cap of one run, reserve the next run must fit in, goal of valid runs and the
 // number of invalid runs that closes the batch. E53 and E104 hold the constants of DEC-025 (roadmap pos-2.10.4); E121 has
 // its own (spend of DEC-039, delegate decision of card E121), with a reserve of US$ 7: two sessions per run, each with the
-// largest budget of US$ 3.00 plus US$ 0.50 of overshoot slack. A deliverable outside the table is refused, and no
-// command-line option sets or raises a limit: a change goes back to the delegate.
+// largest budget of US$ 3.00 plus US$ 0.50 of overshoot slack. E128 has its own too (spend of DEC-053, delegate
+// complement DEC-056), with a reserve of US$ 7 for the same reason as E121. A deliverable outside the table is refused,
+// and no command-line option sets or raises a limit: a change goes back to the delegate.
 const E104_LIMITS = Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 });
 export const BATCHES = Object.freeze({
   E53: E104_LIMITS,
   E104: E104_LIMITS,
   E121: Object.freeze({ capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2 }),
+  E128: Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2 }),
 });
 export const LIMITS = BATCHES.E104;
 const limitsOf = (entregavel) => (Object.hasOwn(BATCHES, entregavel) ? BATCHES[entregavel] : null);
