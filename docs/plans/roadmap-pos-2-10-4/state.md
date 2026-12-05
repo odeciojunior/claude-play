@@ -1,8 +1,8 @@
-Estratégia v1.3 -- 2026-12-04
+Estratégia v1.4 -- 2026-12-05
 
 <!-- roadmap:now -->
 1. release/pos-2.10.4 implementada: 2.11.0 a 2.13.0 publicadas; E106 descartado (DEC-058)
-2. Aguarda o dono: aprovar a estrategia v1.4; demais pendencias fora desta release
+2. Estrategia v1.4 aprovada (DEC-059): E130 e E131 no backlog depois da 2.13.0, nao iniciados
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -29,11 +29,13 @@ Estratégia v1.3 -- 2026-12-04
 | E122 | publicado | `docs/plans/pos-2-10-4-E122/spec.md`, `f760590c`, `docs/plans/pos-2-10-4-E122/plan.md`, `08ac999b`, `feat/pos-2-10-4-E122`, `73684f1f`, `cff3d7160b5f` | - |
 | E123 | publicado | `docs/plans/pos-2-10-4-E123/spec.md`, `f4c4d66f`, `feat/pos-2-10-4-E123`, `d1da3638`, `cff3d7160b5f` | - |
 | E124 | publicado | `fcb63dc5`, `feat/pos-2-10-4-E124`, `78e6e91c`, `cff3d7160b5f` | - |
-| E125 | publicado | `602d02d9`, `feat/pos-2-10-4-E125`, `c4fa6c23`, `cff3d7160b5f` | AC4/AC5 cortados (DEC-051) |
+| E125 | publicado | `602d02d9`, `feat/pos-2-10-4-E125`, `c4fa6c23`, `cff3d7160b5f` | AC4/AC5 passaram ao E130 (DEC-051, DEC-059) |
 | E126 | publicado | `7696ac94`, `feat/pos-2-10-4-E126`, `1da5f8bc`, `cff3d7160b5f` | - |
 | E127 | publicado | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882`, `feat/pos-2-10-4-E127`, `3d9e2d27`, `cff3d7160b5f` | - |
 | E128 | medido | `cff3d716` | - |
 | E129 | publicado | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d`, `docs/plans/pos-2-10-4-E129/plan.md`, `299707e2`, `feat/pos-2-10-4-E129`, `8ea1191e`, `cff3d7160b5f` | - |
+| E130 | nao-iniciado | - | backlog depois da 2.13.0; espera o dono priorizar (DEC-059) |
+| E131 | nao-iniciado | - | backlog depois da 2.13.0; espera o dono priorizar (DEC-059) |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -58,7 +60,6 @@ Estratégia v1.3 -- 2026-12-04
 - (executor) Residuos E110/E111: duas corridas raras no capture.mjs (job.json do reapJob; orfao no prune); medir na primeira execucao real se o redirecionamento de stdin ainda casa com as regras em acceptEdits
 - (executor) Residuos E123/E124/E126/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md e ponteiro do CLAUDE.md; agentes novos apos reload; medir no E128 o '23 agentes, 250 mil tokens' dos docs
 - (executor) E128: pôr o trailer nos commits de sync e merge do workflow; medir a revisão de spec e plano no agente enxuto com CLAUDE.md ou defeito semeado (gasto novo); preflight-recheck sem execução real
-- (user) Aprovar estratégia v1.4: absorve DEC-058 e DEC-042, descarta E106; cards novos para E125 AC4/AC5 (lentes spec e quality em paralelo, DEC-051) e para a retomada reaproveitar medida e revisão final (DEC-052)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |

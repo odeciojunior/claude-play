@@ -29,6 +29,8 @@ graph LR
   E127
   E128
   E129
+  E130["E130 (backlog)"]
+  E131["E131 (backlog)"]
   E103 --> E106
   E103 --> E108
   E103 --> E109
@@ -66,6 +68,8 @@ graph LR
   E122 --> E128
   E123 --> E128
   E125 --> E126
+  E125 --> E130
+  E129 --> E131
 ```
 
-Caminho crítico: E103 -> E108 -> E109 -> E118 -> E119 -> E120 -> E121 -> E122 -> E128. Próximo gate por trilha: ver `state.md`.
+Caminho crítico: E103 -> E108 -> E109 -> E118 -> E119 -> E120 -> E121 -> E122 -> E128 (cumprido com a 2.13.0). E130 e E131 são backlog depois da 2.13.0, fora do caminho crítico (DEC-059). Próximo gate por trilha: ver `state.md`.

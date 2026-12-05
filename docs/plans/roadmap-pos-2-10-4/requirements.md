@@ -29,7 +29,7 @@
 | REQ-024 | O coordinator commita vários passos num processo | functional | SRC-02 | E127 | coberto |
 | REQ-025 | O gate em contêiner reaproveita um contêiner por worktree | non-functional | SRC-02 | E106 | fora-de-escopo: DEC-058 |
 | REQ-026 | Decisões delegadas usam um agente do repositório, só leitura, com pacote de decisão | non-functional | SRC-02 | E107 | coberto |
-| REQ-027 | Mudança em chamada contada pede lote pago | constraint | SRC-02, SRC-03 | E104, E105, E119, E120, E121, E122, E123, E124, E125, E126, E127, E128, E129 | coberto |
+| REQ-027 | Mudança em chamada contada pede lote pago | constraint | SRC-02, SRC-03 | E104, E105, E119, E120, E121, E122, E123, E124, E125, E126, E127, E128, E129, E130, E131 | coberto |
 | REQ-028 | Push, tag e publicação exigem autorização explícita do dono | constraint | SRC-02 | E118, E121, E128 | coberto |
 | REQ-029 | A 2.11.0 é publicada sem lote pago | functional | SRC-02 | E118 | coberto |
 | REQ-030 | A 2.12.0 é publicada com as mesmas chamadas contadas no executor simulado | functional | SRC-02 | E121 | coberto |
@@ -53,7 +53,7 @@
 | REQ-048 | A cópia do run-record key é assinada e repetida, sem refazer spec e plano por cópia corrompida | functional | SRC-02 | E122 | coberto |
 | REQ-049 | O registro no roadmap só reprova erro novo do checker, comparando com a linha de base | functional | SRC-02 | E122 | coberto |
 | REQ-050 | A medida antecipada devolve envFacts | non-functional | SRC-02 | E125 | coberto |
-| REQ-051 | As lentes de revisão spec e quality correm em paralelo | non-functional | SRC-02, DEC-012 | E125 | coberto |
+| REQ-051 | As lentes de revisão spec e quality correm em paralelo | non-functional | SRC-02, DEC-012 | E130 | coberto |
 | REQ-052 | O coordinator leva ao commit o corpo exigido pelo plano (PT-046) | functional | SRC-02 | E127 | coberto |
 | REQ-053 | O coordinator lê fatias em paralelo | non-functional | SRC-02 | E127 | coberto |
 | REQ-054 | A suíte roda no Windows antes de cada publicação | constraint | DEC-006, SRC-05 | E118, E121, E128 | coberto |
@@ -80,7 +80,8 @@
 | REQ-075 | A 2.12.0 é conferida no cenário fixo depois de publicada | measurement | SRC-02 | E121 | coberto |
 | REQ-076 | O relatório de métricas de 2026-11-30 fica fora do git | constraint | SRC-02, SRC-03 | E118 | coberto |
 | REQ-077 | A medida antecipada aceita substitui o preflight sonnet por uma conferência de targetHead e status por script | non-functional | SRC-02 | E125 | coberto |
-| REQ-078 | A lente quality roda de novo em modo restricted quando a lente spec pede correção | non-functional | SRC-02, DEC-012 | E125 | coberto |
+| REQ-078 | A lente quality roda de novo em modo restricted quando a lente spec pede correção | non-functional | SRC-02, DEC-012 | E130 | coberto |
 | REQ-079 | docs/plans/productivity-tools-agy/ fica como histórico | constraint | DEC-005 | E103 | coberto |
 | REQ-080 | A medida antecipada da retomada reaproveita o prep verde que a parada gravou, quando o gatesKey e o alvo são os mesmos | non-functional | SRC-06 | E129 | coberto |
+| REQ-081 | A retomada reaproveita a medida dos portões e a revisão final aprovada quando só os commits de relatório e status da própria execução moveram o alvo, sem enfraquecer o portão final | non-functional | SRC-02, DEC-052 | E131 | coberto |
 <!-- /roadmap:requirements -->
