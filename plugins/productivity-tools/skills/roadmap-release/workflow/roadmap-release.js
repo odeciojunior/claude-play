@@ -2656,12 +2656,26 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     const cur = { summary: impl.summary, checks: impl.checks || [] }  // refreshed by each fix so the reviewer sees real output
     let lastR = null
     const tr = CFG.taskReview || {}, TR = { restricted: tr.restricted === true }
+    // Round 1 of both lenses goes out together, spec first (fixed order: the journal keys chain by dispatch). Both only read, and no fix starts before both are back.
+    const ctx1 = {}
+    const [spec1, quality1] = await parallel(['spec', 'quality'].map(kind => () => revAgent(buildTaskReviewPrompt(ctx1[kind] = ctxFor({ locks, start, round: 1, rangeNote, taskReview: TR, pluginRoot, diffPath: `${WT}/_tmp/${E}-t${t.n}-${kind}1.diff` }), t, kind, cur),
+      { label: `${E}:t${t.n}:${kind}1`, phase: 'Implementation', model: reviewModelFor(t), effort: effortFor(reviewModelFor(t)) })))
+    let specFixes = 0
     for (const kind of ['spec', 'quality']) {
-      let cx
+      let cx = ctx1[kind]
+      // After a spec fix, quality 1 saw code that changed: its round 1 runs again, restricted to the fix and its open findings. A null quality 1 leaves nothing to restrict to (quality1b, whole).
+      const again = kind === 'quality' && specFixes > 0 && quality1
       const loop = await reviewLoop(`T${t.n}:${kind}`,
-        (round, prev, rvModel, was) => revAgent(buildTaskReviewPrompt(cx = ctxFor({ locks, start, round, prev, rangeNote, taskReview: TR, pluginRoot, was, diffPath: `${WT}/_tmp/${E}-t${t.n}-${kind}${round}.diff` }), t, kind, cur),
-          { label: `${E}:t${t.n}:${kind}${round}`, phase: 'Implementation', model: rvModel || reviewModelFor(t), effort: effortFor(rvModel || reviewModelFor(t)) }),
+        (round, prev, rvModel, was) => {
+          const redo = again && (round === 1 || round === '1b')
+          if (round === 1 && !redo) return kind === 'spec' ? spec1 : quality1
+          const tag = redo ? `${kind}-restricted` : kind
+          return revAgent(buildTaskReviewPrompt(cx = ctxFor({ locks, start, round, prev, rangeNote, taskReview: TR, pluginRoot, was, diffPath: `${WT}/_tmp/${E}-t${t.n}-${tag}${round}.diff`,
+            ...(redo && { prev: fmt(quality1.issues), taskReview: { restricted: true }, afterSpec: true, was: { iss: quality1.issues, head: quality1.headSha } }) }), t, kind, cur),
+          { label: `${E}:t${t.n}:${tag}${round}`, phase: 'Implementation', model: rvModel || reviewModelFor(t), effort: effortFor(rvModel || reviewModelFor(t)) })
+        },
         (iss, k, tier) => withLocks(locks, async () => {
+          if (kind === 'spec') specFixes++
           const fx = await implAgent(`${C()}
 
 In Task ${t.n} of the plan ${plan.planPath}, fix the ${kind} problems below, run the task's checks and commit "${E} T${t.n}: fix ...". ${authorizedExt && !resumed ? `The external effect of this task already ran (the implementer reported it done): do not run it again, not even through its duplicate check; checks only read. If this fix needs the effect run again, return NEEDS_HUMAN and say why.` : externalNote(false, t)} STOP after this fix. ${lockNote(locks)} ${noSpecEdit()}${capOf(`t${t.n}-${kind}${k}`, `${E}-T${t.n}`)}

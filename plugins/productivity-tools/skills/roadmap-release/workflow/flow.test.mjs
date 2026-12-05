@@ -1797,7 +1797,10 @@ test('a fix round that ends in NEEDS_HUMAN stops an authorized external task at 
   assert.match(x.r.results[0].error, /reported the external effect done/);
   for (const t of [act.what, act.doNow, x.r.results[0].error, x.calls.find((c) => c.label === 'E1:t1:awaiting-person').prompt]) assert.doesNotMatch(t, /did not complete/);
   assert.ok(!x.labels.includes('E1:t1:spec2'));
-  assert.ok(!x.labels.includes('E1:t1:quality1'));
+  // E130: the read-only quality 1 goes out with spec 1, before the fix; after the fix that stops, no review or fix of either lens.
+  const fixAt = x.labels.indexOf('E1:t1:spec-fix1');
+  assert.ok(x.labels.includes('E1:t1:quality1') && x.labels.indexOf('E1:t1:quality1') < fixAt, x.labels.join(' '));
+  assert.deepEqual(x.labels.slice(fixAt + 1).filter((l) => /^E1:t1:(spec|quality)/.test(l)), []);
   assert.ok(x.calls.find((c) => c.label === 'report').prompt.includes('"item":"E1:T1"'), 'the implementer reported the effect done: it is recorded (N8)');
 });
 
@@ -8387,7 +8390,7 @@ test('E120 T2: o executor simulado conta latencias em serie', async () => {
 });
 
 // ---- E125: one call per load attempt (the five commands of the old load are `<tool> load`)
-const E125_MAX_TICKS = 48;
+const E125_MAX_TICKS = 43;
 
 test('E125 AC1: o caminho feliz de 5 tarefas faz 51 chamadas e corta as latências', async () => {
   const five = { ...OLD_DEFAULT_PLAN, tasks: [1, 2, 3, 4, 5].map((n) => ({ n, title: `t${n}`, tier: 'sonnet', external: false })) };
@@ -8398,6 +8401,116 @@ test('E125 AC1: o caminho feliz de 5 tarefas faz 51 chamadas e corta as latênci
   assert.deepEqual(x.labels.filter((l) => /-(emit|blob|head|porcelain)/.test(l)), []);
   const ticks = new Set(x.ticks.map((t) => t.tick)).size;
   assert.ok(ticks <= E125_MAX_TICKS, `${ticks} latencies in series`);
+});
+
+// ---- E130: round 1 of the spec and quality lenses goes out together; after a spec fix the quality round is run again, restricted
+// One task. spec1 asks for a fix, spec-fix1 is done, spec2 is clean on a new head; q1 is what quality 1 answers; more overrides first.
+const e130Q1 = (issues = []) => ({ issues, headSha: 'a1c0de', clean: true, commitsInRange: 3 });
+const e130Over = (q1 = e130Q1(), more = () => undefined) => both(more, reviewIssue, (l) => (l === 'E1:t1:spec-fix1' ? { status: 'DONE', summary: 'f', checks: [] }
+  : l === 'E1:t1:spec2' ? { issues: [], headSha: 'b2c0de', clean: true, commitsInRange: 3 }
+    : l === 'E1:t1:quality1' ? q1 : undefined));
+const e130Run = (over, extra = {}) => exec({ cards: [card('E1')], deliverables: ['E1'], over, ...extra });
+const e130Lens = (labels) => labels.filter((l) => /^E1:t1:(spec|quality)/.test(l));
+const e130Prompt = (x, label) => x.calls.find((c) => c.label === label).prompt;
+const e130Range = (head) => new RegExp(`review-package\\.mjs" "/wt/E1" ${head} HEAD "`);
+
+test('E130 AC1: spec1 e quality1 saem no mesmo tick', async () => {
+  const x = await e130Run(undefined, { latency: true });
+  assert.equal(x.r.results[0].merged, true);
+  const tickOf = (label) => x.ticks.find((t) => t.label === label).tick;
+  assert.equal(tickOf('E1:t1:spec1'), tickOf('E1:t1:quality1'));
+  assert.ok(x.labels.indexOf('E1:t1:spec1') < x.labels.indexOf('E1:t1:quality1'), x.labels.join(' '));
+});
+
+test('E130 AC2: correção da spec leva à quality-restricted1', async () => {
+  const x = await e130Run(e130Over());
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  assert.deepEqual(e130Lens(x.labels), ['E1:t1:spec1', 'E1:t1:quality1', 'E1:t1:spec-fix1', 'E1:t1:spec2', 'E1:t1:quality-restricted1']);
+  const p = e130Prompt(x, 'E1:t1:quality-restricted1');
+  assert.match(p, /Mode: restricted, quality\./);
+  assert.match(p, e130Range('a1c0de')); // from the head quality 1 reviewed, not from the head of spec 2
+  assert.match(p, /\/_tmp\/E1-t1-quality-restricted1\.diff"/);
+  assert.doesNotMatch(p, /Previous:/);
+  const opts = (label) => { const o = x.calls.find((c) => c.label === label).opts; return [o.model, o.effort, o.agentType]; };
+  assert.deepEqual(opts('E1:t1:quality-restricted1'), opts('E1:t1:quality1'));
+  assert.deepEqual(opts('E1:t1:quality1'), ['opus', 'medium', 'productivity-tools:task-reviewer']);
+
+  // an open blocking finding of quality 1 goes along and, with no verdict closing it, is fixed
+  const open = { id: 'F1', severity: 'important', category: 'defeito', file: 'src/q.js', description: 'q-open' };
+  const y = await e130Run(e130Over(e130Q1([open])));
+  assert.equal(y.r.results[0].merged, true, y.r.results[0].error);
+  assert.match(e130Prompt(y, 'E1:t1:quality-restricted1'), /Previous:\n1\. \[important\/defeito\] src\/q\.js \[F1\] q-open\n/);
+  assert.deepEqual(e130Lens(y.labels), ['E1:t1:spec1', 'E1:t1:quality1', 'E1:t1:spec-fix1', 'E1:t1:spec2', 'E1:t1:quality-restricted1', 'E1:t1:quality-fix1', 'E1:t1:quality2']);
+  assert.match(e130Prompt(y, 'E1:t1:quality-fix1'), /\[F1\] q-open/);
+});
+
+test('E130 AC2: quality-restricted1 nula repete como quality-restricted1b, ainda restrita', async () => {
+  const x = await e130Run(e130Over(e130Q1(), (l) => (l === 'E1:t1:quality-restricted1' ? null : undefined)));
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  assert.deepEqual(e130Lens(x.labels).slice(-2), ['E1:t1:quality-restricted1', 'E1:t1:quality-restricted1b']);
+  const p = e130Prompt(x, 'E1:t1:quality-restricted1b');
+  assert.match(p, /Mode: restricted, quality\./);
+  assert.match(p, e130Range('a1c0de'));
+});
+
+test('E130 C3: sem correção da spec não há quality-restricted', async () => {
+  const x = await e130Run(undefined);
+  assert.deepEqual(e130Lens(x.labels), ['E1:t1:spec1', 'E1:t1:quality1']);
+  // quality 1 is used as it is: its own finding leads to its own fix and second round
+  const y = await e130Run((l) => (l === 'E1:t1:quality1' ? e130Q1([{ id: 'F1', severity: 'important', category: 'defeito', description: 'q' }]) : undefined));
+  assert.equal(y.r.results[0].merged, true, y.r.results[0].error);
+  assert.deepEqual(e130Lens(y.labels), ['E1:t1:spec1', 'E1:t1:quality1', 'E1:t1:quality-fix1', 'E1:t1:quality2']);
+});
+
+test('E130 C2: spec que falha descarta a quality 1', async () => {
+  const x = await e130Run(e130Over(e130Q1([{ id: 'F1', severity: 'important', category: 'defeito', description: 'q' }]),
+    (l) => (l === 'E1:t1:spec-fix1' ? { status: 'BLOCKED', summary: 'x', checks: [] } : undefined)));
+  assert.equal(x.r.results[0].merged, false);
+  assert.match(x.r.results[0].error, /task 1: T1:spec: fix BLOCKED/);
+  assert.deepEqual(e130Lens(x.labels), ['E1:t1:spec1', 'E1:t1:quality1', 'E1:t1:spec-fix1']);
+});
+
+test('E130 C1: achado sem id na quality 1 faz a quality-restricted1 sair completa', async () => {
+  const x = await e130Run(e130Over(e130Q1([{ severity: 'important', category: 'defeito', description: 'no-id' }])));
+  assert.ok(x.labels.includes('E1:t1:quality-restricted1'), x.labels.join(' '));
+  const p = e130Prompt(x, 'E1:t1:quality-restricted1');
+  assert.doesNotMatch(p, /Mode: restricted/);
+  assert.match(p, /Mode: quality\./);
+  assert.match(p, e130Range('h0')); // the whole task
+});
+
+test('E130 C4: quality 1 nula leva a quality1b completa', async () => {
+  const x = await e130Run(e130Over(null));
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  assert.deepEqual(e130Lens(x.labels), ['E1:t1:spec1', 'E1:t1:quality1', 'E1:t1:spec-fix1', 'E1:t1:spec2', 'E1:t1:quality1b']);
+  const p = e130Prompt(x, 'E1:t1:quality1b');
+  assert.doesNotMatch(p, /Mode: restricted/);
+  assert.match(p, e130Range('h0'));
+});
+
+// C5: the two calls of the parallel round are dispatched in a fixed order, so the journal keys chain as before.
+const e130Resume = async (killAt, over) => {
+  const j = makeJournal();
+  await e130Run(over, { journal: j.start(killAt) }).catch(() => null);
+  const s = j.start();
+  const x = await e130Run(over, { journal: s });
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  return { ...x, cached: s.cached };
+};
+
+test('E130 C5a: retomada depois de morte em spec-fix1', async () => {
+  const x = await e130Resume('E1:t1:spec-fix1', e130Over());
+  for (const l of ['E1:t1:impl', 'E1:t1:spec1', 'E1:t1:quality1']) assert.ok(x.cached.includes(l) && !x.labels.includes(l), `${l}: ${x.labels.join(' ')}`);
+  assert.deepEqual(e130Lens(x.labels), ['E1:t1:spec-fix1', 'E1:t1:spec2', 'E1:t1:quality-restricted1']);
+  assert.deepEqual(x.labels.filter((l) => x.cached.includes(l) && /:impl|-fix\d|-commit$/.test(l)), []);
+});
+
+test('E130 C5b: retomada depois de morte em quality1', async () => {
+  const x = await e130Resume('E1:t1:quality1', undefined);
+  assert.deepEqual(e130Lens(x.labels), ['E1:t1:spec1', 'E1:t1:quality1']);
+  assert.deepEqual(e130Lens(x.cached), []);
+  for (const l of ['E1:spec-commit', 'E1:plan-commit', 'E1:t1:impl']) assert.ok(!x.labels.includes(l), `${l}: ${x.labels.join(' ')}`);
+  assert.ok(x.cached.includes('E1:t1:impl'), x.cached.join(' '));
 });
 
 // ---- E125: an accepted early measure is rechecked by script in place of the preflight
