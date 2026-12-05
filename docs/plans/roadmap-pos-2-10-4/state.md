@@ -1,8 +1,7 @@
-Estratégia v1.4 -- 2026-12-05
+Estratégia v1.5 -- 2026-12-05
 
 <!-- roadmap:now -->
-1. Medir a 2.14.0 no cenario fixo: ajustar o arnes e criar a variante. Roda: executor. Aprova: dono (gasto). Depende de: E130, E131.
-2. Decidir a estrategia v1.5. Roda: executor. Aprova: dono. Depende de: -.
+1. Medir a 2.14.0 no cenario fixo: ajustar o arnes e criar a variante. Roda: executor. Aprova: dono (gasto e login). Depende de: E130, E131 (DEC-063).
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -61,7 +60,6 @@ Estratégia v1.4 -- 2026-12-05
 - (executor) Residuos E123/E124/E126/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md e ponteiro do CLAUDE.md; medir o '23 agentes, 250 mil tokens' dos docs
 - (dono) DEC-018, tabela de roteamento: N24, adoção do N19 e esforço do revisor no Leve; esforço da revisão do card no Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent
 - (executor) 2.14.0 sem lote pago: arnês task-review/lentes-semeadas roda lentes em série, sem quality-restricted1; falta variante que pare depois da revisão final (parada-retomada não alcança o E131); gasto pede o dono
-- (user) approve strategy v1.5: fase de backlog cumprida; E130 e E131 saíram na 2.14.0 sem o lote que o critério de entrada e os riscos dos cards pedem (DEC-060, DEC-062)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |

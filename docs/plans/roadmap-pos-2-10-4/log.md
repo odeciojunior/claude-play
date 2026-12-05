@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-05 | - | estrategia v1.5: absorve DEC-060, DEC-062 e DEC-063; fase de backlog cumprida; lote pago vira condicao de publicacao, dispensada so na 2.14.0; medida da 2.14.0 devida | `../2026-12-04-roadmap-pos-2-10-4.md` |
+| 2026-12-05 | - | pendência retirada: (user) approve strategy v1.5: fase de backlog cumprida; E130 e E131 saíram na 2.14.0 sem o lote que o critério de entrada e os riscos dos cards pedem (DEC-060, DEC-062) | `decisions.md` |
+| 2026-12-05 | - | DEC-063 registrada: estrategia v1.5 aprovada pelo dono em pessoa ("Estratégia v1.5: aprovada, Medir a 2.14.0") | `decisions.md` |
 | 2026-12-05 | - | pendencias de pre-publicacao e da v1.5 reescritas depois da publicacao | `bc26712d` |
 | 2026-12-05 | E130, E131 | pacote productivity-tools 2.14.0 (tag productivity-tools--v2.14.0) publicado em marketplace claude-play | `docs/releases/2026-12-05-productivity-tools-2.14.0.md` |
 | 2026-12-05 | E130, E131 | E130, E131 integrada(s) em main via release/pos-2.10.4 | `bc26712d3673` |

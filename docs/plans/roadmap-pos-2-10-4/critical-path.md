@@ -72,4 +72,4 @@ graph LR
   E129 --> E131
 ```
 
-Caminho crítico: E103 -> E108 -> E109 -> E118 -> E119 -> E120 -> E121 -> E122 -> E128 (cumprido com a 2.13.0). E130 e E131 são backlog depois da 2.13.0, fora do caminho crítico (DEC-059), publicados na 2.14.0 sem lote pago (DEC-060, DEC-062). Próximo marco da trilha engineering: medida da 2.14.0 no cenário fixo, com gasto aprovado pelo dono. Próximo gate por trilha: ver `state.md`.
+Caminho crítico: E103 -> E108 -> E109 -> E118 -> E119 -> E120 -> E121 -> E122 -> E128 (cumprido com a 2.13.0). E130 e E131 são backlog depois da 2.13.0, fora do caminho crítico (DEC-059), publicados na 2.14.0 sem lote pago (DEC-060, DEC-062). Próximo marco da trilha engineering: medida da 2.14.0 no cenário fixo, com gasto aprovado pelo dono (DEC-063). Próximo gate por trilha: ver `state.md`.
