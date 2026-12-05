@@ -4,20 +4,29 @@
 //                                                      leva a versao do plugin e, com payload.at (SHA
 //                                                      completo, ancestral de HEAD), a arvore desse
 //                                                      commit em vez da de HEAD; at invalido sai 2
-//                                                      sem gravar nada
+//                                                      sem gravar nada. final leva tambem at (o
+//                                                      payload.at, senao o HEAD anterior ao commit do
+//                                                      registro) e roadmapDir (payload.roadmapDir)
 //   stale <wt> <dir> <E> <payload>                      grava run.stale (a evidencia externa que falhou:
 //                                                      { headSha, br, target, targetTip, roadmapDir,
 //                                                      beforeKey, fp, rows: [{ ac, command, exit }], why }
 //                                                      mais E e a versao do plugin) e commita so run.json;
 //                                                      payload invalido sai 2 sem gravar nada
-//   key <wt> <dir>                                      imprime { recorded, spec, plan, tree, version,
+//   key <wt> <dir> [<tip>]                              imprime { recorded, spec, plan, tree, version,
 //                                                      digest }; digest e o FNV do JSON canonico do
 //                                                      resto, para conferir a copia feita por agente.
 //                                                      Leva ainda staleStop { tip, what, doNow } so quando
 //                                                      o run.stale vale: mesma versao, nenhum commit alem
 //                                                      de registro desde headSha e o alvo so mudou sob
 //                                                      roadmapDir, ou em docs/reports/<data>-<ids>-run.md,
-//                                                      desde targetTip
+//                                                      desde targetTip.
+//                                                      Com <tip> (a ponta atual do alvo), recorded.final
+//                                                      sai com tree e target atuais e carriedFrom { tree,
+//                                                      target } quando se prova que o alvo so ganhou
+//                                                      commits de status e de relatorio da propria
+//                                                      execucao e que HEAD so difere de final.at nesses
+//                                                      arquivos, iguais aos de <tip>; sem prova, ou sem
+//                                                      <tip>, sai o final gravado. Nada e persistido
 //   prep <repo> <payload>                              grava o prep no diretorio git comum, sem commit
 //   baseline <repo> <target> <gatesKey> [<branch:dir>...] imprime o prep que confere (o do arquivo
 //                                                      gravado por prep, senao o dos run.json dos pares
@@ -32,10 +41,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { canon, fnv1a } from '../lib/plan-digest.mjs';
 
-const USAGE = 'usage: run-record.mjs approve <wt> <dir> <E> <stages> <tip|-> <payload> | stale <wt> <dir> <E> <payload> | key <wt> <dir> | prep <repo> <payload> | baseline <repo> <target> <gatesKey> [<branch:dir>...]';
+const USAGE = 'usage: run-record.mjs approve <wt> <dir> <E> <stages> <tip|-> <payload> | stale <wt> <dir> <E> <payload> | key <wt> <dir> [<tip>] | prep <repo> <payload> | baseline <repo> <target> <gatesKey> [<branch:dir>...]';
 const STAGES = ['spec', 'plan', 'final'];
 
-const git = (wt, ...a) => execFileSync('git', ['-C', wt, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const gitRun = (wt, a, options) => execFileSync('git', ['-C', wt, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options });
+const git = (wt, ...a) => gitRun(wt, a);
+// Git da prova do E131: sem refs/replace, que trocam o conteudo lido sob o mesmo SHA.
+const proofRun = (wt, a, options) => gitRun(wt, a, { ...options, env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' } });
+const proofGit = (wt, ...a) => proofRun(wt, a);
 const gitOrNull = (wt, ...a) => { try { return git(wt, ...a).trim(); } catch { return null; } };
 const fail = (code, msg) => { if (msg) process.stderr.write(`${msg}\n`); process.exit(code); };
 const withSlash = (d) => (d.endsWith('/') ? d : `${d}/`);
@@ -62,9 +75,9 @@ function readRecorded(wt, ref, dir) {
 }
 
 // sha256 de git ls-tree -r <ref> sem as linhas de <dir>run.json e <dir>reviews.md.
-function treeKey(wt, dir, ref = 'HEAD') {
+function treeKey(wt, dir, ref = 'HEAD', run = git) {
   const skip = new Set([`${dir}run.json`, `${dir}reviews.md`]);
-  const lines = git(wt, 'ls-tree', '-r', ref).split('\n').filter((l) => {
+  const lines = run(wt, 'ls-tree', '-r', ref).split('\n').filter((l) => {
     const p = l.split('\t')[1];
     return l !== '' && !skip.has(p);
   });
@@ -84,11 +97,14 @@ function key(wt, dir) {
   };
 }
 
-// A saida impressa por key: staleStop so aparece quando vale, e entra no digest.
-function printedKey(wt, dir) {
+// A saida impressa por key: staleStop so aparece quando vale, e entra no digest. So aqui o final
+// transportado substitui o gravado; approve e stale leem key, e run.json nunca o recebe.
+function printedKey(wt, dir, tip) {
   const k = key(wt, dir);
+  const carried = tip !== undefined && k.recorded?.final ? carryFinal(wt, dir, k, tip) : null;
+  const out = carried ? { ...k, recorded: { ...k.recorded, final: carried } } : k;
   const stop = staleStop(wt, dir, k.recorded?.stale);
-  return stop ? { ...k, staleStop: stop } : k;
+  return stop ? { ...out, staleStop: stop } : out;
 }
 
 // A saida do comando key e copiada por um agente: o digest cobre o objeto impresso inteiro.
@@ -162,6 +178,94 @@ function staleStop(wt, dir, s) {
   };
 }
 
+// E131: prova, so por objetos do git, de que o que mudou veio dos commits de status e de relatorio da
+// propria execucao. Toda chamada usa proofGit, e qualquer erro recusa a prova.
+
+// Nome de arquivo de status aceito no config: um .md direto na pasta do roadmap.
+const STATUS_NAME = /^[^/\\]+\.md$/;
+
+// <sha> e o SHA completo de um commit: um ref com essa forma, ou uma tag, resolveria para outro.
+const isCommit = (wt, sha) => proofGit(wt, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${sha}^{commit}`).trim() === sha;
+
+// Os arquivos de status aceitos na revisao <rev>: os que o config de <roadmapDir> nomeia ali.
+function statusPaths(wt, rev, roadmapDir) {
+  const base = withSlash(roadmapDir);
+  const { files } = JSON.parse(proofGit(wt, 'show', `${rev}:${base}roadmap.config.json`));
+  return new Set([files?.state, files?.log, files?.decisions]
+    .filter((n) => typeof n === 'string' && STATUS_NAME.test(n)).map((n) => `${base}${n}`));
+}
+
+// Um commit e da propria execucao quando tem um unico pai, todo arquivo e A ou M em modo 100644 (o
+// gitlink aparece mesmo escondido por config), e ele e um relatorio sozinho ou um commit de status.
+function ownRecord(repo, sha, roadmapDir) {
+  const [parent, subject] = proofGit(repo, 'log', '-1', '--no-show-signature', '--format=%P%x00%s', sha).trim().split('\0');
+  if (!fullSha(parent)) return false;
+  const fields = proofGit(repo, '-c', 'diff.ignoreSubmodules=none', 'diff-tree', '-r', '-z', '--raw', '--no-renames',
+    '--no-commit-id', '--ignore-submodules=none', parent, sha).split('\0').slice(0, -1);
+  if (!fields.length || fields.length % 2) return false;
+  const paths = [];
+  for (let i = 0; i < fields.length; i += 2) {
+    const [, mode, , , status] = fields[i].split(' ');
+    if (mode !== '100644' || (status !== 'A' && status !== 'M')) return false;
+    paths.push(fields[i + 1]);
+  }
+  if (paths.length === 1 && RUN_REPORT.test(paths[0])) return true;
+  if (!subject?.startsWith('docs(roadmap): ')) return false;
+  const accepted = statusPaths(repo, parent, roadmapDir);
+  return paths.every((p) => accepted.has(p));
+}
+
+// Verdadeiro so quando <from>, o SHA completo gravado, e ancestral de <to> e todo commit de
+// <from>..<to> e da propria execucao com a pasta de roadmap <roadmapDir>.
+function ownRecordsOnly(repo, from, to, roadmapDir) {
+  try {
+    if (!text(roadmapDir) || !fullSha(from) || !isCommit(repo, from)) return false;
+    proofGit(repo, 'merge-base', '--is-ancestor', from, to);
+    return proofGit(repo, 'rev-list', `${from}..${to}`).split('\n').filter(Boolean).every((sha) => ownRecord(repo, sha, roadmapDir));
+  } catch { return false; }
+}
+
+// caminho -> "modo tipo objeto" de toda entrada de <ref>. latin1 guarda os bytes do caminho, entao dois
+// nomes que nao sao UTF-8 nao se confundem.
+const treeEntries = (wt, ref) => new Map(proofRun(wt, ['ls-tree', '-r', '-z', '--full-tree', ref], { encoding: 'latin1' })
+  .split('\0').filter(Boolean).map((l) => { const i = l.indexOf('\t'); return [l.slice(i + 1), l.slice(0, i)]; }));
+
+// Caminhos com entrada diferente, ou presente so de um lado. Um nome que nao e UTF-8 lanca.
+function changedPaths(wt, a, b) {
+  const [x, y] = [treeEntries(wt, a), treeEntries(wt, b)];
+  const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+  return [...new Set([...x.keys(), ...y.keys()])].filter((p) => x.get(p) !== y.get(p))
+    .map((p) => utf8.decode(Buffer.from(p, 'latin1')));
+}
+
+// O final gravado, transportado para a arvore de HEAD e a ponta <tip>; null quando nada mudou ou quando
+// a prova nao fecha.
+function carryFinal(wt, dir, k, tip) {
+  try {
+    const { final } = k.recorded;
+    const to = proofGit(wt, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${tip}^{commit}`).trim();
+    if (final.tree === k.tree && final.target === to) return null;
+    // 1: o commit revisado esta na historia de HEAD
+    if (!fullSha(final.at) || final.at.length !== 40 || !isCommit(wt, final.at)) return null;
+    proofGit(wt, 'merge-base', '--is-ancestor', final.at, 'HEAD');
+    // 2: a arvore gravada e a dele
+    if (treeKey(wt, dir, final.at, proofGit) !== final.tree) return null;
+    // 3: o alvo so ganhou commits da propria execucao
+    if (!ownRecordsOnly(wt, final.target, to, final.roadmapDir)) return null;
+    // 4: HEAD so difere do revisado em arquivos de status ou relatorio, com a mesma entrada do alvo
+    const records = new Set([`${dir}run.json`, `${dir}reviews.md`]);
+    const accepted = statusPaths(wt, to, final.roadmapDir);
+    const entry = (ref, f) => proofGit(wt, 'ls-tree', '-z', '--full-tree', ref, '--', f);
+    const fromTarget = (f) => {
+      if (!accepted.has(f) && !RUN_REPORT.test(f)) return false;
+      const here = entry('HEAD', f);
+      return here.startsWith('100644 blob ') && here === entry(to, f);
+    };
+    if (!changedPaths(wt, final.at, 'HEAD').filter((f) => !records.has(f)).every(fromTarget)) return null;
+    return { ...final, tree: k.tree, target: to, carriedFrom: { tree: final.tree, target: final.target } };
+  } catch { return null; }
+}
+
 // Arquivo do prep no diretorio git comum: um por gatesKey, visto por todos os worktrees e fora do
 // historico. null quando o gatesKey nao serve de nome de arquivo ou <repo> nao e um repositorio.
 function prepFile(repo, gatesKey) {
@@ -195,7 +299,11 @@ function approve(wt, dir, E, stages, tip, rawPayload) {
   const run = k.recorded ?? { schema: 'run/1' };
   if (list.includes('spec')) run.spec = { spec: k.spec };
   if (list.includes('plan')) run.plan = { spec: k.spec, plan: k.plan };
-  if (list.includes('final')) run.final = { spec: k.spec, plan: k.plan, tree, target: tip === '-' ? null : tip, version: k.version };
+  if (list.includes('final')) {
+    // at e o commit revisado e roadmapDir a pasta de status: sem os dois, key nao transporta o final
+    const at = payload.at ?? git(wt, 'rev-parse', 'HEAD').trim();
+    run.final = { spec: k.spec, plan: k.plan, tree, target: tip === '-' ? null : tip, version: k.version, at, roadmapDir: payload.roadmapDir };
+  }
   if (payload.prep) run.prep = payload.prep;
   // log e outPath dos gates sao caminhos locais: ficam no prep do diretorio git comum, nunca no run.json commitado.
   const gates = run.prep?.baseline?.gates;
@@ -255,7 +363,7 @@ function baseline(repo, target, gatesKey, specs) {
 const [cmd, ...a] = process.argv.slice(2);
 if (cmd === 'approve' && a.length === 6) approve(a[0], withSlash(a[1]), a[2], a[3], a[4], a[5]);
 else if (cmd === 'stale' && a.length === 4) stale(a[0], withSlash(a[1]), a[2], a[3]);
-else if (cmd === 'key' && a.length === 2) process.stdout.write(`${JSON.stringify(signed(printedKey(a[0], withSlash(a[1]))))}\n`);
+else if (cmd === 'key' && (a.length === 2 || a.length === 3)) process.stdout.write(`${JSON.stringify(signed(printedKey(a[0], withSlash(a[1]), a[2])))}\n`);
 else if (cmd === 'prep' && a.length === 2) prep(a[0], a[1]);
 else if (cmd === 'baseline' && a.length >= 3) baseline(a[0], a[1], a[2], a.slice(3));
 else fail(2, USAGE);

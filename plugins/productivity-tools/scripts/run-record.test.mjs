@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canon, fnv1a } from '../lib/plan-digest.mjs';
+import { skipReview } from '../lib/release-shared.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'run-record.mjs');
 const DIR = 'docs/plans/x-E9/';
@@ -66,10 +67,11 @@ test('run-record approve merges stages and keeps prep', () => {
   const repo = makeRepo();
   try {
     rr('approve', repo, DIR, 'E9', 'spec,plan', '-', payload({ prep: PREP, trailer: TRAILER }));
+    const at = git(repo, 'rev-parse', 'HEAD');
     rr('approve', repo, DIR, 'E9', 'final', 'tip1', payload({ trailer: TRAILER }));
     const run = readRun(repo);
     const k = JSON.parse(rr('key', repo, DIR));
-    assert.deepEqual(run.final, { spec: k.spec, plan: k.plan, tree: k.tree, target: 'tip1', version: VERSION });
+    assert.deepEqual(run.final, { spec: k.spec, plan: k.plan, tree: k.tree, target: 'tip1', version: VERSION, at });
     assert.ok(run.spec && run.plan);
     assert.deepEqual(run.prep, PREP);
   } finally { rmSync(repo, { recursive: true, force: true }); }
@@ -120,12 +122,14 @@ test('E122: approve with at records the tree of that commit; without at, the tre
     commitFile(repo, 'later.txt', 'z\n');
     const headTree = JSON.parse(rr('key', repo, DIR)).tree;
     assert.notEqual(headTree, atTree);
-    rr('approve', repo, DIR, 'E9', 'final', 'tip1', payload({ at, trailer: TRAILER }));
+    rr('approve', repo, DIR, 'E9', 'final', 'tip1', payload({ at, roadmapDir: 'docs/plans/roadmap-x/', trailer: TRAILER }));
     const withAt = readRun(repo);
     assert.equal(withAt.final.tree, atTree);
     assert.notEqual(withAt.final.tree, headTree);
     assert.equal(withAt.final.target, 'tip1');
-    assert.ok(!('at' in withAt) && !('at' in withAt.final));
+    assert.ok(!('at' in withAt));
+    assert.equal(withAt.final.at, at);
+    assert.equal(withAt.final.roadmapDir, 'docs/plans/roadmap-x/');
     rr('approve', repo, DIR, 'E9', 'final', 'tip1', payload({ trailer: TRAILER }));
     assert.equal(readRun(repo).final.tree, headTree);
   } finally { rmSync(repo, { recursive: true, force: true }); }
@@ -709,3 +713,282 @@ test('run-record ignores a hand-committed run.json (key and baseline)', () => {
     assert.equal(JSON.parse(rr('key', repo, DIR)).recorded, null);
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
+
+// E131: o alvo so ganha os commits de status e de relatorio da propria execucao.
+const RM = 'docs/plans/roadmap-x/';
+const FILES = { state: 'state.md', log: 'log.md', decisions: 'decisions.md' };
+const configOf = (files) => `${JSON.stringify({ files })}\n`;
+const REPORT = 'docs/reports/2026-12-05-E1-run.md';
+const STATUS = 'docs(roadmap): E1 em executando';
+const prepAt = (targetHead) => ({ targetHead, gatesKey: 'k1', roadmapDir: RM, baseline: { headSha: targetHead, clean: true, gates: GREEN_GATES } });
+
+const statusCommit = (repo) => commitWith(repo, STATUS, { [`${RM}state.md`]: 'executando\n', [`${RM}log.md`]: 'log 1\n' });
+const reportCommit = (repo) => commitWith(repo, 'docs: relatorio do E1', { [REPORT]: 'run\n' });
+const ownCommits = (repo) => {
+  statusCommit(repo);
+  reportCommit(repo);
+};
+const after = (change) => (repo) => {
+  ownCommits(repo);
+  change(repo);
+};
+
+// pasta de roadmap no commit base, branch alvo, branch do card com a revisao final aprovada sobre T0,
+// commits no alvo ate T1, merge do alvo na branch e o review log; base, target e branch variam o cenario
+function carried(opts, body) {
+  const { config = configOf(FILES), base, recordedTip, approval = (at) => ({ at, roadmapDir: RM }), approved, target = ownCommits, branch } = opts;
+  const repo = makeRepo();
+  try {
+    commitWith(repo, 'roadmap', {
+      [`${RM}roadmap.config.json`]: config, [`${RM}state.md`]: 'state\n', [`${RM}log.md`]: 'log\n',
+      [`${RM}requirements.md`]: 'req\n', [`${RM}check-roadmap.mjs`]: '// check\n',
+    });
+    base?.(repo);
+    git(repo, 'branch', 'alvo');
+    git(repo, 'checkout', '-q', '-b', 'feat');
+    commitWith(repo, 'E9: code', { 'code.txt': 'c\n', 'code.test.txt': 't\n' });
+    const T0 = head(repo, 'alvo');
+    const at = head(repo);
+    rr('approve', repo, DIR, 'E9', 'final', recordedTip ?? T0, payload({ ...approval(at), trailer: TRAILER }));
+    rr('prep', repo, payload(prepAt(T0)));
+    approved?.(repo, T0);
+    git(repo, 'checkout', '-q', 'alvo');
+    target(repo);
+    git(repo, 'checkout', '-q', '-f', 'feat');
+    const T1 = head(repo, 'alvo');
+    git(repo, 'merge', '-q', '--no-ff', '-m', 'merge alvo', 'alvo');
+    commitWith(repo, 'E9: review log (final)', { [`${DIR}reviews.md`]: 'review\n' });
+    branch?.(repo);
+    body({ repo, T0, T1, at });
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+}
+
+const carries = (c, why, tip = c.T1) => {
+  const stored = readRun(c.repo).final;
+  const out = JSON.parse(rr('key', c.repo, DIR, tip));
+  assert.deepEqual(out.recorded.final, { ...stored, tree: out.tree, target: c.T1, carriedFrom: { tree: stored.tree, target: stored.target } }, why);
+  assert.equal(skipReview('final', out, c.T1), true, why);
+  return out;
+};
+const noCarry = (c, why, tip = c.T1) => {
+  const out = JSON.parse(rr('key', c.repo, DIR, tip));
+  assert.deepEqual(out.recorded.final, readRun(c.repo).final, why);
+  assert.ok(!('carriedFrom' in out.recorded.final), why);
+  assert.equal(skipReview('final', out, tip), false, why);
+};
+
+test('E131 AC1: key with the target tip carries the final approval over the commits of the run itself', () => carried({}, (c) => {
+  const file = join(c.repo, DIR, 'run.json');
+  const before = [head(c.repo), readFileSync(file, 'utf8'), git(c.repo, 'status', '--porcelain')];
+  const stored = readRun(c.repo).final;
+  assert.deepEqual([stored.at, stored.roadmapDir, stored.target], [c.at, RM, c.T0]);
+  const out = carries(c, 'the full sha of the tip');
+  assert.notEqual(out.tree, stored.tree);
+  assert.equal(stored.target, c.T0);
+  assert.deepEqual(Object.keys(out), KEY_FIELDS);
+  const { digest, ...rest } = out;
+  assert.equal(digest, fnv1a(JSON.stringify(canon(rest))));
+  carries(c, 'a ref name resolves to the full sha', 'alvo');
+  const plain = keyOf(c.repo);
+  assert.deepEqual(plain.recorded.final, stored);
+  assert.equal(skipReview('final', plain, c.T1), false);
+  assert.deepEqual([head(c.repo), readFileSync(file, 'utf8'), git(c.repo, 'status', '--porcelain')], before);
+}));
+
+test('E131: an english status commit that adds the decisions file also carries', () => carried({
+  target: after((repo) => commitWith(repo, 'docs(roadmap): E1 at blocked', { [`${RM}decisions.md`]: 'DEC\n' })),
+}, (c) => carries(c, 'decisions.md added')));
+
+test('E131: approve without payload.at records the HEAD before the record commit, and nothing is carried while nothing moved', () => carried({
+  approval: () => ({ roadmapDir: RM }),
+  approved: (repo, T0) => {
+    const out = JSON.parse(rr('key', repo, DIR, T0));
+    assert.deepEqual(out.recorded.final, readRun(repo).final);
+    assert.equal(skipReview('final', out, T0), true);
+  },
+}, (c) => {
+  assert.equal(readRun(c.repo).final.at, c.at);
+  carries(c, 'at taken from HEAD');
+}));
+
+const submodule = (gitmodules) => (repo) => {
+  mkdirSync(join(repo, 'sub'));
+  git(repo, 'update-index', '--add', '--cacheinfo', `160000,${head(repo)},sub`);
+  commitWith(repo, 'submodule', { '.gitmodules': `[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n${gitmodules}` });
+};
+const moveLink = (repo) => git(repo, 'update-index', '--cacheinfo', `160000,${head(repo)},sub`);
+
+test('E131: a gitlink that does not move leaves the approval carried', () => carried({
+  base: submodule('\tignore = all\n'),
+}, (c) => carries(c, 'unchanged gitlink')));
+
+// muda o indice no alvo sem depender de core.symlinks nem de core.filemode
+const indexCommit = (repo, ...a) => {
+  git(repo, 'update-index', ...a);
+  git(repo, 'commit', '-q', '-m', STATUS);
+};
+const someBlob = (repo) => git(repo, 'rev-parse', `HEAD:${DIR}spec.md`);
+const mergeOnTarget = (repo) => {
+  git(repo, 'checkout', '-q', '-b', 'lado');
+  commitWith(repo, STATUS, { [`${RM}log.md`]: 'log 2\n' });
+  git(repo, 'checkout', '-q', 'alvo');
+  git(repo, 'merge', '-q', '--no-ff', '-m', 'docs(roadmap): E1 em merge', 'lado');
+};
+const FIXTURE = 'tests/fixtures/rm/';
+const emptyCommitAsTip = (repo) => commitWith(repo, 'E9: marker');
+
+const refused = {
+  'C1: a code commit on the target after the recorded tip': {
+    target: after((repo) => commitWith(repo, 'fix: code', { 'src.txt': 's\n' })),
+  },
+  ...Object.fromEntries(['check-roadmap.mjs', 'roadmap.config.json', 'requirements.md'].map((f) => [`C2: a status commit that also touches ${f}`, {
+    target: after((repo) => commitWith(repo, STATUS, {
+      [`${RM}state.md`]: 'bloqueado\n', [`${RM}${f}`]: f.endsWith('.json') ? configOf({ ...FILES, extra: 'x.md' }) : 'changed\n',
+    })),
+  }])),
+  'C2: a file under docs/reports outside the run report path': {
+    target: after((repo) => commitWith(repo, STATUS, { 'docs/reports/2026-12-05-E1-review.md': 'r\n' })),
+  },
+  'C2: a report commit with two files': {
+    target: after((repo) => commitWith(repo, 'docs: dois relatorios', { 'docs/reports/2026-12-05-E2-run.md': 'a\n', 'docs/reports/2026-12-05-E3-run.md': 'b\n' })),
+  },
+  'C2: a merge on the target titled like a status commit': { target: after(mergeOnTarget) },
+  'C2: a status commit in a fixture roadmap folder outside roadmapDir': {
+    base: (repo) => commitWith(repo, 'fixture', { [`${FIXTURE}roadmap.config.json`]: configOf(FILES), [`${FIXTURE}state.md`]: 'f\n' }),
+    target: after((repo) => commitWith(repo, STATUS, { [`${FIXTURE}state.md`]: 'g\n' })),
+  },
+  'C2: the state file rewritten as a symlink': {
+    target: after((repo) => indexCommit(repo, '--cacheinfo', `120000,${someBlob(repo)},${RM}state.md`)),
+  },
+  'C2: the decisions file added as a symlink': {
+    target: after((repo) => indexCommit(repo, '--add', '--cacheinfo', `120000,${someBlob(repo)},${RM}decisions.md`)),
+  },
+  'C2: a status file with mode 100755': {
+    target: after((repo) => indexCommit(repo, '--chmod=+x', `${RM}state.md`)),
+  },
+  'C2: a commit without the status prefix that changes the state file': {
+    target: after((repo) => commitWith(repo, 'chore: E1 em bloqueado', { [`${RM}state.md`]: 'bloqueado\n' })),
+  },
+  'C2: an empty status commit': { target: after((repo) => commitWith(repo, STATUS)) },
+  'C2: a status file deleted on the target': {
+    target: after((repo) => {
+      git(repo, 'rm', '-q', `${RM}state.md`);
+      git(repo, 'commit', '-q', '-m', STATUS);
+    }),
+  },
+  'C2: a replace ref that disguises a code commit as a status commit': {
+    target: after((repo) => {
+      const parent = head(repo);
+      commitWith(repo, STATUS, { [`${RM}state.md`]: 'disfarce\n' });
+      const disguise = head(repo);
+      git(repo, 'reset', '-q', '--hard', parent);
+      commitWith(repo, 'fix: code', { 'src.txt': 's\n' });
+      git(repo, 'replace', head(repo), disguise);
+    }),
+  },
+  'C3: a code fix committed on the branch after the reviewed commit': {
+    branch: (repo) => commitWith(repo, 'E9 gates-fix: code', { 'code.txt': 'fixed\n' }),
+  },
+  'C3: a status file edited on the branch with other content than the target': {
+    branch: (repo) => commitWith(repo, STATUS, { [`${RM}state.md`]: 'edited on the branch\n' }),
+  },
+  'C3: a status file deleted on the branch': {
+    branch: (repo) => {
+      git(repo, 'rm', '-q', `${RM}state.md`);
+      git(repo, 'commit', '-q', '-m', STATUS);
+    },
+  },
+  'C3: a run report edited on the branch': {
+    branch: (repo) => commitWith(repo, 'E9: report', { [REPORT]: 'other\n' }),
+  },
+  'C4: a final recorded without a target tip': { recordedTip: '-' },
+  'C4: a final recorded without roadmapDir': { approval: (at) => ({ at }) },
+  // T0 e um commit vazio que o alvo depois descarta: so a ancestralidade o recusa
+  'C4: a rewritten target that no longer holds the recorded tip': {
+    base: emptyCommitAsTip,
+    target: (repo) => {
+      git(repo, 'reset', '-q', '--hard', 'HEAD~1');
+      ownCommits(repo);
+    },
+  },
+  'C5: a config that is not valid JSON': { config: '{ not json\n' },
+  'C5: a config without files': { config: '{}\n' },
+  'C5: a config without the state file name': { config: configOf({ log: 'log.md', decisions: 'decisions.md' }) },
+  'C5: a config with a null state file name': { config: configOf({ ...FILES, state: null }) },
+  'C5: a config with a slash in the state file name': {
+    config: configOf({ ...FILES, state: 'sub/state.md' }),
+    base: (repo) => commitWith(repo, 'sub', { [`${RM}sub/state.md`]: 's\n' }),
+    target: (repo) => {
+      commitWith(repo, STATUS, { [`${RM}sub/state.md`]: 'executando\n', [`${RM}log.md`]: 'log 1\n' });
+      reportCommit(repo);
+    },
+  },
+};
+for (const [why, opts] of Object.entries(refused)) {
+  test(`E131 ${why}: nothing is carried`, () => carried(opts, (c) => noCarry(c, why)));
+}
+
+test('E131 C2: a status commit that moves a gitlink hidden by ignore = all: nothing is carried', () => carried({
+  base: submodule('\tignore = all\n'),
+  target: after((repo) => {
+    moveLink(repo);
+    commitWith(repo, STATUS, { [`${RM}state.md`]: 'bloqueado\n' });
+  }),
+}, (c) => {
+  assert.notEqual(git(c.repo, 'ls-tree', c.T1, 'sub'), git(c.repo, 'ls-tree', c.T0, 'sub'));
+  noCarry(c, 'gitlink moved on the target');
+  const miss = run('baseline', c.repo, 'alvo', 'k1');
+  assert.deepEqual([miss.status, miss.stdout], [1, ''], miss.stderr);
+}));
+
+test('E131 C3: a branch commit that only moves a gitlink, with diff.ignoreSubmodules all: nothing is carried', () => carried({
+  base: (repo) => {
+    submodule('')(repo);
+    git(repo, 'config', 'diff.ignoreSubmodules', 'all');
+  },
+  branch: (repo) => {
+    moveLink(repo);
+    commitWith(repo, 'E9: bump sub');
+  },
+}, (c) => {
+  assert.notEqual(git(c.repo, 'ls-tree', 'HEAD', 'sub'), git(c.repo, 'ls-tree', c.at, 'sub'));
+  noCarry(c, 'gitlink moved on the branch');
+}));
+
+// regrava run.final num commit de registro, senao readRecorded o recusa
+const tamper = (repo, change) => {
+  const record = readRun(repo);
+  change(record.final, repo);
+  commitWith(repo, 'E9: run record (final)', { [`${DIR}run.json`]: `${JSON.stringify(record)}\n` });
+};
+
+test('E131: a rewritten run record with the same content still carries', () => carried({
+  branch: (repo) => tamper(repo, () => {}),
+}, (c) => carries(c, 'control of the tampered records')));
+
+const tampered = {
+  'a final without at (written by 2.13.0)': (final) => { delete final.at; },
+  'a final without roadmapDir': (final) => { delete final.roadmapDir; },
+  'an at that is a ref name': (final) => { final.at = 'HEAD'; },
+  'an abbreviated at': (final) => { final.at = final.at.slice(0, 12); },
+  // mesma arvore do commit revisado, fora da historia de HEAD
+  'an at with the same tree outside the history of HEAD': (final, repo) => {
+    final.at = git(repo, 'commit-tree', `${final.at}^{tree}`, '-p', `${final.at}^`, '-m', 'side');
+  },
+  'a tree that is not the one of at': (final) => { final.tree = '0'.repeat(64); },
+  'a target that is a ref name': (final) => { final.target = 'alvo'; },
+  'an abbreviated target': (final) => { final.target = final.target.slice(0, 12); },
+  // sem objeto com esse nome, o git resolveria a ref e o intervalo ficaria vazio
+  'a target that is a ref named like a full sha': (final, repo) => {
+    final.target = 'ab'.repeat(32);
+    git(repo, 'branch', final.target, 'alvo');
+  },
+};
+for (const [why, change] of Object.entries(tampered)) {
+  test(`E131 C4: ${why}: nothing is carried`, () => carried({ branch: (repo) => tamper(repo, change) }, (c) => noCarry(c, why)));
+}
+
+test('E131 C5: a tip that does not resolve: key exits 0 and prints the record unchanged', () => carried({}, (c) => {
+  for (const tip of ['nowhere', '0123456789'.repeat(4), '--all', '']) noCarry(c, `tip ${tip}`, tip);
+  assert.equal(run('key', c.repo, DIR, c.T1, 'extra').status, 2);
+}));
