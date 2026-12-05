@@ -35,7 +35,14 @@
 //                                                      gravado por prep, senao o dos run.json dos pares
 //                                                      dados), ou sai 1; sem par, le so o arquivo;
 //                                                      prep com gate vermelho (ran false ou exit != 0
-//                                                      em baseline.gates) e recusado
+//                                                      em baseline.gates) e recusado. Confere o de mesmo
+//                                                      gatesKey cujo targetHead e a ponta de <target>.
+//                                                      Tambem o de baseline.gates nao vazio quando se
+//                                                      prova que, desde targetHead, o alvo so ganhou
+//                                                      commits de status e de relatorio da propria
+//                                                      execucao (pasta p.roadmapDir): sai com targetHead
+//                                                      e baseline.headSha na ponta e carriedFrom (o
+//                                                      targetHead gravado). Nada e persistido
 // Uso invalido sai 2. Git por execFileSync, sem shell.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -369,19 +376,27 @@ function baseline(repo, target, gatesKey, specs) {
   if (!head) process.exit(1);
   // base com array de gates so serve inteira verde; sem array, quem consome a julga
   const green = (gates) => !Array.isArray(gates) || gates.every((g) => !!g && g.ran !== false && g.exit === 0);
-  const matches = (p) => !!p && p.targetHead === head && p.gatesKey === gatesKey && green(p.baseline?.gates);
+  // o prep a imprimir: o proprio quando targetHead e a ponta; transportado quando o alvo so ganhou
+  // commits da propria execucao desde targetHead, o que exige uma base com gates medidos; senao null
+  const match = (p) => {
+    const gates = p?.baseline?.gates;
+    if (!p || p.gatesKey !== gatesKey || !green(gates)) return null;
+    if (p.targetHead === head) return p;
+    if (!Array.isArray(gates) || !gates.length || !ownRecordsOnly(repo, p.targetHead, head, p.roadmapDir)) return null;
+    return { ...p, targetHead: head, baseline: { ...p.baseline, headSha: head }, carriedFrom: p.targetHead };
+  };
   const print = (p) => process.stdout.write(`${JSON.stringify(p)}\n`);
-  const saved = readPrep(repo, gatesKey);
-  if (matches(saved)) {
+  const saved = match(readPrep(repo, gatesKey));
+  if (saved) {
     print(saved);
     return;
   }
   for (const s of specs) {
     const i = s.indexOf(':');
     if (i < 1) fail(2, USAGE);
-    const rec = readRecorded(repo, s.slice(0, i), withSlash(s.slice(i + 1)));
-    if (matches(rec && rec.prep)) {
-      print(rec.prep);
+    const found = match(readRecorded(repo, s.slice(0, i), withSlash(s.slice(i + 1)))?.prep);
+    if (found) {
+      print(found);
       return;
     }
   }

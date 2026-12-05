@@ -872,6 +872,15 @@ const refused = {
   'C2: a status file with mode 100755': {
     target: after((repo) => indexCommit(repo, '--chmod=+x', `${RM}state.md`)),
   },
+  // modo novo 100644 e status T: so a conferencia de A ou M recusa
+  'C2: a status file turned from a symlink into a regular file': {
+    base: (repo) => {
+      git(repo, 'update-index', '--add', '--cacheinfo', `120000,${someBlob(repo)},${RM}decisions.md`);
+      git(repo, 'commit', '-q', '-m', 'link');
+      git(repo, 'checkout', '-q', '--', `${RM}decisions.md`);
+    },
+    target: after((repo) => indexCommit(repo, '--cacheinfo', `100644,${someBlob(repo)},${RM}decisions.md`)),
+  },
   'C2: a commit without the status prefix that changes the state file': {
     target: after((repo) => commitWith(repo, 'chore: E1 em bloqueado', { [`${RM}state.md`]: 'bloqueado\n' })),
   },
@@ -930,8 +939,63 @@ const refused = {
     },
   },
 };
+const noBaseline = (c, why) => {
+  const r = run('baseline', c.repo, 'alvo', 'k1');
+  assert.deepEqual([r.status, r.stdout], [1, ''], `${why}: ${r.stderr}`);
+};
+// a mudanca esta no alvo: alem do final, o prep verde tambem nao e transportado
+const ON_TARGET = /^(C1|C2|C5|C4: a rewritten target)\b/;
 for (const [why, opts] of Object.entries(refused)) {
-  test(`E131 ${why}: nothing is carried`, () => carried(opts, (c) => noCarry(c, why)));
+  test(`E131 ${why}: nothing is carried`, () => carried(opts, (c) => {
+    noCarry(c, why);
+    if (ON_TARGET.test(why)) noBaseline(c, why);
+  }));
+}
+
+const carriedPrep = (c) => {
+  const prep = prepAt(c.T0);
+  return { ...prep, targetHead: c.T1, baseline: { ...prep.baseline, headSha: c.T1 }, carriedFrom: c.T0 };
+};
+const carriesBaseline = (c, why, ...pairs) => {
+  const r = run('baseline', c.repo, 'alvo', 'k1', ...pairs);
+  assert.equal(r.status, 0, `${why}: ${r.stderr}`);
+  assert.deepEqual(JSON.parse(r.stdout), carriedPrep(c), why);
+};
+
+test('E131 AC1: baseline carries the green prep, from the file or from the run.json of a pair, over the commits of the run itself', () => carried({}, (c) => {
+  const file = prepPath(c.repo, 'k1');
+  const saved = readFileSync(file, 'utf8');
+  carriesBaseline(c, 'prep file');
+  assert.equal(readFileSync(file, 'utf8'), saved);
+  rr('approve', c.repo, DIR, 'E9', 'spec', '-', payload({ prep: prepAt(c.T0), trailer: TRAILER }));
+  rmSync(file);
+  carriesBaseline(c, 'run.prep of the pair', `feat:${DIR}`);
+  assert.equal(existsSync(file), false);
+  assert.deepEqual(readRun(c.repo).prep, prepAt(c.T0));
+}));
+
+const withGates = (gates) => (p) => ({ ...p, baseline: { ...p.baseline, gates } });
+const keptBack = {
+  'C4: a prep without roadmapDir (written by 2.13.0)': ({ roadmapDir, ...p }) => p,
+  'C5: a prep with a gate that failed': withGates([GREEN_GATES[0], { name: 'unit', ran: true, exit: 1 }]),
+  'C5: a prep with a gate that did not run': withGates([GREEN_GATES[0], { name: 'unit', ran: false, exit: 0 }]),
+  'C5: a prep without a gates array': withGates(undefined),
+  'C5: a prep with an empty gates array': withGates([]),
+  'C5: a prep with another gatesKey': (p) => ({ ...p, gatesKey: 'k2' }),
+  // a ref do proprio alvo deixaria o intervalo vazio
+  'C5: a prep whose targetHead is the name of the target': (p) => ({ ...p, targetHead: 'alvo' }),
+  'C5: a prep whose targetHead is a ref at the recorded tip': (p, c) => {
+    git(c.repo, 'branch', 'velho', c.T0);
+    return { ...p, targetHead: 'velho' };
+  },
+  'C5: a prep whose targetHead does not resolve': (p) => ({ ...p, targetHead: '0123456789'.repeat(4) }),
+};
+for (const [why, change] of Object.entries(keptBack)) {
+  test(`E131 ${why}: baseline carries nothing`, () => carried({}, (c) => {
+    carriesBaseline(c, 'control with the prep as saved');
+    writeFileSync(prepPath(c.repo, 'k1'), JSON.stringify(change(prepAt(c.T0), c)));
+    noBaseline(c, why);
+  }));
 }
 
 test('E131 C2: a status commit that moves a gitlink hidden by ignore = all: nothing is carried', () => carried({
