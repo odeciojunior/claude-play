@@ -10,7 +10,7 @@ import {
   WORKFLOW_SCRIPTS, scriptRule, openCardCommands, trackerCliPath,
   RELEASE_WORKFLOW, releaseWorkflowRule, workflowRuleCovered, discoverRoadmap,
   MAX_WORKFLOW_LAUNCH_BYTES, workflowFilePath,
-  probeEnvironment, environmentFindings, listAuthorizations,
+  probeEnvironment, environmentFindings, listAuthorizations, compactCard,
 } from './preflight.mjs';
 import { loadPure, loadReleasePure } from '../workflow/load-pure.mjs';
 import { readBlocks, parseTable, parseRoadmap, loadRoadmap } from '../../roadmap-tracker/scripts/check-roadmap.mjs';
@@ -2826,4 +2826,135 @@ test('E125 AC3: recheck sem --expect sai 2', () => {
     assert.match(r.stderr, /preflight\.mjs recheck --repo <repo> --worktree <wt> --branch <name> --expect <sha>/, args.join(' '));
   }
   assert.throws(() => git(at.repo, 'config', '--local', '--get', 'rerere.enabled'));
+});
+
+// ---- E126: discover --compact ----
+const E126_KEYS = ['acceptance', 'acceptanceOmitted', 'deps', 'id', 'mergeFound', 'mergeSha', 'onTarget', 'status'];
+const e126ById = (data) => Object.fromEntries(data.cards.map((c) => [c.id, c]));
+// Panel with E2 on-branch, its evidence column naming a commit already made.
+function e126FinishedRepo() {
+  const { root } = discRepo(panelEdit(['| E1 | integrated | - | - |', '| E2 | executing | - | - |', '| E3 | discarded | - | - |']));
+  const sha = headOf(root);
+  commitState(root, (t) => t.replace(/^\| E2 \|.*$/m, `| E2 | on-branch | \`${sha}\` | - |`), 'on branch');
+  return root;
+}
+
+test('E126: discover compact deixa só os campos do workflow no card integrado, na-branch no alvo e descartado', () => {
+  const root = e126FinishedRepo();
+  const plain = e126ById(disc(root));
+  const compact = e126ById(disc(root, { compact: true }));
+  assert.equal(plain.E1.onTarget, true);
+  assert.equal(plain.E2.onTarget, true);
+  for (const id of ['E1', 'E2', 'E3']) {
+    assert.deepEqual(Object.keys(compact[id]).sort(), E126_KEYS, id);
+    assert.deepEqual(compact[id].acceptance, [], id);
+    assert.equal(compact[id].acceptanceOmitted, true, id);
+    for (const k of ['id', 'status', 'deps', 'onTarget', 'mergeFound', 'mergeSha']) assert.deepEqual(compact[id][k], plain[id][k], `${id}.${k}`);
+  }
+});
+
+test('E126 C3 C6: discover compact deixa completo o card que ainda pode ser candidato', () => {
+  // Real reads: the merge of E1 was interrupted, E2 has several segments, E3 is blocked; then off target and a found merge.
+  const rows = [
+    ['| E1 | executing | - | - |', '| E2 | code: discarded; docs: executing | - | - |', '| E3 | blocked | - | - |'],
+    ['| E1 | on-branch | - | - |', '| E2 | integrated | - | - |', '| E3 | executing | - | - |'],
+    ['| E1 | code: discarded; docs: executing | - | - |', '| E2 | discarded | - | - |', '| E3 |  | - | - |'],
+  ];
+  const merged = [['E1'], [], ['E1', 'E2']];
+  rows.forEach((panelRows, n) => {
+    const { root } = discRepo(panelEdit(panelRows));
+    // An orphan branch: the integration branch (main) is not its ancestor, so a finished word alone is off target.
+    git(root, 'checkout', '-q', '--orphan', 'rel');
+    git(root, 'commit', '-q', '-m', 'orphan');
+    for (const id of merged[n]) git(root, 'commit', '-q', '--allow-empty', '-m', `merge: ${id} integrate it`);
+    const plain = disc(root, { ref: 'rel' });
+    for (const id of merged[n]) {
+      assert.equal(e126ById(plain)[id].mergeFound, true, `${n} ${id}`);
+      assert.equal(e126ById(plain)[id].onTarget, true, `${n} ${id}`);
+    }
+    for (const c of plain.cards.filter((c) => !merged[n].includes(c.id))) assert.equal(c.onTarget, false, `${n} ${c.id}`);
+    assert.deepEqual(disc(root, { ref: 'rel', compact: true }), plain, `repo ${n}`);
+  });
+  const { root } = discRepo();
+  const vocab = disc(root);
+  const card = (status, onTarget = false, mergeFound = false) => ({ id: 'E1', title: 't', deps: [], status, onTarget, mergeFound, mergeSha: '', acceptance: [] });
+  for (const c of [
+    card('integrated'), card('on-branch'), card('blocked', true), card('executing', true), card('executing', true, true),
+    card('code: discarded; docs: executing'), card('code: discarded; docs: executing', true, true),
+    card('discarded', true, true), card('discarded', false, true), card(''), card('', true),
+    card('Code: integrated', true), card('código: integrated', true),
+  ]) assert.equal(compactCard(c, vocab), c, `${c.status} onTarget=${c.onTarget} mergeFound=${c.mergeFound}`);
+  // The same words alone do compact, so the identity above is not vacuous.
+  for (const c of [card('integrated', true), card('on-branch', true), card('code: integrated; docs: executing', true), card('discarded'), card('code: discarded; docs: discarded')]) {
+    assert.deepEqual(Object.keys(compactCard(c, vocab)).sort(), E126_KEYS, c.status);
+  }
+});
+
+// The fixture with `n` finished cards after E3: one card block with criteria in the strategy and one integrated panel row each.
+const e126Many = (n) => (name, text) => {
+  const ids = Array.from({ length: n }, (_, i) => `E${i + 4}`);
+  if (name === 'strategy.md') {
+    const blocks = ids.map((id) => [
+      `<!-- roadmap:card id=${id} phase=main-flow track=engineering priority=Must size="not estimated" depends=E1 reqs=REQ-001 critical=true -->`,
+      `### ${id} -- Finished work ${id}`, '', 'Why: REQ-001.', '', '<!-- roadmap:acceptance -->',
+      `1. Given a finished item ${id}, when the user opens it, then it is shown. {verify: test; evidence: node --test tests/${id}.test.mjs}`,
+      `2. Given a finished item ${id}, when the user reloads, then the same item is shown. {verify: smoke; evidence: node scripts/smoke.mjs ${id}}`,
+      '<!-- /roadmap:acceptance -->', '<!-- /roadmap:card -->', '', '',
+    ].join('\n'));
+    return text.replace('## Gates and verification', () => `${blocks.join('')}## Gates and verification`);
+  }
+  if (name === 'state.md') return text.replace('<!-- /roadmap:panel -->', () => `${ids.map((id) => `| ${id} | integrated | - | - |\n`).join('')}<!-- /roadmap:panel -->`);
+  return text;
+};
+
+test('E126 AC1: discover --compact --slice 0 pede menos fatias num roadmap com muitos cards terminados', (t) => {
+  const { root } = discRepo(e126Many(24));
+  const slicesOf = (...extra) => {
+    const r = discCli(...sliceArgs(root, 'n-c'), ...extra, '--slice', '0');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return JSON.parse(r.stdout).slices;
+  };
+  const plain = slicesOf();
+  const compact = slicesOf('--compact');
+  t.diagnostic(`slices ${plain} -> ${compact}`);
+  assert.ok(compact < plain, `slices ${plain} -> ${compact}`);
+});
+
+test('E126 C4: discover --compact assina os dados compactados, com e sem --slice', () => {
+  const { root } = discRepo(e126Many(24));
+  const expected = canon(disc(root, { compact: true }));
+  assert.equal(expected.cards.filter((c) => !('title' in c)).length, 24);
+  const args = [...sliceArgs(root, 'n-k'), '--compact'];
+  const envs = [];
+  do {
+    const k = envs.length;
+    const r = discCli(...args, '--slice', String(k));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const e = JSON.parse(r.stdout);
+    assert.deepEqual(checkSlice(e, { tool: 'release-discovery', command: 'discover', nonce: 'n-k', slice: k }), { ok: true, why: null });
+    envs.push(e);
+  } while (envs.length < envs[0].slices);
+  assert.ok(envs.length > 1, `slices ${envs.length}`);
+  const joined = joinSlices(envs);
+  assert.equal(joined.ok, true, joined.why);
+  assert.deepEqual(JSON.parse(joined.text), expected);
+  const past = discCli(...args, '--slice', String(envs.length));
+  assert.equal(past.status, 1, past.stdout + past.stderr);
+  // The flag takes no value: it is accepted before the pairs too.
+  const whole = discCli('--compact', ...sliceArgs(root, 'n-k'));
+  assert.equal(whole.status, 0, whole.stdout + whole.stderr);
+  const out = JSON.parse(whole.stdout);
+  assert.deepEqual(out.data, expected);
+  assert.equal(out.digest, fnv1a(JSON.stringify(canon({ nonce: 'n-k', data: out.data }))));
+});
+
+test('E126: sem compact o card terminado sai como hoje', () => {
+  const root = e126FinishedRepo();
+  const plain = e126ById(disc(root));
+  assert.equal(plain.E1.title, 'Walking skeleton');
+  assert.ok(plain.E1.onTargetEvidence);
+  assert.deepEqual(disc(root, { compact: false }), disc(root));
+  const r = discCli(...sliceArgs(root, 'n-p'));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).data, canon(disc(root)));
 });
