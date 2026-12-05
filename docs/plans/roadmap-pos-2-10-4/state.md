@@ -68,6 +68,7 @@ Estratégia v1.4 -- 2026-12-05
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 | volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
 | volta/productivity-tools-2.13.1 | viva | volta da 2.13.0, no remoto |
+| feat/pos-2-10-4-E130 | viva | E130 em execucao |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
