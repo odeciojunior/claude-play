@@ -1,7 +1,7 @@
 Estratégia v1.5 -- 2026-12-05
 
 <!-- roadmap:now -->
-1. Medir a 2.14.0: ajustar o arnes (gancho de merge e terceira fase), rodar o lote (DEC-064) e relatar. Roda: executor. Aprova: -. Depende de: -.
+1. Relatar o lote da 2.14.0 e revisar o relatorio. Roda: executor. Aprova: -. Depende de: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |

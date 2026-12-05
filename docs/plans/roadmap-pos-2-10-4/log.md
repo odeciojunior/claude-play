@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-05 | E131 | lote pago da 2.14.0: 3 validas, 0 invalidas, US$ 14,580652 de 21; trava fechou; E131 disparou nas 3; copia do token apagada (DEC-065) | `bc26712d` |
 | 2026-12-05 | E131 | arnes do lote da 2.14.0 integrado: falha de merge apos a revisao final, terceira fase e orcamento 2/3/2 por fase; revisor opus liberou o lote; G2 a G7 verdes (3768 testes, 0 falhas) | `c9d7b0fc` |
 | 2026-12-05 | E131 | DEC-064 e DEC-065: gasto e login do lote da 2.14.0 aprovados pelo dono | `decisions.md` |
 | 2026-12-05 | - | estrategia v1.5: absorve DEC-060, DEC-062 e DEC-063; fase de backlog cumprida; lote pago vira condicao de publicacao, dispensada so na 2.14.0; medida da 2.14.0 devida | `../2026-12-04-roadmap-pos-2-10-4.md` |
