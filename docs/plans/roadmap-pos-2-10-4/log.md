@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E128 | limites do lote fixados pelo delegado (DEC-056): teto 18, 6 por execucao, reserva 7, 3 validas, 2 invalidas fecham | `DEC-056` |
 | 2026-12-04 | E128 | dono respondeu em pessoa: gasto ate US$ 18, token copiado so para o lote, publicacao depois do relatorio, historico como esta | `DEC-053` |
 | 2026-12-04 | E128 | volta 2.13.1 local com conteudo da 2.12.0: G2-G7 3437 testes, 0 falhas; G8 Windows 3437, 3407 passam, 0 falhas | `fc990c1f` |
 | 2026-12-04 | E128 | candidata 2.13.0: G2-G7 3623 testes, 0 falhas; G8 Windows 3623, 3593 passam, 0 falhas; revisao de publicacao opus sem bloqueio | `cff3d716` |
