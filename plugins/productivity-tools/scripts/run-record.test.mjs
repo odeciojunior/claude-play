@@ -736,7 +736,7 @@ const after = (change) => (repo) => {
 // pasta de roadmap no commit base, branch alvo, branch do card com a revisao final aprovada sobre T0,
 // commits no alvo ate T1, merge do alvo na branch e o review log; base, target e branch variam o cenario
 function carried(opts, body) {
-  const { config = configOf(FILES), base, recordedTip, approval = (at) => ({ at, roadmapDir: RM }), approved, target = ownCommits, branch } = opts;
+  const { config = configOf(FILES), base, drift, recordedTip, approval = (at) => ({ at, roadmapDir: RM }), approved, target = ownCommits, branch } = opts;
   const repo = makeRepo();
   try {
     commitWith(repo, 'roadmap', {
@@ -747,6 +747,12 @@ function carried(opts, body) {
     git(repo, 'branch', 'alvo');
     git(repo, 'checkout', '-q', '-b', 'feat');
     commitWith(repo, 'E9: code', { 'code.txt': 'c\n', 'code.test.txt': 't\n' });
+    // commits no alvo depois que o card saiu dele: entram em T0 e ficam fora do commit revisado
+    if (drift) {
+      git(repo, 'checkout', '-q', 'alvo');
+      drift(repo);
+      git(repo, 'checkout', '-q', 'feat');
+    }
     const T0 = head(repo, 'alvo');
     const at = head(repo);
     rr('approve', repo, DIR, 'E9', 'final', recordedTip ?? T0, payload({ ...approval(at), trailer: TRAILER }));
@@ -955,8 +961,115 @@ test('E131 C3: a branch commit that only moves a gitlink, with diff.ignoreSubmod
   noCarry(c, 'gitlink moved on the branch');
 }));
 
+// so o filtro de caminhos aceitos recusa: o arquivo veio do alvo, igual ao da ponta, mas o revisor nao o leu
+test('E131 C3: a code file already in the recorded tip that the reviewed commit lacks: nothing is carried', () => carried({
+  drift: (repo) => commitWith(repo, 'fix: code on the target', { 'drift.txt': 'd\n' }),
+}, (c) => {
+  assert.equal(git(c.repo, 'ls-tree', c.at, 'drift.txt'), '');
+  assert.notEqual(git(c.repo, 'ls-tree', 'HEAD', 'drift.txt'), '');
+  assert.equal(git(c.repo, 'ls-tree', 'HEAD', 'drift.txt'), git(c.repo, 'ls-tree', c.T1, 'drift.txt'));
+  noCarry(c, 'unreviewed code that came from the target');
+}));
+
+const realGit = (repo, ...a) => git(repo, '--no-replace-objects', ...a);
+// copia de HEAD, com os mesmos pais e um arquivo de codigo a mais, posta no lugar dele por git replace
+const replaceHead = (repo) => {
+  const original = head(repo);
+  const parents = git(repo, 'log', '-1', '--format=%P', original).split(' ').flatMap((p) => ['-p', p]);
+  const subject = git(repo, 'log', '-1', '--format=%s', original);
+  commitWith(repo, 'extra', { 'extra.txt': 'unreviewed\n' });
+  const copy = git(repo, 'commit-tree', 'HEAD^{tree}', ...parents, '-m', subject);
+  git(repo, 'reset', '-q', '--hard', original);
+  git(repo, 'replace', original, copy);
+};
+// o blob de code.txt, que a arvore entregue contem, passa a ser lido como outro conteudo
+const replaceBlob = (repo) => {
+  writeFileSync(join(repo, 'evil.txt'), 'unreviewed\n');
+  const evil = git(repo, 'hash-object', '-w', 'evil.txt');
+  rmSync(join(repo, 'evil.txt'));
+  git(repo, 'replace', git(repo, 'rev-parse', 'HEAD:code.txt'), evil);
+};
+const withEnv = (name, value, body) => {
+  const before = process.env[name];
+  process.env[name] = value;
+  try { body(); } finally {
+    if (before === undefined) delete process.env[name];
+    else process.env[name] = before;
+  }
+};
+
+test('E131 C3: a replace of the branch HEAD with an extra code file: nothing is carried', () => carried({
+  branch: replaceHead,
+}, (c) => {
+  assert.equal(realGit(c.repo, 'ls-tree', 'HEAD', 'extra.txt'), '');
+  assert.notEqual(git(c.repo, 'ls-tree', 'HEAD', 'extra.txt'), '');
+  noCarry(c, 'replaced HEAD');
+}));
+
+test('E131 C3: a replace of a blob of the delivered tree: nothing is carried', () => carried({
+  branch: replaceBlob,
+}, (c) => {
+  assert.equal(git(c.repo, 'show', 'HEAD:code.txt'), 'unreviewed');
+  assert.equal(realGit(c.repo, 'show', 'HEAD:code.txt'), 'c');
+  noCarry(c, 'replaced blob');
+}));
+
+test('E131 C3: a replace ref under GIT_REPLACE_REF_BASE: nothing is carried', () => carried({}, (c) => {
+  // base sem barra final: o git a usa como prefixo cru do nome da ref
+  for (const base of ['refs/outra/', 'refs/outra-']) {
+    withEnv('GIT_REPLACE_REF_BASE', base, () => {
+      replaceBlob(c.repo);
+      assert.equal(git(c.repo, 'show', 'HEAD:code.txt'), 'unreviewed');
+      noCarry(c, `replace ref under ${base}`);
+      git(c.repo, 'replace', '-d', realGit(c.repo, 'rev-parse', 'HEAD:code.txt'));
+      carries(c, `control without the replace ref under ${base}`);
+    });
+  }
+}));
+
+test('E131 C3: a ref under refs/replace/ refuses even when GIT_REPLACE_REF_BASE points elsewhere', () => carried({
+  branch: replaceBlob,
+}, (c) => withEnv('GIT_REPLACE_REF_BASE', 'refs/outra/', () => noCarry(c, 'default replace base'))));
+
+// grava a arvore com as entradas [modo, nome, sha] como vieram, inclusive nomes repetidos
+const literalTree = (repo, entries) => execFileSync('git', ['-C', repo, 'hash-object', '-t', 'tree', '--literally', '-w', '--stdin'], {
+  encoding: 'utf8',
+  input: Buffer.concat(entries.flatMap(([mode, name, sha]) => [Buffer.from(`${mode.replace(/^0+/, '')} ${name}\0`), Buffer.from(sha, 'hex')])),
+}).trim();
+const entriesOf = (repo, ref) => git(repo, 'ls-tree', ref).split('\n').map((l) => {
+  const [meta, name] = l.split('\t');
+  const [mode, , sha] = meta.split(' ');
+  return [mode, name, sha];
+});
+const commitTreeOnHead = (repo, entries) => git(repo, 'update-ref', 'HEAD', git(repo, 'commit-tree', literalTree(repo, entries), '-p', 'HEAD', '-m', 'E9: tree'));
+
+// a entrada revisada vem por ultimo: um mapa por caminho ficaria so com ela
+test('E131 C3: a delivered tree with a duplicate file entry: nothing is carried', () => carried({
+  branch: (repo) => {
+    writeFileSync(join(repo, 'evil.txt'), 'unreviewed\n');
+    const evil = git(repo, 'hash-object', '-w', 'evil.txt');
+    rmSync(join(repo, 'evil.txt'));
+    commitTreeOnHead(repo, entriesOf(repo, 'HEAD').flatMap((e) => (e[1] === 'code.txt' ? [['100644', 'code.txt', evil], e] : [e])));
+  },
+}, (c) => {
+  assert.equal(git(c.repo, 'ls-tree', 'HEAD', '--', 'code.txt').split('\n').length, 2);
+  noCarry(c, 'duplicate file entry');
+}));
+
+// os mesmos arquivos, partidos em duas entradas com o nome da pasta: nenhum caminho de arquivo se repete
+test('E131 C3: a delivered tree with a duplicate directory entry: nothing is carried', () => carried({
+  base: (repo) => commitWith(repo, 'lib', { 'lib/a.txt': 'a\n', 'lib/b.txt': 'b\n' }),
+  branch: (repo) => {
+    const halves = entriesOf(repo, 'HEAD:lib').map((e) => ['040000', 'lib', literalTree(repo, [e])]);
+    commitTreeOnHead(repo, entriesOf(repo, 'HEAD').flatMap((e) => (e[1] === 'lib' ? halves : [e])));
+  },
+}, (c) => {
+  assert.equal(git(c.repo, 'ls-tree', '-r', 'HEAD', '--', 'lib'), git(c.repo, 'ls-tree', '-r', c.at, '--', 'lib'));
+  noCarry(c, 'duplicate directory entry');
+}));
+
 // regrava run.final num commit de registro, senao readRecorded o recusa
-const tamper = (repo, change) => {
+const tamper =(repo, change) => {
   const record = readRun(repo);
   change(record.final, repo);
   commitWith(repo, 'E9: run record (final)', { [`${DIR}run.json`]: `${JSON.stringify(record)}\n` });

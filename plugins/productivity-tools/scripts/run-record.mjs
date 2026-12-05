@@ -26,7 +26,9 @@
 //                                                      commits de status e de relatorio da propria
 //                                                      execucao e que HEAD so difere de final.at nesses
 //                                                      arquivos, iguais aos de <tip>; sem prova, ou sem
-//                                                      <tip>, sai o final gravado. Nada e persistido
+//                                                      <tip>, sai o final gravado. Repositorio com ref
+//                                                      de substituicao ou arvore com nome repetido nao
+//                                                      provam. Nada e persistido
 //   prep <repo> <payload>                              grava o prep no diretorio git comum, sem commit
 //   baseline <repo> <target> <gatesKey> [<branch:dir>...] imprime o prep que confere (o do arquivo
 //                                                      gravado por prep, senao o dos run.json dos pares
@@ -215,20 +217,30 @@ function ownRecord(repo, sha, roadmapDir) {
   return paths.every((p) => accepted.has(p));
 }
 
-// Verdadeiro so quando <from>, o SHA completo gravado, e ancestral de <to> e todo commit de
-// <from>..<to> e da propria execucao com a pasta de roadmap <roadmapDir>.
+// Ref de substituicao na base padrao, ou na de GIT_REPLACE_REF_BASE (a que replace -l lista). Trocar um
+// pai, uma arvore ou um blob muda o que se entrega sem mudar o que a prova le: com qualquer uma, recusa.
+const hasReplaceRefs = (repo) => proofGit(repo, 'replace', '-l') !== ''
+  || proofGit(repo, 'for-each-ref', '--count=1', 'refs/replace/') !== '';
+
+// Verdadeiro so quando o repositorio nao tem ref de substituicao, <from>, o SHA completo gravado, e
+// ancestral de <to> e todo commit de <from>..<to> e da propria execucao com a pasta de roadmap <roadmapDir>.
 function ownRecordsOnly(repo, from, to, roadmapDir) {
   try {
-    if (!text(roadmapDir) || !fullSha(from) || !isCommit(repo, from)) return false;
+    if (hasReplaceRefs(repo) || !text(roadmapDir) || !fullSha(from) || !isCommit(repo, from)) return false;
     proofGit(repo, 'merge-base', '--is-ancestor', from, to);
     return proofGit(repo, 'rev-list', `${from}..${to}`).split('\n').filter(Boolean).every((sha) => ownRecord(repo, sha, roadmapDir));
   } catch { return false; }
 }
 
 // caminho -> "modo tipo objeto" de toda entrada de <ref>. latin1 guarda os bytes do caminho, entao dois
-// nomes que nao sao UTF-8 nao se confundem.
-const treeEntries = (wt, ref) => new Map(proofRun(wt, ['ls-tree', '-r', '-z', '--full-tree', ref], { encoding: 'latin1' })
-  .split('\0').filter(Boolean).map((l) => { const i = l.indexOf('\t'); return [l.slice(i + 1), l.slice(0, i)]; }));
+// nomes que nao sao UTF-8 nao se confundem. Arvore com nome repetido, de arquivo ou de pasta (-t as
+// lista), lanca: o mapa ficaria so com uma das entradas.
+function treeEntries(wt, ref) {
+  const list = proofRun(wt, ['ls-tree', '-r', '-t', '-z', '--full-tree', ref], { encoding: 'latin1' })
+    .split('\0').filter(Boolean).map((l) => { const i = l.indexOf('\t'); return [l.slice(i + 1), l.slice(0, i)]; });
+  if (new Set(list.map(([path]) => path)).size !== list.length) throw new Error(`duplicate tree entry in ${ref}`);
+  return new Map(list.filter(([, entry]) => entry.split(' ')[1] !== 'tree'));
+}
 
 // Caminhos com entrada diferente, ou presente so de um lado. Um nome que nao e UTF-8 lanca.
 function changedPaths(wt, a, b) {
@@ -250,7 +262,9 @@ function carryFinal(wt, dir, k, tip) {
     proofGit(wt, 'merge-base', '--is-ancestor', final.at, 'HEAD');
     // 2: a arvore gravada e a dele
     if (treeKey(wt, dir, final.at, proofGit) !== final.tree) return null;
-    // 3: o alvo so ganhou commits da propria execucao
+    // a arvore impressa, a que leva a aprovacao, e a de HEAD como a prova a le
+    if (treeKey(wt, dir, 'HEAD', proofGit) !== k.tree) return null;
+    // 3: sem ref de substituicao, o alvo so ganhou commits da propria execucao
     if (!ownRecordsOnly(wt, final.target, to, final.roadmapDir)) return null;
     // 4: HEAD so difere do revisado em arquivos de status ou relatorio, com a mesma entrada do alvo
     const records = new Set([`${dir}run.json`, `${dir}reviews.md`]);
