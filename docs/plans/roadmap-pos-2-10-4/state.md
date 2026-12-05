@@ -1,8 +1,8 @@
 Estratégia v1.4 -- 2026-12-05
 
 <!-- roadmap:now -->
-1. release/pos-2.10.4 implementada: 2.11.0 a 2.13.0 publicadas; E106 descartado (DEC-058)
-2. Estrategia v1.4 aprovada (DEC-059): E130 e E131 no backlog depois da 2.13.0, nao iniciados
+1. E130 e E131 em spec (DEC-060)
+2. Publicacao e lote pago dos dois pedem o dono
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
