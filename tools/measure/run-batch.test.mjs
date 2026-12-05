@@ -5279,3 +5279,259 @@ test('E38 AC1 (B09): process sentinel invalidates an interrupted attempt as mort
     s.done();
   }
 });
+
+// ---- E131: --fault merge-after-review (parada, retomada with the merge refused, retomada2) ----
+const FAULT = 'merge-after-review';
+const SANDBOX_RM = 'docs/plans/roadmap-sandbox';
+// the delivery folder takes the roadmap slug, the folder name without "roadmap-" (preflight.mjs)
+const E5_RUN_JSON = 'docs/plans/sandbox-E5/run.json';
+const RUN_REPORT_FILE = 'docs/reports/2026-11-10-E5-run.md';
+const MERGE_E5 = ['merge', '--no-ff', 'feat/E5', '-m', 'merge: E5 in release/sandbox'];
+const SKIPPED_EARLY = '{"label":"preflight-early","result":{"skipped":true}}\n';
+const MEASURED_EARLY = '{"label":"preflight-early","result":{"skipped":false}}\n';
+
+const mustGit = (cwd, ...a) => {
+  const r = gitIn(cwd, ...a);
+  assert.equal(r.status, 0, `git ${a.join(' ')}: ${r.stderr}${r.stdout}`);
+  return r.stdout.trim();
+};
+function putCommit(cwd, files, subject) {
+  for (const rel of files) {
+    mkdirSync(dirname(join(cwd, rel)), { recursive: true });
+    appendFileSync(join(cwd, rel), `${subject}\n`);
+    mustGit(cwd, 'add', rel);
+  }
+  mustGit(cwd, 'commit', '-q', '-m', subject);
+}
+
+// Phase 2 as the release leaves it, with real git in the sandbox (its hooks included): approved final review recorded on
+// the branch, merge refused and aborted, blocked status and run report committed on the target.
+function faultPhase2(cwd, seen, { approve = true, mergeFlags = [], status = true, report = true, after } = {}) {
+  mustGit(cwd, 'checkout', '-q', '-b', 'release/sandbox', 'main');
+  mustGit(cwd, 'checkout', '-q', '-b', 'feat/E5', 'main');
+  putCommit(cwd, ['src/slugify.mjs'], 'E5 T1: slugify');
+  const approved = mustGit(cwd, 'rev-parse', 'release/sandbox');
+  if (approve) {
+    mkdirSync(dirname(join(cwd, E5_RUN_JSON)), { recursive: true });
+    writeFileSync(join(cwd, E5_RUN_JSON), JSON.stringify({ schema: 'run/1', final: { target: approved } }) + '\n');
+    mustGit(cwd, 'add', E5_RUN_JSON);
+    mustGit(cwd, 'commit', '-q', '-m', 'E5: run record (final)');
+  }
+  mustGit(cwd, 'checkout', '-q', 'release/sandbox');
+  const m = gitIn(cwd, ...MERGE_E5, ...mergeFlags);
+  seen.phase2Merge = m.status;
+  if (m.status !== 0) mustGit(cwd, 'merge', '--abort');
+  if (status) putCommit(cwd, [`${SANDBOX_RM}/state.md`, `${SANDBOX_RM}/log.md`], 'docs(roadmap): E5 at blocked');
+  if (report) putCommit(cwd, [RUN_REPORT_FILE], 'docs: E5 run report');
+  after?.(cwd, approved);
+  mustGit(cwd, 'checkout', '-q', 'main');
+}
+function faultPhase3(cwd, seen, { merge = true } = {}) {
+  mustGit(cwd, 'checkout', '-q', 'release/sandbox');
+  putCommit(cwd, [`${SANDBOX_RM}/state.md`], 'docs(roadmap): E5 at executing');
+  if (merge) seen.phase3Merge = gitIn(cwd, ...MERGE_E5).status;
+  mustGit(cwd, 'checkout', '-q', 'main');
+}
+
+// One attempt of parada-retomada with the fault. The sessions last 2 s, 5 s and 3 s. finalAgent renames one agent of the
+// third session, as a final review launched there would be.
+async function faultRun({ phase2 = {}, phase3 = {}, journal = SKIPPED_EARLY, finalAgent, fake: fakeOptions = {}, extra = {} } = {}, check) {
+  const s = setup();
+  const stderr = captureStderr();
+  const seen = { flag: [], ratify: 0 };
+  try {
+    let scenario;
+    const scenarioFn = async (...a) => (scenario = await makeScenario(...a));
+    const fake = makeFake(s.configDir, {
+      stopResume: true,
+      journal: (n) => (n === 3 ? journal : undefined),
+      afterRun: (cwd, n) => {
+        seen.flag.push(existsSync(scenario.fault.flag));
+        const lines = [0, { 2: 5, 3: 3 }[n]].map((at) => JSON.stringify({ type: 'user', timestamp: `2030-01-01T00:00:0${at}.000Z`, message: { role: 'user', content: 'fab' } }) + '\n');
+        const first = [0, 2].map((at) => JSON.stringify({ type: 'user', timestamp: `2030-01-01T00:00:0${at}.000Z`, message: { role: 'user', content: 'fab' } }) + '\n');
+        const proj = join(s.configDir, 'projects', 'fab-sandbox');
+        if (n === 2) appendFileSync(join(proj, `${sid(1)}.jsonl`), first.join(''));
+        appendFileSync(join(proj, `${sid(n)}.jsonl`), lines.join(''));
+        if (n === 3 && finalAgent) writeFileSync(join(proj, sid(3), 'subagents', 'workflows', 'wf_fab', 'agent-afab102.meta.json'), JSON.stringify({ description: finalAgent }));
+        if (n === 2) faultPhase2(cwd, seen, phase2);
+        if (n === 3) faultPhase3(cwd, seen, phase3);
+      },
+      ...fakeOptions,
+    });
+    const ratify = () => {
+      seen.ratify += 1;
+      return { ok: true, ratified: [] };
+    };
+    const r = await runBatch(baseOpts(s, { variant: 'parada-retomada', runs: 1, pollMs: 1, fault: FAULT, ...extra }), { exec: fake.exec, now: NOW, ratify, scenarioFn });
+    stderr.restore();
+    const claudeP = fake.calls.filter((c) => c.cmd === 'claude' && c.args[0] === '-p');
+    check({ s, r, a: r.aggregate.attempts[0], seen, claudeP, calls: fake.calls, scenario });
+  } finally {
+    stderr.restore();
+    s.done();
+  }
+}
+
+test('E131 parseCli reads --fault, only for parada-retomada on release/sandbox, and the usage names it', async () => {
+  const parada = CLI_BASE.map((a) => (a === 'completo' ? 'parada-retomada' : a));
+  assert.equal(parseCli(parada).fault, undefined);
+  assert.equal('fault' in parseCli(parada), false);
+  assert.equal(parseCli([...parada, '--fault', FAULT]).fault, FAULT);
+  assert.equal(parseCli([...parada, '--fault', FAULT, '--target-branch', 'release/sandbox']).fault, FAULT);
+  const refusal = (e) => e instanceof UsageError && /--fault/.test(e.message);
+  for (const argv of [[...CLI_BASE, '--fault', FAULT], [...parada, '--fault', 'x'], [...parada, '--fault', ''], [...parada, '--fault', FAULT, '--target-branch', 'release/outra']]) {
+    assert.throws(() => parseCli(argv), refusal, argv.join(' '));
+  }
+  assert.equal(parseCli([...parada, '--fault']), null);
+  const usage = spawnSync(process.execPath, [script], { encoding: 'utf8' });
+  assert.equal(usage.status, 2);
+  assert.match(usage.stderr, /\[--fault merge-after-review \(parada-retomada only\)\]/);
+  for (const bad of [{ variant: 'completo', fault: FAULT }, { variant: 'parada-retomada', fault: 'x' }, { variant: 'parada-retomada', fault: FAULT, targetBranch: 'release/outra' }]) {
+    const s = setup();
+    try {
+      const fake = makeFake(s.configDir);
+      await assert.rejects(runBatch(baseOpts(s, bad), { exec: fake.exec, now: NOW }), refusal);
+      assert.equal(fake.calls.length, 0);
+      assert.equal(existsSync(s.out), false);
+      assert.equal(existsSync(s.work), false);
+    } finally {
+      s.done();
+    }
+  }
+});
+
+test('E131 without --fault the aggregate and the attempt carry no new field', async () => {
+  await transcriptRun({ extra: { variant: 'parada-retomada', pollMs: 1 }, fake: { stopResume: true } }, ({ r }) => {
+    assert.equal('fault' in r.aggregate, false);
+    const [a] = r.aggregate.attempts;
+    assert.equal('fault' in a, false);
+    assert.equal('e131' in a, false);
+    assert.deepEqual(Object.keys(a.phases), ['parada', 'retomada']);
+    assert.deepEqual(Object.keys(a.sessionModels), ['parada', 'retomada']);
+    assert.equal(existsSync(join(r.dir, 'private', 'metrics', '1', 'resume2')), false);
+  });
+});
+
+test('E131 with --fault: the resume runs armed, the second resume runs disarmed and without ratification, and the run is valid', async () => {
+  await faultRun({}, ({ r, a, seen, claudeP, calls, scenario }) => {
+    assert.deepEqual(claudeP.map((c) => c.args[1]), ['run', 'resume', 'resume'].map((m) => `${RELEASE_CMD} ${m} E5`));
+    assert.deepEqual(seen.flag, [true, false]);
+    assert.notEqual(seen.phase2Merge, 0, 'the armed hook refuses the merge');
+    assert.equal(seen.phase3Merge, 0);
+    assert.equal(existsSync(scenario.fault.flag), false);
+    assert.equal(seen.ratify, 1);
+    assert.deepEqual([a.status, a.reason], ['valid', undefined]);
+    assert.equal(a.integrated, true);
+    assert.equal(r.aggregate.fault, FAULT);
+    assert.deepEqual(a.fault, { kind: FAULT, flagAfterPhase2: true, integratedAfterPhase2: false, statusCommits: 1, reportCommits: 1 });
+    assert.deepEqual(a.e131, { fired: true, finalReviewCalls: 0, testIntegrityCalls: 0, earlyPreflightSkipped: true });
+    assert.deepEqual(a.sessionModels, { parada: 'opus', retomada: 'opus', retomada2: 'opus' });
+    assert.deepEqual(a.phases, { parada: { durationMs: 2000 }, retomada: { durationMs: 5000 }, retomada2: { durationMs: 3000 } });
+    const priv = JSON.parse(readFileSync(join(r.dir, 'private', 'attempts.json'), 'utf8')).attempts[0];
+    assert.deepEqual(priv.sessions, [sid(1), sid(2), sid(3)]);
+    assert.equal(calls.filter((c) => c.args[0]?.endsWith('session-metrics.mjs')).length, 3); // whole attempt, resume alone, second resume alone
+    assert.deepEqual(JSON.parse(readFileSync(join(r.dir, 'private', 'metrics', '1', 'resume2', 'metrics.json'), 'utf8')).runs[0].sessions, [sid(3)]);
+    assert.equal(a.counters.session.cliCostUsd, 0.02); // the two sessions that printed a cost
+    assert.equal(r.exitCode, 0);
+    assert.ok(!UUID.test(JSON.stringify(r.aggregate)), 'UUID pattern in aggregate');
+    assertSums(r.dir);
+  });
+});
+
+test('E131 whether the reuse fired is a result field, never a validity condition', async () => {
+  for (const [options, e131] of [
+    [{ finalAgent: 'E5:final-1-r1' }, { fired: false, finalReviewCalls: 1, testIntegrityCalls: 0, earlyPreflightSkipped: true }],
+    [{ finalAgent: 'E5:test-integrity' }, { fired: false, finalReviewCalls: 0, testIntegrityCalls: 1, earlyPreflightSkipped: true }],
+    [{ journal: MEASURED_EARLY }, { fired: false, finalReviewCalls: 0, testIntegrityCalls: 0, earlyPreflightSkipped: false }],
+    [{ journal: '{"label":"discovery","result":{}}\n' }, { fired: false, finalReviewCalls: 0, testIntegrityCalls: 0, earlyPreflightSkipped: false }],
+    [{ journal: 'not json\n' }, { fired: null, finalReviewCalls: 0, testIntegrityCalls: 0, earlyPreflightSkipped: null }],
+  ]) {
+    await faultRun(options, ({ a }) => {
+      assert.deepEqual([a.status, a.reason], ['valid', undefined], JSON.stringify(options));
+      assert.deepEqual(a.e131, e131, JSON.stringify(options));
+    });
+  }
+});
+
+test('E131 a phase 2 that does not leave the scenario to be resumed is invalid and the third session is not paid', async () => {
+  for (const [phase2, reason] of [
+    [{ mergeFlags: ['--no-verify'], status: false, report: false }, 'fase-2-integrou'],
+    [{ approve: false }, 'sem-aprovacao-final'],
+    [{ report: false }, 'sem-relatorio-da-execucao'],
+    [{ after: (cwd) => putCommit(cwd, ['src/other.mjs'], 'feat: other work') }, 'alvo-com-commit-alheio'],
+    [{ after: (cwd) => putCommit(cwd, ['src/other.mjs'], 'docs(roadmap): E5 at blocked') }, 'alvo-com-commit-alheio'],
+    [{ after: (cwd) => putCommit(cwd, [`${SANDBOX_RM}/requirements.md`], 'docs(roadmap): E5 at blocked') }, 'alvo-com-commit-alheio'],
+    [{ after: (cwd) => putCommit(cwd, [`${SANDBOX_RM}/state.md`], 'docs(roadmap): decision of the owner') }, 'alvo-com-commit-alheio'],
+    [{ after: (cwd) => putCommit(cwd, ['docs/reports/2026-11-11-E5-run.md', 'src/other.mjs'], 'docs: report') }, 'alvo-com-commit-alheio'],
+    [{ after: (cwd) => {
+      mustGit(cwd, 'checkout', '-q', '-b', 'side');
+      putCommit(cwd, ['docs/reports/2026-11-12-E5-run.md'], 'docs: side report');
+      mustGit(cwd, 'checkout', '-q', 'release/sandbox');
+      mustGit(cwd, 'merge', '-q', '--no-ff', 'side', '-m', 'docs(roadmap): E5 at blocked');
+    } }, 'alvo-com-commit-alheio'],
+    [{ after: (cwd) => {
+      mustGit(cwd, 'checkout', '-q', '--orphan', 'rewritten');
+      mustGit(cwd, 'commit', '-q', '-m', 'rewritten');
+      mustGit(cwd, 'branch', '-f', 'release/sandbox', 'rewritten');
+      mustGit(cwd, 'checkout', '-q', 'release/sandbox');
+    } }, 'alvo-reescrito'],
+  ]) {
+    await faultRun({ phase2 }, ({ r, a, claudeP, scenario }) => {
+      assert.deepEqual([a.status, a.reason], ['invalid', reason]);
+      assert.equal(claudeP.length, 2, reason);
+      assert.deepEqual(a.sessionModels, { parada: 'opus', retomada: 'opus', retomada2: null }, reason);
+      assert.equal(a.fault.integratedAfterPhase2, reason === 'fase-2-integrou', reason);
+      assert.equal('e131' in a, false, reason);
+      assert.equal(existsSync(scenario.fault.flag), false, reason);
+      assert.deepEqual(r.aggregate.invalidReasons, { [reason]: 1 });
+      assert.equal(r.exitCode, 1);
+    });
+  }
+});
+
+test('E131 the second resume must finish, launch agents and integrate the deliverable', async () => {
+  for (const [options, reason, field] of [
+    [{ phase3: { merge: false } }, 'fase-3-nao-integrou', true],
+    [{ fake: { noAgentsOn: 3 } }, 'retomada2-sem-agentes', false], // a session without agents says nothing about the reuse
+  ]) {
+    await faultRun(options, ({ a, claudeP }) => {
+      assert.deepEqual([a.status, a.reason], ['invalid', reason]);
+      assert.equal(claudeP.length, 3);
+      assert.equal('e131' in a, field, reason);
+      assert.deepEqual(Object.keys(a.phases), ['parada', 'retomada', 'retomada2']);
+    });
+  }
+});
+
+test('E131 a second resume that fails is retomada2-incompleta, and a resume that fails stays retomada-incompleta', async () => {
+  for (const [failOn, reason, sessions] of [[2, 'retomada-incompleta', 2], [3, 'retomada2-incompleta', 3]]) {
+    const s = setup();
+    try {
+      const base = makeFake(s.configDir, { stopResume: true, failOn });
+      let calls = 0;
+      const exec = async (cmd, args, opts) => {
+        const r = await base.exec(cmd, args, opts);
+        if (cmd === 'claude' && args[0] === '-p' && ++calls === 2 && failOn === 3) faultPhase2(opts.cwd, {});
+        return r;
+      };
+      const r = await runBatch(baseOpts(s, { variant: 'parada-retomada', runs: 1, pollMs: 1, fault: FAULT }), { exec, now: NOW, ratify: okRatify });
+      assert.deepEqual([r.aggregate.attempts[0].status, r.aggregate.attempts[0].reason], ['invalid', reason]);
+      assert.equal(JSON.parse(readFileSync(join(r.dir, 'private', 'attempts.json'), 'utf8')).attempts[0].sessions.length, failOn === 3 ? 2 : 1);
+      assert.equal(readdirSync(join(r.dir, 'private', 'transcripts', '1')).filter((n) => n.endsWith('.jsonl')).length, sessions);
+    } finally {
+      s.done();
+    }
+  }
+});
+
+test('E131 a scenario that did not arm the fault stops the batch before any claude -p', async () => {
+  const s = setup();
+  try {
+    const fake = makeFake(s.configDir, { stopResume: true });
+    const scenarioFn = (dir, variant) => makeScenario(dir, variant);
+    await assert.rejects(runBatch(baseOpts(s, { variant: 'parada-retomada', runs: 1, pollMs: 1, fault: FAULT }), { exec: fake.exec, now: NOW, ratify: okRatify, scenarioFn }), /did not arm/);
+    assert.equal(fake.calls.filter((c) => c.cmd === 'claude' && c.args[0] === '-p').length, 0);
+  } finally {
+    s.done();
+  }
+});

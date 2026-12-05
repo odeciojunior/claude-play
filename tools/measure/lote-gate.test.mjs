@@ -696,15 +696,17 @@ function lot121(t, cap = 'US$ 12') {
   return { ...l, opts, run: () => gate(opts) };
 }
 
-test('BATCHES is frozen; E53 and E104 keep the limits, E121 and E128 have their own, and LIMITS stays the E104 set', () => {
+test('BATCHES is frozen; E53 and E104 keep the limits, E121, E128 and E131 have their own, and LIMITS stays the E104 set', () => {
   const old = { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 };
   assert.deepEqual(lotGate.BATCHES, {
     E53: old,
     E104: old,
     E121: { capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2 },
     E128: { capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2 },
+    E131: { capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review' },
   });
   assert.ok([lotGate.BATCHES, ...Object.values(lotGate.BATCHES)].every((o) => Object.isFrozen(o)));
+  assert.ok(Object.isFrozen(lotGate.BATCHES.E131.phases));
   assert.equal(LIMITS, lotGate.BATCHES.E104);
 });
 
@@ -870,6 +872,163 @@ test('E128: more than US$ 18 accumulated is parar', (t) => {
   assert.match(r.reason, /acumulado US\$ 18\.010000 acima de US\$ 18\.00/);
 });
 
+// ---- E131: three sessions per attempt (parada, retomada, retomada2) ----
+
+const FAULT = 'merge-after-review';
+const CANDIDATE_214 = 'bc26712d3673b9fd3209a4eab847b5c696a77e4d';
+const THREE_OPUS = { parada: 'opus', retomada: 'opus', retomada2: 'opus' };
+
+// An empty E131 batch whose decision cites the given cap text.
+function lot131(t, cap = 'US$ 21') {
+  const l = lot(t, decisionsText(row({ entregavel: 'E131', decision: `Lote no commit ${COMMIT.slice(0, 7)}, teto ${cap}.` })));
+  const opts = { ...l.opts, entregavel: 'E131' };
+  return { ...l, opts, run: () => gate(opts) };
+}
+const run131 = (out, { costUsd = 1, attempt = {}, aggregate = {}, sessions = [{}, {}, {}] } = {}) =>
+  valid(out, costUsd, { sessions, aggregate: { fault: FAULT, ...aggregate }, attempt: { sessionModels: THREE_OPUS, ...attempt } });
+const denied131 = (out, usd = 0.5) => denied(out, usd, { aggregate: { fault: FAULT } });
+
+test('E131: the authorization cites the candidate SHA and US$ 21; other amounts are refused', (t) => {
+  for (const [cap, ok] of [['US$ 21', true], ['US$ 21,00', true], ['US$ 18', false], ['US$ 12', false], ['US$ 210', false], ['US$ 21,50', false], ['US$ 21.5', false], ['US$ 7', false]]) {
+    const l = lot131(t, cap);
+    const a = checkAuthorization({ decisionsText: readFileSync(l.decisions, 'utf8'), id: 'DEC-100', commit: COMMIT, entregavel: 'E131' });
+    assert.deepEqual(a, ok ? { ok: true, why: 'ok' } : { ok: false, why: 'DEC-100: a decisão não cita o teto US$ 21' }, cap);
+    assert.equal(l.run().verdict, ok ? 'pode-seguir' : 'parar', cap);
+  }
+});
+
+test('E131: a row like DEC-064 (origin dono, bc26712d, US$ 21) is accepted for E131 only; origin user and other amounts are not', () => {
+  const like = (over = {}) => row({ id: 'DEC-064', entregavel: 'E131', decision: 'Gasto do lote no commit bc26712d, aprovado pelo dono: "até US$ 21"', origin: 'dono', ...over });
+  const ask = (r, entregavel = 'E131') => checkAuthorization({ decisionsText: decisionsText(r), id: 'DEC-064', commit: CANDIDATE_214, entregavel });
+  assert.deepEqual(ask(like()), { ok: true, why: 'ok' });
+  assert.deepEqual(ask(like({ origin: 'user' })), { ok: false, why: 'DEC-064: origem diferente de dono ou dono (delegado, opus)' });
+  assert.deepEqual(ask(like({ decision: 'Gasto do lote no commit bc26712d: até US$ 18' })), { ok: false, why: 'DEC-064: a decisão não cita o teto US$ 21' });
+  for (const e of ['E53', 'E104', 'E121', 'E128']) {
+    assert.deepEqual(ask(like(), e), { ok: false, why: `DEC-064: entregável diferente de ${e}` });
+    // the same text filed under the other deliverable does not cite its cap
+    assert.match(ask(like({ entregavel: e }), e).why, /a decisão não cita o teto US\$ (18|12)$/);
+  }
+});
+
+// Verbatim copy of a row of the roadmap decisions table.
+const ROW_DEC_064 = '| DEC-064 | 2026-12-05 | E131 | Gasto do lote da 2.14.0, commit bc26712d, aprovado pelo dono em pessoa: "Medir E130 e E131, até US$ 21 (Recomendado)"; três válidas, uma por vez, até US$ 7 cada, reserva US$ 10,50, duas inválidas fecham | Só o cenário atual até US$ 18; não gastar | - | O candidato mudar ou o lote fechar | dono | vigente |';
+
+test('E131: the DEC-064 row (verbatim copy) authorizes the candidate commit', () => {
+  const text = decisionsText(ROW_DEC_064);
+  const ask = ({ commit = CANDIDATE_214, entregavel = 'E131' } = {}) => checkAuthorization({ decisionsText: text, id: 'DEC-064', commit, entregavel });
+  assert.deepEqual(ask(), { ok: true, why: 'ok' });
+  assert.deepEqual(ask({ commit: 'bc26712e' + '0'.repeat(32) }), { ok: false, why: 'DEC-064: a decisão não cita o SHA do candidato' });
+  assert.deepEqual(ask({ entregavel: 'E128' }), { ok: false, why: 'DEC-064: entregável diferente de E128' });
+});
+
+test('E131: three valid runs close the batch; two invalid runs close it', (t) => {
+  const l = lot131(t);
+  run131(l.out);
+  run131(l.out);
+  assert.equal(l.run().verdict, 'pode-seguir', l.run().reason);
+  run131(l.out);
+  let r = l.run();
+  assert.equal(r.verdict, 'fechar', r.reason);
+  assert.match(r.reason, /válidas atingida \(3 de 3\)/);
+  assert.equal(r.nextMaxBudgetUsd, null);
+  const i = lot131(t);
+  denied131(i.out);
+  assert.equal(i.run().verdict, 'pode-seguir', i.run().reason);
+  denied131(i.out);
+  r = i.run();
+  assert.equal(r.verdict, 'fechar', r.reason);
+  assert.match(r.reason, /inválidas \(2\) no limite de 2/);
+});
+
+test('E131: a run of US$ 7 is within the limit, above it is parar', (t) => {
+  for (const [cost, verdict] of [[7, 'pode-seguir'], [7.01, 'parar']]) {
+    const l = lot131(t);
+    run131(l.out, { costUsd: cost });
+    const r = l.run();
+    assert.equal(r.verdict, verdict, r.reason);
+    if (verdict === 'parar') assert.match(r.reason, /custo US\$ 7\.010000 acima de US\$ 7\.00/);
+  }
+});
+
+test('E131: a run starts only while total plus the reserve of US$ 10.50 is not above US$ 21, and its budget can never break a limit', (t) => {
+  for (const [costs, total, verdict] of [
+    [[], 0, 'pode-seguir'],
+    [[3.5], 3.5, 'pode-seguir'],
+    [[7], 7, 'pode-seguir'],
+    [[7, 3.49], 10.49, 'pode-seguir'],
+    [[7, 3.5], 10.5, 'pode-seguir'],
+    [[7, 3.51], 10.51, 'fechar'],
+    [[7, 7], 14, 'fechar'],
+  ]) {
+    const l = lot131(t);
+    for (const costUsd of costs) run131(l.out, { costUsd });
+    const r = l.run();
+    assert.equal(r.accumulatedUsd, total);
+    assert.equal(r.verdict, verdict, r.reason);
+    if (verdict === 'fechar') {
+      assert.match(r.reason, /reserva de US\$ 10\.50 passa de US\$ 21\.00/);
+      assert.equal(r.nextMaxBudgetUsd, null);
+      continue;
+    }
+    // 7 / 3 sessions, rounded down to cents
+    assert.equal(r.nextMaxBudgetUsd, '2.33', String(total));
+    const attempt = 3 * Number(r.nextMaxBudgetUsd);
+    assert.ok(attempt <= 7, `attempt ${attempt}`);
+    assert.ok(total + attempt <= 21, `total ${total + attempt}`);
+    assert.ok(total + 3 * (Number(r.nextMaxBudgetUsd) + 0.5) <= 21, 'with US$ 0.50 of overshoot per session');
+  }
+});
+
+test('E131: more than US$ 21 accumulated is parar', (t) => {
+  const l = lot131(t);
+  run131(l.out, { costUsd: 7 });
+  run131(l.out, { costUsd: 7 });
+  denied131(l.out, 7);
+  assert.equal(l.run().verdict, 'fechar', l.run().reason);
+  denied131(l.out, 0.01);
+  const r = l.run();
+  assert.equal(r.verdict, 'parar', r.reason);
+  assert.match(r.reason, /acumulado US\$ 21\.010000 acima de US\$ 21\.00/);
+});
+
+test('every batch offers a budget whose sessions fit in the cap of one run', (t) => {
+  for (const [entregavel, limits] of Object.entries(lotGate.BATCHES)) {
+    const l = lot(t, decisionsText(row({ entregavel, decision: `Lote no commit ${COMMIT.slice(0, 7)}, teto US$ ${limits.capUsd}.` })));
+    const r = gate({ ...l.opts, entregavel });
+    assert.equal(r.verdict, 'pode-seguir', r.reason);
+    const sessions = limits.phases?.length ?? 2;
+    assert.equal(r.nextMaxBudgetUsd, sessions === 3 ? '2.33' : '3.00', entregavel);
+    assert.ok(sessions * Number(r.nextMaxBudgetUsd) <= limits.perRunUsd, entregavel);
+  }
+});
+
+test('E131: an aggregate without the fault is parar, valid or not', (t) => {
+  for (const build of [(out) => run131(out, { aggregate: { fault: undefined } }), (out) => run131(out, { aggregate: { fault: 'other' } }), (out) => denied(out)]) {
+    const l = lot131(t);
+    build(l.out);
+    const r = l.run();
+    assert.equal(r.verdict, 'parar', r.reason);
+    assert.match(r.reason, /fault diferente de merge-after-review/);
+  }
+});
+
+test('E131: a valid run needs the three phases, and the models of the three are judged', (t) => {
+  for (const [sessionModels, verdict, caveat, why] of [
+    [THREE_OPUS, 'pode-seguir', false, null],
+    [{ parada: 'sonnet', retomada: 'sonnet', retomada2: 'opus' }, 'pode-seguir', true, null],
+    [{ parada: 'sonnet', retomada: 'sonnet', retomada2: 'sonnet' }, 'parar', true, /as três fases rodaram fora de opus/],
+    [{ parada: 'opus', retomada: 'opus' }, 'parar', false, /válida sem as três fases em sessionModels/],
+    [{ parada: 'opus', retomada: 'opus', retomada2: null }, 'parar', false, /válida sem as três fases em sessionModels/],
+  ]) {
+    const l = lot131(t);
+    run131(l.out, { attempt: { sessionModels } });
+    const r = l.run();
+    assert.equal(r.verdict, verdict, r.reason);
+    assert.equal(r.executions[0].caveat, caveat, JSON.stringify(sessionModels));
+    if (why) assert.match(r.reason, why);
+  }
+});
+
 test('a deliverable outside BATCHES is refused and never pode-seguir', (t) => {
   for (const entregavel of ['E999', 'constructor', 'toString', '__proto__']) {
     const text = decisionsText(row({ entregavel }));
@@ -995,8 +1154,32 @@ const asOpus = (text) =>
     })
     .join('\n');
 
+// Phase 2 and phase 3 of a run with the merge fault, in the sandbox: an approved final review on the branch, the run
+// report on the target, then the merge.
+function faultSession(cwd, n) {
+  if (n === 2) {
+    const file = join('docs', 'plans', 'sandbox-E5', 'run.json');
+    gitIn(cwd, 'checkout', '-q', '-b', 'release/sandbox', 'main');
+    gitIn(cwd, 'checkout', '-q', '-b', 'feat/E5', 'main');
+    mkdirSync(dirname(join(cwd, file)), { recursive: true });
+    const target = spawnSync('git', ['rev-parse', 'release/sandbox'], { cwd, encoding: 'utf8' }).stdout.trim();
+    writeFileSync(join(cwd, file), JSON.stringify({ schema: 'run/1', final: { target } }));
+    gitIn(cwd, 'add', file);
+    gitIn(cwd, 'commit', '-q', '-m', 'E5: run record (final)');
+    gitIn(cwd, 'checkout', '-q', 'release/sandbox');
+    mkdirSync(join(cwd, 'docs', 'reports'), { recursive: true });
+    writeFileSync(join(cwd, 'docs', 'reports', '2026-11-26-E5-run.md'), 'report\n');
+    gitIn(cwd, 'add', 'docs/reports');
+    gitIn(cwd, 'commit', '-q', '-m', 'docs: E5 run report');
+  } else {
+    gitIn(cwd, 'checkout', '-q', 'release/sandbox');
+    gitIn(cwd, 'merge', '-q', '--no-ff', '-m', 'merge: E5 in release/sandbox', 'feat/E5');
+  }
+  gitIn(cwd, 'checkout', '-q', 'main');
+}
+
 // Fake executor: answers every claude call itself and forwards only git and the extractor to real processes.
-function makeFake(configDir, { deny = false } = {}) {
+function makeFake(configDir, { deny = false, fault = false } = {}) {
   const issued = [];
   let n = 0;
   let logQueries = 0;
@@ -1026,7 +1209,8 @@ function makeFake(configDir, { deny = false } = {}) {
         });
         return { code: 1, stdout: '' };
       }
-      if (!deny) {
+      if (fault) faultSession(opts.cwd, n);
+      else if (!deny) {
         gitIn(opts.cwd, 'checkout', '-q', '-B', 'feat/E5', 'main');
         gitIn(opts.cwd, 'commit', '-q', '--allow-empty', '-m', 'E5 T1: slugify');
         gitIn(opts.cwd, 'checkout', '-q', '-B', 'release/sandbox', 'main');
@@ -1059,7 +1243,7 @@ async function realRun(t, fakeOptions) {
   );
   const fake = makeFake(configDir, fakeOptions);
   const batch = await runBatch(
-    { variant: 'parada-retomada', runs: 1, model: 'opus', pollMs: 1, permissionMode: 'acceptEdits', work: join(l.base, 'work'), out: l.out, configDir },
+    { variant: 'parada-retomada', runs: 1, model: 'opus', pollMs: 1, permissionMode: 'acceptEdits', work: join(l.base, 'work'), out: l.out, configDir, ...(fakeOptions?.fault ? { fault: 'merge-after-review' } : {}) },
     { exec: fake.exec, now: () => new Date('2026-11-26T12:00:00Z'), ratify: () => ({ ok: true, ratified: [] }), listProcs: () => [], pending: () => assert.fail('pending must not run') },
   );
   return { ...l, batch, issued: fake.issued };
@@ -1081,6 +1265,20 @@ test('real format: a valid and integrated run of runBatch passes the gate', asyn
   const c = costOfTranscripts(join(l.batch.dir, 'private', 'transcripts', '1'));
   assert.equal(c.sessions, 2);
   assert.ok(c.usd > 0, c.why);
+  for (const id of l.issued) assert.ok(!JSON.stringify(r).includes(id));
+});
+
+test('real format: a valid run of runBatch with the merge fault passes the E131 gate with its three sessions', async (t) => {
+  const l = await realRun(t, { fault: true });
+  writeFileSync(l.decisions, decisionsText(row({ entregavel: 'E131', decision: `Lote no commit ${COMMIT.slice(0, 7)}, teto US$ 21.` })));
+  const r = gate({ ...l.opts, entregavel: 'E131' });
+  assert.equal(r.verdict, 'pode-seguir', r.reason);
+  const [e] = r.executions;
+  assert.equal(e.class, 'valida');
+  assert.deepEqual(e.sessionModels, { parada: 'opus', retomada: 'opus', retomada2: 'opus' });
+  assert.equal(e.caveat, false);
+  assert.equal(costOfTranscripts(join(l.batch.dir, 'private', 'transcripts', '1')).sessions, 3);
+  assert.equal(r.nextMaxBudgetUsd, '2.33');
   for (const id of l.issued) assert.ok(!JSON.stringify(r).includes(id));
 });
 
