@@ -653,6 +653,19 @@ function codeWord(cell) {
   return segs.length === 1 && segs[0].label === '' ? segs[0].word : null;
 }
 
+// A card out of candidacy (finished on the target, or discarded in every segment with no merge) keeps only what the
+// workflow reads of it; any other card is returned as is. vocab: integratedStatuses, deliverableStatuses, discardedStatus.
+export function compactCard(card, vocab) {
+  const word = codeWord(card.status);
+  const finished = card.onTarget && ((vocab.integratedStatuses || []).includes(word) || word === (vocab.deliverableStatuses || [])[4]);
+  const segs = parseStatusSegments(card.status);
+  // Not by codeWord: the workflow reads "code: discarded; docs: executing" as executing, so every segment must agree.
+  const discarded = !card.mergeFound && segs.length > 0 && segs.every((s) => s.word === (vocab.discardedStatus || 'discarded'));
+  if (!finished && !discarded) return card;
+  const { id, deps, status, onTarget, mergeFound, mergeSha } = card;
+  return { id, deps, status, onTarget, mergeFound, mergeSha, acceptance: [], acceptanceOmitted: true };
+}
+
 const localDate = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -672,7 +685,7 @@ function mergeOf(root, ref, id) {
 // Read-only discovery of the roadmap for the release workflow: the same parser as the checker, the git rules in code.
 // Throws an Error when the folder or the strategy is not readable.
 // seen (out): seen.refs = the refs this read depended on (texts, then merges); empty when the texts came from the working tree.
-export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix } = {}, seen = {}) {
+export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compact } = {}, seen = {}) {
   void prefix; // the delivery branch <prefix><id> is born from the target and never counts as evidence
   const root = repoRoot(resolve(repo || '.')).split(sep).join('/');
   let dir;
@@ -759,6 +772,7 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix } = {}
     pendingDecisions: readPendingDecisions(texts, warnings),
     mergePush: mergePushOf(texts, warnings),
   };
+  if (compact) data.cards = data.cards.map((c) => compactCard(c, data));
   return data;
 }
 
@@ -1131,15 +1145,17 @@ export async function listAuthorizations(folder, { current, deliverables, planRe
   return { tool: 'release-authorizations', authorizes: false, deliverables: list, gates, warnings };
 }
 
-// discover --repo <r> [--roadmap <p>] [--ref <t>] [--base <b>] [--today <d>] --prefix <x> --nonce <n> [--slice <k>]
+// discover --repo <r> [--roadmap <p>] [--ref <t>] [--base <b>] [--today <d>] --prefix <x> --nonce <n> [--slice <k>] [--compact]
 function discoverCli(argv) {
   // No process.exit: a large JSON on a pipe must be flushed before the process ends.
   const out = (obj, code) => { process.exitCode = code; process.stdout.write(`${JSON.stringify(obj)}\n`); };
-  const usage = 'usage: node preflight.mjs discover --repo <r> [--roadmap <p>] [--ref <t>] [--base <b>] [--today <d>] --prefix <x> --nonce <n> [--slice <k>]';
-  const opts = {};
-  for (let i = 0; i < argv.length; i += 2) {
-    if (!/^--(repo|roadmap|ref|base|today|prefix|nonce|slice)$/.test(argv[i] || '') || argv[i + 1] === undefined) return out({ tool: 'release-discovery', error: `${usage} (bad argument: ${argv[i]})` }, 2);
-    opts[argv[i].slice(2)] = argv[i + 1];
+  const usage = 'usage: node preflight.mjs discover --repo <r> [--roadmap <p>] [--ref <t>] [--base <b>] [--today <d>] --prefix <x> --nonce <n> [--slice <k>] [--compact]';
+  // --compact takes no value: it leaves argv before the pairs are read.
+  const pairs = argv.filter((a) => a !== '--compact');
+  const opts = { compact: pairs.length < argv.length };
+  for (let i = 0; i < pairs.length; i += 2) {
+    if (!/^--(repo|roadmap|ref|base|today|prefix|nonce|slice)$/.test(pairs[i] || '') || pairs[i + 1] === undefined) return out({ tool: 'release-discovery', error: `${usage} (bad argument: ${pairs[i]})` }, 2);
+    opts[pairs[i].slice(2)] = pairs[i + 1];
   }
   if (!opts.repo || opts.prefix === undefined || !opts.nonce) return out({ tool: 'release-discovery', error: `${usage} (--repo, --prefix and --nonce are required)` }, 2);
   const slice = opts.slice === undefined ? null : Number(opts.slice);
