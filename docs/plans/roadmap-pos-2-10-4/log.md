@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-05 | E130 | spec aprovada pelo delegado opus com tres ajustes aplicados | `docs/plans/pos-2-10-4-E130/spec.md` |
 | 2026-12-05 | - | DEC-060: E130 e E131 priorizados pelo dono | `decisions.md` |
 | 2026-12-05 | - | estrategia v1.4: absorve DEC-042, DEC-051, DEC-052, DEC-058 e DEC-059; E106 Won't; E125 sem AC4 e AC5; cards E130 e E131 em fase de backlog | `../2026-12-04-roadmap-pos-2-10-4.md` |
 | 2026-12-05 | - | pendência retirada: (user) Aprovar estratégia v1.4: absorve DEC-058 e DEC-042, descarta E106; cards novos para E125 AC4/AC5 (lentes spec e quality em paralelo, DEC-051) e para a retomada reaproveitar medida e revisão final (DEC-052) | `decisions.md` |
