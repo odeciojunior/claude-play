@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E128 | dono respondeu em pessoa: gasto ate US$ 18, token copiado so para o lote, publicacao depois do relatorio, historico como esta | `DEC-053` |
 | 2026-12-04 | E128 | volta 2.13.1 local com conteudo da 2.12.0: G2-G7 3437 testes, 0 falhas; G8 Windows 3437, 3407 passam, 0 falhas | `fc990c1f` |
 | 2026-12-04 | E128 | candidata 2.13.0: G2-G7 3623 testes, 0 falhas; G8 Windows 3623, 3593 passam, 0 falhas; revisao de publicacao opus sem bloqueio | `cff3d716` |
 | 2026-12-04 | - | 2 pendências retiradas: (executor) Lote da 2.13.0 (até US$ 18) pede DEC de gasto (SRC-02); (user) E129: a retomada só reaproveita a medida se a execução foi cortada antes do relatório; paradas que chegam ao resultado final movem o alvo (relatório, registro de bloqueio) e medem de novo; cobrir pede… | `state.md` |
