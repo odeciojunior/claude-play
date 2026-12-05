@@ -8905,27 +8905,32 @@ test('E126 T3 C1: a retomada com tarefas commitadas produz os 33 rotulos medidos
   const x = await e126Run({ extra: () => [], over: both(e126Progress, withSync(RUN_REC, 'abc1234')) });
   assert.equal(E126_LABELS.C1.length, 33);
   assert.deepEqual(x.labels, E126_LABELS.C1);
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
 });
 
 test('E126 T3 C1b: a C1 com o portao final aprovado produz os 31 rotulos medidos', async () => {
   const x = await e126Run({ extra: () => [], over: both(e126Progress, withSync(FINAL_REC, 'abc1234')) });
   assert.equal(E126_LABELS.C1b.length, 31);
   assert.deepEqual(x.labels, E126_LABELS.C1b);
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
 });
 
 test('E126 T3 C2: o merge interrompido produz os 13 rotulos medidos', async () => {
   const x = await e126Run({ extra: () => [], e1: unfinished() });
   assert.equal(E126_LABELS.C2.length, 13);
   assert.deepEqual(x.labels, E126_LABELS.C2);
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
 });
 
 test('E126 T3 C3: a parada por evidencia obsoleta para depois do setup', async () => {
   const x = await staleResume({});
   assert.deepEqual(x.labels, E126_LABELS.C3);
+  stoppedOnStale(x);
 });
 
 test('E126 T3 C4: a tarefa externa em duvida para depois do progress, sem rotulo E1:t1:', async () => {
   const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: both(planSetup({ taskCommits: 1, committedTasks: [1], nativeSpec: true, nativePlan: true }), withPlan(ext1, launchOpen)) });
   assert.deepEqual(x.labels, E126_LABELS.C4);
+  assert.equal(x.r.results[0].failKind, 'humano', x.r.results[0].error);
   assert.ok(!x.labels.some((l) => l.startsWith('E1:t1:')), x.labels.join(' '));
 });
