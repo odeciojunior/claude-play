@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | - | 2 pendências retiradas: (executor) Lote da 2.13.0 (até US$ 18) pede DEC de gasto (SRC-02); (user) E129: a retomada só reaproveita a medida se a execução foi cortada antes do relatório; paradas que chegam ao resultado final movem o alvo (relatório, registro de bloqueio) e medem de novo; cobrir pede… | `state.md` |
+| 2026-12-04 | E128 | revisao da candidata 2.13.0 (opus alto) sem bloqueio; docs corrigidos (relancamento do coordinator, config.md); DEC-052: revisao final repetida na retomada real fica como limite | `f3519aaa` |
 | 2026-12-04 | - | pendência retirada: (executor) Residuos E123/E124/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md nao avisa que passos mecanicos ignoram o ponteiro do CLAUDE.md; conferir agentes novos na sessao apos… | `state.md` |
 | 2026-12-04 | E126 | discovery compacta na release branch: 11 para 4 fatias no roadmap real; 8 chamadas a menos por caminho de retomada no teste; revisao final opus sem bloqueio; G2-G7 3623 testes, 0 falhas; criterio 2 dado pelo delegado na spec | `1da5f8bc` |
 | 2026-12-04 | E126 | spec aprovada pelo delegado do dono (opus) com 5 ajustes; criterio 2: a lista por caminho fecha e o escopo e a discovery compacta | `7696ac94` |
