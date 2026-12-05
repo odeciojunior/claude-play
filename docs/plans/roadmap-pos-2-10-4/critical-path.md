@@ -5,7 +5,7 @@ graph LR
   E103
   E104
   E105
-  E106
+  E106["E106 (descartado, DEC-058)"]
   E107
   E108
   E109
@@ -66,8 +66,6 @@ graph LR
   E122 --> E128
   E123 --> E128
   E125 --> E126
-  BLQ1["BLQ-1: I1 suspenso com a execução no WSL (DEC-028)"]
-  BLQ1 --> E106
 ```
 
 Caminho crítico: E103 -> E108 -> E109 -> E118 -> E119 -> E120 -> E121 -> E122 -> E128. Próximo gate por trilha: ver `state.md`.

@@ -27,7 +27,7 @@
 | REQ-022 | spec-tool e plan-tool têm carga única num subcomando | non-functional | SRC-02 | E125 | coberto |
 | REQ-023 | A retomada lê só o que o caminho retomado consome | non-functional | SRC-02 | E126 | coberto |
 | REQ-024 | O coordinator commita vários passos num processo | functional | SRC-02 | E127 | coberto |
-| REQ-025 | O gate em contêiner reaproveita um contêiner por worktree | non-functional | SRC-02 | E106 | coberto |
+| REQ-025 | O gate em contêiner reaproveita um contêiner por worktree | non-functional | SRC-02 | E106 | fora-de-escopo: DEC-058 |
 | REQ-026 | Decisões delegadas usam um agente do repositório, só leitura, com pacote de decisão | non-functional | SRC-02 | E107 | coberto |
 | REQ-027 | Mudança em chamada contada pede lote pago | constraint | SRC-02, SRC-03 | E104, E105, E119, E120, E121, E122, E123, E124, E125, E126, E127, E128, E129 | coberto |
 | REQ-028 | Push, tag e publicação exigem autorização explícita do dono | constraint | SRC-02 | E118, E121, E128 | coberto |
@@ -71,7 +71,7 @@
 | REQ-066 | A divisão mantém a retomada equivalente | constraint | SRC-02 | E119 | coberto |
 | REQ-067 | O paralelismo das leituras não acrescenta, remove, condiciona nem troca o modelo de chamada | constraint | SRC-02, DEC-017 | E120 | coberto |
 | REQ-068 | A parada por evidência obsoleta aponta como atualizar o estado externo | functional | SRC-02 | E123 | coberto |
-| REQ-069 | O gate em contêiner confere o hash da árvore testada | non-functional | SRC-02 | E106 | coberto |
+| REQ-069 | O gate em contêiner confere o hash da árvore testada | non-functional | SRC-02 | E106 | fora-de-escopo: DEC-058 |
 | REQ-070 | O contexto inicial do agente de decisões é de até 16 mil tokens | non-functional | SRC-02 | E107 | coberto |
 | REQ-071 | Todo gasto pago pede DEC | constraint | SRC-02 | E104, E105, E121, E128 | coberto |
 | REQ-072 | Na 2.11.0 o roadmap-release.js e o coordinator.js são idênticos aos da 2.10.4 | constraint | SRC-02 | E118 | coberto |

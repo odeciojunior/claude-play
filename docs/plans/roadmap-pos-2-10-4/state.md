@@ -1,8 +1,8 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. 2.13.0 publicada e medida; roadmap implementado exceto o E106, bloqueado (BLQ-1): preparo no WSL medido em 1 s, nao pesa
-2. Abertos: pendencias; propor revisao da estrategia ao dono
+1. release/pos-2.10.4 implementada: 2.11.0 a 2.13.0 publicadas; E106 descartado (DEC-058)
+2. Aguarda o dono: aprovar a estrategia v1.4; demais pendencias fora desta release
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -10,7 +10,7 @@ Estratégia v1.3 -- 2026-12-04
 | E103 | publicado | `docs/plans/pos-2-10-4-E103/spec.md`, `feat/pos-2-10-4-E103`, `e3e07de6`, `82c1935a8e69` | - |
 | E104 | publicado | `docs/plans/pos-2-10-4-E104/spec.md`, `feat/pos-2-10-4-E104`, `6a9ff9da`, `9f6c499e`, `82c1935a8e69` | - |
 | E105 | medido | `28acf3fd`, `4dd5e51aa700`, `82c1935a` | - |
-| E106 | bloqueado (BLQ-1) | - | BLQ-1 |
+| E106 | descartado | `DEC-058` | DEC-058 |
 | E107 | publicado | `d1973930`, `6f046b83`, `0a1fe607`, `88065945`, `82c1935a8e69` | - |
 | E108 | publicado | `98432f11`, `9de5e6d5`, `5a77a9b7`, `82c1935a8e69` | - |
 | E109 | publicado | `71fde01f`, `6d052f45`, `2d5f232c`, `82c1935a8e69` | - |
@@ -38,7 +38,6 @@ Estratégia v1.3 -- 2026-12-04
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
 |---|---|---|---|---|
-| BLQ-1 | I1 suspenso com a execução no WSL (DEC-028) | E106 | 2026-12-04 | o coletor medir que o preparo do linux-run pesa no WSL; restores E106 to nao-iniciado; restaura E106 para nao-iniciado |
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
 - (dono) I3 e I6 mudam o gate canônico: só com o dono (DEC-015)
@@ -57,10 +56,9 @@ Estratégia v1.3 -- 2026-12-04
 - (dono) E119: incluir release-specplan.js no embed --check do G5 (gate canonico, revisao de estrategia)
 - (executor) Defeito anterior ao E127: correção do portão final em passo já commitado pode não ser commitada se a execução morrer antes do veredito (a varredura pula review-owed e roda uma vez); pede card próprio
 - (executor) Residuos E110/E111: duas corridas raras no capture.mjs (job.json do reapJob; orfao no prune); medir na primeira execucao real se o redirecionamento de stdin ainda casa com as regras em acceptEdits
-- (executor) E125: AC4/AC5 (lentes spec e quality em paralelo, quality restrita) nao entregues; flow.test.mjs verde nao os prova (DEC-051); pede card novo em revisao da estrategia
 - (executor) Residuos E123/E124/E126/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md e ponteiro do CLAUDE.md; agentes novos apos reload; medir no E128 o '23 agentes, 250 mil tokens' dos docs
-- (user) E129/E122: retomada real não reaproveita medida nem revisão final aprovada quando o relatório e o status movem o alvo (DEC-052); cobrir pede card novo em revisão da estratégia
 - (executor) E128: pôr o trailer nos commits de sync e merge do workflow; medir a revisão de spec e plano no agente enxuto com CLAUDE.md ou defeito semeado (gasto novo); preflight-recheck sem execução real
+- (user) Aprovar estratégia v1.4: absorve DEC-058 e DEC-042, descarta E106; cards novos para E125 AC4/AC5 (lentes spec e quality em paralelo, DEC-051) e para a retomada reaproveitar medida e revisão final (DEC-052)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
