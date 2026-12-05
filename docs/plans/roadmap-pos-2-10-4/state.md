@@ -1,7 +1,8 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. E128: relatorio do lote aprovado pelo revisor; falta o dono autorizar a publicacao (DEC-055)
+1. 2.13.0 publicada e medida; fim da fase
+2. Abertos: E106 (BLQ-1) e as pendencias; propor revisao da estrategia ao dono
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -25,14 +26,14 @@ Estratégia v1.3 -- 2026-12-04
 | E119 | publicado | `18193f28`, `11ec15e4`, `433c679e`, `4dd5e51a` | - |
 | E120 | publicado | `d514ab70`, `e4876d4c`, `7a9c07eb`, `4dd5e51a` | - |
 | E121 | medido | `a1f4207c`, `4dd5e51a` | - |
-| E122 | na-branch | `docs/plans/pos-2-10-4-E122/spec.md`, `f760590c`, `docs/plans/pos-2-10-4-E122/plan.md`, `08ac999b`, `feat/pos-2-10-4-E122`, `73684f1f` | - |
-| E123 | na-branch | `docs/plans/pos-2-10-4-E123/spec.md`, `f4c4d66f`, `feat/pos-2-10-4-E123`, `d1da3638` | - |
-| E124 | na-branch | `fcb63dc5`, `feat/pos-2-10-4-E124`, `78e6e91c` | - |
-| E125 | na-branch | `602d02d9`, `feat/pos-2-10-4-E125`, `c4fa6c23` | AC4/AC5 cortados (DEC-051) |
-| E126 | na-branch | `7696ac94`, `feat/pos-2-10-4-E126`, `1da5f8bc` | - |
-| E127 | na-branch | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882`, `feat/pos-2-10-4-E127`, `3d9e2d27` | - |
-| E128 | executando | `cff3d716` | gasto, login e publicacao: so o dono |
-| E129 | na-branch | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d`, `docs/plans/pos-2-10-4-E129/plan.md`, `299707e2`, `feat/pos-2-10-4-E129`, `8ea1191e` | - |
+| E122 | publicado | `docs/plans/pos-2-10-4-E122/spec.md`, `f760590c`, `docs/plans/pos-2-10-4-E122/plan.md`, `08ac999b`, `feat/pos-2-10-4-E122`, `73684f1f`, `cff3d7160b5f` | - |
+| E123 | publicado | `docs/plans/pos-2-10-4-E123/spec.md`, `f4c4d66f`, `feat/pos-2-10-4-E123`, `d1da3638`, `cff3d7160b5f` | - |
+| E124 | publicado | `fcb63dc5`, `feat/pos-2-10-4-E124`, `78e6e91c`, `cff3d7160b5f` | - |
+| E125 | publicado | `602d02d9`, `feat/pos-2-10-4-E125`, `c4fa6c23`, `cff3d7160b5f` | AC4/AC5 cortados (DEC-051) |
+| E126 | publicado | `7696ac94`, `feat/pos-2-10-4-E126`, `1da5f8bc`, `cff3d7160b5f` | - |
+| E127 | publicado | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882`, `feat/pos-2-10-4-E127`, `3d9e2d27`, `cff3d7160b5f` | - |
+| E128 | medido | `cff3d716` | - |
+| E129 | publicado | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d`, `docs/plans/pos-2-10-4-E129/plan.md`, `299707e2`, `feat/pos-2-10-4-E129`, `8ea1191e`, `cff3d7160b5f` | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -67,7 +68,7 @@ Estratégia v1.3 -- 2026-12-04
 | release/pos-2.10.4 | viva | release branch |
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 | volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
-| volta/productivity-tools-2.13.1 | viva | volta da 2.13.0, local |
+| volta/productivity-tools-2.13.1 | viva | volta da 2.13.0, no remoto |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
@@ -76,6 +77,7 @@ Estratégia v1.3 -- 2026-12-04
 | productivity-tools 2.12.0 (tag productivity-tools--v2.12.0) | E119 E120 | publicado; sem execucao real ainda; cache 2.12.0 igual a tag, so .in_use a mais; volta 603c92e2 (2.12.1) | `4dd5e51a` | 2026-12-04 | marketplace claude-play |
 | tools do E105 na tag productivity-tools--v2.11.0 | E105 | arnes da sonda ja na tag; E105 so mexe em tools, sem mudanca no plugin | `82c1935a` | 2026-12-04 | repositorio claude-play |
 | publicacao 2.12.0 (E121) | E121 | publicada e medida no cenario fixo; a trava de gasto do E121 fica so na release | `4dd5e51a` | 2026-12-04 | marketplace claude-play |
+| productivity-tools 2.13.0 (tag productivity-tools--v2.13.0) | E122 E123 E124 E125 E126 E127 E129 E128 | publicada; medida no cenario fixo antes de publicar; E125 sem AC4 e AC5; volta fc990c1f (2.13.1) | `cff3d716` | 2026-12-05 | marketplace claude-play |
 <!-- /roadmap:releases -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)

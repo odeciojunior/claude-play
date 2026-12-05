@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-05 | E122, E123, E124, E125, E126, E127, E129, E128 | pacote productivity-tools 2.13.0 (tag productivity-tools--v2.13.0) publicado em marketplace claude-play | `docs/reports/2026-12-05-E128-lote-2-13-0.md` |
+| 2026-12-05 | E122, E123, E124, E125, E126, E127, E128, E129 | E122, E123, E124, E125, E126, E127, E128, E129 integrada(s) em main via release/pos-2.10.4 | `cff3d7160b5f` |
+| 2026-12-05 | E128 | publicada: main e tag productivity-tools--v2.13.0 em cff3d716, volta no remoto; cache 2.13.0 igual a tag, so .in_use a mais | `cff3d716` |
+| 2026-12-05 | E128 | AC3: publicacao autorizada pelo dono em pessoa, volta 2.13.1 verificada e suite no Windows verde nos dois SHAs | `DEC-057` |
 | 2026-12-05 | E128 | lote da 2.13.0 feito e relatado | `docs/reports/2026-12-05-E128-lote-2-13-0.md` |
 | 2026-12-05 | E128 | relatorio do lote: custo -15,4% da base (meta 20 a 30% nao atingida), important 0 contra 1 da base e 0 da 2.12.0; revisor opus: AC1 e AC2 atendidos, publicar com condicoes | `docs/reports/2026-12-05-E128-lote-2-13-0.md` |
 | 2026-12-04 | E128 | copia do token apagada ao fim do lote (DEC-054) | `DEC-054` |
