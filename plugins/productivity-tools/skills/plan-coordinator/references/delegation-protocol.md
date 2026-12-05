@@ -22,7 +22,9 @@ A stopped return is `{ status: 'stopped', stop: { kind, ... }, resumeArgs }`. Sh
 
 ## Relaunch
 
-After the person answers, call the workflow again with the `resumeArgs` it returned, the same `state`, a new `progress.mjs token` as `runToken`, and what the person gave:
+After the person answers, call the workflow again with the `resumeArgs` it returned, the same `state`, a new `progress.mjs token` as `runToken`, and what the person gave. Before relaunching, replace `progress` in the args with the absolute path of `scripts/progress.mjs` in the current skill folder (the "Base directory for this skill" line of this session), never reusing the path from the old `resumeArgs`: the workflow derives its other script paths from it, so a run started under an older plugin version would call that version's scripts, which reject the newer `commit-step.mjs` flags (`--dirty`, `--batch`) and stop the run at the first commit.
+
+What the person gave goes in:
 
 - `authorizeExternal`: the authorized items, copied exactly from the `authorize` stop.
 - `answers`: a list of objects `{ event, step, value, text }`, one per answer; `event` is `answer`, `unblock`, `release`, `hold` or `refuse` (`type` is accepted as a synonym), and `step`, `value` and `text` are the fields the state reference (linked from `SKILL.md`) lists for that event (the CLI flags `--step`, `--value`, `--text`). Example: `{ "event": "answer", "step": 3, "value": "done" }`.
