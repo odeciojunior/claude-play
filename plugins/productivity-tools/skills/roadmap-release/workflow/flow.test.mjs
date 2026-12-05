@@ -7605,7 +7605,8 @@ test('E131 AC1: the resume asks the key of the sync with the tip it merged, and 
 });
 
 // The stop of the real chain: final review approved, then gates red and the fix blocked, so the failure log records the approval.
-const stopAfterApproval = () => earlyRun({ also: both(reviewedAt(REVIEWED), lintRedNoFix, fullHeadReread(), withSync(null, FULL('abc1234'))) });
+const STOP_TIP = FULL('abc1234') // the target tip the sync of the stop merged
+const stopAfterApproval = () => earlyRun({ also: both(reviewedAt(REVIEWED), lintRedNoFix, fullHeadReread(), withSync(null, STOP_TIP)) });
 const sentJson = (o) => encodeURIComponent(JSON.stringify(o)).replace(/'/g, '%27');
 const finalPayloadOf = (stop) => JSON.parse(decodeURIComponent(finalApproveOf(logPrompt(stop, 'E1:review-log-failed'))[2]));
 
@@ -7639,7 +7640,9 @@ const realResume = async (stop, extra = () => {}) => {
     git('config', 'user.email', 't@example.com');
     git('config', 'user.name', 'T');
     git('config', 'commit.gpgsign', 'false');
-    const T0 = commit('base', { [`${roadmap}roadmap.config.json`]: '{"files":{"state":"state.md","log":"log.md"}}\n', [`${roadmap}state.md`]: 'state\n', [`${roadmap}log.md`]: 'log\n' });
+    // the language and the status words of the config are the ones the status subjects below are built from
+    const config = JSON.stringify({ language: 'pt-BR', files: { state: 'state.md', log: 'log.md' }, vocab: { deliverableStatuses: ['s0', 's1', 'plano', 'executando', 'na-branch'], blockedStatus: 'bloqueada' } });
+    const T0 = commit('base', { [`${roadmap}roadmap.config.json`]: `${config}\n`, [`${roadmap}state.md`]: 'state\n', [`${roadmap}log.md`]: 'log\n' });
     git('branch', target);
     git('checkout', '-q', '-b', br);
 
@@ -7652,6 +7655,8 @@ const realResume = async (stop, extra = () => {}) => {
     rr('prep', repo, sentJson(onT0(prepped)));
     const at = commit('E1 T1: code', { 'src/a.js': 'a\n' });
     const approved = finalPayloadOf(stop);
+    // the stop recorded the tip of its own sync; only this fake SHA is swapped for T0
+    assert.equal(finalApproveOf(logPrompt(stop, 'E1:review-log-failed'))[1], STOP_TIP);
     rr('approve', repo, dir, 'E1', 'final', T0, sentJson({ ...approved, at, prep: onT0(approved.prep) }));
     commit('E1: review log', { [`${dir}reviews.md`]: 'review\n' });
 

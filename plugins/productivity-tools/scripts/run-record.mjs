@@ -54,7 +54,8 @@ import { canon, fnv1a } from '../lib/plan-digest.mjs';
 const USAGE = 'usage: run-record.mjs approve <wt> <dir> <E> <stages> <tip|-> <payload> | stale <wt> <dir> <E> <payload> | key <wt> <dir> [<tip>] | prep <repo> <payload> | baseline <repo> <target> <gatesKey> [<branch:dir>...]';
 const STAGES = ['spec', 'plan', 'final'];
 
-const gitRun = (wt, a, options) => execFileSync('git', ['-C', wt, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options });
+// maxBuffer: a listagem da arvore de um repositorio grande passa do padrao de 1 MiB (ENOBUFS).
+const gitRun = (wt, a, options) => execFileSync('git', ['-C', wt, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024, ...options });
 const git = (wt, ...a) => gitRun(wt, a);
 // Git da prova do E131: sem refs/replace, que trocam o conteudo lido sob o mesmo SHA.
 const proofRun = (wt, a, options) => gitRun(wt, a, { ...options, env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' } });
@@ -197,12 +198,24 @@ const STATUS_NAME = /^[^/\\]+\.md$/;
 // <sha> e o SHA completo de um commit: um ref com essa forma, ou uma tag, resolveria para outro.
 const isCommit = (wt, sha) => proofGit(wt, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${sha}^{commit}`).trim() === sha;
 
-// Os arquivos de status aceitos na revisao <rev>: os que o config de <roadmapDir> nomeia ali.
-function statusPaths(wt, rev, roadmapDir) {
-  const base = withSlash(roadmapDir);
-  const { files } = JSON.parse(proofGit(wt, 'show', `${rev}:${base}roadmap.config.json`));
+// O config de <roadmapDir> na revisao <rev>.
+const roadmapConfig = (wt, rev, roadmapDir) => JSON.parse(proofGit(wt, 'show', `${rev}:${withSlash(roadmapDir)}roadmap.config.json`));
+
+// Os arquivos de status aceitos: os que o config nomeia.
+function statusPaths({ files }, roadmapDir) {
   return new Set([files?.state, files?.log, files?.decisions]
-    .filter((n) => typeof n === 'string' && STATUS_NAME.test(n)).map((n) => `${base}${n}`));
+    .filter((n) => typeof n === 'string' && STATUS_NAME.test(n)).map((n) => `${withSlash(roadmapDir)}${n}`));
+}
+
+// O assunto e um dos que o workflow gera (phrases(LANG).commit em roadmap-release.js, um entregavel por
+// commit): "docs(roadmap): <E> em|at <palavra>", em quando language comeca com pt, e a palavra de um dos tres
+// status que recordStatus grava: deliverableStatuses[2] (plano), [3] (executando) ou blockedStatus (sem ele,
+// blocked). Outro assunto, como o de uma decisao do dono, nao e da execucao. Config sem vocab lanca.
+function isStatusSubject(subject, { language, vocab }) {
+  const { deliverableStatuses: ds, blockedStatus } = vocab;
+  const preposition = /^pt/i.test(String(language || '')) ? 'em' : 'at';
+  const word = new RegExp(`^docs\\(roadmap\\): E\\d+ ${preposition} (.+)$`).exec(subject)?.[1];
+  return text(word) && [ds[2], ds[3], blockedStatus || 'blocked'].includes(word);
 }
 
 // Um commit e da propria execucao quando tem um unico pai, todo arquivo e A ou M em modo 100644 (o
@@ -220,8 +233,9 @@ function ownRecord(repo, sha, roadmapDir) {
     paths.push(fields[i + 1]);
   }
   if (paths.length === 1 && RUN_REPORT.test(paths[0])) return true;
-  if (!subject?.startsWith('docs(roadmap): ')) return false;
-  const accepted = statusPaths(repo, parent, roadmapDir);
+  const config = roadmapConfig(repo, parent, roadmapDir);
+  if (!isStatusSubject(subject, config)) return false;
+  const accepted = statusPaths(config, roadmapDir);
   return paths.every((p) => accepted.has(p));
 }
 
@@ -289,7 +303,7 @@ function carryFinal(wt, dir, k, tip) {
     if (!ownRecordsOnly(wt, final.target, to, final.roadmapDir)) return null;
     // 4: HEAD so difere do revisado em arquivos de status ou relatorio, com a mesma entrada do alvo
     const records = new Set([`${dir}run.json`, `${dir}reviews.md`]);
-    const accepted = statusPaths(wt, to, final.roadmapDir);
+    const accepted = statusPaths(roadmapConfig(wt, to, final.roadmapDir), final.roadmapDir);
     const entry = (ref, f) => proofGit(wt, 'ls-tree', '-z', '--full-tree', ref, '--', f);
     const fromTarget = (f) => {
       if (!accepted.has(f) && !RUN_REPORT.test(f)) return false;

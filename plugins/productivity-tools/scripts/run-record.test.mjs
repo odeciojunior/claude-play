@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { canon, fnv1a } from '../lib/plan-digest.mjs';
 import { skipReview } from '../lib/release-shared.mjs';
+import { loadPure } from '../skills/roadmap-release/workflow/load-pure.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'run-record.mjs');
 const DIR = 'docs/plans/x-E9/';
@@ -717,7 +718,13 @@ test('run-record ignores a hand-committed run.json (key and baseline)', () => {
 // E131: o alvo so ganha os commits de status e de relatorio da propria execucao.
 const RM = 'docs/plans/roadmap-x/';
 const FILES = { state: 'state.md', log: 'log.md', decisions: 'decisions.md' };
-const configOf = (files) => `${JSON.stringify({ files })}\n`;
+// lingua e vocabulario do config: deles sai o assunto de status que o workflow gera
+const vocabOf = (plan, executing, blockedStatus) => ({
+  deliverableStatuses: ['s0', 's1', plan, executing, 'na-branch', 'integrado'], blockedStatus,
+});
+const PT = { language: 'pt-BR', vocab: vocabOf('plano', 'executando', 'bloqueado') };
+const EN = { language: 'en', vocab: vocabOf('plan', 'executing', 'blocked') };
+const configOf = (files, words = PT) => `${JSON.stringify({ ...words, files })}\n`;
 const REPORT = 'docs/reports/2026-12-05-E1-run.md';
 const STATUS = 'docs(roadmap): E1 em executando';
 const prepAt = (targetHead) => ({ targetHead, gatesKey: 'k1', roadmapDir: RM, baseline: { headSha: targetHead, clean: true, gates: GREEN_GATES } });
@@ -802,8 +809,38 @@ test('E131 AC1: key with the target tip carries the final approval over the comm
 }));
 
 test('E131: an english status commit that adds the decisions file also carries', () => carried({
-  target: after((repo) => commitWith(repo, 'docs(roadmap): E1 at blocked', { [`${RM}decisions.md`]: 'DEC\n' })),
+  config: configOf(FILES, EN),
+  target: (repo) => {
+    commitWith(repo, 'docs(roadmap): E1 at executing', { [`${RM}state.md`]: 'executing\n', [`${RM}log.md`]: 'log 1\n' });
+    reportCommit(repo);
+    commitWith(repo, 'docs(roadmap): E1 at blocked', { [`${RM}decisions.md`]: 'DEC\n' });
+  },
 }, (c) => carries(c, 'decisions.md added')));
+
+// o assunto vem do proprio gerador do workflow: uma forma por lingua e por status que recordStatus grava
+const { phrases } = loadPure();
+const generated = {
+  'pt-BR': PT,
+  en: EN,
+  'words with spaces and accents': { language: 'pt', vocab: vocabOf('com plano', 'em execu\u00e7\u00e3o', 'bloqueado') },
+  'no language and no blockedStatus': { vocab: vocabOf('plan', 'executing', undefined) },
+};
+for (const [why, words] of Object.entries(generated)) {
+  const { deliverableStatuses: ds, blockedStatus = 'blocked' } = words.vocab;
+  for (const word of [ds[2], ds[3], blockedStatus]) {
+    const subject = phrases(words.language || '').commit('E12', word);
+    test(`E131: the generated status subject carries (${why}): ${subject}`, () => carried({
+      config: configOf(FILES, words),
+      target: (repo) => {
+        commitWith(repo, subject, { [`${RM}state.md`]: `${word}\n`, [`${RM}log.md`]: 'log 1\n' });
+        reportCommit(repo);
+      },
+    }, (c) => {
+      carries(c, subject);
+      carriesBaseline(c, subject);
+    }));
+  }
+}
 
 test('E131: approve without payload.at records the HEAD before the record commit, and nothing is carried while nothing moved', () => carried({
   approval: () => ({ roadmapDir: RM }),
@@ -838,7 +875,7 @@ const mergeOnTarget = (repo) => {
   git(repo, 'checkout', '-q', '-b', 'lado');
   commitWith(repo, STATUS, { [`${RM}log.md`]: 'log 2\n' });
   git(repo, 'checkout', '-q', 'alvo');
-  git(repo, 'merge', '-q', '--no-ff', '-m', 'docs(roadmap): E1 em merge', 'lado');
+  git(repo, 'merge', '-q', '--no-ff', '-m', STATUS, 'lado');
 };
 const FIXTURE = 'tests/fixtures/rm/';
 const emptyCommitAsTip = (repo) => commitWith(repo, 'E9: marker');
@@ -885,6 +922,18 @@ const refused = {
     target: after((repo) => commitWith(repo, 'chore: E1 em bloqueado', { [`${RM}state.md`]: 'bloqueado\n' })),
   },
   'C2: an empty status commit': { target: after((repo) => commitWith(repo, STATUS)) },
+  // so o assunto recusa: o arquivo e de status e o resto do alvo e da propria execucao
+  ...Object.fromEntries(Object.entries({
+    'an owner decision commit': 'docs(roadmap): E1, emenda de escopo (DEC-099)',
+    'a status subject followed by more text': `${STATUS} (DEC-099)`,
+    'a status the run never records': 'docs(roadmap): E1 em integrado',
+    'the preposition of the other language': 'docs(roadmap): E1 at executando',
+    'a subject naming two deliverables': 'docs(roadmap): E1, E2 em executando',
+    'a subject without a deliverable id': 'docs(roadmap): release em executando',
+    'a subject with a doubled space': 'docs(roadmap): E1 em  executando',
+  }).map(([why, subject]) => [`C2: ${why} titled like a roadmap commit`, {
+    target: after((repo) => commitWith(repo, subject, { [`${RM}decisions.md`]: 'DEC-099\n' })),
+  }])),
   'C2: a status file deleted on the target': {
     target: after((repo) => {
       git(repo, 'rm', '-q', `${RM}state.md`);
@@ -927,7 +976,12 @@ const refused = {
     },
   },
   'C5: a config that is not valid JSON': { config: '{ not json\n' },
-  'C5: a config without files': { config: '{}\n' },
+  'C5: a config without files': { config: `${JSON.stringify(PT)}\n` },
+  'C5: a config without vocab': { config: `${JSON.stringify({ language: 'pt-BR', files: FILES })}\n` },
+  'C5: a config without the recorded status words': {
+    config: configOf(FILES, { language: 'pt-BR', vocab: { deliverableStatuses: ['s0'], blockedStatus: 'bloqueado' } }),
+    target: after((repo) => commitWith(repo, 'docs(roadmap): E1 em undefined', { [`${RM}decisions.md`]: 'DEC\n' })),
+  },
   'C5: a config without the state file name': { config: configOf({ log: 'log.md', decisions: 'decisions.md' }) },
   'C5: a config with a null state file name': { config: configOf({ ...FILES, state: null }) },
   'C5: a config with a slash in the state file name': {
@@ -1229,6 +1283,19 @@ const tampered = {
 for (const [why, change] of Object.entries(tampered)) {
   test(`E131 C4: ${why}: nothing is carried`, () => carried({ branch: (repo) => tamper(repo, change) }, (c) => noCarry(c, why)));
 }
+
+// um blob em milhares de caminhos longos: a saida de ls-tree -r passa do buffer padrao de execFileSync
+test('E131: key reads a tree whose listing is larger than 1 MiB', () => withRepo((repo) => {
+  const blob = head(repo, 'HEAD:code.txt');
+  const entries = Array.from({ length: 5000 }, (_, i) => `100644 ${blob}\tbig/${'x'.repeat(200)}-${i}\n`).join('');
+  execFileSync('git', ['-C', repo, 'update-index', '--index-info'], { input: entries });
+  git(repo, 'commit', '-q', '-m', 'big tree');
+  const size = execFileSync('git', ['-C', repo, 'ls-tree', '-r', 'HEAD'], { maxBuffer: 16 * 1024 * 1024 }).length;
+  assert.ok(size > 1024 * 1024, `listing of ${size} bytes`);
+  const r = run('key', repo, DIR);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(JSON.parse(r.stdout).tree, /^[0-9a-f]{64}$/);
+}));
 
 test('E131 C5: a tip that does not resolve: key exits 0 and prints the record unchanged', () => carried({}, (c) => {
   for (const tip of ['nowhere', '0123456789'.repeat(4), '--all', '']) noCarry(c, `tip ${tip}`, tip);
