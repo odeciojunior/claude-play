@@ -1,8 +1,8 @@
 Estratégia v1.4 -- 2026-12-05
 
 <!-- roadmap:now -->
-1. E130 na release branch (849b821f); E131 em plano
-2. Publicacao e lote pago dos dois pedem o dono
+1. E130 e E131 na release branch; nenhum card pendente de implementacao
+2. Publicacao da proxima versao e lote pago pedem o dono
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -35,7 +35,7 @@ Estratégia v1.4 -- 2026-12-05
 | E128 | medido | `cff3d716` | - |
 | E129 | publicado | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d`, `docs/plans/pos-2-10-4-E129/plan.md`, `299707e2`, `feat/pos-2-10-4-E129`, `8ea1191e`, `cff3d7160b5f` | - |
 | E130 | na-branch | `docs/plans/pos-2-10-4-E130/spec.md`, `cfadfb7c`, `docs/plans/pos-2-10-4-E130/plan.md`, `87de66d3`, `feat/pos-2-10-4-E130`, `849b821f` | release/pos-2.10.4; publicar pede lote pago e o dono |
-| E131 | executando | `docs/plans/pos-2-10-4-E131/spec.md`, `feb44f50`, `docs/plans/pos-2-10-4-E131/plan.md`, `21aabe16`, `feat/pos-2-10-4-E131` | backlog depois da 2.13.0; espera o dono priorizar (DEC-059) |
+| E131 | na-branch | `docs/plans/pos-2-10-4-E131/spec.md`, `feb44f50`, `docs/plans/pos-2-10-4-E131/plan.md`, `21aabe16`, `feat/pos-2-10-4-E131`, `ed057d81` | release/pos-2.10.4; publicar pede lote pago e o dono |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -61,6 +61,7 @@ Estratégia v1.4 -- 2026-12-05
 - (executor) Residuos E123/E124/E126/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md e ponteiro do CLAUDE.md; agentes novos apos reload; medir no E128 o '23 agentes, 250 mil tokens' dos docs
 - (executor) E128: pôr o trailer nos commits de sync e merge do workflow; medir a revisão de spec e plano no agente enxuto com CLAUDE.md ou defeito semeado (gasto novo); preflight-recheck sem execução real
 - (executor) Antes do lote do E130 (H1): o arnês task-review/lentes-semeadas roda spec e quality em série e nunca chama quality-restricted1; estender ou recusar commit com afterSpec antes de medir
+- (executor) Antes de publicar E130/E131: nota de versao (E131 so reaproveita sobre status e relatorio da propria execucao; sem graft/replace/raso) e variante paga que pare depois da revisao final; parada-retomada nao alcanca o E131
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
@@ -69,7 +70,6 @@ Estratégia v1.4 -- 2026-12-05
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 | volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
 | volta/productivity-tools-2.13.1 | viva | volta da 2.13.0, no remoto |
-| feat/pos-2-10-4-E131 | viva | E131 em execucao |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
