@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E128 | volta 2.13.1 local com conteudo da 2.12.0: G2-G7 3437 testes, 0 falhas; G8 Windows 3437, 3407 passam, 0 falhas | `fc990c1f` |
+| 2026-12-04 | E128 | candidata 2.13.0: G2-G7 3623 testes, 0 falhas; G8 Windows 3623, 3593 passam, 0 falhas; revisao de publicacao opus sem bloqueio | `cff3d716` |
 | 2026-12-04 | - | 2 pendências retiradas: (executor) Lote da 2.13.0 (até US$ 18) pede DEC de gasto (SRC-02); (user) E129: a retomada só reaproveita a medida se a execução foi cortada antes do relatório; paradas que chegam ao resultado final movem o alvo (relatório, registro de bloqueio) e medem de novo; cobrir pede… | `state.md` |
 | 2026-12-04 | E128 | revisao da candidata 2.13.0 (opus alto) sem bloqueio; docs corrigidos (relancamento do coordinator, config.md); DEC-052: revisao final repetida na retomada real fica como limite | `f3519aaa` |
 | 2026-12-04 | - | pendência retirada: (executor) Residuos E123/E124/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md nao avisa que passos mecanicos ignoram o ponteiro do CLAUDE.md; conferir agentes novos na sessao apos… | `state.md` |
