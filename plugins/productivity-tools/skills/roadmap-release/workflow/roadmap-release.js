@@ -503,10 +503,10 @@ function splitRefuted(iss, v) {
   })
   return { keep, refuted }
 }
-// Restricted: every open finding has an id.
+// Restricted: every open finding has an id; after a spec fix there may be none.
 function restrictedRound(c) {
   const p = c.was && c.was.iss, t = c.taskReview
-  return t && t.restricted && p && p.length && p.every(i => i.id)
+  return t && t.restricted && p && (p.length || c.afterSpec === true) && p.every(i => i.id)
 }
 // Restricted: new findings and open ones no verdict closed.
 function taskIssues(r, c) {
