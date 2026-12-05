@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Gate of a paid measurement batch (parada-retomada runs, one at a time): reads the authorization decision and the run
-// folders and says whether the next run may start, under the limits of the deliverable (BATCHES below).
+// folders and says whether the next run may start, under the limits of the deliverable (BATCHES below). The budget it
+// offers is per session (--max-budget-usd of run-batch): one value for every session (nextMaxBudgetUsd) or, for a batch
+// with phaseBudgetUsd, one per phase (nextPhaseBudgetsUsd, a field only those batches have).
 // Read only: it launches no process, uses no network and changes no file.
 // Usage: node tools/measure/lote-gate.mjs --out <batch folder> --commit <candidate sha> --autorizacao <DEC-NNN> --entregavel <Ennn> --decisions <decisions.md>
 // Exit codes: 0 pode-seguir, 2 usage error, 3 fechar, 4 parar.
@@ -17,7 +19,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 // number of invalid runs that closes the batch. E53 and E104 hold the constants of DEC-025 (roadmap pos-2.10.4); E121 has
 // its own (spend of DEC-039, delegate decision of card E121), with a reserve of US$ 7: two sessions per run, each with the
 // largest budget of US$ 3.00 plus US$ 0.50 of overshoot slack. E128 has its own too (spend of DEC-053, delegate
-// complement DEC-056), with a reserve of US$ 7 for the same reason as E121. A deliverable outside the table is refused,
+// complement DEC-056), with a reserve of US$ 7 for the same reason as E121. E131 has its own (spend of DEC-064): each run
+// has three sessions (phases) because it is measured with the merge fault of run-batch, and the reserve of US$ 10.50 is
+// three sessions of US$ 3.00 plus the same slack. Its sessions do not spend the same, so each phase has its own budget
+// (phaseBudgetUsd, in sum the US$ 7 of one run). A deliverable outside the table is refused,
 // and no command-line option sets or raises a limit: a change goes back to the delegate.
 const E104_LIMITS = Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 });
 export const BATCHES = Object.freeze({
@@ -25,15 +30,19 @@ export const BATCHES = Object.freeze({
   E104: E104_LIMITS,
   E121: Object.freeze({ capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2 }),
   E128: Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2 }),
+  E131: Object.freeze({ capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }) }),
 });
 export const LIMITS = BATCHES.E104;
 const limitsOf = (entregavel) => (Object.hasOwn(BATCHES, entregavel) ? BATCHES[entregavel] : null);
 
-// Largest --max-budget-usd of one claude -p; an attempt of parada-retomada has two, so half of what is left also bounds it.
-const SESSION_BUDGET_USD = 3;
+// Largest --max-budget-usd of one claude -p. An attempt has one session per phase, so without budgets per phase what is
+// left of the batch and the cap of one run, each divided by that number, bound it too. The budgets per phase are fixed:
+// pode-seguir already keeps the reserve, which is above their sum plus the slack.
+export const SESSION_BUDGET_USD = 3;
 const ORIGINS = ['dono', 'dono (delegado, opus)'];
 const FOLDER_PREFIX = 'parada-retomada-';
 const PHASES = ['parada', 'retomada'];
+const phasesOf = (limits) => limits?.phases ?? PHASES;
 const STRUCTURAL = ['haiku', 'sonnet', 'opus', 'weighted'];
 const USAGE = 'usage: node tools/measure/lote-gate.mjs --out <batch folder> --commit <40 hex> --autorizacao <DEC-NNN> --entregavel <Ennn> --decisions <decisions.md>';
 
@@ -184,9 +193,14 @@ export function checkSums(runDir) {
 
 // ---- One run folder ----
 
-function contractFaults(aggregate, commit) {
+// Every phase ran with a budget above zero and not above the offered one.
+const withinBudgets = (given, offered) => isObject(given) && Object.entries(offered).every(([phase, usd]) => Number.isFinite(given[phase]) && given[phase] > 0 && given[phase] <= usd);
+
+function contractFaults(aggregate, commit, limits) {
   const faults = [];
   if (aggregate.variant !== 'parada-retomada') faults.push('variant diferente de parada-retomada');
+  if (limits?.fault && aggregate.fault !== limits.fault) faults.push(`fault diferente de ${limits.fault}`);
+  if (limits?.phaseBudgetUsd && !withinBudgets(aggregate.maxBudgetUsd, limits.phaseBudgetUsd)) faults.push('maxBudgetUsd por fase ausente ou acima do oferecido');
   if (aggregate.requested !== 1) faults.push('requested diferente de 1');
   if (aggregate.requestedModel !== 'opus') faults.push('requestedModel diferente de opus');
   if (String(aggregate.plugin?.commit).toLowerCase() !== String(commit).toLowerCase()) faults.push('plugin.commit diferente de --commit');
@@ -230,18 +244,21 @@ function missingTranscriptsFault(runDir, entry, copied) {
 // Labels that show a step done again: -retry<n>, a 2nd to 5th load, or a reread.
 const isRepeat = (label) => /-retry\d+$|load[2-5]$|reread/.test(label);
 
-function describeValid(runDir, k, entry, item, stop) {
+function describeValid(runDir, k, entry, item, limits, stop) {
   const s = entry.counters?.structural;
   if (STRUCTURAL.every((f) => Number.isFinite(s?.[f]))) {
     item.counters = { haiku: s.haiku, sonnet: s.sonnet, opus: s.opus, weighted: s.weighted, weightedNoHaiku: s.weighted - s.haiku };
   } else stop('válida sem contadores');
   const models = entry.sessionModels;
   if (!isObject(models)) stop('válida sem sessionModels');
-  const outside = PHASES.filter((p) => (models?.[p] ?? null) !== null && models[p] !== 'opus');
+  const phases = phasesOf(limits);
+  // a batch that names its phases does not count a run that did not go through all of them
+  if (limits?.phases && phases.some((p) => typeof models?.[p] !== 'string')) stop('válida sem as três fases em sessionModels');
+  const outside = phases.filter((p) => (models?.[p] ?? null) !== null && models[p] !== 'opus');
   item.sessionModels = models ?? null;
   item.modelDivergence = entry.modelDivergence ?? null;
   item.caveat = outside.length > 0;
-  if (outside.length === PHASES.length) stop('as duas fases rodaram fora de opus');
+  if (outside.length === phases.length) stop(`as ${phases.length === 2 ? 'duas' : 'três'} fases rodaram fora de opus`);
   const agents = readJson(join(runDir, 'private', 'metrics', String(k), 'metrics.json'))?.runs?.[0]?.agents;
   if (isObject(agents)) item.repeatLabels = Object.keys(agents).filter(isRepeat).sort();
   else stop('private/metrics/<n>/metrics.json ilegível ou sem agentes');
@@ -257,7 +274,7 @@ function evaluateRun(runDir, item, { commit, prices, limits, stop }) {
   const attempts = Array.isArray(aggregate?.attempts) ? aggregate.attempts : [];
   const entry = attempts.length === 1 && Number.isInteger(attempts[0]?.n) && attempts[0].n >= 1 ? attempts[0] : null;
   const sums = aggregate ? checkSums(runDir) : { ok: false };
-  if (aggregate) for (const fault of contractFaults(aggregate, commit)) stop(fault);
+  if (aggregate) for (const fault of contractFaults(aggregate, commit, limits)) stop(fault);
 
   if (!entry) {
     const all = costOfAllSubfolders(transcripts, prices);
@@ -287,7 +304,7 @@ function evaluateRun(runDir, item, { commit, prices, limits, stop }) {
     else stop(`costUsd ausente ou não numérico; ${describeCost(cost)}`);
     if (cost.sessions === 0) stop('válida sem sessão nas transcrições');
     if (limits && cost.usd !== null && micro(cost.usd) > micro(limits.perRunUsd)) stop(`custo das transcrições ${money(cost.usd)} acima de US$ ${limits.perRunUsd.toFixed(2)}`);
-    describeValid(runDir, k, entry, item, stop);
+    describeValid(runDir, k, entry, item, limits, stop);
   } else {
     item.costUsd = cost.usd;
     if (item.status === 'invalid' || item.status === 'denied') {
@@ -374,7 +391,11 @@ export function gate({ out, commit, autorizacao, entregavel, decisions }) {
   const verdict = stops.length || !limits ? 'parar' : closes.length ? 'fechar' : 'pode-seguir';
   const reasons = stops.length ? stops : closes;
   // whole cents, rounded down
-  const cents = Math.min(SESSION_BUDGET_USD * 100, Math.floor((cap - spent) / 2 / 10000));
+  const sessions = phasesOf(limits).length;
+  const perSession = (amount) => Math.floor(amount / sessions / 10000);
+  const cents = Math.min(SESSION_BUDGET_USD * 100, perSession(cap - spent), perSession(micro(limits?.perRunUsd ?? 0)));
+  const byPhase = limits?.phaseBudgetUsd;
+  const offer = verdict === 'pode-seguir';
   return {
     executions,
     valid,
@@ -382,7 +403,8 @@ export function gate({ out, commit, autorizacao, entregavel, decisions }) {
     accumulatedUsd,
     verdict,
     reason: reasons.join('; ') || 'ok',
-    nextMaxBudgetUsd: verdict === 'pode-seguir' ? (cents / 100).toFixed(2) : null,
+    nextMaxBudgetUsd: offer && !byPhase ? (cents / 100).toFixed(2) : null,
+    ...(byPhase ? { nextPhaseBudgetsUsd: offer ? Object.fromEntries(Object.entries(byPhase).map(([phase, usd]) => [phase, usd.toFixed(2)])) : null } : {}),
   };
 }
 

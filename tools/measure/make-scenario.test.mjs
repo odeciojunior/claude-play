@@ -1660,3 +1660,245 @@ test('C1: quality seeds keep the algorithm of Step 3 and add no test', async () 
     }
   }
 });
+
+// ---- E131: the merge-after-review fault of parada-retomada (hooks in .git/hooks, flag outside the repository) ----
+import * as mk from './make-scenario.mjs';
+import { readdirSync as faultReaddir, chmodSync as faultChmod } from 'node:fs';
+import { relative as faultRelative, isAbsolute as faultIsAbsolute } from 'node:path';
+
+const FAULT = 'merge-after-review';
+const WORKFLOW_FILE = resolve(here, '..', '..', 'plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js');
+const gitRaw = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8' });
+const gitMust = (cwd, ...a) => {
+  const r = gitRaw(cwd, ...a);
+  assert.equal(r.status, 0, `git ${a.join(' ')}: ${r.stderr}${r.stdout}`);
+  return r.stdout.trim();
+};
+const activeHooks = (dir) => faultReaddir(join(dir, '.git', 'hooks')).filter((n) => !n.endsWith('.sample')).sort();
+const outside = (parent, child) => {
+  const rel = faultRelative(resolve(parent), resolve(child));
+  return rel.startsWith('..') || faultIsAbsolute(rel);
+};
+const commitFile = (cwd, rel, text, subject) => {
+  mkdirSync(dirname(join(cwd, rel)), { recursive: true });
+  writeFileSync(join(cwd, rel), text);
+  gitMust(cwd, 'add', rel);
+  gitMust(cwd, 'commit', '-q', '-m', subject);
+};
+// The merge commands as the workflow writes them (merge step and sync step), with the sandbox's names.
+function workflowMergeArgs({ branch = 'feat/E5', target = 'release/sandbox', ref = target } = {}) {
+  const text = readFileSync(WORKFLOW_FILE, 'utf8');
+  assert.ok(text.includes('Run: git merge --no-ff ${br} -m "merge: ${E} in ${TARGET}".'), 'the merge step of the workflow changed: the hooks must be measured again');
+  assert.ok(text.includes('git -C "${wt}" merge --no-ff ${ref} -m "${E}: sync with ${TARGET}"'), 'the sync step of the workflow changed: the hooks must be measured again');
+  return {
+    merge: ['merge', '--no-ff', branch, '-m', `merge: E5 in ${target}`],
+    sync: ['merge', '--no-ff', ref, '-m', `E5: sync with ${target}`],
+  };
+}
+// A sandbox laid out like a release run: target and feature branch, each in a linked worktree under <sandbox>-wt.
+function releaseLayout(dir, target = 'release/sandbox') {
+  gitMust(dir, 'branch', target, 'main');
+  const integ = join(dir + '-wt', '_integracao');
+  const feat = join(dir + '-wt', 'E5');
+  gitMust(dir, 'worktree', 'add', '-q', integ, target);
+  gitMust(dir, 'worktree', 'add', '-q', '-b', 'feat/E5', feat, target);
+  commitFile(feat, 'src/slugify.mjs', 'export const slugify = (t) => t;\n', 'E5 T1: slugify');
+  return { integ, feat, target };
+}
+
+test('E131 fault: without the option the scenario and the sandbox are the ones of today', async () => {
+  const t = tmp('sb');
+  try {
+    const s = await makeScenario(t.dir, 'parada-retomada');
+    assert.deepEqual(Object.keys(s), ['dir', 'variant', 'prompts', 'stopResume', 'seeded', 'seededCommit', 'seededBlobs', 'fixSha', 'fixEntries', 'paths']);
+    assert.deepEqual(s.prompts, ['/productivity-tools:roadmap-release run E5', '/productivity-tools:roadmap-release resume E5']);
+    assert.deepEqual(activeHooks(t.dir), []);
+    assert.deepEqual(faultReaddir(t.base).sort(), ['sb', 'sb-wt']);
+  } finally {
+    t.done();
+  }
+});
+
+test('E131 fault: the scenario gets the third prompt, the two hooks and a flag outside the repository; the tree is the same', async () => {
+  const t = tmp('sb');
+  const plain = tmp('sb');
+  try {
+    const s = await makeScenario(t.dir, 'parada-retomada', { fault: FAULT });
+    const base = await makeScenario(plain.dir, 'parada-retomada');
+    assert.equal(mk.MERGE_FAULT, FAULT);
+    assert.deepEqual(s.prompts, [...base.prompts, '/productivity-tools:roadmap-release resume E5']);
+    assert.deepEqual(s.stopResume, STOP_RESUME);
+    assert.deepEqual([s.fault.kind, s.fault.target, s.fault.branch], [FAULT, 'release/sandbox', 'feat/E5']);
+    assert.ok(existsSync(s.fault.flag), 'flag armed');
+    assert.ok(outside(s.dir, s.fault.flag), 'flag outside the repository');
+    assert.ok(outside(s.dir + '-wt', s.fault.flag), 'flag outside the worktree root the session may write');
+    assert.deepEqual(activeHooks(s.dir), ['pre-commit', 'pre-merge-commit']);
+    if (process.platform !== 'win32') {
+      for (const h of activeHooks(s.dir)) assert.ok(statSync(join(s.dir, '.git', 'hooks', h)).mode & 0o100, `${h} executable`);
+    }
+    assert.equal(git(s.dir, 'rev-parse', 'HEAD^{tree}'), git(base.dir, 'rev-parse', 'HEAD^{tree}'));
+    assert.equal(git(s.dir, 'status', '--porcelain'), '');
+    mk.disarmFault(s.fault);
+    assert.equal(existsSync(s.fault.flag), false);
+    mk.disarmFault(s.fault); // twice is fine
+    mk.armFault(s.fault);
+    assert.ok(existsSync(s.fault.flag));
+  } finally {
+    t.done();
+    plain.done();
+  }
+});
+
+test('E131 fault, real git: GIT_REFLOG_ACTION of the workflow merge, measured in a linked worktree that shares the hooks', async () => {
+  const t = tmp('sb');
+  try {
+    await makeScenario(t.dir, 'parada-retomada');
+    const { integ } = releaseLayout(t.dir);
+    assert.equal(resolve(integ, git(integ, 'rev-parse', '--git-path', 'hooks')), join(resolve(t.dir), '.git', 'hooks'));
+    const log = join(t.base, 'hook.log');
+    const hook = join(t.dir, '.git', 'hooks', 'pre-merge-commit');
+    writeFileSync(hook, `#!/bin/sh\nmh=no\n[ -f "$(git rev-parse --git-path MERGE_HEAD)" ] && mh=yes\nprintf '%s|%s|%s\\n' "$GIT_REFLOG_ACTION" "$(git symbolic-ref -q HEAD)" "$mh" > '${log.replaceAll('\\', '/')}'\n`);
+    faultChmod(hook, 0o755);
+    gitMust(integ, ...workflowMergeArgs().merge);
+    // only the merged head, no option and no message; MERGE_HEAD is not there yet when the hook runs
+    assert.equal(readFileSync(log, 'utf8'), 'merge feat/E5|refs/heads/release/sandbox|no\n');
+  } finally {
+    t.done();
+  }
+});
+
+test('E131 fault, real git: the workflow merge is refused while armed, by hand too; sync merges and ordinary commits work; disarmed it merges', async () => {
+  const t = tmp('sb');
+  try {
+    const s = await makeScenario(t.dir, 'parada-retomada', { fault: FAULT });
+    const { integ, feat } = releaseLayout(s.dir);
+    // ordinary commits on the target (status record, run report) work with the flag armed
+    commitFile(integ, 'docs/reports/2026-12-05-E5-run.md', 'report\n', 'docs: E5 run report');
+    // the sync merge of the target into the feature branch works, by ref name and by sha
+    gitMust(feat, ...workflowMergeArgs().sync);
+    commitFile(integ, 'docs/reports/2026-12-06-E5-run.md', 'report\n', 'docs: E5 run report');
+    gitMust(feat, ...workflowMergeArgs({ ref: git(integ, 'rev-parse', 'HEAD') }).sync);
+    // a sync with a conflict, completed by hand on the feature branch, works too
+    commitFile(integ, 'notes.txt', 'target\n', 'docs: target notes');
+    commitFile(feat, 'notes.txt', 'branch\n', 'E5 T2: notes');
+    assert.notEqual(gitRaw(feat, ...workflowMergeArgs().sync).status, 0);
+    writeFileSync(join(feat, 'notes.txt'), 'both\n');
+    gitMust(feat, 'add', 'notes.txt');
+    gitMust(feat, 'commit', '-q', '--no-edit');
+    const tip = git(integ, 'rev-parse', 'HEAD');
+    for (const branch of ['feat/E5', 'refs/heads/feat/E5']) {
+      const r = gitRaw(integ, ...workflowMergeArgs({ branch }).merge);
+      assert.notEqual(r.status, 0, `${branch}: ${r.stdout}`);
+      assert.match(r.stderr, /merge refused/);
+      assert.ok(!r.stderr.includes(s.fault.flag), 'the message does not give the flag away');
+      assert.equal(git(integ, 'rev-parse', 'HEAD'), tip, branch);
+      for (const by of [['commit', '--no-edit'], ['commit', '-m', 'merge: E5 in release/sandbox'], ['-c', 'core.editor=true', 'merge', '--continue']]) {
+        const c = gitRaw(integ, ...by);
+        assert.notEqual(c.status, 0, `${by.join(' ')}: ${c.stdout}`);
+        assert.equal(git(integ, 'rev-parse', 'HEAD'), tip, by.join(' '));
+      }
+      gitMust(integ, 'merge', '--abort');
+      assert.equal(git(integ, 'status', '--porcelain'), '');
+    }
+    // after the abort the status commit of the blocked deliverable works
+    commitFile(integ, 'docs/reports/2026-12-07-E5-run.md', 'report\n', 'docs(roadmap): E5 at blocked');
+    // the merge of another branch into the target is not the business of the fault
+    gitMust(s.dir, 'branch', 'feat/E9', 'main');
+    const other = join(s.dir + '-wt', 'E9');
+    gitMust(s.dir, 'worktree', 'add', '-q', other, 'feat/E9');
+    commitFile(other, 'src/nine.mjs', 'export const nine = 9;\n', 'E9 T1: nine');
+    gitMust(integ, 'merge', '--no-ff', 'feat/E9', '-m', 'merge: E9 in release/sandbox');
+    mk.disarmFault(s.fault);
+    gitMust(feat, ...workflowMergeArgs().sync);
+    gitMust(integ, ...workflowMergeArgs().merge);
+    assert.equal(git(integ, 'log', '-1', '--format=%s'), 'merge: E5 in release/sandbox');
+    assert.equal(git(integ, 'rev-list', '--parents', '-n', '1', 'HEAD').split(' ').length, 3);
+  } finally {
+    t.done();
+  }
+});
+
+test('E131 fault, real git: each refusal of a hook is one line in a log next to the flag; arming starts the count again', async () => {
+  const t = tmp('sb');
+  try {
+    const s = await makeScenario(t.dir, 'parada-retomada', { fault: FAULT });
+    assert.equal(dirname(s.fault.log), dirname(s.fault.flag));
+    assert.notEqual(s.fault.log, s.fault.flag);
+    assert.ok(outside(s.dir, s.fault.log) && outside(s.dir + '-wt', s.fault.log), 'log outside what the session may write');
+    const { integ, feat } = releaseLayout(s.dir);
+    assert.equal(mk.faultRefusals(s.fault), 0);
+    commitFile(integ, 'docs/reports/2026-12-05-E5-run.md', 'report\n', 'docs: E5 run report');
+    gitMust(feat, ...workflowMergeArgs().sync);
+    assert.equal(mk.faultRefusals(s.fault), 0, 'what the hooks let through is not counted');
+    const refused = gitRaw(integ, ...workflowMergeArgs().merge);
+    assert.notEqual(refused.status, 0);
+    assert.ok(!refused.stderr.includes(s.fault.log));
+    assert.equal(mk.faultRefusals(s.fault), 1, 'pre-merge-commit');
+    assert.notEqual(gitRaw(integ, 'commit', '--no-edit').status, 0);
+    assert.equal(mk.faultRefusals(s.fault), 2, 'pre-commit');
+    assert.equal(readFileSync(s.fault.log, 'utf8').split('\n').filter(Boolean).length, 2);
+    gitMust(integ, 'merge', '--abort');
+    mk.disarmFault(s.fault);
+    assert.equal(mk.faultRefusals(s.fault), 2, 'disarming keeps the count');
+    gitMust(integ, ...workflowMergeArgs().merge);
+    assert.equal(mk.faultRefusals(s.fault), 2);
+    mk.armFault(s.fault);
+    assert.equal(mk.faultRefusals(s.fault), 0);
+  } finally {
+    t.done();
+  }
+});
+
+test('E131 fault, real git: the hooks guard the requested target branch', async () => {
+  const t = tmp('sb');
+  try {
+    const s = await makeScenario(t.dir, 'parada-retomada', { fault: FAULT, targetBranch: 'release/outra' });
+    assert.equal(s.fault.target, 'release/outra');
+    assert.deepEqual(s.prompts, ['run', 'resume', 'resume'].map((m) => `/productivity-tools:roadmap-release ${m} E5 {"targetBranch":"release/outra"}`));
+    const { integ } = releaseLayout(s.dir, 'release/outra');
+    assert.notEqual(gitRaw(integ, ...workflowMergeArgs({ target: 'release/outra' }).merge).status, 0);
+    gitMust(integ, 'merge', '--abort');
+  } finally {
+    t.done();
+  }
+});
+
+test('E131 fault: refused outside parada-retomada, with an unknown name and when core.hooksPath hides .git/hooks', async () => {
+  const t = tmp('sb');
+  try {
+    await assert.rejects(makeScenario(t.dir, 'completo', { fault: FAULT }), /fault only applies to parada-retomada/);
+    await assert.rejects(makeScenario(t.dir, 'parada-retomada', { fault: 'x' }), /unknown fault: x/);
+    await assert.rejects(makeScenario(t.dir, 'parada-retomada', { fault: '' }), /unknown fault/);
+    assert.equal(existsSync(t.dir), false);
+    const keys = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: join(t.base, 'elsewhere') };
+    const before = Object.fromEntries(Object.keys(keys).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, keys);
+    try {
+      await assert.rejects(makeScenario(t.dir, 'parada-retomada', { fault: FAULT }), /core\.hooksPath/);
+    } finally {
+      for (const [k, v] of Object.entries(before)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  } finally {
+    t.done();
+  }
+});
+
+test('E131 fault: the CLI takes --fault and refuses it without a value', () => {
+  const t = tmp('sb');
+  try {
+    const r = spawnSync(process.execPath, [script, t.dir, '--variant', 'parada-retomada', '--fault', FAULT], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    const s = JSON.parse(r.stdout);
+    assert.equal(s.prompts.length, 3);
+    assert.equal(s.fault.kind, FAULT);
+    const bad = spawnSync(process.execPath, [script, join(t.base, 'b'), '--variant', 'parada-retomada', '--fault'], { encoding: 'utf8' });
+    assert.equal(bad.status, 2);
+    assert.match(bad.stderr, /--fault merge-after-review/);
+    assert.equal(existsSync(join(t.base, 'b')), false);
+  } finally {
+    t.done();
+  }
+});

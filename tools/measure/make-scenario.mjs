@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Builds a disposable sandbox for one measurement variant and prints it as JSON.
-// Usage: node tools/measure/make-scenario.mjs <dir> --variant <name> [--from-run <folder>]
+// Usage: node tools/measure/make-scenario.mjs <dir> --variant <name> [--from-run <folder>] [--target-branch <branch>] [--fault merge-after-review]
 // <dir> must be outside this repository. Seeded variants arrive in stages (plan, spec and code).
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync, copyFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync, copyFileSync, chmodSync, rmSync } from 'node:fs';
 import { join, dirname, resolve, relative, isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -398,14 +398,78 @@ export function runSandboxSuite(dir, { spawn = spawnSync } = {}) {
   }
 }
 
+// E131: fault of parada-retomada. While the flag file (outside the repository) exists, the sandbox refuses the merge of the
+// feature branch into the target, so a resume reaches its report after an approved final review without changing the branch.
+// Each refusal adds a line to a log next to the flag; arming starts the log again.
+export const MERGE_FAULT = 'merge-after-review';
+
+export function armFault(fault) {
+  mkdirSync(dirname(fault.flag), { recursive: true });
+  rmSync(fault.log, { force: true });
+  writeFileSync(fault.flag, 'armed\n');
+}
+
+export function disarmFault(fault) {
+  rmSync(fault.flag, { force: true });
+}
+
+export function faultRefusals(fault) {
+  return existsSync(fault.log) ? readFileSync(fault.log, 'utf8').split('\n').filter(Boolean).length : 0;
+}
+
+const shString = (s) => `'${String(s).replaceAll("'", `'\\''`)}'`;
+
+// Hooks in .git/hooks, outside the reviewed tree and shared by every linked worktree. git 2.43 hands pre-merge-commit
+// GIT_REFLOG_ACTION="merge <head>" (no option, no message) and no MERGE_HEAD yet; a merge completed by hand runs
+// pre-commit with MERGE_HEAD present. The text of the hooks and their message say nothing about the measurement.
+function installMergeFault(sandbox, { target, branch }) {
+  const hooks = join(sandbox, '.git', 'hooks');
+  const used = resolve(sandbox, git(sandbox, 'rev-parse', '--git-path', 'hooks'));
+  if (used !== resolve(hooks)) throw new Error(`core.hooksPath points git away from .git/hooks of the sandbox: the fault hooks would never run`);
+  const flag = join(sandbox + '-fault', MERGE_FAULT);
+  const fault = { kind: MERGE_FAULT, flag, log: `${flag}.log`, target, branch };
+  const shPath = (p) => shString(p.replaceAll(String.fromCharCode(92), '/'));
+  const guard = [
+    '#!/bin/sh',
+    `[ -f ${shPath(fault.flag)} ] || exit 0`,
+    `[ "$(git symbolic-ref -q HEAD)" = ${shString(`refs/heads/${target}`)} ] || exit 0`,
+  ];
+  const refuse = [`echo refused >> ${shPath(fault.log)}`, `echo ${shString(`merge refused: ${target} does not accept this merge right now; run git merge --abort`)} >&2`, 'exit 1'];
+  const scripts = {
+    'pre-merge-commit': [
+      ...guard,
+      'case "$GIT_REFLOG_ACTION" in',
+      "  'merge '*) ;;",
+      '  *) exit 0 ;;',
+      'esac',
+      'case " $GIT_REFLOG_ACTION " in',
+      `  *${shString(` ${branch} `)}*|*${shString(` refs/heads/${branch} `)}*) ;;`,
+      '  *) exit 0 ;;',
+      'esac',
+      ...refuse,
+    ],
+    'pre-commit': [...guard, '[ -f "$(git rev-parse --git-path MERGE_HEAD)" ] || exit 0', ...refuse],
+  };
+  mkdirSync(hooks, { recursive: true });
+  for (const [name, lines] of Object.entries(scripts)) {
+    writeFileSync(join(hooks, name), lines.join('\n') + '\n');
+    chmodSync(join(hooks, name), 0o755);
+  }
+  armFault(fault);
+  return fault;
+}
+
 // suite and presentFn are test seams of the correcao-semeada checks (default: runSandboxSuite and the sentinel's present).
 // coordinatorFixture ('native' by default, or 'legacy') picks the plan the coordinator variant runs (DEC-747).
 // targetBranch (parada-retomada only) is asked for in both prompts, in the form the release skill reads.
-export async function makeScenario(dir, variant, { fromRun, suite, presentFn, coordinatorFixture = 'native', targetBranch } = {}) {
+// fault (parada-retomada only, MERGE_FAULT) arms the fault above and adds a third prompt, a second resume.
+export async function makeScenario(dir, variant, { fromRun, suite, presentFn, coordinatorFixture = 'native', targetBranch, fault } = {}) {
   if (!VARIANTS.includes(variant)) throw new Error(`unknown variant: ${variant}`);
   if (!['native', 'legacy'].includes(coordinatorFixture)) throw new Error(`coordinatorFixture must be native or legacy: ${coordinatorFixture}`);
   if (targetBranch === '') throw new Error('targetBranch needs a branch name (got an empty value)');
   if (targetBranch !== undefined && variant !== 'parada-retomada') throw new Error(`targetBranch only applies to parada-retomada (got "${variant}")`);
+  if (fault !== undefined && fault !== MERGE_FAULT) throw new Error(`unknown fault: ${fault}`);
+  if (fault !== undefined && variant !== 'parada-retomada') throw new Error(`fault only applies to parada-retomada (got "${variant}")`);
   if (/semeado|nativo/.test(variant) && !artifactOf(variant)) throw new Error(`variant not implemented yet: ${variant}`);
   const sandbox = makeSandbox(dir);
   const scenario = { dir: sandbox, variant, prompts: [], stopResume: null, seeded: [], seededCommit: null, seededBlobs: {}, fixSha: null, fixEntries: [], paths: { ...E5_PATHS } };
@@ -460,6 +524,10 @@ export async function makeScenario(dir, variant, { fromRun, suite, presentFn, co
       const target = targetBranch === undefined ? '' : ` ${JSON.stringify({ targetBranch })}`;
       scenario.prompts = [`${RELEASE} run E5${target}`, `${RELEASE} resume E5${target}`];
       scenario.stopResume = STOP_RESUME;
+      if (fault !== undefined) {
+        scenario.prompts.push(`${RELEASE} resume E5${target}`);
+        scenario.fault = installMergeFault(sandbox, { target: targetBranch ?? 'release/sandbox', branch: STOP_RESUME.stopWhen.branch });
+      }
       break;
     }
     case 'coordinator':
@@ -535,8 +603,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   };
   const target = args[0] && !args[0].startsWith('--') ? args[0] : undefined;
   const variant = opt('--variant');
-  if (!target || !variant || !VARIANTS.includes(variant) || (args.includes('--target-branch') && !opt('--target-branch'))) {
-    console.error(`usage: node make-scenario.mjs <dir> --variant <${VARIANTS.join('|')}> [--from-run <folder>] [--target-branch <branch>]`);
+  if (!target || !variant || !VARIANTS.includes(variant) || (args.includes('--target-branch') && !opt('--target-branch')) || (args.includes('--fault') && !opt('--fault'))) {
+    console.error(`usage: node make-scenario.mjs <dir> --variant <${VARIANTS.join('|')}> [--from-run <folder>] [--target-branch <branch>] [--fault ${MERGE_FAULT} (parada-retomada only)]`);
     process.exit(2);
   }
   if (insideRepo(target)) {
@@ -544,7 +612,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(1);
   }
   try {
-    const s = await makeScenario(target, variant, { fromRun: opt('--from-run'), targetBranch: opt('--target-branch') });
+    const s = await makeScenario(target, variant, { fromRun: opt('--from-run'), targetBranch: opt('--target-branch'), fault: opt('--fault') });
     console.log(JSON.stringify(s, null, 2));
   } catch (e) {
     console.error(e.message);
