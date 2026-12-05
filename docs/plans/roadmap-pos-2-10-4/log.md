@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-05 | E130 | E130 integrado na release/pos-2.10.4: G2 a G7 verdes (3641 testes, 0 falhas), AC1 e AC2 conferidos na revisao final; roadmap-release.js 249766 LF | `849b821f` |
 | 2026-12-05 | E130 | DEC-061: emenda de escopo do achado F1 da revisao da tarefa 3 | `decisions.md` |
 | 2026-12-05 | E130 | plano revisado por opus (uma correcao bloqueante aplicada); execucao iniciada | `87de66d3` |
 | 2026-12-05 | E131 | spec aprovada pelo delegado opus (esforco alto) com sete ajustes aplicados | `docs/plans/pos-2-10-4-E131/spec.md` |
