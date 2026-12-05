@@ -3,6 +3,11 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-05 | - | pendencias de pre-publicacao e da v1.5 reescritas depois da publicacao | `bc26712d` |
+| 2026-12-05 | E130, E131 | pacote productivity-tools 2.14.0 (tag productivity-tools--v2.14.0) publicado em marketplace claude-play | `docs/releases/2026-12-05-productivity-tools-2.14.0.md` |
+| 2026-12-05 | E130, E131 | E130, E131 integrada(s) em main via release/pos-2.10.4 | `bc26712d3673` |
+| 2026-12-05 | - | publicada por ordem do dono (DEC-062): main, tag productivity-tools--v2.14.0, volta e release branch no remoto; cache 2.14.0 igual a tag, so .in_use a mais | `bc26712d` |
+| 2026-12-05 | - | 2.14.0: portoes na candidata e na volta 2.14.1 (788df4a6): Linux G2 a G7 e embed verdes (3734 e 3623 testes, 0 falhas); Windows 3734/3704 e 3623/3593, 0 falhas; revisao final da versao sem bloqueio de codigo | `bc26712d` |
 | 2026-12-05 | - | DEC-062: publicacao de E130 e E131 sem lote pago, por ordem do dono em pessoa | `decisions.md` |
 | 2026-12-05 | - | pendência retirada: (owner) DEC-018, tabela de roteamento: N24, adoção do N19 e esforço do revisor no Leve; esforço da revisão do card no Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent | `state.md` |
 | 2026-12-05 | - | achado para a estrategia: criterio de entrada da fase de backlog pede gasto do lote aprovado, e E130/E131 foram implementados so com a priorizacao (DEC-060); revisao v1.5 aguarda o dono | `docs/plans/2026-12-04-roadmap-pos-2-10-4.md` |

@@ -1,9 +1,8 @@
 Estratégia v1.4 -- 2026-12-05
 
 <!-- roadmap:now -->
-1. Preparar a publicacao de E130 e E131: arnes, variante paga e nota de versao. Roda: executor. Aprova: dono (lote e publicacao). Depende de: E130, E131.
-2. Confirmar a saida da fase de backlog: E130 e E131 integrados numa versao ou descartados por DEC. Roda: executor. Aprova: dono. Depende de: lote pago.
-3. Decidir a estrategia v1.5. Roda: executor. Aprova: dono. Depende de: -.
+1. Medir a 2.14.0 no cenario fixo: ajustar o arnes e criar a variante. Roda: executor. Aprova: dono (gasto). Depende de: E130, E131.
+2. Decidir a estrategia v1.5. Roda: executor. Aprova: dono. Depende de: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -35,8 +34,8 @@ Estratégia v1.4 -- 2026-12-05
 | E127 | publicado | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882`, `feat/pos-2-10-4-E127`, `3d9e2d27`, `cff3d7160b5f` | - |
 | E128 | medido | `cff3d716` | - |
 | E129 | publicado | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d`, `docs/plans/pos-2-10-4-E129/plan.md`, `299707e2`, `feat/pos-2-10-4-E129`, `8ea1191e`, `cff3d7160b5f` | - |
-| E130 | na-branch | `docs/plans/pos-2-10-4-E130/spec.md`, `cfadfb7c`, `docs/plans/pos-2-10-4-E130/plan.md`, `87de66d3`, `feat/pos-2-10-4-E130`, `849b821f` | release/pos-2.10.4; publicar pede lote pago e o dono |
-| E131 | na-branch | `docs/plans/pos-2-10-4-E131/spec.md`, `feb44f50`, `docs/plans/pos-2-10-4-E131/plan.md`, `21aabe16`, `feat/pos-2-10-4-E131`, `ed057d81` | release/pos-2.10.4; publicar pede lote pago e o dono |
+| E130 | publicado | `docs/plans/pos-2-10-4-E130/spec.md`, `cfadfb7c`, `docs/plans/pos-2-10-4-E130/plan.md`, `87de66d3`, `feat/pos-2-10-4-E130`, `849b821f`, `bc26712d3673` | - |
+| E131 | publicado | `docs/plans/pos-2-10-4-E131/spec.md`, `feb44f50`, `docs/plans/pos-2-10-4-E131/plan.md`, `21aabe16`, `feat/pos-2-10-4-E131`, `ed057d81`, `bc26712d3673` | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -58,11 +57,11 @@ Estratégia v1.4 -- 2026-12-05
 - (executor) Defeito anterior ao E127: correção do portão final em passo já commitado pode não ser commitada se a execução morrer antes do veredito (a varredura pula review-owed e roda uma vez); pede card próprio
 - (executor) Residuos E110/E111: duas corridas raras no capture.mjs (job.json do reapJob; orfao no prune); medir na primeira execucao real se o redirecionamento de stdin ainda casa com as regras em acceptEdits
 - (executor) E128: pôr o trailer nos commits de sync e merge do workflow; medir a revisão de spec e plano no agente enxuto com CLAUDE.md ou defeito semeado (gasto novo); preflight-recheck sem execução real
-- (executor) Antes de publicar E130/E131: arnês task-review/lentes-semeadas roda lentes em série, sem quality-restricted1; variante paga que pare depois da revisão final (parada-retomada não alcança o E131); nota de versão
 - (executor) Anterior ao E131: o caminho sem transporte ainda lê objetos substituídos (git replace) e uma mudança entre o key e o merge de entrega não é vista; pede card próprio
 - (executor) Residuos E123/E124/E126/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md e ponteiro do CLAUDE.md; medir o '23 agentes, 250 mil tokens' dos docs
-- (user) approve strategy v1.5: E130 e E131 implementados na release branch por DEC-060 sem o gasto do lote, que o critério de entrada da fase de backlog pede; passar o gasto a condição de publicação
 - (dono) DEC-018, tabela de roteamento: N24, adoção do N19 e esforço do revisor no Leve; esforço da revisão do card no Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent
+- (executor) 2.14.0 sem lote pago: arnês task-review/lentes-semeadas roda lentes em série, sem quality-restricted1; falta variante que pare depois da revisão final (parada-retomada não alcança o E131); gasto pede o dono
+- (user) approve strategy v1.5: fase de backlog cumprida; E130 e E131 saíram na 2.14.0 sem o lote que o critério de entrada e os riscos dos cards pedem (DEC-060, DEC-062)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
@@ -71,6 +70,7 @@ Estratégia v1.4 -- 2026-12-05
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 | volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
 | volta/productivity-tools-2.13.1 | viva | volta da 2.13.0, no remoto |
+| volta/productivity-tools-2.14.1 | viva | volta da 2.14.0, no remoto |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
@@ -80,6 +80,7 @@ Estratégia v1.4 -- 2026-12-05
 | tools do E105 na tag productivity-tools--v2.11.0 | E105 | arnes da sonda ja na tag; E105 so mexe em tools, sem mudanca no plugin | `82c1935a` | 2026-12-04 | repositorio claude-play |
 | publicacao 2.12.0 (E121) | E121 | publicada e medida no cenario fixo; a trava de gasto do E121 fica so na release | `4dd5e51a` | 2026-12-04 | marketplace claude-play |
 | productivity-tools 2.13.0 (tag productivity-tools--v2.13.0) | E122 E123 E124 E125 E126 E127 E129 E128 | publicada; medida no cenario fixo antes de publicar; E125 sem AC4 e AC5; volta fc990c1f (2.13.1) | `cff3d716` | 2026-12-05 | marketplace claude-play |
+| productivity-tools 2.14.0 (tag productivity-tools--v2.14.0) | E130 E131 | publicada sem lote pago (DEC-062); sem execucao real ainda; volta 788df4a6 (2.14.1) | `bc26712d` | 2026-12-05 | marketplace claude-play |
 <!-- /roadmap:releases -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)
