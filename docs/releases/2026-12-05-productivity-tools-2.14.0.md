@@ -17,7 +17,7 @@ Entrega os cards **E130** e **E131** do roadmap pós-2.10.4. Os dois mexem em co
   - o prep de gates da 2.13.0 não é transportado sobre os commits de status e de relatório; ele só é reaproveitado como antes, com a mesma ponta do alvo, o mesmo conjunto de gates e a base verde;
   - as aprovações de spec e de plano não dependem da versão do plugin e continuam sendo reaproveitadas quando conferem;
   - um registro de parada `stale-evidence` da 2.13.0 não vale na 2.14.0: o entregável segue o caminho comum, com as revisões.
-  
+
   Retomar na 2.14.0 uma execução parada na 2.13.0 não foi medido.
 - O `plan-coordinator` não muda nesta versão. Para relançar uma execução dele em andamento, vale o de sempre (seção "Relaunch" do `delegation-protocol.md`): carregue o skill de novo depois da atualização e troque o `progress` dos args pelo `scripts/progress.mjs` da pasta nova.
 
@@ -70,5 +70,6 @@ O que a 2.14.1 faz com o que a 2.14.0 gravou: ignora `final.at`, `final.roadmapD
 - A retomada de uma execução que morreu depois de uma das duas chamadas paralelas terminar só foi provada no diário simulado; no runtime real do Workflow não foi verificada.
 - A prova do E131 vale sobre o conteúdo, não sobre a autoria: um commit feito à mão com exatamente um assunto que a execução gera, tocando só arquivos de status, é aceito; o mesmo vale para um commit com um único relatório de execução.
 - No caminho sem reaproveitamento, objetos do git substituídos (`git replace`) continuam sendo lidos como antes. É uma lacuna anterior ao E131.
+- Uma mudança feita entre a prova do reaproveitamento (a leitura do `run-record key`) e o merge de entrega não é vista. É a mesma janela que já existia no sync.
 - Quando a medida é reaproveitada, os limiares de total e de testes pulados vêm das contagens da árvore medida: num projeto em que a contagem depende de arquivos `.md` do roadmap ou do relatório, a conferência de total pode ficar um pouco mais frouxa.
 - Dos [limites da nota da 2.13.0](2026-12-04-productivity-tools-2.13.0.md#limites-conhecidos), esta versão trata os dois primeiros: a revisão final repetida na retomada de uma execução terminada em falha (só nas condições acima) e as lentes em paralelo com quality restrita (AC4 e AC5 do E125). Os demais continuam valendo.
