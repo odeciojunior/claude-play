@@ -1,9 +1,8 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. 2.13.0: E122, E127, E129, E123, E124 e E125 (sem AC4/AC5, DEC-051) na release branch
-2. Agora E126 (depende do E125)
-3. Publicar a 2.13.0 e o lote pago (E128) so com o dono em pessoa
+1. 2.13.0: cards de codigo na release branch (E122-E127, E129; E125 sem AC4/AC5, DEC-051)
+2. Falta o E128: publicar a 2.13.0 e rodar o lote pago, so com o dono em pessoa (DEC de gasto nova)
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -31,7 +30,7 @@ Estratégia v1.3 -- 2026-12-04
 | E123 | na-branch | `docs/plans/pos-2-10-4-E123/spec.md`, `f4c4d66f`, `feat/pos-2-10-4-E123`, `d1da3638` | - |
 | E124 | na-branch | `fcb63dc5`, `feat/pos-2-10-4-E124`, `78e6e91c` | - |
 | E125 | na-branch | `602d02d9`, `feat/pos-2-10-4-E125`, `c4fa6c23` | AC4/AC5 cortados (DEC-051) |
-| E126 | executando | `7696ac94`, `feat/pos-2-10-4-E126` | tarefas 1 a 3 do plano |
+| E126 | na-branch | `7696ac94`, `feat/pos-2-10-4-E126`, `1da5f8bc` | - |
 | E127 | na-branch | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882`, `feat/pos-2-10-4-E127`, `3d9e2d27` | - |
 | E128 | nao-iniciado | - | - |
 | E129 | na-branch | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d`, `docs/plans/pos-2-10-4-E129/plan.md`, `299707e2`, `feat/pos-2-10-4-E129`, `8ea1191e` | - |
@@ -59,7 +58,6 @@ Estratégia v1.3 -- 2026-12-04
 - (executor) Lote da 2.13.0 (até US$ 18) pede DEC de gasto (SRC-02)
 - (executor) Defeito anterior ao E127: correção do portão final em passo já commitado pode não ser commitada se a execução morrer antes do veredito (a varredura pula review-owed e roda uma vez); pede card próprio
 - (user) E129: a retomada só reaproveita a medida se a execução foi cortada antes do relatório; paradas que chegam ao resultado final movem o alvo (relatório, registro de bloqueio) e medem de novo; cobrir pede card novo em revisão da estratégia
-- (executor) Residuos E123/E124/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md nao avisa que passos mecanicos ignoram o ponteiro do CLAUDE.md; conferir agentes novos na sessao apos reload
 - (executor) Residuos E110/E111: duas corridas raras no capture.mjs (job.json do reapJob; orfao no prune); medir na primeira execucao real se o redirecionamento de stdin ainda casa com as regras em acceptEdits
 - (executor) E125: AC4/AC5 (lentes spec e quality em paralelo, quality restrita) nao entregues; flow.test.mjs verde nao os prova (DEC-051); pede card novo em revisao da estrategia
 <!-- /roadmap:pending -->
@@ -69,7 +67,6 @@ Estratégia v1.3 -- 2026-12-04
 | release/pos-2.10.4 | viva | release branch |
 | volta/productivity-tools-2.11.1 | viva | branch de volta local, sem push |
 | volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
-| feat/pos-2-10-4-E126 | viva | E126 em execucao |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
