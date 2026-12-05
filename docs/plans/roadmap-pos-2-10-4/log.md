@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-05 | - | medida da 2.14.0 feita | `docs/reports/2026-12-05-lote-2-14-0.md` |
+| 2026-12-05 | E131 | medida da 2.14.0 relatada e revisada: E131 reaproveitou 3 de 3 (economia estimada US$ 0,23 e 50 s por retomada); E130 em paralelo 18 de 18, par de 40 s para 21 s; important 0; sem indicacao de volta; E130 AC2 e E131 AC2 so em teste | `docs/reports/2026-12-05-lote-2-14-0.md` |
 | 2026-12-05 | E131 | lote pago da 2.14.0: 3 validas, 0 invalidas, US$ 14,580652 de 21; trava fechou; E131 disparou nas 3; copia do token apagada (DEC-065) | `bc26712d` |
 | 2026-12-05 | E131 | arnes do lote da 2.14.0 integrado: falha de merge apos a revisao final, terceira fase e orcamento 2/3/2 por fase; revisor opus liberou o lote; G2 a G7 verdes (3768 testes, 0 falhas) | `c9d7b0fc` |
 | 2026-12-05 | E131 | DEC-064 e DEC-065: gasto e login do lote da 2.14.0 aprovados pelo dono | `decisions.md` |

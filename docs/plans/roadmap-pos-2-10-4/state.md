@@ -1,7 +1,8 @@
 Estratégia v1.5 -- 2026-12-05
 
 <!-- roadmap:now -->
-1. Relatar o lote da 2.14.0 e revisar o relatorio. Roda: executor. Aprova: -. Depende de: -.
+1. 2.14.0 publicada e medida; nenhum card pendente. Roda: -. Aprova: -. Depende de: -.
+2. Propor a correcao 2.14.x ao dono. Roda: executor. Aprova: dono. Depende de: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -33,8 +34,8 @@ Estratégia v1.5 -- 2026-12-05
 | E127 | publicado | `docs/plans/pos-2-10-4-E127/spec.md`, `28a21135`, `docs/plans/pos-2-10-4-E127/plan.md`, `7e88b882`, `feat/pos-2-10-4-E127`, `3d9e2d27`, `cff3d7160b5f` | - |
 | E128 | medido | `cff3d716` | - |
 | E129 | publicado | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d`, `docs/plans/pos-2-10-4-E129/plan.md`, `299707e2`, `feat/pos-2-10-4-E129`, `8ea1191e`, `cff3d7160b5f` | - |
-| E130 | publicado | `docs/plans/pos-2-10-4-E130/spec.md`, `cfadfb7c`, `docs/plans/pos-2-10-4-E130/plan.md`, `87de66d3`, `feat/pos-2-10-4-E130`, `849b821f`, `bc26712d3673` | - |
-| E131 | publicado | `docs/plans/pos-2-10-4-E131/spec.md`, `feb44f50`, `docs/plans/pos-2-10-4-E131/plan.md`, `21aabe16`, `feat/pos-2-10-4-E131`, `ed057d81`, `bc26712d3673` | - |
+| E130 | medido | `docs/plans/pos-2-10-4-E130/spec.md`, `cfadfb7c`, `docs/plans/pos-2-10-4-E130/plan.md`, `87de66d3`, `feat/pos-2-10-4-E130`, `849b821f`, `bc26712d3673`, `67c0d7e4` | - |
+| E131 | medido | `docs/plans/pos-2-10-4-E131/spec.md`, `feb44f50`, `docs/plans/pos-2-10-4-E131/plan.md`, `21aabe16`, `feat/pos-2-10-4-E131`, `ed057d81`, `bc26712d3673`, `67c0d7e4` | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -59,7 +60,7 @@ Estratégia v1.5 -- 2026-12-05
 - (executor) Anterior ao E131: o caminho sem transporte ainda lê objetos substituídos (git replace) e uma mudança entre o key e o merge de entrega não é vista; pede card próprio
 - (executor) Residuos E123/E124/E126/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md e ponteiro do CLAUDE.md; medir o '23 agentes, 250 mil tokens' dos docs
 - (dono) DEC-018, tabela de roteamento: N24, adoção do N19 e esforço do revisor no Leve; esforço da revisão do card no Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent
-- (executor) 2.14.0 sem lote pago: arnês task-review/lentes-semeadas roda lentes em série, sem quality-restricted1; falta variante que pare depois da revisão final (parada-retomada não alcança o E131); gasto pede o dono
+- (executor) Correção 2.14.x: comando do key no prompt do sync em linha própria, com teste (o agente passou 'run' como argumento em 4 de 6) e linha Co-Authored-By no merge de sincronização e de entrega; publicar pede o dono
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
