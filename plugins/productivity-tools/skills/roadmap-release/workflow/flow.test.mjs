@@ -8890,3 +8890,42 @@ test('E126 C5: o veto sobre um card compactado lista o id sem titulo e o E1 cont
   assert.match(prompt, /^  \* E2: $/m);
   assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
 });
+
+// ---- E126 T3: the labels each resume path produces today (conformance, no code change). Same arrangements as T2, one-call discovery.
+const e126Labels = (text) => text.split(' ');
+const E126_LABELS = {
+  C1: e126Labels('discovery preflight E1:setup E1:spec-load1 E1:plan-load1 E1:status-d E1:status-d-read E1:progress E1:resume-review-log E1:t1:spec1 E1:t1:quality1 E1:sync E1:test-integrity E1:final-1-r1 E1:gates1-1 E1:gates1-2 E1:evidence1 E1:review-log E1:pre-merge E1:resync E1:delta-review1 E1:review-log-resync E1:regates1-1 E1:regates1-2 E1:evidence2 E1:merge E1:merge-gates1-1 E1:merge-gates1-2 E1:docs1 E1:docs-read1 E1:cleanup E1:prune-evidence report'),
+  C1b: e126Labels('discovery preflight E1:setup E1:spec-load1 E1:plan-load1 E1:status-d E1:status-d-read E1:progress E1:resume-review-log E1:t1:spec1 E1:t1:quality1 E1:sync E1:gates1-1 E1:gates1-2 E1:evidence1 E1:review-log E1:pre-merge E1:resync E1:delta-review1 E1:review-log-resync E1:regates1-1 E1:regates1-2 E1:evidence2 E1:merge E1:merge-gates1-1 E1:merge-gates1-2 E1:docs1 E1:docs-read1 E1:cleanup E1:prune-evidence report'),
+  C2: e126Labels('discovery preflight E1:resume-review-log E1:merge-fix-probe E1:resume-test-integrity E1:merge-gates1-1 E1:merge-gates1-2 E1:docs-base-read E1:docs1 E1:docs-read1 E1:cleanup E1:prune-evidence report'),
+  C3: e126Labels('discovery preflight E1:setup report'),
+  C4: e126Labels('discovery preflight E1:setup E1:spec-load1 E1:spec-review1 E1:plan-load1 E1:plan-review1 E1:status-d E1:status-d-read E1:progress E1:resume-review-log E1:status-blocked E1:status-blocked-read report'),
+};
+
+test('E126 T3 C1: a retomada com tarefas commitadas produz os 33 rotulos medidos', async () => {
+  const x = await e126Run({ extra: () => [], over: both(e126Progress, withSync(RUN_REC, 'abc1234')) });
+  assert.equal(E126_LABELS.C1.length, 33);
+  assert.deepEqual(x.labels, E126_LABELS.C1);
+});
+
+test('E126 T3 C1b: a C1 com o portao final aprovado produz os 31 rotulos medidos', async () => {
+  const x = await e126Run({ extra: () => [], over: both(e126Progress, withSync(FINAL_REC, 'abc1234')) });
+  assert.equal(E126_LABELS.C1b.length, 31);
+  assert.deepEqual(x.labels, E126_LABELS.C1b);
+});
+
+test('E126 T3 C2: o merge interrompido produz os 13 rotulos medidos', async () => {
+  const x = await e126Run({ extra: () => [], e1: unfinished() });
+  assert.equal(E126_LABELS.C2.length, 13);
+  assert.deepEqual(x.labels, E126_LABELS.C2);
+});
+
+test('E126 T3 C3: a parada por evidencia obsoleta para depois do setup', async () => {
+  const x = await staleResume({});
+  assert.deepEqual(x.labels, E126_LABELS.C3);
+});
+
+test('E126 T3 C4: a tarefa externa em duvida para depois do progress, sem rotulo E1:t1:', async () => {
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: both(planSetup({ taskCommits: 1, committedTasks: [1], nativeSpec: true, nativePlan: true }), withPlan(ext1, launchOpen)) });
+  assert.deepEqual(x.labels, E126_LABELS.C4);
+  assert.ok(!x.labels.some((l) => l.startsWith('E1:t1:')), x.labels.join(' '));
+});
