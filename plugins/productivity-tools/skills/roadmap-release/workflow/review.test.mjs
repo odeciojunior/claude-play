@@ -592,22 +592,6 @@ test('AC2: the restricted re-review gets only the open findings and the fix diff
   assert.ok(!P2.restrictedRound(rCtx({ taskReview: { restricted: true }, was: { iss: [], head: 'h1' } })));
 });
 
-test('E130 AC2: after a spec fix the quality round is restricted even with no open finding', () => {
-  const after = (iss, prev = null) => rCtx({ taskReview: { restricted: true }, afterSpec: true, prev, was: { iss, head: 'h1' }, diffPath: '/wt/_tmp/E9-t2-quality-restricted1.diff' });
-  const range = from => `node "/plug/scripts/review-package.mjs" "/wt/E9" ${from} HEAD "/wt/_tmp/E9-t2-quality-restricted1.diff"`;
-  assert.ok(P2.restrictedRound(after([])));
-  const p = P2.buildTaskReviewPrompt(after([]), rTask, 'quality', rImpl);
-  assert.match(p, /Mode: restricted, quality/);
-  assert.ok(p.includes(range('h1')), p);
-  assert.ok(!p.includes(range('abc123')), p);
-  const mixed = [F('F1'), { severity: 'critical', category: 'defeito', description: 'no id' }];
-  assert.ok(!P2.restrictedRound(after(mixed, P2.fmt(mixed))));
-  const whole = P2.buildTaskReviewPrompt(after(mixed, P2.fmt(mixed)), rTask, 'quality', rImpl);
-  assert.ok(whole.includes(range('abc123')), whole);
-  assert.doesNotMatch(whole, /Mode: restricted/);
-  assert.deepEqual(P2.taskIssues({ issues: [] }, after([F('F1')], P2.fmt([F('F1')]))).map(i => i.id), ['F1']);
-});
-
 test('AC2: taskIssues keeps open and missing verdicts and drops closed ones', () => {
   const on = (...prev) => rCtx({ taskReview: { restricted: true }, was: { iss: prev, head: 'h1' } });
   const prev = [F('F1'), F('F2'), F('F3')];

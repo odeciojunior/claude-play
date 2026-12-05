@@ -2679,13 +2679,9 @@ test('B2: startup refusals on the task slice', async () => {
       ['function restrictedRound(', 'function restrictedRoundX('],
       ['function taskIssues(', 'function taskIssuesX('],
     ];
-    // E130: the round 1 of both lenses, before the loop, repeats two of the task slice literals, so those drift at their first occurrence inside the slice
-    const loopAt = wf.indexOf('reviewLoop(`T${t.n}:${kind}`,');
-    const inSlice = ['byId: true })', 'taskReview: TR', 'taskIssues(r, cx)', 'revAgent(buildTaskReviewPrompt('];
     for (const [lit, repl] of cases) {
       assert.ok(wf.includes(lit), lit);
-      const from = inSlice.includes(lit) ? loopAt : 0;
-      const plugin = taskLoopPlugin(s.base, wf.slice(0, from) + wf.slice(from).replace(lit, repl));
+      const plugin = taskLoopPlugin(s.base, wf.replace(lit, repl));
       const fake = makeFake(s.configDir);
       const needle = lit.replace(/\($/, '');
       await assert.rejects(runBatch(corrOpts(s, { pluginDir: plugin, work: join(s.base, 'w-ref') }), { exec: fake.exec, now: NOW }), (e) => e instanceof UsageError && e.message.includes(needle), lit);

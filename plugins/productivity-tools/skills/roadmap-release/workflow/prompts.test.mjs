@@ -544,15 +544,6 @@ test('E35 AC1 (S3-24): task-reviewer restricts verdicts to restricted mode and s
   assert.ok(slice('Review mode').includes('return `spec` and `quality` (`pass` or `fail`, only in `review` mode).'));
 });
 
-test('E130: a restricted round with no open finding is still a review of the package', () => {
-  const t = reviewerAgent();
-  const at = t.indexOf('\n## Restricted mode\n');
-  assert.ok(at >= 0, 'missing Restricted mode');
-  const rest = t.slice(at + 1);
-  const section = rest.slice(0, rest.indexOf('\n## '));
-  assert.ok(section.includes('Also judge every change in the package by the block list of the lens on the `Mode:` line and report each problem in `issues`. With no `Previous:` list, `verdicts` is empty and the round is still a review of the package, never a pass by itself.'));
-});
-
 // The whole implementer prompt of ctx and task without the CAPTURE line, printed by the tree before E120 T4.
 const IMPL_WITHOUT_CAPTURE = `BASE RULES
 ENVIRONMENT MEASURED IN THE PREFLIGHT: bash 5.2; node 22

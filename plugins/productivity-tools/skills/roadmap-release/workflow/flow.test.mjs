@@ -1797,10 +1797,7 @@ test('a fix round that ends in NEEDS_HUMAN stops an authorized external task at 
   assert.match(x.r.results[0].error, /reported the external effect done/);
   for (const t of [act.what, act.doNow, x.r.results[0].error, x.calls.find((c) => c.label === 'E1:t1:awaiting-person').prompt]) assert.doesNotMatch(t, /did not complete/);
   assert.ok(!x.labels.includes('E1:t1:spec2'));
-  // E130: the read-only quality 1 goes out with spec 1, before the fix; after the fix that stops, no review or fix of either lens.
-  const fixAt = x.labels.indexOf('E1:t1:spec-fix1');
-  assert.ok(x.labels.includes('E1:t1:quality1') && x.labels.indexOf('E1:t1:quality1') < fixAt, x.labels.join(' '));
-  assert.deepEqual(x.labels.slice(fixAt + 1).filter((l) => /^E1:t1:(spec|quality)/.test(l)), []);
+  assert.ok(!x.labels.includes('E1:t1:quality1'));
   assert.ok(x.calls.find((c) => c.label === 'report').prompt.includes('"item":"E1:T1"'), 'the implementer reported the effect done: it is recorded (N8)');
 });
 
@@ -4093,7 +4090,7 @@ test('E25 AC3: plugin.json registers the release workflow file', () => {
   assert.ok(Array.isArray(p.workflows));
   assert.ok(p.workflows.includes('./skills/roadmap-release/workflow/roadmap-release.js'));
   assert.ok(existsSync(join(PLUGIN_ROOT3, 'skills/roadmap-release/workflow/roadmap-release.js')));
-  assert.equal(p.version, '2.14.0');
+  assert.equal(p.version, '2.14.1');
 });
 
 test('E119 T4: plugin.json registers the child of spec and plan, which says it is never called directly', () => {
@@ -6300,9 +6297,7 @@ test('E122 T5 AC2: a corrupted key copy at the sync is read again and the approv
   for (const l of x.labels) assert.ok(!/^E1:final-/.test(l), l);
   const r1 = x.calls.find((c) => c.label === 'E1:sync-key-r1');
   assert.deepEqual([r1.opts.agentType, r1.opts.model, r1.opts.effort, r1.opts.phase], ['productivity-tools:script-runner', 'haiku', 'low', 'Final review']);
-  // E131: the reread of the sync asks the key with the tip the sync merged, on the same line.
-  const ref = /merge --no-ff (\S+) -m/.exec(x.calls.find((c) => c.label === 'E1:sync').prompt)[1];
-  assert.ok(r1.prompt.includes(`\n${KEY_CMD} ${ref}\n`), r1.prompt);
+  assert.ok(r1.prompt.includes(`\n${KEY_CMD}\n`), r1.prompt);
 });
 
 test('E122 T5: a sync key that never matches runs the final review, even when the key of the setup approved it', async () => {
@@ -6378,11 +6373,11 @@ test('E122 T6: a skipped review leaves no line; a stage that is not skipped name
 });
 
 // E86: the status record and the head reread after it, with that head as a full sha, so the prep built from it is asserted in 40 hex.
-const fullHeadReread = (head = FULL('abc1234')) => {
+const fullHeadReread = () => {
   const mine = makeRecordMock(() => [card('E1')]);
   return (l, p) => {
     if (!/^E1:status-/.test(l)) return undefined;
-    return /-read/.test(l) ? { ...mine.read('E1'), head } : { exit: 0, stdout: groupStdout(p, mine.run(p, 'E1').runs) };
+    return /-read/.test(l) ? { ...mine.read('E1'), head: FULL('abc1234') } : { exit: 0, stdout: groupStdout(p, mine.run(p, 'E1').runs) };
   };
 };
 
@@ -7581,155 +7576,6 @@ test('E129 C1: plan-only and an unauthorized foreign checkout write no prep and 
   }
 });
 
-// E131: the resume reuses the green measure and the approved final review when the target only gained the commits of the run.
-const SYNC_KEY = /run-record\.mjs" key "\/wt\/E1" docs\/plans\/x-E1\/(?: (\S+))? run after the merge/;
-const mergedRef = (prompt) => /merge --no-ff (\S+) -m/.exec(prompt)[1];
-const finalLabels = (labels) => labels.filter((l) => /^E1:final-|^E1:test-integrity/.test(l));
-const rereadLabels = (labels) => labels.filter((l) => l.startsWith('preflight:reread-g') || l === 'preflight-recheck');
-const skippedFinal = (x) => x.r.results[0].concerns.some((c) => /final review skipped/.test(c));
-
-test('E131 AC1: the resume asks the key of the sync with the tip it merged, and a carried approval skips the final review and the measure', async () => {
-  const [T0, T1, T2] = [FULL('aaa0000'), FULL('abc1234'), FULL('def5678')];
-  const stored = { ...RUN_REC, final: { spec: SB, plan: B1, tree: 't0', target: T0, version: REC_VER } };
-  const carried = { ...RUN_REC, final: { ...stored.final, tree: 't1', target: T2, carriedFrom: { tree: 't0', target: T0 } } };
-  const prep = { targetHead: T1, gatesKey: gatesKeyOf(), baseline: gm('abc1234'), carriedFrom: T0 };
-  const x = await earlyRun({ early: { skipped: true }, also: both(recordedSetup(stored), recordedPre(JSON.stringify(prep)), fullHeadReread(T2), withSync(carried, T2)) });
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  const sync = callOf(x.calls, 'E1:sync').prompt;
-  assert.equal(mergedRef(sync), T2);
-  assert.equal(SYNC_KEY.exec(sync)?.[1], T2, sync);
-  assert.ok(callOf(x.calls, 'E1:setup').prompt.includes(`${KEY_CMD} (empty when it fails)`), callOf(x.calls, 'E1:setup').prompt);
-  assert.deepEqual(finalLabels(x.labels), []);
-  assert.deepEqual(rereadLabels(x.labels), []);
-  assert.ok(skippedFinal(x), JSON.stringify(x.r.results[0].concerns));
-});
-
-// The stop of the real chain: final review approved, then gates red and the fix blocked, so the failure log records the approval.
-const STOP_TIP = FULL('abc1234') // the target tip the sync of the stop merged
-const stopAfterApproval = () => earlyRun({ also: both(reviewedAt(REVIEWED), lintRedNoFix, fullHeadReread(), withSync(null, STOP_TIP)) });
-const sentJson = (o) => encodeURIComponent(JSON.stringify(o)).replace(/'/g, '%27');
-const finalPayloadOf = (stop) => JSON.parse(decodeURIComponent(finalApproveOf(logPrompt(stop, 'E1:review-log-failed'))[2]));
-
-// Runs the real run-record script on a temporary repository with the payloads the stop wrote (only the fake SHAs are
-// swapped), commits on the target what the stop commits there plus the extra change of a variant, then the status commit of
-// the resume, and runs the resume of the workflow fed by what the script printed.
-const realResume = async (stop, extra = () => {}) => {
-  const repo = mkdtempSync(join(tmpdir(), 'e131-resume-'));
-  try {
-    const [dir, roadmap, target, br] = ['docs/plans/x-E1/', 'docs/plans/roadmap-x/', 'integracao/x', 'feat/E1'];
-    const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
-    const rr = (...a) => execFileSync(process.execPath, [RR_REAL, ...a], { encoding: 'utf8' }).trim();
-    const commit = (subject, files) => {
-      for (const [rel, body] of Object.entries(files)) {
-        mkdirSync(dirname(join(repo, rel)), { recursive: true });
-        writeFileSync(join(repo, rel), body);
-        git('add', '--', rel);
-      }
-      git('commit', '-q', '-m', subject);
-      return git('rev-parse', 'HEAD');
-    };
-    const onTarget = (change) => {
-      git('checkout', '-q', target);
-      change();
-      const tip = git('rev-parse', 'HEAD');
-      git('checkout', '-q', br);
-      return tip;
-    };
-    const status = (word) => commit(`docs(roadmap): E1 em ${word}`, { [`${roadmap}state.md`]: `${word}\n`, [`${roadmap}log.md`]: `${word}\n` });
-    git('init', '-q');
-    git('config', 'user.email', 't@example.com');
-    git('config', 'user.name', 'T');
-    git('config', 'commit.gpgsign', 'false');
-    // the language and the status words of the config are the ones the status subjects below are built from
-    const config = JSON.stringify({ language: 'pt-BR', files: { state: 'state.md', log: 'log.md' }, vocab: { deliverableStatuses: ['s0', 's1', 'plano', 'executando', 'na-branch'], blockedStatus: 'bloqueada' } });
-    const T0 = commit('base', { [`${roadmap}roadmap.config.json`]: `${config}\n`, [`${roadmap}state.md`]: 'state\n', [`${roadmap}log.md`]: 'log\n' });
-    git('branch', target);
-    git('checkout', '-q', '-b', br);
-
-    const progress = logPrompt(stop, 'E1:progress');
-    const onT0 = (p) => ({ ...p, targetHead: T0, baseline: { ...p.baseline, headSha: T0 } });
-    const marked = payloadOf(progress);
-    const prepped = prepOf(progress);
-    commit('E1: spec and plan', { [`${dir}spec.md`]: 'spec\n', [`${dir}plan.md`]: 'plan\n' });
-    rr('approve', repo, dir, 'E1', 'spec,plan', '-', sentJson({ ...marked, prep: onT0(marked.prep) }));
-    rr('prep', repo, sentJson(onT0(prepped)));
-    const at = commit('E1 T1: code', { 'src/a.js': 'a\n' });
-    const approved = finalPayloadOf(stop);
-    // the stop recorded the tip of its own sync; only this fake SHA is swapped for T0
-    assert.equal(finalApproveOf(logPrompt(stop, 'E1:review-log-failed'))[1], STOP_TIP);
-    rr('approve', repo, dir, 'E1', 'final', T0, sentJson({ ...approved, at, prep: onT0(approved.prep) }));
-    commit('E1: review log', { [`${dir}reviews.md`]: 'review\n' });
-
-    const T1 = onTarget(() => {
-      status('bloqueada');
-      commit('docs: relatorio do E1', { 'docs/reports/2026-11-09-E1-run.md': 'run\n' });
-      extra(commit);
-    });
-    const baseline = spawnSync(process.execPath, [RR_REAL, 'baseline', repo, target, prepped.gatesKey], { encoding: 'utf8' });
-    const T2 = onTarget(() => status('executando'));
-    const setupKey = rr('key', repo, dir);
-    const { spec, plan } = JSON.parse(setupKey);
-
-    const query = `run-record.mjs" baseline "/r" ${PURE_X.shq(target)} ${prepped.gatesKey} prints JSON`;
-    const seen = { answers: [] };
-    // preflight-early skips only because the real baseline found a record
-    const early = (q) => {
-      assert.ok(q.includes(query), q);
-      seen.answers.push(baseline.status === 0 ? { skipped: true } : earlyOf(gm(T1)));
-      return seen.answers.at(-1);
-    };
-    const pre = (l, p) => (l === 'preflight-recheck' ? recheckAnswer(p, { tip: T1 }) : l === 'preflight' ? { ...recordedPre(baseline.stdout)(l), targetHead: T1 } : undefined);
-    const setup = (l) => (l === 'E1:setup' ? { ...recordedSetup(null)(l), record: setupKey } : undefined);
-    const sync = (l, p) => {
-      if (l !== 'E1:sync') return undefined;
-      const ref = mergedRef(p);
-      const tip = SYNC_KEY.exec(p)?.[1];
-      git('merge', '-q', '--no-ff', ref, '-m', `E1: sync with ${target}`);
-      const record = rr('key', repo, dir, ...(tip ? [tip] : []));
-      seen.sync = { ref, tip, key: JSON.parse(record) };
-      return { ok: true, head: 'a2', conflictsResolved: 0, targetTip: git('rev-parse', ref), deltaFiles: [], record };
-    };
-    const x = await earlyRun({ early, also: both(pre, setup, specBlobIs(spec), planBlobIs(plan), fullHeadReread(T2), sync) });
-    return { x, seen, baseline, T0, T1, T2 };
-  } finally { rmSync(repo, { recursive: true, force: true }); }
-};
-
-test('E131 AC1: a stop that reaches the report, then a resume over the real script, reuses the measure and the final review', async () => {
-  const stop = await stopAfterApproval();
-  assert.equal(stop.r.results[0].merged, false);
-  assert.ok(stop.labels.includes('report'), stop.labels.join(' '));
-  const approved = finalPayloadOf(stop);
-  assert.deepEqual([approved.at, approved.roadmapDir, approved.prep?.roadmapDir], [REVIEWED, 'docs/plans/roadmap-x/', 'docs/plans/roadmap-x/']);
-  assert.equal(prepOf(logPrompt(stop, 'E1:progress')).roadmapDir, 'docs/plans/roadmap-x/');
-
-  const { x, seen, baseline, T0, T1, T2 } = await realResume(stop);
-  assert.equal(baseline.status, 0, baseline.stderr);
-  const printed = JSON.parse(baseline.stdout);
-  assert.deepEqual([printed.targetHead, printed.carriedFrom], [T1, T0]);
-  assert.deepEqual(seen.answers, [{ skipped: true }]);
-  assert.deepEqual([seen.sync?.ref, seen.sync?.tip], [T2, T2]);
-  const { final } = seen.sync.key.recorded;
-  assert.deepEqual([final.target, final.carriedFrom?.target], [T2, T0]);
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  assert.deepEqual(finalLabels(x.labels), []);
-  assert.deepEqual(rereadLabels(x.labels), []);
-  assert.deepEqual(preflightActions(x.r), []);
-  assert.ok(skippedFinal(x), JSON.stringify(x.r.results[0].concerns));
-});
-
-test('E131 AC2: one more code commit on the target and the resume over the real script measures and reviews again', async () => {
-  const { x, seen, baseline, T1, T2 } = await realResume(await stopAfterApproval(), (commit) => commit('feat: another change', { 'src/b.js': 'b\n' }));
-  assert.equal(baseline.status, 1, baseline.stdout);
-  assert.equal(baseline.stdout, '');
-  assert.deepEqual(seen.answers, [earlyOf(gm(T1))]);
-  assert.ok(x.labels.includes('preflight-recheck'), x.labels.join(' '));
-  assert.deepEqual([seen.sync?.ref, seen.sync?.tip], [T2, T2]);
-  assert.ok(!('carriedFrom' in seen.sync.key.recorded.final), JSON.stringify(seen.sync.key.recorded.final));
-  assert.ok(x.labels.includes('E1:final-1-r1'), x.labels.join(' '));
-  assert.ok(!skippedFinal(x), JSON.stringify(x.r.results[0].concerns));
-  assert.deepEqual(preflightActions(x.r), []);
-});
-
 test('E49 AC1: with a valid early measure the preflight measures nothing and its record and baseline are ignored', async () => {
   const back = { ...preflightOf({ ...unreadable(gm('fff9999')), clean: false }), recorded: 'rejected' };
   const reread40 = fullHeadReread();
@@ -8541,7 +8387,7 @@ test('E120 T2: o executor simulado conta latencias em serie', async () => {
 });
 
 // ---- E125: one call per load attempt (the five commands of the old load are `<tool> load`)
-const E125_MAX_TICKS = 43;
+const E125_MAX_TICKS = 48;
 
 test('E125 AC1: o caminho feliz de 5 tarefas faz 51 chamadas e corta as latências', async () => {
   const five = { ...OLD_DEFAULT_PLAN, tasks: [1, 2, 3, 4, 5].map((n) => ({ n, title: `t${n}`, tier: 'sonnet', external: false })) };
@@ -8552,116 +8398,6 @@ test('E125 AC1: o caminho feliz de 5 tarefas faz 51 chamadas e corta as latênci
   assert.deepEqual(x.labels.filter((l) => /-(emit|blob|head|porcelain)/.test(l)), []);
   const ticks = new Set(x.ticks.map((t) => t.tick)).size;
   assert.ok(ticks <= E125_MAX_TICKS, `${ticks} latencies in series`);
-});
-
-// ---- E130: round 1 of the spec and quality lenses goes out together; after a spec fix the quality round is run again, restricted
-// One task. spec1 asks for a fix, spec-fix1 is done, spec2 is clean on a new head; q1 is what quality 1 answers; more overrides first.
-const e130Q1 = (issues = []) => ({ issues, headSha: 'a1c0de', clean: true, commitsInRange: 3 });
-const e130Over = (q1 = e130Q1(), more = () => undefined) => both(more, reviewIssue, (l) => (l === 'E1:t1:spec-fix1' ? { status: 'DONE', summary: 'f', checks: [] }
-  : l === 'E1:t1:spec2' ? { issues: [], headSha: 'b2c0de', clean: true, commitsInRange: 3 }
-    : l === 'E1:t1:quality1' ? q1 : undefined));
-const e130Run = (over, extra = {}) => exec({ cards: [card('E1')], deliverables: ['E1'], over, ...extra });
-const e130Lens = (labels) => labels.filter((l) => /^E1:t1:(spec|quality)/.test(l));
-const e130Prompt = (x, label) => x.calls.find((c) => c.label === label).prompt;
-const e130Range = (head) => new RegExp(`review-package\\.mjs" "/wt/E1" ${head} HEAD "`);
-
-test('E130 AC1: spec1 e quality1 saem no mesmo tick', async () => {
-  const x = await e130Run(undefined, { latency: true });
-  assert.equal(x.r.results[0].merged, true);
-  const tickOf = (label) => x.ticks.find((t) => t.label === label).tick;
-  assert.equal(tickOf('E1:t1:spec1'), tickOf('E1:t1:quality1'));
-  assert.ok(x.labels.indexOf('E1:t1:spec1') < x.labels.indexOf('E1:t1:quality1'), x.labels.join(' '));
-});
-
-test('E130 AC2: correção da spec leva à quality-restricted1', async () => {
-  const x = await e130Run(e130Over());
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  assert.deepEqual(e130Lens(x.labels), ['E1:t1:spec1', 'E1:t1:quality1', 'E1:t1:spec-fix1', 'E1:t1:spec2', 'E1:t1:quality-restricted1']);
-  const p = e130Prompt(x, 'E1:t1:quality-restricted1');
-  assert.match(p, /Mode: restricted, quality\./);
-  assert.match(p, e130Range('a1c0de')); // from the head quality 1 reviewed, not from the head of spec 2
-  assert.match(p, /\/_tmp\/E1-t1-quality-restricted1\.diff"/);
-  assert.doesNotMatch(p, /Previous:/);
-  const opts = (label) => { const o = x.calls.find((c) => c.label === label).opts; return [o.model, o.effort, o.agentType]; };
-  assert.deepEqual(opts('E1:t1:quality-restricted1'), opts('E1:t1:quality1'));
-  assert.deepEqual(opts('E1:t1:quality1'), ['opus', 'medium', 'productivity-tools:task-reviewer']);
-
-  // an open blocking finding of quality 1 goes along and, with no verdict closing it, is fixed
-  const open = { id: 'F1', severity: 'important', category: 'defeito', file: 'src/q.js', description: 'q-open' };
-  const y = await e130Run(e130Over(e130Q1([open])));
-  assert.equal(y.r.results[0].merged, true, y.r.results[0].error);
-  assert.match(e130Prompt(y, 'E1:t1:quality-restricted1'), /Previous:\n1\. \[important\/defeito\] src\/q\.js \[F1\] q-open\n/);
-  assert.deepEqual(e130Lens(y.labels), ['E1:t1:spec1', 'E1:t1:quality1', 'E1:t1:spec-fix1', 'E1:t1:spec2', 'E1:t1:quality-restricted1', 'E1:t1:quality-fix1', 'E1:t1:quality2']);
-  assert.match(e130Prompt(y, 'E1:t1:quality-fix1'), /\[F1\] q-open/);
-});
-
-test('E130 AC2: quality-restricted1 nula repete como quality-restricted1b, ainda restrita', async () => {
-  const x = await e130Run(e130Over(e130Q1(), (l) => (l === 'E1:t1:quality-restricted1' ? null : undefined)));
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  assert.deepEqual(e130Lens(x.labels).slice(-2), ['E1:t1:quality-restricted1', 'E1:t1:quality-restricted1b']);
-  const p = e130Prompt(x, 'E1:t1:quality-restricted1b');
-  assert.match(p, /Mode: restricted, quality\./);
-  assert.match(p, e130Range('a1c0de'));
-});
-
-test('E130 C3: sem correção da spec não há quality-restricted', async () => {
-  const x = await e130Run(undefined);
-  assert.deepEqual(e130Lens(x.labels), ['E1:t1:spec1', 'E1:t1:quality1']);
-  // quality 1 is used as it is: its own finding leads to its own fix and second round
-  const y = await e130Run((l) => (l === 'E1:t1:quality1' ? e130Q1([{ id: 'F1', severity: 'important', category: 'defeito', description: 'q' }]) : undefined));
-  assert.equal(y.r.results[0].merged, true, y.r.results[0].error);
-  assert.deepEqual(e130Lens(y.labels), ['E1:t1:spec1', 'E1:t1:quality1', 'E1:t1:quality-fix1', 'E1:t1:quality2']);
-});
-
-test('E130 C2: spec que falha descarta a quality 1', async () => {
-  const x = await e130Run(e130Over(e130Q1([{ id: 'F1', severity: 'important', category: 'defeito', description: 'q' }]),
-    (l) => (l === 'E1:t1:spec-fix1' ? { status: 'BLOCKED', summary: 'x', checks: [] } : undefined)));
-  assert.equal(x.r.results[0].merged, false);
-  assert.match(x.r.results[0].error, /task 1: T1:spec: fix BLOCKED/);
-  assert.deepEqual(e130Lens(x.labels), ['E1:t1:spec1', 'E1:t1:quality1', 'E1:t1:spec-fix1']);
-});
-
-test('E130 C1: achado sem id na quality 1 faz a quality-restricted1 sair completa', async () => {
-  const x = await e130Run(e130Over(e130Q1([{ severity: 'important', category: 'defeito', description: 'no-id' }])));
-  assert.ok(x.labels.includes('E1:t1:quality-restricted1'), x.labels.join(' '));
-  const p = e130Prompt(x, 'E1:t1:quality-restricted1');
-  assert.doesNotMatch(p, /Mode: restricted/);
-  assert.match(p, /Mode: quality\./);
-  assert.match(p, e130Range('h0')); // the whole task
-});
-
-test('E130 C4: quality 1 nula leva a quality1b completa', async () => {
-  const x = await e130Run(e130Over(null));
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  assert.deepEqual(e130Lens(x.labels), ['E1:t1:spec1', 'E1:t1:quality1', 'E1:t1:spec-fix1', 'E1:t1:spec2', 'E1:t1:quality1b']);
-  const p = e130Prompt(x, 'E1:t1:quality1b');
-  assert.doesNotMatch(p, /Mode: restricted/);
-  assert.match(p, e130Range('h0'));
-});
-
-// C5: the two calls of the parallel round are dispatched in a fixed order, so the journal keys chain as before.
-const e130Resume = async (killAt, over) => {
-  const j = makeJournal();
-  await e130Run(over, { journal: j.start(killAt) }).catch(() => null);
-  const s = j.start();
-  const x = await e130Run(over, { journal: s });
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  return { ...x, cached: s.cached };
-};
-
-test('E130 C5a: retomada depois de morte em spec-fix1', async () => {
-  const x = await e130Resume('E1:t1:spec-fix1', e130Over());
-  for (const l of ['E1:t1:impl', 'E1:t1:spec1', 'E1:t1:quality1']) assert.ok(x.cached.includes(l) && !x.labels.includes(l), `${l}: ${x.labels.join(' ')}`);
-  assert.deepEqual(e130Lens(x.labels), ['E1:t1:spec-fix1', 'E1:t1:spec2', 'E1:t1:quality-restricted1']);
-  assert.deepEqual(x.labels.filter((l) => x.cached.includes(l) && /:impl|-fix\d|-commit$/.test(l)), []);
-});
-
-test('E130 C5b: retomada depois de morte em quality1', async () => {
-  const x = await e130Resume('E1:t1:quality1', undefined);
-  assert.deepEqual(e130Lens(x.labels), ['E1:t1:spec1', 'E1:t1:quality1']);
-  assert.deepEqual(e130Lens(x.cached), []);
-  for (const l of ['E1:spec-commit', 'E1:plan-commit', 'E1:t1:impl']) assert.ok(!x.labels.includes(l), `${l}: ${x.labels.join(' ')}`);
-  assert.ok(x.cached.includes('E1:t1:impl'), x.cached.join(' '));
 });
 
 // ---- E125: an accepted early measure is rechecked by script in place of the preflight

@@ -19,7 +19,35 @@ export const meta = {
 
 // roadmap-release workflow script. Self-contained: no imports, no filesystem or Node API.
 // Runtime API: agent(prompt, {label, phase, model, schema}), phase(), log(), args, budget, parallel(). Project settings come from args.config (validated by scripts/preflight.mjs).
-// Maintainer notes (ARGS and RETURN reference, longer rationale comments): maintainer-notes.md, in this folder.
+//
+// ARGS (all optional except config)
+//   config: release config validated by preflight.mjs (gates, install, setup, locks, projectContext, conflictRules...)
+//   runToken: new on each preflight; in the first agent call (the early measure when it runs, then the discovery read), so a resume
+//     with resumeFromRunId reruns everything live; never returned in resumeArgs/resumeWith. Without it no authorized external task is launched
+//   deliverables: string[] | "next" | "ready" | "all" (default "next")   phase, priority, track: filters on card attributes
+//   targetBranch: where deliverables merge (default: config.releaseBranch, else the roadmap releaseBranch, else "integracao/<slug>"); with it or config.releaseBranch, plus repo, a run measures the gates before the discovery
+//   baseBranch: where the target is created from when missing (default: the roadmap integrationBranch)
+//   allowIntegrationBranch (false): allows targetBranch == integrationBranch
+//   mode: "run" | "plan-only" | "dry-run"   autoDeps (false)   force (false)
+//   maxParallel (3, 1 while config.generated unless parallelOk)   maxFixRounds (2)   keepBranches (false)   maxDeliverables (12)
+//   parallelOk (false): with a generated config, true lets maxParallel apply; only from args, never from the config; never returned in resumeArgs/resumeWith
+//   minBudgetPerDeliverable (700000; 150000 in plan-only): only with a token goal; checked before the preflight
+//   overrideDonot: ["E19"] releases a deliverable vetoed by the roadmap "do not" block
+//   acceptRisks: ["E18"] accepts a critical risk on a direct merge into the integrationBranch
+//   acceptRedBaseline (false): lets the run go on with a red baseline
+//   acceptIntegrityAlerts: { "E18": "<full merge SHA>" } on resume: accepts the hard test-integrity alerts of exactly that merge (they become a concern); only read from args
+//   wtRoot (required): where worktrees are created; the skill passes <dirname(repo)>/<basename(repo)>-wt   roadmap, repo, today: detected when absent
+//   authorizeExternal: ["gate:G3", "E18:T4", "E18:T4@<fp>", "E18:AC1", "E18:AC1@<fp>", "checkout:<target>", { item, mark }]: external effects the owner authorizes (only a person sets it).
+//     A bare E18:T4 or E18:AC1 binds to the plan fingerprint on first use; a redone plan invalidates the binding
+//   notes: { E19: "owner instruction or answer" } (also used to resume)
+//   approveRulings: { "E8": ["R2:<key>"] }: releases a costly irreversible spec ruling (the key is shown in the approve-ruling operator action and
+//     ties the approval to the decision text). Only a person sets it; never returned in resumeArgs or resumeWith
+//   trailer, branchPrefix ("feat/")
+//
+// RETURN: { status: done|partial|needs-operator|error, operatorActions[], resumeArgs, selection,
+//           results[], ownerReview { acceptedRisks[], decisionsPending[], criteriaOpen[] }, truth, lastGood, reportPath (null when no report file was written) }
+// The workflow never asks during the run: it stops the run (preflight) or the deliverable (blocking human
+// input, decision against a DEC, defect without a fix) and returns operatorActions with resumeArgs.
 
 // <pure>
 // <embed src="../../../lib/release-shared.mjs" exports="strip">
@@ -333,6 +361,9 @@ function gateSubset(xs, base) {
   const keys = (base || []).map(nameKey)
   return (xs || []).every(x => keys.includes(nameKey(x)))
 }
+// One gate result from the JSON line of capture.mjs the agent copied (null when it does not check against expect = { nonce, cmdDigest }): the exit always
+// comes from it; total, skipped and names come from its extract, except for a format the extractor does not know or a gate that ignores failures
+// (the agent's, marked fallback). A cut list of names carries failedNamesCut.
 function gateFromCapture(def, g, expect) {
   // ran=false (the command could not run, so there is no capture line): kept as reported, with exit -1 when the agent gave none.
   if (g && g.ran === false) return { name: def.name, ran: false, exit: Number.isInteger(g.exit) ? g.exit : -1 }
@@ -503,10 +534,10 @@ function splitRefuted(iss, v) {
   })
   return { keep, refuted }
 }
-// Restricted: every open finding has an id; after a spec fix there may be none.
+// Restricted: every open finding has an id.
 function restrictedRound(c) {
   const p = c.was && c.was.iss, t = c.taskReview
-  return t && t.restricted && p && (p.length || c.afterSpec === true) && p.every(i => i.id)
+  return t && t.restricted && p && p.length && p.every(i => i.id)
 }
 // Restricted: new findings and open ones no verdict closed.
 function taskIssues(r, c) {
@@ -771,6 +802,8 @@ function testFirstGap(task, impl, resumed, cap) {
   return `task ${task.n}: test-first without a failing check then the same check passing (${c.length} checks)`
 }
 const RAN_MARK = 'already authorized and run in this run'
+// A human item is never removed: one that asks for approval of something this run was authorized for and ran may also carry a real need, so it stays
+// with a mark that the command already ran. Naming the command alone does not mark it (a real input may still be open).
 function annotateAuthorizedHuman(human, ran) {
   const norm = v => String(v || '').trim().replace(/\s+/g, ' ')
   const asks = /authori[sz]|autoriz|approv|aprov|permiss/i
@@ -873,6 +906,9 @@ function phrases(lang) {
     critNoEvidence: (E, ac, kind, blq) => `${E}: criterion ${ac} has no automatic evidence (${kind}${blq ? ', ' + blq : ''})`,
   }
 }
+// statusEvidence (optional) replaces the evidence of set-status only: the CLI appends it to the panel Evidence cell and refuses a cell over the limit,
+// so a long list belongs to the log row. Ordered command list of one record: inflight-add, block-close, set-status + log (or block-open), add-decision,
+// add-pending, inflight-remove. Every variable text goes through fitCell with the room the CLI leaves; `cuts` lists the texts that were cut.
 function recordCommands({ cli, folder, E, word, piece, blockedBy, evidence, statusEvidence, next, logWhat, decisions, pending, inflight, skipStatus, lang, cellChars, source, blockedStatus }) {
   const P = phrases(lang)
   const max = cellChars || 300
@@ -1404,6 +1440,8 @@ function maxPar(c, a) {
 
 // ---------------------------------------------------------------- args and config
 const STEP = 'productivity-tools:workflow-step', REVIEWER = 'productivity-tools:workflow-reviewer'
+// runToken comes fresh from each preflight. On a resume the runtime returns cached results for the unchanged prefix of agent() calls: the token, in the
+// first agent call (the early measure when it runs, then the discovery read), makes every call differ on every invocation. It never goes back into resume args.
 const { runToken: RUN_TOKEN_ARG, ...A } = args || {}
 const RUN_TOKEN = typeof RUN_TOKEN_ARG === 'string' ? RUN_TOKEN_ARG.trim() : ''
 const CFG = A.config
@@ -1582,6 +1620,8 @@ const RUN_TAG = fnv1a(RUN_TOKEN)
 const VERIFY_RUN =`${pluginRootOf(A.trackerCli) || ''}/skills/roadmap-release/scripts/verify-run.mjs`
 // A copy above the limit never reaches the agent whole: refused before any JSON.parse.
 const copyFits = stdout => utf8Length(stdout) <= MAX_COPY_BYTES
+// A signed read in slices: slice 0 goes alone and gives the count, slices 1..n-1 go out together, each has its own nonce, only a failed slice repeats (1-2 haiku, 3+ sonnet); a total that differs between slices restarts the read once.
+// Returns { text, envs } or { why } (that of the failed slice of lowest index). Every nonce of a read has the length of the first (the cut points depend on the header).
 const readSlices = async ({ label, phase, cmdOf, tool, command, firstNonce, nonceOf, tries, sn = (p, k) => (k === 0 ? p : `${p}-slice${k}`) }) => {
   const one = async (base, k, nonce) => {
     let why = ''
@@ -1700,6 +1740,8 @@ ${PROJECT}`,
     }
   }
 }
+// The discovery is code: preflight.mjs discover; a script-runner agent only copies its stdout, one signed slice per call (--slice k).
+// The run token is in the first agent call (the early measure when it runs, then the discovery read) and is the nonce of slice 0, so on a resume nothing comes from the cache.
 const discCmd = nonce => [`node "${pluginRootOf(A.trackerCli) || ''}/skills/roadmap-release/scripts/preflight.mjs" discover --repo ${shq(A.repo || '.')}`, A.roadmap && `--roadmap ${shq(A.roadmap)}`, PRE_TARGET && `--ref ${shq(PRE_TARGET)}`, A.baseBranch && `--base ${shq(A.baseBranch)}`, A.today && `--today ${shq(A.today)}`, `--prefix ${shq(PREFIX)}`, `--nonce ${shq(nonce)}`, !A.force && '--compact'].filter(Boolean).join(' ')
 let disc = null
 let discWhy = ''
@@ -1930,7 +1972,7 @@ if (MODE === 'run' && !foreignHold) {
   }
 }
 const baseTxt = () => GATES.map(d => `${d.name}: ${resultTxt(BASE[d.name])}`).join(' | ')
-const prepNow = () => ({ targetHead: lastGood, gatesKey: GATES_KEY, roadmapDir: RM, baseline: { ...pre.baseline, headSha: lastGood, gates: Object.values(BASE) } })
+const prepNow = () => ({ targetHead: lastGood, gatesKey: GATES_KEY, baseline: { ...pre.baseline, headSha: lastGood, gates: Object.values(BASE) } })
 const prepRun = () => `node "${RR}" prep "${REPO}" ${qJson(prepNow())}`
 const COMMON_SLIM = () => `${COMMON_SLIM_BASE}
 ENVIRONMENT MEASURED IN THE PREFLIGHT: ${pre.envFacts || '(not reported)'}
@@ -2005,6 +2047,8 @@ const recordStatus = (E, status, refs, extra) => mergeLock(async () => {
     inflight: x.inflight, skipStatus: cur === status, lang: LANG, cellChars: CELL_CHARS, source: x.source || RM + 'state.md', blockedStatus: STATUSES.blocked })
   if (rc.error) { holdUnconfirmed(E, x, []); return { ok: false, failures: [rc.error], head: null, cuts: [] } }
   const msg = phrases(LANG).commit(E, status)
+  // The commands run in verify-run.mjs group (one script-runner call per chunk): it stops at the first failure and commits what was written.
+  // A payload over CMD_CAP characters splits into consecutive chunks (no command is cut), each with its own finally; a failed chunk stops the next ones.
   const grp = (k, steps) => ({ nonce: `${RUN_TAG}:${E}:${status}:${k}`, cwd: INTWT, steps, finally: { commit: { add: [RM], message: [msg, TRAILER] } } })
   const grpCmd = g => `node "${VERIFY_RUN}" group ${encArg(g)}`
   const chunks = []
@@ -2160,6 +2204,8 @@ Review (read-only) the conflict resolutions of the merge ${sha} in ${dir}: git -
     return { ok: false, broken: true, kind, why }
   }
 
+  // A risk accepted after the merge commit lives only in memory until the docs stage: commit it to the log on the target, where a finish-merge reads it.
+  // Returns the head the next measure must expect (null when the head is not a full SHA: then it expects no commit).
   const persistMergeRisks = async (from, exp) => {
     const fresh = out.acceptedRisks.slice(from)
     if (!fresh.length) return exp
@@ -2384,15 +2430,15 @@ Review (read-only) the commits that sit on ${TARGET} after the merge ${mergeSha}
 
   // ---------- Setup
   // The key copied by the setup or the sync is checked; one that does not match is read again, up to twice, by the read alone.
-  const readKey = async (copy, name, phase, tip) => {
+  const readKey = async (copy, name, phase) => {
     let r = signedKey(copy)
     for (let t = 1; t <= 2 && !r.key; t++) {
-      const m = t < 2 ? 'haiku' : 'sonnet', o = await agent(runPrompt(`node "${RR}" key "${wt}" ${AP.dir}${tip ? ` ${tip}` : ''}`), { agentType: 'productivity-tools:script-runner', label: `${E}:${name}-key-r${t}`, phase, schema: S_RUN, model: m, effort: effortFor(m) })
+      const m = t < 2 ? 'haiku' : 'sonnet', o = await agent(runPrompt(`node "${RR}" key "${wt}" ${AP.dir}`), { agentType: 'productivity-tools:script-runner', label: `${E}:${name}-key-r${t}`, phase, schema: S_RUN, model: m, effort: effortFor(m) })
       r = signedKey(o?.exit === 0 ? o.stdout : '')
     }
     return r
   }
-  const recAt = (stages, tip, at) => recordCmd(RR, wt, AP.dir, E, stages, tip, { trailer: TRAILER, roadmapDir: RM, ...(at && { at }), ...(MODE !== 'plan-only' && pre.baseline ? { prep: prepNow() } : {}) }, n => { if (!out.concerns.some(c => c.startsWith('run record: prep left out'))) out.concerns.push(`run record: prep left out of run.json, the approve command had ${n} characters, above CMD_CAP; the next run measures the baseline again`) })
+  const recAt = (stages, tip, at) => recordCmd(RR, wt, AP.dir, E, stages, tip, { trailer: TRAILER, ...(at && { at }), ...(MODE !== 'plan-only' && pre.baseline ? { prep: prepNow() } : {}) }, n => { if (!out.concerns.some(c => c.startsWith('run record: prep left out'))) out.concerns.push(`run record: prep left out of run.json, the approve command had ${n} characters, above CMD_CAP; the next run measures the baseline again`) })
   const setup = await setupLock(() => agent(`${C()}
 
 SETUP of deliverable ${E} (mechanical; do not change tracked files).
@@ -2656,26 +2702,12 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     const cur = { summary: impl.summary, checks: impl.checks || [] }  // refreshed by each fix so the reviewer sees real output
     let lastR = null
     const tr = CFG.taskReview || {}, TR = { restricted: tr.restricted === true }
-    // Round 1 of both lenses goes out together, spec first (fixed order: the journal keys chain by dispatch). Both only read, and no fix starts before both are back.
-    const ctx1 = {}
-    const [spec1, quality1] = await parallel(['spec', 'quality'].map(kind => () => revAgent(buildTaskReviewPrompt(ctx1[kind] = ctxFor({ locks, start, round: 1, rangeNote, taskReview: TR, pluginRoot, diffPath: `${WT}/_tmp/${E}-t${t.n}-${kind}1.diff` }), t, kind, cur),
-      { label: `${E}:t${t.n}:${kind}1`, phase: 'Implementation', model: reviewModelFor(t), effort: effortFor(reviewModelFor(t)) })))
-    let specFixes = 0
     for (const kind of ['spec', 'quality']) {
-      let cx = ctx1[kind]
-      // After a spec fix, quality 1 saw code that changed: its round 1 runs again, restricted to the fix and its open findings. A null quality 1 leaves nothing to restrict to (quality1b, whole).
-      const again = kind === 'quality' && specFixes > 0 && quality1
+      let cx
       const loop = await reviewLoop(`T${t.n}:${kind}`,
-        (round, prev, rvModel, was) => {
-          const redo = again && (round === 1 || round === '1b')
-          if (round === 1 && !redo) return kind === 'spec' ? spec1 : quality1
-          const tag = redo ? `${kind}-restricted` : kind
-          return revAgent(buildTaskReviewPrompt(cx = ctxFor({ locks, start, round, prev, rangeNote, taskReview: TR, pluginRoot, was, diffPath: `${WT}/_tmp/${E}-t${t.n}-${tag}${round}.diff`,
-            ...(redo && { prev: fmt(quality1.issues), taskReview: { restricted: true }, afterSpec: true, was: { iss: quality1.issues, head: quality1.headSha } }) }), t, kind, cur),
-          { label: `${E}:t${t.n}:${tag}${round}`, phase: 'Implementation', model: rvModel || reviewModelFor(t), effort: effortFor(rvModel || reviewModelFor(t)) })
-        },
+        (round, prev, rvModel, was) => revAgent(buildTaskReviewPrompt(cx = ctxFor({ locks, start, round, prev, rangeNote, taskReview: TR, pluginRoot, was, diffPath: `${WT}/_tmp/${E}-t${t.n}-${kind}${round}.diff` }), t, kind, cur),
+          { label: `${E}:t${t.n}:${kind}${round}`, phase: 'Implementation', model: rvModel || reviewModelFor(t), effort: effortFor(rvModel || reviewModelFor(t)) }),
         (iss, k, tier) => withLocks(locks, async () => {
-          if (kind === 'spec') specFixes++
           const fx = await implAgent(`${C()}
 
 In Task ${t.n} of the plan ${plan.planPath}, fix the ${kind} problems below, run the task's checks and commit "${E} T${t.n}: fix ...". ${authorizedExt && !resumed ? `The external effect of this task already ran (the implementer reported it done): do not run it again, not even through its duplicate check; checks only read. If this fix needs the effect run again, return NEEDS_HUMAN and say why.` : externalNote(false, t)} STOP after this fix. ${lockNote(locks)} ${noSpecEdit()}${capOf(`t${t.n}-${kind}${k}`, `${E}-T${t.n}`)}
@@ -2709,7 +2741,7 @@ ${fmt(iss)}`, { label: `${E}:t${t.n}:${kind}-fix${k}`, phase: 'Implementation', 
   const syncBranch = (label, ref, from) => agent(`${Cs()}
 
 Bring the target state into the branch: headBefore = git -C "${wt}" rev-parse HEAD; git -C "${wt}" merge --no-ff ${ref} -m "${E}: sync with ${TARGET}". Conflicts: keep both parts.${conflictTxt} Do not use any shared resource. Nothing to merge: ok=true without a commit.
-Return ok (false if a conflict stayed unresolved; then git merge --abort), head, conflictsResolved, details, targetTip = git -C "${wt}" rev-parse ${ref}, deltaFiles = git -C "${wt}" diff --name-only ${from}..${ref} (empty when nothing came in), record = the raw stdout of node "${RR}" key "${wt}" ${AP.dir} ${ref} run after the merge (empty when it fails).`,
+Return ok (false if a conflict stayed unresolved; then git merge --abort), head, conflictsResolved, details, targetTip = git -C "${wt}" rev-parse ${ref}, deltaFiles = git -C "${wt}" diff --name-only ${from}..${ref} (empty when nothing came in), record = the raw stdout of node "${RR}" key "${wt}" ${AP.dir} run after the merge (empty when it fails).`,
     { agentType: STEP, label, phase: 'Final review', schema: S_SYNC, model: 'sonnet', effort: 'medium' })
   // Sync with the last validated tip.
   let syncAt = lastGood
@@ -2721,7 +2753,7 @@ Return ok (false if a conflict stayed unresolved; then git merge --abort), head,
     if (!rc.ok) return fail(rc.kind, rc.why)
   }
 
-  const skipFin = skipRev('final', true, (await readKey(sync.record, 'sync', 'Final review', syncAt)).key, sync.targetTip), TI = TEST_INTEGRITY && !skipFin, IP = `"${WT}/_tmp/${E}-integrity.cjs"`
+  const skipFin = skipRev('final', true, (await readKey(sync.record, 'sync', 'Final review')).key, sync.targetTip), TI = TEST_INTEGRITY && !skipFin, IP = `"${WT}/_tmp/${E}-integrity.cjs"`
   const integ = TI ? await agent(`Program: ${IP}\nCommand: cd "${wt}" && node ${IP} "${TARGET}"\n${TEST_INTEGRITY}\n`,
     { agentType: 'productivity-tools:test-integrity', label: `${E}:test-integrity`, phase: 'Final review', schema: S_INTEG, model: 'haiku', effort: 'low' }) : null
   if (TI && (!integ || integ.removedAsserts < 0)) out.concerns.push('test integrity not measured')
@@ -2968,6 +3000,8 @@ Return mergeCommit (git rev-parse HEAD after the commit), firstParent (git rev-p
 const safe = fn => Promise.resolve().then(fn).catch(e => { log(`unhandled failure: ${String(e)}`); return null })
 const sem = makeSem(MAXPAR)
 const runs = {}
+// Interrupted merges finish (validate and document) before any new deliverable asks for the semaphore. An interrupted deliverable waits only for
+// interrupted dependencies: waiting for a new one would deadlock, because the new one waits for every interrupted one.
 const FINISH = order.filter(id => MODE === 'run' && resumeAction(byId[id], STATUSES) === 'finish-merge')
 order.forEach((id, idx) => {
   runs[id] = (async () => {
