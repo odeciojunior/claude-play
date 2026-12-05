@@ -3,6 +3,12 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-05 | - | DEC-062: publicacao de E130 e E131 sem lote pago, por ordem do dono em pessoa | `decisions.md` |
+| 2026-12-05 | - | pendência retirada: (owner) DEC-018, tabela de roteamento: N24, adoção do N19 e esforço do revisor no Leve; esforço da revisão do card no Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent | `state.md` |
+| 2026-12-05 | - | achado para a estrategia: criterio de entrada da fase de backlog pede gasto do lote aprovado, e E130/E131 foram implementados so com a priorizacao (DEC-060); revisao v1.5 aguarda o dono | `docs/plans/2026-12-04-roadmap-pos-2-10-4.md` |
+| 2026-12-05 | - | pendencias reunidas e reescritas; retirado 'agentes novos apos reload', conferido depois do /reload-plugins | `docs/plans/roadmap-pos-2-10-4/state.md` |
+| 2026-12-05 | E131 | E131 criteria compared: none changed (3 criterios do card iguais na spec) | `docs/plans/pos-2-10-4-E131/spec.md` |
+| 2026-12-05 | E130 | E130 criteria compared: none changed (2 criterios do card iguais na spec) | `docs/plans/pos-2-10-4-E130/spec.md` |
 | 2026-12-05 | E131 | E131 integrado na release/pos-2.10.4: G2 a G7 verdes (3734 testes, 0 falhas); AC1, AC2 e AC3 atendidos pelo revisor final opus, depois de corrigir o transporte sobre commit de decisao do dono; R2 da spec estreitada na correcao | `ed057d81` |
 | 2026-12-05 | E131 | plano revisado por opus: furo de gitlink na prova e teste incompleto da cadeia real, corrigidos na spec e no plano; execucao iniciada | `21aabe16` |
 | 2026-12-05 | E130 | E130 integrado na release/pos-2.10.4: G2 a G7 verdes (3641 testes, 0 falhas), AC1 e AC2 conferidos na revisao final; roadmap-release.js 249766 LF | `849b821f` |
