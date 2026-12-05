@@ -1,17 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, cpSync, writeFileSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, mkdtempSync, cpSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadReleasePure } from './load-pure.mjs';
-import { commitTrailerOf, compactCard } from '../scripts/preflight.mjs';
+import { commitTrailerOf } from '../scripts/preflight.mjs';
 import { canon, fnv1a, sliceEnvelopes, MAX_COPY_BYTES, utf8Length, commandDigest } from '../../../lib/plan-digest.mjs';
 import { truthDivergences, buildRead } from '../scripts/verify-run.mjs';
 import { gitBash } from '../../../scripts/git-bash.mjs';
-import { SRC, run, B1, B2, SB, GATES, gm, FULL, card, makeJournal, PURE_X, TOOL_PATH, specEmitOf, OLD_DEFAULT_PLAN, scoreFor, planLoadOf, np, specLoadOk, ruling, specWith, seenDecisions, SHQ_VALUE, SHQ_SKIP, shqValue, ratifiedDecisions, cliJson, verifyArg, promptCommands, plain, signedOut, groupStdout, checkStdout, reportOf, sliceStdout, readOf, readStdout, makeRecordMock, discStdout, nonceOf, discSlices, isDisc, CAP_LINE, unshq, captureLine, withCapture, LINE_CMD, recheckAnswer, loadAnswer, exec, planEmitOf } from './fixtures/flow-exec.mjs';
+import { SRC, run, B1, B2, SB, GATES, gm, FULL, card, makeJournal, PURE_X, TOOL_PATH, specEmitOf, OLD_DEFAULT_PLAN, scoreFor, planLoadOf, np, specLoadOk, ruling, specWith, seenDecisions, SHQ_VALUE, SHQ_SKIP, shqValue, ratifiedDecisions, cliJson, verifyArg, promptCommands, plain, signedOut, groupStdout, checkStdout, reportOf, sliceStdout, readOf, readStdout, makeRecordMock, discStdout, nonceOf, discSlices, isDisc, CAP_LINE, unshq, captureLine, withCapture, LINE_CMD, exec, planEmitOf } from './fixtures/flow-exec.mjs';
 
 // E41 B2 T2: the measure prompts hand the agent one capture line per gate, with a safe nonce and the command quoted for the shell.
 test('E41 B2 T2: a gate with a space in the name and a single quote in the command gets a capture line with a safe nonce and a shq command', async () => {
@@ -528,8 +528,6 @@ const probeWith = (commits, extra = {}) => (l) => (/:merge-fix-probe$/.test(l) ?
 const e1Of = (r) => r.results.find((x) => x.id === 'E1');
 const reviewOf = (over) => (l) => (/:resume-fix-review$/.test(l) ? { issues: [], headSha: 'e9', clean: true, commitsInRange: 2, ...over } : undefined);
 const both = (...fs) => (l, p, o) => { for (const f of fs) { const v = f(l, p, o); if (v !== undefined) return v; } return undefined; };
-// E122 T6: the concerns without the lines that say why a spec or plan review was not reused.
-const butNotReused = (concerns) => concerns.filter((c) => !/^(spec|plan) review not reused: /.test(c));
 
 test('finish-merge: a fix commit with a non-prefixed subject is reviewed; the probe does not filter by subject', async () => {
   const { r, labels, calls } = await resume(probeWith([{ sha: 'f7', subject: 'hotfix the parser' }]));
@@ -3255,7 +3253,7 @@ test('recordCommands: bloqueio que afeta outros entregáveis é erro de fechamen
 // ---- recordVerdict
 const okOut = (command, result = {}, changed = ['state.md']) => JSON.stringify({ tool: 'roadmap', command, folder: 'f', changed, result, errors: [], warnings: [], summary: { errors: 0, warnings: 0, exitCode: 0 } });
 const panelOut = (word, { label = '', note = '' } = {}) => okOut('status', { panel: [{ id: 'E1', segments: [{ label, word, position: 3, note }], evidence: '', next: '' }] }, []);
-const briefOut = (errors = 0, errorCodes) => okOut('brief', { checker: { errors, warnings: 0, stale: false, ...(errorCodes ? { errorCodes } : {}) } }, []);
+const briefOut = (errors = 0) => okOut('brief', { checker: { errors, warnings: 0, stale: false } }, []);
 const pendOut = (ids) => okOut('pending-decisions', { decisions: ids.map((id) => ({ id })) }, []);
 const VX = () => {
   const expected = PU.recordCommands({ ...RC, decisions: [{ text: 'Usar X.', scope: 'local' }] }).commands;
@@ -3487,7 +3485,7 @@ test('AC2 registro de plano e executando pela CLI', async () => {
   assert.doesNotMatch(plan, /inflight-add/);
   for (const c of [...statusPrompts(po.calls), ...statusPrompts(full.calls)]) assert.doesNotMatch(plain(c.prompt), /roadmap-tracker(?!\/scripts\/roadmap\.mjs)/, c.label);
   assert.equal(full.r.results[0].merged, true);
-  assert.deepEqual(butNotReused(full.r.results[0].concerns), []);
+  assert.deepEqual(full.r.results[0].concerns, []);
 });
 
 test('AC3 releitura com outra palavra reprova por código', async () => {
@@ -3536,12 +3534,12 @@ const ANTES = 39;
 test('E10 AC3: the happy path of a one-task deliverable makes ANTES - 1 calls, no git-truth, status write before read', async () => {
   const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   assert.equal(r.results[0].merged, true);
-  // E41 B2: + 1 for `E1:prune-evidence` (capture.mjs prune, once per merged deliverable, after the cleanup).
-  // E125: the five commands of each load (check, emit, blob, head, porcelain) are one call of `<tool> load`, so the loads add nothing.
+  // E41 B2: + 1 for `E1:prune-evidence` (capture.mjs prune, once per merged deliverable, after the cleanup) and + 7 for the load commands run
+  // by capture.mjs: E1:spec-load1-emit/-head/-porcelain and E1:plan-load1-emit/-blob/-head/-porcelain (no slice on the happy path).
+  // E37 T5: + 1 for E1:spec-load1-blob (the spec blob measured at the load, B08).
   // E99 (DEC-049): no E1:merge-reuse here, because the config of exec() declares an install and then the post-merge always measures.
-  assert.equal(labels.length, ANTES - 1 + 1);
-  for (const l of ['E1:spec-load1', 'E1:plan-load1', 'E1:prune-evidence']) assert.ok(labels.includes(l), l);
-  assert.deepEqual(labels.filter((l) => /-(emit|blob|head|porcelain)$/.test(l)), []);
+  assert.equal(labels.length, ANTES - 1 + 1 + 7 + 1);
+  for (const l of ['E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:prune-evidence']) assert.ok(labels.includes(l), l);
   assert.ok(!labels.includes('E1:merge-reuse'));
   assert.ok(!labels.includes('git-truth'));
   const w = labels.indexOf('E1:status-d');
@@ -3607,7 +3605,7 @@ test('E10 AC3: a group payload over 28000 characters runs in chunks and renumber
   assert.match(all[0], /inflight-add/);
   assert.ok(labels.indexOf('E1:status-d-part2') < labels.indexOf('E1:status-d-read'), 'every chunk runs before the re-read');
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(butNotReused(r.results[0].concerns), [], 'the renumbered runs pass the verdict');
+  assert.deepEqual(r.results[0].concerns, [], 'the renumbered runs pass the verdict');
 });
 
 test('E10 AC3: a failed chunk stops the next ones', async () => {
@@ -3718,7 +3716,7 @@ test('textos longos não viram concern', async () => {
     for (const m of cmd.matchAll(new RegExp(`--(?:decision|text|what|note|next) ${SHQ_VALUE}`, 'g'))) { const v = m[1] ?? m[2]; seen++; assert.ok(v.length <= 300, `${cmd.slice(0, 60)} (${v.length})`); }
   }
   assert.ok(seen >= 4);
-  assert.ok(!butNotReused(r.results[0].concerns).some((x) => /record/.test(x)));
+  assert.ok(!r.results[0].concerns.some((x) => /record/.test(x)));
   const rl = calls.filter((c) => /review-log/.test(c.label)).map((c) => c.prompt).join('\n');
   assert.match(rl, /Textos cortados no registro/);
   assert.ok(rl.includes(long('decisao').replace(/\s+/g, ' ')));
@@ -3733,7 +3731,7 @@ test('retomada não repete log: a palavra já gravada tira set-status e log, e o
   assert.doesNotMatch(p, /roadmap\.mjs" log /);
   assert.match(p, /add-decision/);
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(butNotReused(r.results[0].concerns), []);
+  assert.deepEqual(r.results[0].concerns, []);
   const wrong = await exec({ cards: [card('E1', { status: 'd' })], deliverables: ['E1'], over: (l) => (/:status-.*-read$/.test(l) ? readWith('c') : undefined) });
   assert.ok(wrong.r.results[0].concerns.some((x) => /"executing" roadmap record failed/.test(x)));
 });
@@ -3907,139 +3905,6 @@ test('recordVerdict: reprova worktree sujo na releitura (o agente não comitou)'
   assert.equal(PU.recordVerdict(v).ok, true);
 });
 
-// ---- E122 T7: only a checker error that the baseline does not hold fails a record
-const judged = (errors, codes, checkerBase) => {
-  const v = VX();
-  v.read.brief = briefOut(errors, codes);
-  return PU.recordVerdict({ ...v, checkerBase });
-};
-
-test('E122 T7 recordVerdict: with a baseline only a new checker error fails, and the failure names the new code', () => {
-  const base = { errors: 2, errorCodes: ['old-a', 'old-b'] };
-  assert.deepEqual(judged(2, ['old-a', 'old-b'], base).failures, []);
-  assert.deepEqual(judged(1, ['old-b'], base).failures, [], 'a lower count with no new code passes');
-  assert.deepEqual(judged(0, [], base).failures, []);
-  assert.deepEqual(judged(3, ['old-a', 'old-b'], base).failures, ['checker reports 3 error(s), baseline 2']);
-  assert.deepEqual(judged(2, ['old-a', 'fresh'], base).failures, ['checker reports 2 error(s), baseline 2; new code(s): fresh']);
-  assert.deepEqual(judged(1, ['fresh'], base).failures, ['checker reports 1 error(s), baseline 2; new code(s): fresh']);
-  assert.deepEqual(judged(2, ['old-a', 'old-b'], null).failures, ['checker reports 2 error(s)'], 'no baseline: the rule of today');
-  assert.deepEqual(judged(0, [], null).failures, []);
-  const bare = VX();
-  bare.read.brief = okOut('brief', { checker: { errors: '2' } }, []);
-  assert.match(PU.recordVerdict({ ...bare, checkerBase: base }).failures.join('\n'), /no numeric result\.checker\.errors/);
-});
-
-test('E122 T7 C4: with the code list cut at 10 the count and the visible codes decide', () => {
-  const codes = Array.from({ length: 10 }, (_, i) => 'old-' + i);
-  const base = { errors: 14, errorCodes: codes };
-  assert.deepEqual(judged(14, codes, base).failures, []);
-  assert.deepEqual(judged(15, codes, base).failures, ['checker reports 15 error(s), baseline 14']);
-  assert.deepEqual(judged(14, [...codes.slice(0, 9), 'fresh'], base).failures, ['checker reports 14 error(s), baseline 14; new code(s): fresh']);
-});
-
-// Read-backs of the records and of the docs stage with the checker each label gets; the panel shows the word the label asks for.
-const checkerReads = (checkerOf) => (l) => {
-  const m = /^(E\d+):(?:status-([a-z]+)-read|docs-read\d|docs-base-read)(?:-slice\d+)?(?:-retry\d)?$/.exec(l);
-  if (!m) return undefined;
-  const [, id, word] = m;
-  return readWith(word || 'e', {
-    status: cliJson({ result: { panel: [{ id, segments: [{ label: '', word: word || 'e', note: word === 'blocked' ? 'BLQ-9' : '' }] }] } }),
-    brief: cliJson({ result: { checker: checkerOf(l) } }),
-    head: word ? 'abc1234' : 'm2',
-  });
-};
-const OLD = { errors: 1, errorCodes: ['old-error'] };
-const NOT_RECORDED = /"executing" roadmap record failed/;
-
-test('E122 T7 AC3: an old checker error fails neither the record nor the docs', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: checkerReads(() => OLD) });
-  const res = x.r.results[0];
-  assert.doesNotMatch(res.concerns.join('\n'), NOT_RECORDED);
-  assert.equal(res.merge.docsOk, true, res.concerns.join('\n'));
-  assert.ok(!x.calls.some((c) => c.label === 'E1:docs2'));
-});
-
-test('E122 T7 AC3: a new code or a higher count seen only by the docs read-backs fails the docs and names the code', async () => {
-  for (const [after, re] of [
-    [{ errors: 1, errorCodes: ['fresh-error'] }, /checker reports 1 error\(s\), baseline 1; new code\(s\): fresh-error/],
-    [{ errors: 2, errorCodes: ['old-error'] }, /checker reports 2 error\(s\), baseline 1/],
-  ]) {
-    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: checkerReads((l) => (/:docs-read/.test(l) ? after : OLD)) });
-    const res = x.r.results[0];
-    assert.doesNotMatch(res.concerns.join('\n'), NOT_RECORDED);
-    assert.equal(res.merge.docsOk, false);
-    assert.match(res.concerns.join('\n'), re);
-    assert.match(x.calls.find((c) => c.label === 'E1:docs2').prompt, re);
-  }
-});
-
-test('E122 T7: a first read-back without a numeric checker.errors keeps the rule of today and the next valid one sets the baseline', async () => {
-  const over = checkerReads((l) => (l.startsWith('E1:status-') ? { errorCodes: ['old-error'] } : OLD));
-  const x = await exec({ cards: [card('E1'), card('E2', { deps: ['E1'] })], deliverables: ['E1', 'E2'], over });
-  const [first, second] = ['E1', 'E2'].map((id) => x.r.results.find((r) => r.id === id));
-  assert.match(first.concerns.join('\n'), /"executing" roadmap record failed \([^)]*no numeric result\.checker\.errors/);
-  assert.equal(first.merge.docsOk, false, 'the docs read-back never sets the baseline');
-  assert.match(first.concerns.join('\n'), /checker reports 1 error\(s\)(?!, baseline)/);
-  assert.doesNotMatch(second.concerns.join('\n'), NOT_RECORDED);
-  assert.equal(second.merge.docsOk, true, second.concerns.join('\n'));
-});
-
-test('E122 T7 AC3: the baseline stays fixed, so a later record fails on an error that the first read-back did not hold', async () => {
-  const over = checkerReads((l) => (l.startsWith('E2:status-') ? { errors: 1, errorCodes: ['fresh-error'] } : OLD));
-  const x = await exec({ cards: [card('E1'), card('E2', { deps: ['E1'] })], deliverables: ['E1', 'E2'], over });
-  const [first, second] = ['E1', 'E2'].map((id) => x.r.results.find((r) => r.id === id));
-  assert.doesNotMatch(first.concerns.join('\n'), NOT_RECORDED);
-  assert.equal(first.merge.docsOk, true, first.concerns.join('\n'));
-  assert.match(second.concerns.join('\n'), /"executing" roadmap record failed \([^)]*checker reports 1 error\(s\), baseline 1; new code\(s\): fresh-error/);
-});
-
-const BASE_READ = /:docs-base-read/;
-const recovery = (over, ids = ['E2']) => exec({ cards: ids.map((id) => ({ ...interrupted(), id })), deliverables: ids, over });
-
-test('E122 T8 C5: a recovered merge measures the baseline before the docs, so an error present then does not fail the docs', async () => {
-  const x = await recovery(checkerReads(() => OLD));
-  const labels = x.calls.map((c) => c.label);
-  assert.ok(labels.includes('E2:docs-base-read'), labels.join(','));
-  assert.ok(labels.indexOf('E2:docs-base-read') < labels.indexOf('E2:docs1'), labels.join(','));
-  assert.equal(x.r.results[0].merge.docsOk, true, x.r.results[0].concerns.join('\n'));
-  assert.ok(!labels.includes('E2:docs2'));
-});
-
-test('E122 T8 C5: a code that appears only after the docs fails the recovered docs and names it', async () => {
-  const x = await recovery(checkerReads((l) => (/:docs-read/.test(l) ? { errors: 1, errorCodes: ['fresh-error'] } : OLD)));
-  const res = x.r.results[0];
-  const re = /checker reports 1 error\(s\), baseline 1; new code\(s\): fresh-error/;
-  assert.equal(res.merge.docsOk, false);
-  assert.match(res.concerns.join('\n'), re);
-  assert.match(x.calls.find((c) => c.label === 'E2:docs2').prompt, re);
-});
-
-test('E122 T8: a null docs-base-read leaves the baseline empty and the rule of today holds', async () => {
-  const reads = checkerReads(() => OLD);
-  const x = await recovery((l) => (BASE_READ.test(l) ? null : reads(l)));
-  const res = x.r.results[0];
-  assert.ok(x.calls.some((c) => BASE_READ.test(c.label)));
-  assert.equal(res.merge.docsOk, false);
-  assert.match(res.concerns.join('\n'), /checker reports 1 error\(s\)(?!, baseline)/);
-});
-
-test('E122 T8: a recovery that finds the baseline already set does not measure it again', async () => {
-  const x = await recovery(checkerReads(() => OLD), ['E2', 'E3']);
-  assert.deepEqual(x.calls.map((c) => c.label).filter((l) => BASE_READ.test(l)), ['E2:docs-base-read']);
-  for (const res of x.r.results) assert.equal(res.merge.docsOk, true, res.concerns.join('\n'));
-});
-
-test('E122 T8: no docs-base-read outside the recovery of an interrupted merge, even with the baseline empty', async () => {
-  const reads = checkerReads(() => ({ errorCodes: [] }));
-  for (const merged of [false, true]) {
-    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (merged ? mergedProbe(l) : undefined) ?? reads(l) });
-    const labels = x.calls.map((c) => c.label);
-    assert.ok(labels.includes('E1:docs1'), labels.join(','));
-    assert.equal(labels.includes('E1:merge-locate'), merged);
-    assert.ok(!labels.some((l) => BASE_READ.test(l)), labels.join(','));
-  }
-});
-
 test('recordCommands: statusEvidence limita só o set-status; o log segue com a lista inteira', () => {
   const ev = ['a'.repeat(40), 'gates G1, G2', 'docs/s.md', 'docs/p.md', 'docs/r.md'];
   const r = PU.recordCommands({ ...RC, evidence: ev, statusEvidence: [ev[0]] });
@@ -4090,7 +3955,7 @@ test('E25 AC3: plugin.json registers the release workflow file', () => {
   assert.ok(Array.isArray(p.workflows));
   assert.ok(p.workflows.includes('./skills/roadmap-release/workflow/roadmap-release.js'));
   assert.ok(existsSync(join(PLUGIN_ROOT3, 'skills/roadmap-release/workflow/roadmap-release.js')));
-  assert.equal(p.version, '2.13.0');
+  assert.equal(p.version, '2.13.1');
 });
 
 test('E119 T4: plugin.json registers the child of spec and plan, which says it is never called directly', () => {
@@ -4729,29 +4594,6 @@ test('a spec load with output that is not the spec/1 envelope is retried, and a 
   assert.ok(labels.includes('E1:plan'));
 });
 
-// E125: the shape check of the load refuses a signed capture line whose tail is not the load of the tool asked.
-const refusedSpecLoad = async (answer) => {
-  const over = (l, p) => (l === 'E1:spec-load1' ? answer(p) : undefined);
-  const { r, labels } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
-  assert.ok(labels.includes('E1:spec-load2'), labels.join(' '));
-  assert.ok(labels.indexOf('E1:spec-load2') < labels.indexOf('E1:spec-commit'), labels.join(' '));
-  assert.equal(r.results[0].merged, true);
-};
-const goodSpecLoad = () => specLoadOk('E1', { acceptance: [{ id: 'AC1', text: 'works' }] });
-
-test('E125: a spec load answered with the load of another tool is refused and loaded again', async () => {
-  await refusedSpecLoad((p) => loadAnswer(p, 'E1:plan-load1', goodSpecLoad()));
-});
-
-test('E125: a spec load without porcelain in its output is refused and loaded again', async () => {
-  await refusedSpecLoad((p) => {
-    const { digest, ...line } = JSON.parse(loadAnswer(p, 'E1:spec-load1', goodSpecLoad()).stdout);
-    const { porcelain, ...load } = JSON.parse(line.tail);
-    const tail = JSON.stringify(load);
-    return { exit: 0, stdout: signedOut({ ...line, tail, bytes: Buffer.byteLength(tail), sha256: createHash('sha256').update(tail, 'utf8').digest('hex') }) };
-  });
-});
-
 test('a failed spec check is a critical issue of the review, fixed by the corrector, and the load runs again', async () => {
   let n = 0;
   const bad = (l) => (/:spec-load\d$/.test(l) && n++ === 0 ? { checkExit: 1, checkStdout: '{"errors":[{"code":"schema"}]}', emitExit: 1, emitStdout: '' } : undefined);
@@ -5238,7 +5080,7 @@ test('frozen tasks: the previous plan is loaded with --no-spec, the new plan wit
     over: both(planSetup({ taskCommits: 1, committedTasks: [1], nativeSpec: true, nativePlan: true }), (l) => (l === 'E1:plan-load1' ? planLoadOf(P0, 'E1') : undefined)) });
   const loads = calls.filter((c) => c.label === 'E1:plan-load1')
   assert.ok(loads.length >= 2)
-  const check = (flag) => new RegExp(`plan-tool\\.mjs'? '?load'? ${SHQ_SKIP} '?${flag}'?(?!\\S)`)
+  const check = (flag) => new RegExp(`plan-tool\\.mjs'? '?check'? ${SHQ_SKIP} '?${flag}'?(?!\\S)`)
   assert.match(loads[0].prompt, check('--no-spec'))
   const runLine = /^.*capture\.mjs" run .*$/m.exec(loads[0].prompt)
   assert.ok(runLine, 'the load prompt has its capture run line')
@@ -5548,7 +5390,7 @@ test('AC3: default spec and quality reviews on the task-reviewer agent', async (
 test('E23: runKey and skipReview compare every recorded value', () => {
   const pure = loadReleasePure();
   assert.equal(pure.runKey('not json'), null);
-  const cur = { recorded: { schema: 'run/1', spec: { spec: 's1' }, plan: { spec: 's1', plan: 'p1' }, final: { spec: 's1', plan: 'p1', tree: 't1', target: 'T1', version: 'v1' } }, spec: 's1', plan: 'p1', tree: 't1', version: 'v1' };
+  const cur = { recorded: { schema: 'run/1', spec: { spec: 's1' }, plan: { spec: 's1', plan: 'p1' }, final: { spec: 's1', plan: 'p1', tree: 't1', target: 'T1' } }, spec: 's1', plan: 'p1', tree: 't1' };
   const k = pure.runKey(JSON.stringify(cur));
   assert.deepEqual(k, cur);
   assert.equal(pure.skipReview('spec', k, 'T1'), true);
@@ -5562,17 +5404,6 @@ test('E23: runKey and skipReview compare every recorded value', () => {
   assert.equal(pure.skipReview('plan', { ...k, spec: null }, 'T1'), false);
   assert.equal(pure.skipReview('final', { ...k, tree: 't2' }, 'T1'), false);
   assert.equal(pure.skipReview('final', { ...k, tree: '' }, 'T1'), false);
-  // E122: the final approval also needs the plugin version that recorded it; spec and plan do not depend on it
-  const { version, ...oldFinal } = cur.recorded.final;
-  const noVersion = { ...cur, recorded: { ...cur.recorded, final: oldFinal } };
-  assert.equal(pure.skipReview('final', { ...k, version: 'v2' }, 'T1'), false);
-  assert.equal(pure.skipReview('final', noVersion, 'T1'), false);
-  assert.equal(pure.skipReview('final', { ...noVersion, version: undefined }, 'T1'), false);
-  assert.equal(pure.skipReview('final', { ...k, version: '', recorded: { ...cur.recorded, final: { ...oldFinal, version: '' } } }, 'T1'), false);
-  for (const stage of ['spec', 'plan']) {
-    assert.equal(pure.skipReview(stage, { ...k, version: 'v2' }, 'T1'), true);
-    assert.equal(pure.skipReview(stage, { ...noVersion, version: undefined }, 'T1'), true);
-  }
   const noFinal = { ...cur, recorded: { schema: 'run/1', spec: cur.recorded.spec } };
   assert.equal(pure.skipReview('spec', noFinal, 'T1'), true);
   assert.equal(pure.skipReview('plan', noFinal, 'T1'), false);
@@ -5621,14 +5452,13 @@ test('E36 T4: recordedBaseline accepts a baseline whose tests gates carry outPat
 
 // ---- E23 T4: setup reads the record; the spec and plan reviews are skipped; the approval is written by the progress and review-log agents.
 const RUN_REC = { schema: 'run/1', spec: { spec: SB }, plan: { spec: SB, plan: B1 } };
-const REC_VER = '9.9.9';
-const recordedSetup = (rec) => (l) => (l === 'E1:setup' ? { ok: true, worktree: '/wt/E1', baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 0, committedTasks: [], nativeSpec: true, nativePlan: true, record: signedOut({ recorded: rec, spec: SB, plan: B1, tree: 't1', version: REC_VER }) } : undefined);
+const recordedSetup = (rec) => (l) => (l === 'E1:setup' ? { ok: true, worktree: '/wt/E1', baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 0, committedTasks: [], nativeSpec: true, nativePlan: true, record: JSON.stringify({ recorded: rec, spec: SB, plan: B1, tree: 't1' }) } : undefined);
 const RR_PATH = '/p/productivity-tools/scripts/run-record.mjs';
 const approvePrefix = (stages) => `node "${RR_PATH}" approve "/wt/E1" docs/plans/x-E1/ E1 ${stages} - '`;
 const payloadOf = (prompt) => JSON.parse(decodeURIComponent(prompt.slice(prompt.indexOf(" - '") + 4, prompt.indexOf("'", prompt.indexOf(" - '") + 4))));
 
-const FINAL_REC = { ...RUN_REC, final: { spec: SB, plan: B1, tree: 't1', target: 'abc1234', version: REC_VER } };
-const withSync = (rec, tip) => (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: tip, deltaFiles: [], record: signedOut({ recorded: rec, spec: SB, plan: B1, tree: 't1', version: REC_VER }) } : recordedSetup(rec)(l));
+const FINAL_REC = { ...RUN_REC, final: { spec: SB, plan: B1, tree: 't1', target: 'abc1234' } };
+const withSync = (rec, tip) => (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: tip, deltaFiles: [], record: JSON.stringify({ recorded: rec, spec: SB, plan: B1, tree: 't1' }) } : recordedSetup(rec)(l));
 
 test('E33: a spec commit that moved HEAD without returning its hash is not a reuse: the spec review runs', async () => {
   const commitAs = (head) => (l) => (l === 'E1:spec-commit' ? { ok: true, head, commit: '', pending: '' } : undefined);
@@ -5662,10 +5492,9 @@ test('E37 T5 (b): the blob of the load equal to the record skips the spec review
   const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: noteArgs, over: both(sameHeadCommit, specBlobIs(SB), recordedSetup(RUN_REC)) });
   assert.ok(!x.labels.includes('E1:spec-review1'), x.labels.join(' '));
   assert.ok(x.r.results[0].concerns.some((c) => /spec review skipped/.test(c)));
-  // E125: the blob is measured by the load of the tool itself, in the worktree.
-  const load = x.calls.find((c) => c.label === 'E1:spec-load1');
-  assert.ok(load && ['spec-tool.mjs', ' load ', '--worktree'].every((s) => load.prompt.includes(s)), load && load.prompt);
-  assert.match(load.prompt, /spec-tool\.mjs load \S*\/docs\/plans\/x-E1\/spec\.md .*--worktree /);
+  const blob = x.calls.find((c) => c.label === 'E1:spec-load1-blob');
+  assert.ok(blob && blob.prompt.includes('rev-parse') && blob.prompt.includes('HEAD:docs/plans/x-E1/spec.md'), blob && blob.prompt);
+  assert.ok(x.labels.indexOf('E1:spec-load1-blob') < x.labels.indexOf('E1:spec-load1-head'));
   // a blob that is not a hash is no blob: the review runs
   const junk = await exec({ cards: [card('E1')], deliverables: ['E1'], args: noteArgs, over: both(sameHeadCommit, specBlobIs('fatal: bad revision'), recordedSetup(RUN_REC)) });
   assert.ok(junk.labels.includes('E1:spec-review1'), junk.labels.join(' '));
@@ -5692,7 +5521,7 @@ test('E37 T5 (d): a spec not committed yet at the load (rev-parse exits 128) is 
 
 // E37 review: the plan review is skipped only when the blob of the plan at the load is the recorded one.
 const planRecB1 = { schema: 'run/1', spec: { spec: SB }, plan: { spec: SB, plan: B1 } };
-const planRecSetup = (l) => (l === 'E1:setup' ? { ...recordedSetup(planRecB1)(l), record: signedOut({ recorded: planRecB1, spec: SB, plan: B1, tree: 't1' }) } : undefined);
+const planRecSetup = (l) => (l === 'E1:setup' ? { ...recordedSetup(planRecB1)(l), record: JSON.stringify({ recorded: planRecB1, spec: SB, plan: B1, tree: 't1' }) } : undefined);
 const planBlobIs = (blob) => (l) => (/:plan-load\d$/.test(l) ? planLoadOf(OLD_DEFAULT_PLAN, 'E1', { blob }) : undefined);
 const planCommitSame = (l) => (l === 'E1:plan-commit' ? { ok: true, head: 'a1', commit: '', pending: '' } : undefined);
 
@@ -5766,7 +5595,7 @@ test('AC1: a resume with every recorded value skips the spec, plan and final rev
   assert.ok(sync.prompt.includes(`node "${RR_PATH}" key "/wt/E1" docs/plans/x-E1/`));
   assert.ok(sync.opts.schema.properties.record);
   // a different tree after the sync: the final review runs
-  const moved = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'abc1234', deltaFiles: [], record: signedOut({ recorded: FINAL_REC, spec: SB, plan: B1, tree: 't2', version: REC_VER }) } : recordedSetup(FINAL_REC)(l)) });
+  const moved = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'E1:sync' ? { ok: true, head: 'a2', conflictsResolved: 0, targetTip: 'abc1234', deltaFiles: [], record: JSON.stringify({ recorded: FINAL_REC, spec: SB, plan: B1, tree: 't2' }) } : recordedSetup(FINAL_REC)(l)) });
   assert.ok(moved.labels.includes('E1:final-1-r1'));
 });
 
@@ -5842,534 +5671,6 @@ test('AC2: the final review runs again when the target moved', async () => {
   const p = calls.find((c) => c.label === 'E1:review-log').prompt;
   assert.ok(p.includes(`node "${RR_PATH}" approve "/wt/E1" docs/plans/x-E1/ E1 final def5678 '`), p.slice(0, 300));
   assert.ok(p.indexOf('run-record.mjs') < p.indexOf('Write docs/plans/x-E1/reviews.md'));
-});
-
-// ---- E122 T3: an approved final review is recorded by the failure log when the invocation fails after it.
-const REVIEWED = FULL('c7');
-const reviewedAt = (headSha) => (l) => (l === 'E1:final-1-r1' ? { issues: [], headSha, clean: true, commitsInRange: 2 } : undefined);
-const lintRedNoFix = (l) => (l === 'E1:gates1-2' ? gm('a2', { exit: 1, failedNames: ['new'] }) : l === 'E1:gates-fix1' ? { status: 'BLOCKED', summary: 'no access', checks: [] } : undefined);
-const logPrompt = (x, label) => x.calls.find((c) => c.label === label).prompt;
-const finalApproveOf = (prompt) => /run-record\.mjs" approve "[^"]*" \S+ E1 final (\S+) '([^']*)'/.exec(prompt);
-const finalApproveAny = (prompt) => /run-record\.mjs" approve "[^"]*" \S+ E1 \S*final/.test(prompt);
-const finalFailRun = (...overs) => exec({ cards: [card('E1')], deliverables: ['E1'], over: both(...overs, withSync(null, 'abc1234')) });
-const resumeFinal = (rec) => exec({ cards: [card('E1')], deliverables: ['E1'], over: withSync(rec, 'abc1234') });
-
-test('E122 AC1: gates red without a commit after an approved final review: the failure log approves it at the reviewed head, and the resume skips it', async () => {
-  const x = await finalFailRun(reviewedAt(REVIEWED), lintRedNoFix);
-  assert.equal(x.r.results[0].merged, false);
-  assert.match(x.r.results[0].error, /gates fix BLOCKED/);
-  const p = logPrompt(x, 'E1:review-log-failed');
-  assert.ok(p.includes(`Run first: node "${RR_PATH}" approve "/wt/E1" docs/plans/x-E1/ E1 final abc1234 '`), p.slice(0, 600));
-  assert.equal(JSON.parse(decodeURIComponent(finalApproveOf(p)[2])).at, REVIEWED);
-  assert.equal(x.calls.filter((c) => finalApproveAny(c.prompt)).length, 1);
-  const again = await resumeFinal(FINAL_REC);
-  assert.equal(again.r.results[0].merged, true, again.r.results[0].error);
-  for (const l of again.labels) assert.ok(!/^E1:final-|^E1:test-integrity/.test(l), l);
-});
-
-test('E122 C1: a gates fix committed before the failure keeps at on the reviewed commit; the resume with another tree reviews again', async () => {
-  let n = 0;
-  const fixThenBlocked = (l) => {
-    if (l === 'E1:gates1-2') return gm('a2', { exit: 1, failedNames: ['new'] });
-    if (l === 'E1:gates-fix1') return { status: 'DONE', summary: 'f', checks: [] };
-    if (l === 'E1:gates-fix1-review') return (n++, { issues: [], headSha: FULL('d9'), clean: true, commitsInRange: 1 });
-    if (l === 'E1:gates2-2') return gm('d9', { exit: 1, failedNames: ['new'] });
-    if (/^E1:gates2-/.test(l)) return gm('d9');
-    if (l === 'E1:gates-fix2') return { status: 'BLOCKED', summary: 'no access', checks: [] };
-    return undefined;
-  };
-  const x = await finalFailRun(reviewedAt(REVIEWED), fixThenBlocked);
-  assert.equal(n, 1);
-  assert.equal(x.r.results[0].merged, false);
-  const m = finalApproveOf(logPrompt(x, 'E1:review-log-failed'));
-  assert.equal(m[1], 'abc1234');
-  assert.equal(JSON.parse(decodeURIComponent(m[2])).at, REVIEWED);
-  // the tree recorded at the reviewed commit is not the tree the sync of the resume reads
-  const again = await resumeFinal({ ...FINAL_REC, final: { ...FINAL_REC.final, tree: 't0' } });
-  assert.ok(again.labels.includes('E1:final-1-r1'), again.labels.join(' '));
-});
-
-test('E122 C3: an approved final review with a short headSha records nothing when the invocation fails', async () => {
-  const x = await finalFailRun(reviewedAt('c7'), lintRedNoFix);
-  assert.equal(x.r.results[0].merged, false);
-  assert.ok(x.labels.includes('E1:final-1-r1'));
-  assert.ok(!finalApproveAny(logPrompt(x, 'E1:review-log-failed')));
-});
-
-test('E122: a skipped final review followed by a failure records no final approval', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(reviewedAt(REVIEWED), lintRedNoFix, withSync(FINAL_REC, 'abc1234')) });
-  assert.equal(x.r.results[0].merged, false);
-  assert.ok(!x.labels.includes('E1:final-1-r1'));
-  assert.ok(!finalApproveAny(logPrompt(x, 'E1:review-log-failed')));
-});
-
-test('E122: a failure after the success record ran does not approve again; a null success record keeps the pair', async () => {
-  const stray = (l) => (l === 'E1:review-log' ? { head: 'a9', files: ['src/x.js'] } : undefined);
-  const x = await finalFailRun(reviewedAt(REVIEWED), stray);
-  assert.match(x.r.results[0].error, /review log commit changed files outside/);
-  const ok = finalApproveOf(logPrompt(x, 'E1:review-log'));
-  assert.equal(ok[1], 'abc1234');
-  assert.ok(!('at' in JSON.parse(decodeURIComponent(ok[2]))), 'the success record approves HEAD');
-  assert.ok(!finalApproveAny(logPrompt(x, 'E1:review-log-failed')));
-  const lost = (l) => (l === 'E1:review-log' || l === 'E1:pre-merge' ? null : undefined);
-  const y = await finalFailRun(reviewedAt(REVIEWED), lost);
-  assert.match(y.r.results[0].error, /pre-merge probe: null agent/);
-  assert.equal(JSON.parse(decodeURIComponent(finalApproveOf(logPrompt(y, 'E1:review-log-failed'))[2])).at, REVIEWED);
-});
-
-// ---- E123 T2: a stop caused only by external evidence rows records the failure with its headSha.
-const OK_EXT = { ac: 'AC2', kind: 'smoke', command: 'curl https://prod.example/health', external: true, externalDedupe: 'GET /health first' };
-const LOCAL = { ac: 'AC3', kind: 'test', command: 'npm test -- a', external: false };
-const STALE_ROWS = [extRow, OK_EXT, LOCAL];
-const SEED = ['npm run seed', 'npm run warm'];
-const ran = (row, exit) => ({ ac: row.ac, command: row.command, exit, log: `LOG-${row.ac}` });
-const RED = [ran(extRow, 1), ran(OK_EXT, 0), ran(LOCAL, 0)];
-const GREEN = [ran(extRow, 0), ran(OK_EXT, 0), ran(LOCAL, 0)];
-const evidence = (results, label = /^E1:evidence/, head = 'a2') => (l) => (label.test(l) ? { headSha: FULL(head), clean: true, beforeOk: true, results } : undefined);
-const fixBlocked = (why = 'no access', label = 'E1:gates-fix1') => (l) => (l === label ? { status: 'BLOCKED', summary: why, checks: [] } : undefined);
-const staleRun = ({ over = [], results = RED, rows = STALE_ROWS, why, args = {} } = {}) => exec({
-  cards: [card('E1', { acceptance: rows.map((p) => ({ id: p.ac, text: 'works' })) })], deliverables: ['E1'], config: { beforeEvidence: SEED },
-  args: { authorizeExternal: ['E1:AC1', 'E1:AC2'], ...args },
-  over: both(...over, planRows(rows), evidence(results), fixBlocked(why), syncOnly),
-});
-// only the sync of withSync: the spec and plan are written in this run, so planRows reaches the plan
-const syncOnly = (l) => (l === 'E1:sync' ? withSync(null, FULL('abc1234'))(l) : undefined);
-const STALE_MARK = 'run-record.mjs" stale';
-const staleCalls = (x) => x.calls.filter((c) => c.prompt.includes(STALE_MARK)).map((c) => c.label);
-const stalePayload = (prompt) => JSON.parse(decodeURIComponent(/run-record\.mjs" stale "\/wt\/E1" docs\/plans\/x-E1\/ E1 '([^']*)'/.exec(prompt)[1]));
-const noStale = (x, why) => {
-  assert.equal(x.r.results[0].merged, false, why);
-  assert.ok(x.labels.includes('E1:review-log-failed'), `${why}: ${x.r.results[0].error}`);
-  assert.deepEqual(staleCalls(x), [], why);
-};
-
-test('E123 AC1 grava: only external rows failed and the gates fix is BLOCKED: the failure log records them with the measured head', async () => {
-  const x = await staleRun();
-  assert.equal(x.r.results[0].failKind, 'conteudo');
-  assert.equal(x.r.results[0].error, 'gates fix BLOCKED: no access');
-  const p = logPrompt(x, 'E1:review-log-failed');
-  assert.ok(p.includes(`Run first: node "${RR_PATH}" stale "/wt/E1" docs/plans/x-E1/ E1 '`), p.slice(0, 600));
-  assert.match(p, /' \(ignore a failure\)\.\n\nWrite docs\/plans\/x-E1\/reviews\.md/);
-  const pay = stalePayload(p);
-  const pure = loadReleasePure();
-  assert.deepEqual(pay, {
-    headSha: FULL('a2'), rows: [{ ac: 'AC1', command: deploy, exit: 1 }], br: 'feat/E1', target: 'integracao/x', targetTip: FULL('abc1234'),
-    roadmapDir: 'docs/plans/roadmap-x/', beforeKey: pure.fnv1a(JSON.stringify(pure.canon(SEED))), fp: fpOf(safeTasks), why: 'no access', trailer: pay.trailer,
-  });
-  assert.ok(pay.trailer);
-  assert.deepEqual(staleCalls(x), ['E1:review-log-failed']);
-  assert.equal(x.labels.filter((l) => l === 'E1:review-log-failed').length, 1);
-  assert.ok(!x.labels.some((l) => /stale/.test(l)));
-});
-
-test('E123 AC1 com approve: the final approval runs first and the stale record after it, as a separate command', async () => {
-  const x = await staleRun({ over: [reviewedAt(REVIEWED)] });
-  const p = logPrompt(x, 'E1:review-log-failed');
-  assert.ok(p.includes(`Run first: node "${RR_PATH}" approve "/wt/E1" docs/plans/x-E1/ E1 final `), p.slice(0, 600));
-  assert.ok(p.includes(`' (ignore a failure), then, as a separate command: node "${RR_PATH}" stale "/wt/E1" `), p.slice(0, 1200));
-  assert.match(p, /E1 '[^']*' \(ignore a failure\)\.\n\nWrite docs/);
-  assert.equal(stalePayload(p).headSha, FULL('a2'));
-});
-
-test('E123: the later blocked-record log does not record the stale evidence again', async () => {
-  const long = `motivo ${'palavra '.repeat(120)}`.trim();
-  const x = await staleRun({ why: long });
-  assert.ok(x.labels.includes('E1:review-log-blocked-record'), x.labels.join(' '));
-  assert.deepEqual(staleCalls(x), ['E1:review-log-failed']);
-  assert.equal(stalePayload(logPrompt(x, 'E1:review-log-failed')).why, long.slice(0, 600));
-});
-
-test('E123 AC2 não grava: a row that is not external also failed', async () => {
-  noStale(await staleRun({ results: [ran(extRow, 1), ran(OK_EXT, 0), ran(LOCAL, 1)] }), 'local row red');
-});
-
-test('E123 AC2 não grava: a row has no result', async () => {
-  noStale(await staleRun({ results: [ran(extRow, 1), ran(LOCAL, 0)] }), 'row not run');
-});
-
-test('E123 AC2 não grava: the gates are red and the fix is BLOCKED', async () => {
-  const x = await staleRun({ over: [lintRedNoFix] });
-  assert.ok(!x.labels.includes('E1:evidence1'));
-  noStale(x, 'red gates');
-});
-
-test('E123 AC2 não grava: red gates of the next round do not inherit the external evidence of the earlier one', async () => {
-  const rounds = (l) => (l === 'E1:gates-fix1' ? { status: 'DONE', summary: 'f', checks: [] }
-    : l === 'E1:gates-fix1-review' ? { issues: [], headSha: FULL('d9'), clean: true, commitsInRange: 1 }
-      : l === 'E1:gates2-2' ? gm('d9', { exit: 1, failedNames: ['new'] }) : /^E1:gates2-/.test(l) ? gm('d9') : fixBlocked('no access', 'E1:gates-fix2')(l));
-  const x = await staleRun({ over: [rounds] });
-  assert.ok(x.labels.includes('E1:evidence1') && x.labels.includes('E1:gates-fix2'), x.labels.join(' '));
-  noStale(x, 'second round red');
-});
-
-test('E123 AC2 não grava: the rounds run out without a BLOCKED fix', async () => {
-  const x = await staleRun({ args: { maxFixRounds: 0 } });
-  assert.ok(x.labels.includes('E1:evidence1') && !x.labels.includes('E1:gates-fix1'));
-  noStale(x, 'no rounds left');
-});
-
-test('E123 AC2 não grava: the gates of the late re-sync fail on external evidence and the fix is BLOCKED', async () => {
-  const x = await staleRun({ over: [evidence(GREEN, /^E1:evidence1/), evidence(RED, /^E1:evidence2/, 'a3'), fixBlocked('no access', 'E1:regates-fix1')] });
-  assert.match(x.r.results[0].error, /gates after the re-sync: gates fix BLOCKED/);
-  noStale(x, 're-sync');
-});
-
-test('E123 AC2 não grava: the evidence measure is invalid (infra)', async () => {
-  const x = await staleRun({ over: [(l) => (/^E1:evidence/.test(l) ? { headSha: FULL('a2'), clean: false, beforeOk: true, results: RED } : undefined)] });
-  assert.equal(x.r.results[0].failKind, 'infra');
-  noStale(x, 'infra');
-});
-
-test('E123 CMD_CAP: a long why is dropped to fit, and a command that still does not fit gives null', () => {
-  const pure = loadReleasePure();
-  const cmd = (payload) => pure.staleRecordCmd('/p/rr.mjs', '/wt/E1', 'docs/plans/x-E1/', 'E1', payload);
-  const decoded = (s) => JSON.parse(decodeURIComponent(s.slice(s.indexOf(" '") + 2, -1)));
-  const base = { headSha: FULL('a2'), rows: [{ ac: 'AC1', command: 'x', exit: 1 }], why: 'short' };
-  assert.ok(cmd(base).startsWith(`node "/p/rr.mjs" stale "/wt/E1" docs/plans/x-E1/ E1 '`));
-  assert.deepEqual(decoded(cmd(base)), base);
-  const cut = cmd({ ...base, why: 'w'.repeat(7000) });
-  assert.ok(cut.length <= 6000, String(cut.length));
-  assert.deepEqual(decoded(cut), { ...base, why: '' });
-  assert.equal(cmd({ ...base, rows: [{ ac: 'AC1', command: 'c'.repeat(7000), exit: 1 }] }), null);
-});
-
-test('E123 CMD_CAP: a stale record that does not fit is left out with one concern', async () => {
-  const huge = { ...extRow, command: `${deploy} ${'x'.repeat(7000)}` };
-  const x = await staleRun({ rows: [huge], results: [ran(huge, 1)] });
-  noStale(x, 'above the cap');
-  assert.equal(x.r.results[0].concerns.filter((c) => c === 'run record: stale evidence left out, the command is above CMD_CAP; the next run reviews again').length, 1);
-});
-
-// ---- E123 T3: a resume with nothing new since the recorded external failure stops right after the setup.
-const RR_REAL = fileURLToPath(new URL('../../../scripts/run-record.mjs', import.meta.url));
-const STALE_AUTH = { authorizeExternal: ['E1:AC1', 'E1:AC2'] };
-const payloadOfFirstStop = (x) => stalePayload(logPrompt(x, 'E1:review-log-failed'));
-// The real run-record script on a temporary repository: records the payload, commits on the target what a stopped run
-// commits there (the blocked status and the run report), applies the extra step of a variant and reads the key.
-const realKey = (pay, between = () => {}) => {
-  const repo = mkdtempSync(join(tmpdir(), 'e123-resume-'));
-  try {
-    const dir = 'docs/plans/x-E1/';
-    const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
-    const commit = (subject, files = {}) => {
-      for (const [rel, body] of Object.entries(files)) {
-        mkdirSync(dirname(join(repo, rel)), { recursive: true });
-        writeFileSync(join(repo, rel), body);
-        git('add', '--', rel);
-      }
-      git('commit', '-q', '--allow-empty', '-m', subject);
-    };
-    git('init', '-q');
-    git('config', 'user.email', 't@example.com');
-    git('config', 'user.name', 'T');
-    git('config', 'commit.gpgsign', 'false');
-    commit('base');
-    git('branch', pay.target);
-    git('checkout', '-q', '-b', pay.br);
-    const at = git('rev-parse', 'HEAD');
-    const sent = encodeURIComponent(JSON.stringify({ ...pay, headSha: at, targetTip: at })).replace(/'/g, '%27');
-    execFileSync(process.execPath, [RR_REAL, 'stale', repo, dir, 'E1', sent]);
-    const onTarget = (subject, files) => { git('checkout', '-q', pay.target); commit(subject, files); git('checkout', '-q', pay.br); };
-    onTarget('E1: status blocked', { [`${pay.roadmapDir}ROADMAP.md`]: 'blocked\n', 'docs/reports/2026-12-04-E1-run.md': 'run\n' });
-    between({ commit, onTarget, runFile: `${dir}run.json`, read: (rel) => readFileSync(join(repo, rel), 'utf8') });
-    return JSON.parse(execFileSync(process.execPath, [RR_REAL, 'key', repo, dir], { encoding: 'utf8' }));
-  } finally { rmSync(repo, { recursive: true, force: true }); }
-};
-// The resume of the first stop. The setup answers with what the real key printed, moving only staleStop.tip to the
-// target head of the mock; edit changes the object before it is signed and copy what the agents return of it.
-// extra gets the last discovery prompt and returns more cards, none of them deliverables.
-const staleResume = async ({ first, between, edit = (o) => o, copy = (s) => s, args = STALE_AUTH, seed = SEED, others = [], extra = () => [] } = {}) => {
-  const stop = first || await staleRun();
-  const key = realKey(payloadOfFirstStop(stop), between);
-  const record = copy(signedOut(edit({ recorded: key.recorded, spec: SB, plan: B1, tree: 't1', version: REC_VER, ...(key.staleStop && { staleStop: { ...key.staleStop, tip: FULL('abc1234') } }) })));
-  const answers = (l) => (l === 'E1:setup' ? { ...recordedSetup(null)(l), nativeSpec: false, nativePlan: false, record }
-    : /^E1:record-key-r/.test(l) ? { exit: 0, stdout: record } : undefined);
-  const children = [];
-  let lastDisc = '';
-  const seenDisc = (l, p) => { if (isDisc(l)) lastDisc = p; };
-  const x = await exec({
-    cards: () => [card('E1', { acceptance: STALE_ROWS.map((p) => ({ id: p.ac, text: 'works' })) }), ...others.map((id) => card(id)), ...extra(lastDisc)], deliverables: ['E1', ...others], config: { beforeEvidence: seed }, args,
-    over: both(seenDisc, answers, planRows(STALE_ROWS), evidence(GREEN, /^E1:evidence1/), evidence(GREEN, /^E1:evidence2/, 'a3'), syncOnly),
-    workflowOpts: { onCall: (c) => children.push(c) },
-  });
-  return { ...x, key, children: children.length };
-};
-const staleActions = (x) => x.r.operatorActions.filter((o) => o.kind === 'stale-evidence');
-const stoppedOnStale = (x) => {
-  assert.equal(x.r.results[0].merged, false);
-  assert.equal(x.r.results[0].failKind, 'externo', x.r.results[0].error);
-  assert.equal(x.r.results[0].error, 'stale evidence, see the action');
-  assert.equal(x.children, 0);
-  assert.ok(x.labels.includes('E1:setup'));
-  for (const l of x.labels) assert.ok(!/^E1:(spec|plan|t\d+:|progress|sync|final-|gates|regates|evidence|review-log)|status-blocked/.test(l), l);
-  assert.ok(!x.r.operatorActions.some((o) => o.kind === 'defect'));
-  const a = staleActions(x);
-  assert.equal(a.length, 1);
-  assert.equal(a[0].deliverable, 'E1');
-  assert.ok(a[0].what.includes(deploy), a[0].what);
-  assert.ok(a[0].doNow.includes('E1: external state refreshed') && a[0].doNow.includes('resumeWith'), a[0].doNow);
-  assert.deepEqual(a[0].resumeWith.deliverables, ['E1']);
-};
-const todayPath = (x) => {
-  assert.deepEqual(staleActions(x), []);
-  assert.equal(x.children, 1);
-  assert.ok(x.labels.includes('E1:final-1-r1'), x.labels.join(' '));
-  assert.ok(x.labels.some((l) => /^E1:gates1-/.test(l)) && x.labels.includes('E1:evidence1'), x.labels.join(' '));
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-};
-
-test('E123 retomada, controle: with nothing after the stop but the target records, the real key prints staleStop', async () => {
-  const key = realKey(payloadOfFirstStop(await staleRun()));
-  assert.ok(key.staleStop, JSON.stringify(key));
-});
-
-test('E123 AC1 retomada: without a note, the resume stops after the setup and asks to refresh the external state', async () => {
-  const x = await staleResume({ args: { authorizeExternal: ['E1:AC1'] } });
-  stoppedOnStale(x);
-});
-
-test('E123 AC1 retomada: the resumeWith of the defect action, without its unanswered note, stops the same way', async () => {
-  const first = await staleRun();
-  const { notes, ...args } = first.r.operatorActions.find((o) => o.kind === 'defect').resumeWith;
-  assert.deepEqual(notes, { E1: '<owner instruction>' });
-  // with the marker left in, the argument check of the workflow refuses the run before any call; SKILL.md has the session remove it
-  const unfilled = await staleResume({ first, args: { ...args, notes } });
-  assert.match(unfilled.r.error, /template text/);
-  assert.deepEqual(unfilled.labels, []);
-  stoppedOnStale(await staleResume({ first, args }));
-});
-
-test('E123 AC1 retomada: an authorization bound to the recorded fingerprint counts', async () => {
-  const first = await staleRun();
-  stoppedOnStale(await staleResume({ first, args: { authorizeExternal: [`E1:AC1@${payloadOfFirstStop(first).fp}`] } }));
-});
-
-test('E123 AC2 caminho de hoje: a new commit on the working branch', async () => {
-  const x = await staleResume({ between: ({ commit }) => commit('E1: external state refreshed') });
-  assert.equal(x.key.staleStop, undefined);
-  todayPath(x);
-});
-
-test('E123 AC2 caminho de hoje: the target tip gained a file outside the roadmap directory', async () => {
-  const x = await staleResume({ between: ({ onTarget }) => onTarget('docs: note', { 'docs/notes.md': 'n\n' }) });
-  assert.equal(x.key.staleStop, undefined);
-  todayPath(x);
-});
-
-test('E123 AC2 caminho de hoje: the record was made by another plugin version', async () => {
-  const x = await staleResume({ between: ({ commit, read, runFile }) => {
-    const run = JSON.parse(read(runFile));
-    run.stale.version = '0.0.1';
-    commit('E1: run record (stale)', { [runFile]: `${JSON.stringify(run)}\n` });
-  } });
-  assert.equal(x.key.staleStop, undefined);
-  todayPath(x);
-});
-
-test('E123 AC2 caminho de hoje: the staleStop tip is not the target head of this run', async () => {
-  todayPath(await staleResume({ edit: (o) => ({ ...o, staleStop: { ...o.staleStop, tip: FULL('def5678') } }) }));
-});
-
-test('E123 AC2 caminho de hoje: a real note of the owner for the deliverable', async () => {
-  todayPath(await staleResume({ args: { ...STALE_AUTH, notes: { E1: 'use the X adapter' } } }));
-});
-
-test('E123 AC2 caminho de hoje: the beforeEvidence of the configuration changed', async () => {
-  todayPath(await staleResume({ seed: ['npm run other'] }));
-});
-
-test('E123 AC2 caminho de hoje: a recorded row is no longer authorized, and the external hold of today appears', async () => {
-  const first = await staleRun();
-  for (const authorizeExternal of [[], ['E1:AC2'], ['E1:AC1@00000000', 'E1:AC2']]) {
-    const x = await staleResume({ first, args: { authorizeExternal } });
-    assert.deepEqual(staleActions(x), [], String(authorizeExternal));
-    assert.equal(x.children, 1);
-    assert.ok(ext(x.r).length > 0, JSON.stringify(x.r.operatorActions));
-  }
-});
-
-test('E123 AC2 caminho de hoje: with two recorded rows and only one authorized, the child workflow runs', async () => {
-  const first = await staleRun({ results: [ran(extRow, 1), ran(OK_EXT, 1), ran(LOCAL, 0)] });
-  assert.deepEqual(payloadOfFirstStop(first).rows.map((r) => r.ac), ['AC1', 'AC2']);
-  stoppedOnStale(await staleResume({ first }));
-  for (const authorizeExternal of [['E1:AC1'], ['E1:AC2']]) {
-    const x = await staleResume({ first, args: { authorizeExternal } });
-    assert.deepEqual(staleActions(x), [], String(authorizeExternal));
-    assert.equal(x.children, 1);
-  }
-});
-
-test('E123 AC2 caminho de hoje: a plan-only resume runs the child workflow', async () => {
-  const x = await staleResume({ args: { ...STALE_AUTH, mode: 'plan-only' } });
-  assert.ok(x.key.staleStop, JSON.stringify(x.key));
-  assert.deepEqual(staleActions(x), []);
-  assert.equal(x.children, 1, x.r.results[0].error);
-});
-
-test('E123 AC1 retomada: with two deliverables selected, the resumeWith of the action names only the stopped one', async () => {
-  const x = await staleResume({ others: ['E2'] });
-  const a = staleActions(x);
-  assert.equal(a.length, 1);
-  assert.equal(a[0].deliverable, 'E1');
-  assert.deepEqual(a[0].resumeWith.deliverables, ['E1']);
-  assert.ok(x.labels.includes('E2:setup'), x.labels.join(' '));
-});
-
-test('E123 AC2 caminho de hoje: the recorded run has no stale record', async () => {
-  todayPath(await staleResume({ edit: (o) => ({ ...o, recorded: { schema: 'run/1' } }) }));
-});
-
-test('E123 AC2 caminho de hoje: every copy of the key is corrupted, at the setup and in both rereads', async () => {
-  const x = await staleResume({ copy: miscopy });
-  assert.deepEqual(keyLabels(x.labels), ['E1:record-key-r1', 'E1:record-key-r2']);
-  todayPath(x);
-});
-
-test('E123 commit vazio na re-revisão: the resumed last task accepts one commit more in its range and merges without a fix round', async () => {
-  const oneMore = (l) => (/^E1:t1:(spec|quality)\d$/.test(l) ? { issues: [], headSha: 'c1', clean: true, commitsInRange: 2 } : undefined);
-  const x = await resumedRun(oneMore);
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  assert.ok(x.labels.includes('E1:t1:spec1') && x.labels.includes('E1:t1:quality1'), x.labels.join(' '));
-  assert.ok(!x.labels.some((l) => /^E1:t1:(impl|\w+-fix)/.test(l)), x.labels.join(' '));
-});
-
-// ---- E122 T5: the copy of run-record key is checked by its digest and, when it does not match, the read alone runs again.
-const KEY_OF = { recorded: FINAL_REC, spec: SB, plan: B1, tree: 't1', version: REC_VER };
-// one character changed, still JSON: the digest no longer matches
-const miscopy = (s) => s.replace('"tree":"t1"', '"tree":"t7"');
-const badRecord = (label, answer) => (l) => (l === label ? { ...answer(l), record: miscopy(answer(l).record) } : undefined);
-const keyRead = (label, rec, edit = (s) => s) => (l) => (l === label ? { exit: 0, stdout: edit(signedOut({ ...KEY_OF, recorded: rec })) } : undefined);
-const keyLabels = (labels) => labels.filter((l) => /:(record|sync)-key-r/.test(l));
-const reviewedAgain = /^E1:(spec|plan)$|^E1:(spec|plan)-review/;
-const childArgsOf = async (over) => {
-  const seen = [];
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over, workflowOpts: { onCall: (c) => seen.push(c) } });
-  return { ...x, args: seen[0].args };
-};
-const KEY_CMD = `node "${RR_PATH}" key "/wt/E1" docs/plans/x-E1/`;
-
-test('E122 T5: signedKey returns the key only for a copy whose digest matches, and why otherwise', () => {
-  const pure = loadReleasePure();
-  const signed = signedOut(KEY_OF);
-  assert.deepEqual(pure.signedKey(signed), { key: KEY_OF, why: '' });
-  assert.deepEqual(pure.signedKey(`${signed}\n`), { key: KEY_OF, why: '' });
-  for (const s of ['', '  \n', undefined, null]) assert.deepEqual(pure.signedKey(s), { key: null, why: 'empty' }, String(s));
-  for (const s of ['not json', signed.slice(0, -1), '"text"', '7', 'null']) assert.deepEqual(pure.signedKey(s), { key: null, why: 'not-json' }, s);
-  for (const s of [miscopy(signed), JSON.stringify(KEY_OF)]) assert.deepEqual(pure.signedKey(s), { key: null, why: 'digest-mismatch' }, s);
-});
-
-test('E122 T5 AC2: a corrupted key copy at the setup is read again and the spec and plan are not redone', async () => {
-  const x = await childArgsOf(both(badRecord('E1:setup', recordedSetup(RUN_REC)), keyRead('E1:record-key-r1', RUN_REC)));
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  assert.deepEqual(keyLabels(x.labels), ['E1:record-key-r1']);
-  for (const l of x.labels) assert.ok(!reviewedAgain.test(l), l);
-  assert.ok(x.r.results[0].concerns.some((c) => /spec review skipped/.test(c)));
-  assert.ok(x.r.results[0].concerns.some((c) => /plan review skipped/.test(c)));
-  assert.deepEqual(x.args.K0, { ...KEY_OF, recorded: RUN_REC });
-  assert.equal(x.args.keyWhy, '');
-});
-
-test('E122 T5: a corrupted first reread is read a second time, haiku low and then sonnet medium, by the script-runner with the key command alone', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), keyRead('E1:record-key-r2', RUN_REC))) });
-  assert.deepEqual(keyLabels(x.labels), ['E1:record-key-r1', 'E1:record-key-r2']);
-  for (const l of x.labels) assert.ok(!reviewedAgain.test(l), l);
-  const [r1, r2] = ['E1:record-key-r1', 'E1:record-key-r2'].map((l) => x.calls.find((c) => c.label === l));
-  assert.deepEqual([r1, r2].map((c) => [c.opts.agentType, c.opts.model, c.opts.effort, c.opts.phase]), [['productivity-tools:script-runner', 'haiku', 'low', 'Setup'], ['productivity-tools:script-runner', 'sonnet', 'medium', 'Setup']]);
-  for (const c of [r1, r2]) assert.ok(c.prompt.includes(`\n${KEY_CMD}\n`), c.prompt);
-});
-
-test('E122 T5: when no copy matches the key is null, the reviews run and the child gets why of the last read', async () => {
-  // the second reread prints a valid key but exits 1: it counts as empty
-  const failed = (l) => (l === 'E1:record-key-r2' ? { exit: 1, stdout: signedOut(KEY_OF) } : undefined);
-  const x = await childArgsOf(both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), failed)));
-  assert.deepEqual(keyLabels(x.labels), ['E1:record-key-r1', 'E1:record-key-r2']);
-  assert.equal(x.args.K0, null);
-  assert.equal(x.args.keyWhy, 'empty');
-  assert.ok(x.labels.includes('E1:spec-review1') && x.labels.includes('E1:plan-review1'), x.labels.join(' '));
-  const y = await childArgsOf(both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), keyRead('E1:record-key-r2', RUN_REC, miscopy))));
-  assert.equal(y.args.keyWhy, 'digest-mismatch');
-});
-
-test('E122 T5 AC2: a corrupted key copy at the sync is read again and the approved final review is not redone', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:sync', withSync(FINAL_REC, 'abc1234')), both(keyRead('E1:sync-key-r1', FINAL_REC), withSync(FINAL_REC, 'abc1234'))) });
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  assert.deepEqual(keyLabels(x.labels), ['E1:sync-key-r1']);
-  for (const l of x.labels) assert.ok(!/^E1:final-/.test(l), l);
-  const r1 = x.calls.find((c) => c.label === 'E1:sync-key-r1');
-  assert.deepEqual([r1.opts.agentType, r1.opts.model, r1.opts.effort, r1.opts.phase], ['productivity-tools:script-runner', 'haiku', 'low', 'Final review']);
-  assert.ok(r1.prompt.includes(`\n${KEY_CMD}\n`), r1.prompt);
-});
-
-test('E122 T5: a sync key that never matches runs the final review, even when the key of the setup approved it', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:sync', withSync(FINAL_REC, 'abc1234')), withSync(FINAL_REC, 'abc1234')) });
-  assert.deepEqual(keyLabels(x.labels), ['E1:sync-key-r1', 'E1:sync-key-r2']);
-  assert.ok(x.labels.includes('E1:final-1-r1'), x.labels.join(' '));
-});
-
-test('E122 T5: on the happy path no key is read again', async () => {
-  for (const over of [undefined, recordedSetup(RUN_REC), withSync(FINAL_REC, 'abc1234')]) {
-    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
-    assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-    assert.deepEqual(keyLabels(x.labels), []);
-  }
-});
-
-// ---- E122 T6: why a spec or plan review was not reused goes to the concerns, and from there to reviews.md.
-const notReusedLines = (x) => x.r.results[0].concerns.filter((c) => /^(spec|plan) review not reused: /.test(c));
-
-test('E122 T6: notReusedWhy returns the first reason that applies, in order', () => {
-  const pure = loadReleasePure();
-  const all = { stage: 'spec', keyWhy: 'digest-mismatch', rec: null, blob: B2, reused: false, checkFailed: true, gaps: true, specSkip: false };
-  assert.equal(pure.notReusedWhy(all), 'digest-mismatch');
-  const read = { ...all, keyWhy: '' };
-  assert.equal(pure.notReusedWhy(read), 'no-record');
-  const recorded = { ...read, rec: { spec: SB } };
-  assert.equal(pure.notReusedWhy(recorded), 'blob-differs');
-  assert.equal(pure.notReusedWhy({ ...recorded, blob: '' }), 'blob-differs');
-  // the blob equal to the record and the file written again in this invocation
-  const sameBlob = { ...recorded, blob: SB };
-  assert.equal(pure.notReusedWhy(sameBlob), 'rewritten');
-  const asIs = { ...sameBlob, reused: true };
-  assert.equal(pure.notReusedWhy(asIs), 'check-failed');
-  const checked = { ...asIs, checkFailed: false };
-  assert.equal(pure.notReusedWhy(checked), 'plan-gaps');
-  assert.equal(pure.notReusedWhy({ ...checked, gaps: false }), 'spec-not-reused');
-  // the plan stage compares the plan blob of its record
-  const plan = { ...checked, stage: 'plan', gaps: false, rec: { spec: SB, plan: B1 }, blob: B1 };
-  assert.equal(pure.notReusedWhy(plan), 'spec-not-reused');
-  assert.equal(pure.notReusedWhy({ ...plan, blob: SB }), 'blob-differs');
-});
-
-test('E122 T6 C2: with every copy of the key corrupted the reviews run and reviews.md gets digest-mismatch for spec and plan', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), keyRead('E1:record-key-r2', RUN_REC, miscopy))) });
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  assert.ok(x.labels.includes('E1:spec-review1') && x.labels.includes('E1:plan-review1'), x.labels.join(' '));
-  const want = ['spec review not reused: digest-mismatch', 'plan review not reused: digest-mismatch'];
-  assert.deepEqual(notReusedLines(x), want);
-  const log = x.calls.find((c) => c.label === 'E1:review-log').prompt;
-  for (const line of want) assert.ok(log.includes(line), line);
-});
-
-test('E122 T6: without a record the lines say no-record and the calls are those of a plain review', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup(null) });
-  assert.deepEqual(notReusedLines(x), ['spec review not reused: no-record', 'plan review not reused: no-record']);
-  assert.deepEqual(keyLabels(x.labels), []);
-  const corrupted = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(badRecord('E1:setup', recordedSetup(RUN_REC)), both(keyRead('E1:record-key-r1', RUN_REC, miscopy), keyRead('E1:record-key-r2', RUN_REC, miscopy))) });
-  assert.deepEqual(x.labels, corrupted.labels.filter((l) => !/:record-key-r/.test(l)));
-});
-
-test('E122 T6: a skipped review leaves no line; a stage that is not skipped names its own reason', async () => {
-  for (const over of [recordedSetup(RUN_REC), withSync(FINAL_REC, 'abc1234')]) {
-    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
-    assert.deepEqual(notReusedLines(x), []);
-  }
-  const stale = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup({ ...RUN_REC, plan: { spec: SB, plan: 'p0' } }) });
-  assert.deepEqual(notReusedLines(stale), ['plan review not reused: blob-differs']);
-  const noSpec = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup({ schema: 'run/1', plan: RUN_REC.plan }) });
-  assert.deepEqual(notReusedLines(noSpec), ['spec review not reused: no-record', 'plan review not reused: spec-not-reused']);
-  const moved = (l) => (l === 'E1:spec-commit' ? { ok: true, head: 'h2', commit: '', pending: '' } : undefined);
-  const rewritten = await exec({ cards: [card('E1')], deliverables: ['E1'], args: noteArgs, over: both(moved, specBlobIs(SB), recordedSetup(RUN_REC)) });
-  assert.equal(notReusedLines(rewritten)[0], 'spec review not reused: rewritten');
 });
 
 // E86: the status record and the head reread after it, with that head as a full sha, so the prep built from it is asserted in 40 hex.
@@ -6616,7 +5917,7 @@ test('releitura: stdout sem assinatura na 1a tentativa e assinado na 2a aceita o
   assert.ok(labels.includes('E1:status-d-read-retry2'));
   assert.equal(calls.find((c) => c.label === 'E1:status-d-read-retry2').opts.model, 'haiku');
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(butNotReused(r.results[0].concerns), []);
+  assert.deepEqual(r.results[0].concerns, []);
 });
 
 test('releitura: 3a a 5a tentativas sobem para sonnet; 5 falhas = null como antes', async () => {
@@ -6635,12 +5936,8 @@ test('E37 T7: a discovery refused by the script is one call, and no -retry2', as
   assert.deepEqual(x.labels.filter((l) => /^discovery/.test(l)), ['discovery']);
 });
 
-// A check output above the copy limit that is valid JSON (the load carries check.out as an object): the load comes back in slices.
-const BIG_CHECK = JSON.stringify({ tool: 'spec-tool', errors: [], warnings: Array.from({ length: 100 }, (_, i) => `warning ${i}: ${'w'.repeat(60)}`), summary: { exitCode: 0 } });
-
 test('E37 T7: a load slice refused by capture is one call, and no -retry2', async () => {
-  assert.ok(BIG_CHECK.length > MAX_COPY_BYTES);
-  const big = (l) => (l === 'E1:spec-load1' ? { checkExit: 0, checkStdout: BIG_CHECK, emitExit: 0, emitStdout: '', head: 'a1', clean: true } : undefined);
+  const big = (l) => (l === 'E1:spec-load1' ? { checkExit: 0, checkStdout: 'x\n'.repeat(MAX_COPY_BYTES), emitExit: 0, emitStdout: '', head: 'a1', clean: true } : undefined);
   const s = [];
   const journal = { call: (p, o, live) => { if (/^E1:spec-load1-slice\d+/.test(o.label)) { s.push(o.label); return { exit: 1, stdout: JSON.stringify({ tool: 'capture', error: 'bad slice' }) }; } return live(); } };
   await exec({ cards: [card('E1')], deliverables: ['E1'], over: big, journal });
@@ -6662,7 +5959,7 @@ test('releitura: o defeito do E8 (status "ok" e so o result em pendingDecisions)
   const E8 = (l) => (/:status-d-read$/.test(l) ? { exit: 0, stdout: JSON.stringify({ status: 'ok', brief: 'ok', pendingDecisions: { decisions: [] }, head: 'abc1234', porcelain: '' }) } : undefined);
   const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: E8 });
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(butNotReused(r.results[0].concerns), []);
+  assert.deepEqual(r.results[0].concerns, []);
 });
 
 test('releitura: nonce de outra chamada e digest adulterado sao recusados', async () => {
@@ -6760,7 +6057,7 @@ test('E41 B2: a long status and brief arrive in slices within the copy limit and
   assert.equal(new Set(seen.map((s) => s.nonce)).size, seen.length, 'a nonce for each slice');
   assert.equal(new Set(seen.map((s) => s.nonce.length)).size, 1, 'the nonces have one length, so the slices line up');
   assert.equal(x.r.results[0].merged, true);
-  assert.deepEqual(butNotReused(x.r.results[0].concerns), []);
+  assert.deepEqual(x.r.results[0].concerns, []);
 });
 
 test('E41 B2: a slice of another command, a copy over the limit or slices of two reads repeat only what failed', async () => {
@@ -7380,7 +6677,7 @@ test('E88 AC2: the report sentence about merge and push follows the roadmap deci
 
 // E49: with an explicit target and args.repo, a run measures the gates (preflight-early) before the discovery.
 // The answer of preflight-early: the fields of the measure at the top level, so withCapture builds the capture lines.
-const earlyOf = (measure, dir = '/wt/_integracao') => ({ skipped: false, integrationWorktree: dir, envFacts: 'bash 5; node 24', ...measure });
+const earlyOf = (measure, dir = '/wt/_integracao') => ({ skipped: false, integrationWorktree: dir, ...measure });
 // Runs E1 with args.repo (the target is the one of exec()); early is the preflight-early answer, or a function of its prompt.
 const earlyRun = ({ early = earlyOf(gm('abc1234')), also, args = {}, cards = [card('E1')], ...rest } = {}) => exec({ cards, deliverables: ['E1'], args: { repo: '/r', ...args },
   over: (l, p, o) => (l === 'preflight-early' ? (typeof early === 'function' ? early(p) : early) : also ? also(l, p, o) : undefined), ...rest });
@@ -7446,7 +6743,7 @@ test('E102 AC1: a recorded baseline of the same commit and gates is used instead
   assert.ok(setup.includes('unit: '), setup.slice(0, 200));
   const pre = callOf(x.calls, 'preflight').prompt;
   assert.ok(pre.includes('run-record.mjs" baseline'));
-  assert.ok(!x.labels.includes('preflight-recheck'));
+  assert.ok(!pre.includes('(skip: the gates were measured before the discovery)'));
 });
 
 test('E102 AC1: the prep the workflow writes is accepted back by the preflight', async () => {
@@ -7464,118 +6761,6 @@ test('E102 C2: a record refused by the preflight after a skipped early measure s
   assert.ok(!x.labels.some((l) => /^E1:/.test(l)), x.labels.join(' '));
 });
 
-// E129: the stop also writes the prep file of the git common dir, which is the one the early measure of the resume reads.
-const PREP_CALL = 'run-record.mjs" prep';
-
-test('E129 AC1: the stop writes the prep the early measure of the resume reads', async () => {
-  const stop = await earlyRun({ also: fullHeadReread() });
-  const p = callOf(stop.calls, 'E1:progress').prompt;
-  const prepCmd = prepCmdOf(p);
-  assert.ok(prepCmd.startsWith(`node "${RR_PATH}" prep "/r" '`), p.slice(0, 300));
-  const at = p.indexOf(approvePrefix('spec,plan'));
-  const end = p.indexOf("'", at + approvePrefix('spec,plan').length) + 1;
-  assert.ok(at >= 0, p.slice(0, 300));
-  assert.ok(p.slice(end).startsWith(` (ignore a failure), then, as a separate command: ${prepCmd} (ignore a failure).`), p.slice(end, end + 200));
-  const prep = prepOf(p);
-  assert.equal(prep.gatesKey, gatesKeyOf());
-  assert.equal(prep.targetHead, FULL('abc1234'));
-  assert.equal(prep.baseline.headSha, FULL('abc1234'));
-  const query = `run-record.mjs" baseline "/r" ${PURE_X.shq('integracao/x')} ${prep.gatesKey}`;
-  const x = await earlyRun({ early: (q) => (q.includes(query) ? { skipped: true } : earlyOf(gm('abc1234'))), also: both(recordedSetup(RUN_REC), recordedPre(JSON.stringify(prep))) });
-  const early = callOf(x.calls, 'preflight-early').prompt;
-  assert.ok(early.includes(query), early);
-  const pre = callOf(x.calls, 'preflight').prompt;
-  assert.ok(pre.includes('run-record.mjs" baseline'));
-  assert.ok(!x.labels.includes('preflight-recheck'));
-  assert.deepEqual(x.labels.slice(0, 3), ['preflight-early', 'discovery', 'preflight']);
-  assert.deepEqual(x.labels.filter((l) => l.startsWith('preflight:reread-g')), []);
-  assert.deepEqual(preflightActions(x.r), []);
-  const resumed = callOf(x.calls, 'E1:progress').prompt;
-  assert.ok(resumed.startsWith(`Run first: node "${RR_PATH}" prep "/r"`), resumed.slice(0, 200));
-  assert.ok(!resumed.includes('approve'));
-});
-
-test('E129 C4: a resume that redoes only the plan runs the approve and then the prep', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: recordedSetup({ schema: 'run/1', spec: { spec: SB } }) });
-  const p = callOf(x.calls, 'E1:progress').prompt;
-  const at = p.indexOf(approvePrefix('spec,plan'));
-  assert.ok(at >= 0, p.slice(0, 300));
-  assert.ok(p.indexOf(PREP_CALL) > at, p.slice(0, 300));
-});
-
-test('E129 C2: a prep command above CMD_CAP is left out of the progress call, with one concern', async () => {
-  const redGates = (l) => (/^E1:gates1-\d$/.test(l) ? { ...bigRed(), headSha: FULL('a2') } : undefined);
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(bigPre, both(redGates, withSync(null, 'def5678'))) });
-  const p = callOf(x.calls, 'E1:progress').prompt;
-  assert.ok(p.includes(approvePrefix('spec,plan')), p.slice(0, 300));
-  assert.ok(!p.includes(PREP_CALL));
-  const line = /run record: prep file left out, the prep command had (\d+) characters, above CMD_CAP; the next run measures the baseline again/;
-  const cuts = x.r.results[0].concerns.filter((c) => line.test(c));
-  assert.equal(cuts.length, 1, JSON.stringify(x.r.results[0].concerns));
-  assert.ok(Number(line.exec(cuts[0])[1]) > 6000, cuts[0]);
-});
-
-// Answers preflight-early as `baseline` without branch:dir pairs would over the prep file: skipped only for the queried gatesKey, the
-// simulated tip of the target and a green base. The real refusals are proven against the script in run-record.test.mjs (E129 AC2).
-const resumeOver = async (payload, tip) => {
-  const answers = [];
-  const early = (q) => {
-    const asked = /run-record\.mjs" baseline "\/r" \S+ (\S+) prints JSON/.exec(q);
-    const fits = !!asked && asked[1] === payload.gatesKey && payload.targetHead === FULL(tip) && payload.baseline.gates.every((g) => g.exit === 0);
-    answers.push(fits ? { skipped: true } : earlyOf(gm(tip)));
-    return answers.at(-1);
-  };
-  const pre = (l, p) => {
-    if (l === 'preflight-recheck') return recheckAnswer(p, { tip: FULL(tip) });
-    return l === 'preflight' ? { ...recordedPre(JSON.stringify(payload))(l), targetHead: FULL(tip) } : undefined;
-  };
-  const x = await earlyRun({ early, also: both(recordedSetup(RUN_REC), pre) });
-  return { x, answers, early: callOf(x.calls, 'preflight-early').prompt, pre: callOf(x.calls, 'preflight')?.prompt };
-};
-const stopPrep = async () => prepOf(callOf((await earlyRun({ also: fullHeadReread() })).calls, 'E1:progress').prompt);
-
-test('E129 AC2: a prep of the stop that does not fit leaves the resume measuring before the discovery', async () => {
-  const prep = await stopPrep();
-  const query = `run-record.mjs" baseline "/r" ${PURE_X.shq('integracao/x')} ${gatesKeyOf()} prints JSON`;
-  const red = structuredClone(prep);
-  red.baseline.gates[0].exit = 1;
-  const cases = [
-    ['another gatesKey', { ...prep, gatesKey: 'zzz' }, 'abc1234'],
-    ['the target moved', prep, 'fff0001'],
-    ['a red gate', red, 'abc1234'],
-  ];
-  for (const [name, payload, tip] of cases) {
-    const r = await resumeOver(payload, tip);
-    assert.ok(r.early.includes(query), `${name}: ${r.early}`);
-    assert.deepEqual(r.answers, [earlyOf(gm(tip))], name);
-    assert.ok(callOf(r.x.calls, 'preflight-recheck'), name);
-    assert.equal(r.pre, undefined, name);
-    assert.deepEqual(preflightActions(r.x.r), [], name);
-  }
-  // control: the intact payload on its own tip is accepted, so the helper does not refuse everything
-  const ok = await resumeOver(prep, 'abc1234');
-  assert.ok(ok.early.includes(query), ok.early);
-  assert.deepEqual(ok.answers, [{ skipped: true }]);
-  assert.equal(callOf(ok.x.calls, 'preflight-recheck'), undefined);
-  assert.ok(ok.pre.includes('run-record.mjs" baseline'));
-});
-
-test('E129 C1: plan-only and an unauthorized foreign checkout write no prep and run no progress call', async () => {
-  const cases = [
-    ['plan-only', { args: { repo: '/r', mode: 'plan-only' } }],
-    ['foreign checkout with a baseline', { args: { repo: '/r' }, over: foreignPre }],
-    ['foreign checkout without a baseline', { args: { repo: '/r' }, over: foreignNoBase }],
-  ];
-  for (const [name, how] of cases) {
-    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], ...how });
-    // each case is the scenario it names: plan-only ran and recorded spec and plan; the foreign checkout is held for authorization
-    if (name === 'plan-only') assert.ok(callOf(x.calls, 'E1:review-log-plan').prompt.includes(approvePrefix('spec,plan')), name);
-    else assert.ok(x.r.operatorActions.some((o) => o.item === 'checkout:integracao/x'), `${name}: ${JSON.stringify(x.r.operatorActions)}`);
-    assert.deepEqual(x.calls.filter((c) => c.prompt.includes(PREP_CALL)).map((c) => c.label), [], name);
-    assert.ok(!x.labels.includes('E1:progress'), `${name}: ${x.labels.join(' ')}`);
-  }
-});
-
 test('E49 AC1: with a valid early measure the preflight measures nothing and its record and baseline are ignored', async () => {
   const back = { ...preflightOf({ ...unreadable(gm('fff9999')), clean: false }), recorded: 'rejected' };
   const reread40 = fullHeadReread();
@@ -7583,23 +6768,24 @@ test('E49 AC1: with a valid early measure the preflight measures nothing and its
   assert.equal(invalidBaseline(x.r), undefined, JSON.stringify(x.r.operatorActions));
   assert.equal(x.r.results[0].merged, true);
   assert.deepEqual(rereads(x.calls), []);
-  assert.ok(!x.labels.includes('preflight'), x.labels.join(' '));
-  assert.deepEqual(x.labels.slice(0, 3), ['preflight-early', 'discovery', 'preflight-recheck']);
+  const p = callOf(x.calls, 'preflight').prompt;
+  assert.deepEqual(capLines(p), []);
+  assert.ok(!p.includes('run-record.mjs" baseline'));
+  assert.ok(p.includes('(skip: the gates were measured before the discovery)'));
+  assert.doesNotMatch(/^Return ok.*$/m.exec(p)[0], /recorded|baseline/);
+  assert.deepEqual(x.labels.slice(0, 3), ['preflight-early', 'discovery', 'preflight']);
   const prep = payloadOf(callOf(x.calls, 'E1:progress').prompt).prep;
   assert.equal(prep.baseline.headSha, FULL('abc1234')); // E86: lastGood, the head reread after the status record
   assert.equal(prep.targetHead, prep.baseline.headSha);
   assert.deepEqual(prep.baseline.gates.map((g) => [g.name, g.exit, g.total]), [['lint', 0, undefined], ['unit', 0, 10]]);
-  assert.ok(!('skipped' in prep.baseline) && !('integrationWorktree' in prep.baseline) && !('envFacts' in prep.baseline), JSON.stringify(prep.baseline));
+  assert.ok(!('skipped' in prep.baseline) && !('integrationWorktree' in prep.baseline), JSON.stringify(prep.baseline));
 });
 
-// E125: the recheck refuses a moved target, and a full preflight that answers with a baseline of another commit still stops.
-const staleFull = (l) => (l === 'preflight' ? preflightOf(gm('fff0001')) : undefined);
-
 test('E49 AC1: a target that moved after the early measure stops after the discovery', async () => {
-  const x = await earlyRun({ early: earlyOf(gm('fff0001')), also: staleFull });
+  const x = await earlyRun({ early: earlyOf(gm('fff0001')) });
   assert.equal(x.r.status, 'needs-operator');
   assert.match(invalidBaseline(x.r).what, /measured at commit/);
-  assert.ok(x.labels.includes('discovery') && x.labels.includes('preflight-recheck') && x.labels.includes('preflight'), x.labels.join(' '));
+  assert.ok(x.labels.includes('discovery') && x.labels.includes('preflight'), x.labels.join(' '));
 });
 
 test('E49 AC1: a target given only by config.releaseBranch is measured early', async () => {
@@ -7610,7 +6796,7 @@ test('E49 AC1: a target given only by config.releaseBranch is measured early', a
 
 test('E49 AC1: a red early baseline does not stop before the discovery', async () => {
   const x = await earlyRun({ early: earlyOf(redLint()) });
-  assert.ok(x.labels.includes('discovery') && x.labels.includes('preflight-recheck') && !x.labels.includes('preflight'), x.labels.join(' '));
+  assert.ok(x.labels.includes('discovery') && x.labels.includes('preflight'), x.labels.join(' '));
   assert.ok(x.r.operatorActions.some((o) => o.kind === 'preflight:red-baseline'), JSON.stringify(x.r.operatorActions));
   assert.equal(invalidBaseline(x.r), undefined);
 });
@@ -7686,7 +6872,7 @@ test('E88 C5: with another target the early stop gives only the conditional noti
 });
 
 test('E88 C5: the stop after the discovery has no checkout notice', async () => {
-  const x = await earlyRun({ early: earlyOf(gm('fff0001')), also: staleFull });
+  const x = await earlyRun({ early: earlyOf(gm('fff0001')) });
   assert.equal(invalidBaseline(x.r).doNow, 'Check the integration worktree and the gate commands, then run again');
 });
 
@@ -8214,7 +7400,9 @@ test('E91 AC8: a review log that was not written is an operator action, besides 
 // ---- E119 T1: parity of the happy path and of the resume, recorded over the whole parent before spec and plan leave it (REQ-065, REQ-066)
 const E119_HAPPY = [
   ['discovery', 'haiku', 'low'], ['preflight', 'sonnet', 'medium'], ['E1:setup', 'haiku', 'low'], ['E1:spec', null, null], ['E1:spec-load1', 'haiku', 'low'],
-  ['E1:spec-commit', 'haiku', 'low'], ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'], ['E1:plan-commit', 'haiku', 'low'],
+  ['E1:spec-load1-emit', 'haiku', 'low'], ['E1:spec-load1-blob', 'haiku', 'low'], ['E1:spec-load1-head', 'haiku', 'low'], ['E1:spec-load1-porcelain', 'haiku', 'low'],
+  ['E1:spec-commit', 'haiku', 'low'], ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'], ['E1:plan-load1-emit', 'haiku', 'low'],
+  ['E1:plan-load1-blob', 'haiku', 'low'], ['E1:plan-load1-head', 'haiku', 'low'], ['E1:plan-load1-porcelain', 'haiku', 'low'], ['E1:plan-commit', 'haiku', 'low'],
   ['E1:plan-review1', 'opus', 'medium'], ['E1:status-d', 'haiku', 'low'], ['E1:status-d-read', 'haiku', 'low'], ['E1:progress', 'haiku', 'low'], ['E1:t1:impl', 'sonnet', 'medium'],
   ['E1:t1:spec1', 'opus', 'medium'], ['E1:t1:quality1', 'opus', 'medium'], ['E1:sync', 'sonnet', 'medium'], ['E1:test-integrity', 'haiku', 'low'], ['E1:final-1-r1', 'opus', 'high'],
   ['E1:gates1-1', 'sonnet', 'medium'], ['E1:gates1-2', 'sonnet', 'medium'], ['E1:evidence1', 'sonnet', 'medium'], ['E1:review-log', 'sonnet', 'medium'], ['E1:pre-merge', 'haiku', 'low'],
@@ -8231,7 +7419,7 @@ test('E119 AC1: the happy path of one deliverable makes the same calls, with the
 });
 
 // What a resumed run reports: the run status, the whole result of the deliverable, the operator actions, the calls answered by the journal and the live ones.
-const e119Seen = ({ r, labels }, s) => ({ status: r.status, result: { ...r.results[0], concerns: butNotReused(r.results[0].concerns) }, operatorActions: r.operatorActions, cached: s.cached, labels });
+const e119Seen = ({ r, labels }, s) => ({ status: r.status, result: r.results[0], operatorActions: r.operatorActions, cached: s.cached, labels });
 const e119Resume = async (killAt, arrange) => {
   const j = makeJournal();
   await exec({ ...arrange(), journal: j.start(killAt) }).catch(() => null);
@@ -8240,7 +7428,8 @@ const e119Resume = async (killAt, arrange) => {
 };
 
 const E119_A_CACHED = [
-  'discovery', 'preflight', 'E1:setup', 'E1:spec-load1', 'E1:spec-review1', 'E1:plan-load1', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:progress', 'E1:resume-review-log',
+  'discovery', 'preflight', 'E1:setup', 'E1:spec-load1', 'E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-review1', 'E1:plan-load1',
+  'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:progress', 'E1:resume-review-log',
 ];
 const E119_A_LIVE = [
   'E1:t1:impl', 'E1:t1:spec1', 'E1:t1:quality1', 'E1:sync', 'E1:test-integrity', 'E1:final-1-r1', 'E1:gates1-1', 'E1:gates1-2', 'E1:evidence1', 'E1:review-log', 'E1:pre-merge', 'E1:resync',
@@ -8280,8 +7469,10 @@ const E119_B_ACTIONS = [
     resumeWith: null },
 ];
 const E119_B_CACHED = [
-  'discovery', 'preflight', 'E1:setup', 'E1:spec', 'E1:spec-load1', 'E1:spec-commit',
-  'E1:spec-review1', 'E1:plan-load1', 'E1:plan', 'E1:plan-load1', 'E1:plan', 'E1:plan-load1',
+  'discovery', 'preflight', 'E1:setup', 'E1:spec', 'E1:spec-load1', 'E1:spec-load1-emit', 'E1:spec-load1-blob', 'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-commit',
+  'E1:spec-review1', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit',
+  'E1:plan-load1-blob', 'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob', 'E1:plan-load1-head',
+  'E1:plan-load1-porcelain',
 ];
 const E119_B_LIVE = [
   'E1:plan-commit', 'E1:review-log-failed', 'E1:status-blocked', 'E1:status-blocked-read', 'report',
@@ -8315,7 +7506,7 @@ const e120Arrange = () => ({
   deliverables: ['E1'],
   over: (l, p) => {
     if (isStatusRead(l)) return { exit: 0, stdout: readStdout(p, E120_READ()) };
-    if (l === 'E1:spec-load1') return { ...specLoadOk('E1', { acceptance: [{ id: 'AC1', text: 'works' }] }), checkStdout: BIG_CHECK };
+    if (l === 'E1:spec-load1') return { ...specLoadOk('E1', { acceptance: [{ id: 'AC1', text: 'works' }] }), checkStdout: 'x\n'.repeat(MAX_COPY_BYTES) };
     return undefined;
   },
 });
@@ -8326,8 +7517,9 @@ const E120_HAPPY = [
   ['discovery', 'haiku', 'low'], ['discovery-slice1', 'haiku', 'low'], ['discovery-slice2', 'haiku', 'low'], ['discovery-slice3', 'haiku', 'low'], ['discovery-slice4', 'haiku', 'low'],
   ['discovery-slice5', 'haiku', 'low'], ['preflight', 'sonnet', 'medium'], ['E1:setup', 'haiku', 'low'], ['E1:spec', null, null], ['E1:spec-load1', 'haiku', 'low'],
   ['E1:spec-load1-slice0', 'haiku', 'low'], ['E1:spec-load1-slice1', 'haiku', 'low'], ['E1:spec-load1-slice2', 'haiku', 'low'], ['E1:spec-load1-slice3', 'haiku', 'low'],
-  ['E1:spec-commit', 'haiku', 'low'], ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'],
-  ['E1:plan-commit', 'haiku', 'low'], ['E1:plan-review1', 'opus', 'medium'], ['E1:status-d', 'haiku', 'low'],
+  ['E1:spec-load1-emit', 'haiku', 'low'], ['E1:spec-load1-blob', 'haiku', 'low'], ['E1:spec-load1-head', 'haiku', 'low'], ['E1:spec-load1-porcelain', 'haiku', 'low'], ['E1:spec-commit', 'haiku', 'low'],
+  ['E1:spec-review1', 'opus', 'medium'], ['E1:plan', null, null], ['E1:plan-load1', 'haiku', 'low'], ['E1:plan-load1-emit', 'haiku', 'low'], ['E1:plan-load1-blob', 'haiku', 'low'],
+  ['E1:plan-load1-head', 'haiku', 'low'], ['E1:plan-load1-porcelain', 'haiku', 'low'], ['E1:plan-commit', 'haiku', 'low'], ['E1:plan-review1', 'opus', 'medium'], ['E1:status-d', 'haiku', 'low'],
   ['E1:status-d-read', 'haiku', 'low'], ['E1:status-d-read-slice1', 'haiku', 'low'], ['E1:status-d-read-slice2', 'haiku', 'low'], ['E1:progress', 'haiku', 'low'], ['E1:t1:impl', 'sonnet', 'medium'],
   ['E1:t1:spec1', 'opus', 'medium'], ['E1:t1:quality1', 'opus', 'medium'], ['E1:sync', 'sonnet', 'medium'], ['E1:test-integrity', 'haiku', 'low'], ['E1:final-1-r1', 'opus', 'high'],
   ['E1:gates1-1', 'sonnet', 'medium'], ['E1:gates1-2', 'sonnet', 'medium'], ['E1:evidence1', 'sonnet', 'medium'], ['E1:review-log', 'sonnet', 'medium'], ['E1:pre-merge', 'haiku', 'low'],
@@ -8336,15 +7528,12 @@ const E120_HAPPY = [
   ['E1:docs-read1', 'haiku', 'low'], ['E1:cleanup', 'haiku', 'low'], ['E1:prune-evidence', 'haiku', 'low'], ['report', 'sonnet', 'medium'],
 ];
 // sha256 of the prompts of the calls of the three sliced reads, in call order: it fixes their commands and nonces. A change of those commands records it again.
-// E125 recorded it, and the spec-load1 labels of E120_HAPPY and E120_CACHED, again: each load attempt is one `<tool> load` command, and the slices are
-// now of the one load JSON (check and emit together), which has another size than the old check output.
-// E126 recorded it again: the discovery command gained --compact.
-const E120_PROMPTS = 'bbcd9da66247e4f5ea418840a60b28629bd6dde32847300fe392679d80ae792b';
+const E120_PROMPTS = '38d36dfabe18bc5c26d445a11a4042a5395e3d60cfd5b55cb70e6fc035db1bda';
 
 test('E120 T1: paridade das leituras de varias fatias', async () => {
   const { r, calls, labels } = await exec(e120Arrange());
   assert.equal(r.results[0].merged, true);
-  assert.deepEqual(butNotReused(r.results[0].concerns), []);
+  assert.deepEqual(r.results[0].concerns, []);
   assert.deepEqual(labels.filter((l) => /-retry\d|-redo|^E1:spec-load2/.test(l)), []);
   for (const [re, least] of E120_READS) assert.ok(labels.filter((l) => re.test(l)).length >= least, `${re}: ${labels.filter((l) => re.test(l)).join()}`);
   assert.deepEqual(calls.map((c) => [c.label, c.opts.model ?? null, c.opts.effort ?? null]), E120_HAPPY);
@@ -8353,8 +7542,9 @@ test('E120 T1: paridade das leituras de varias fatias', async () => {
 
 const E120_CACHED = [
   'discovery', 'discovery-slice1', 'discovery-slice2', 'discovery-slice3', 'discovery-slice4', 'discovery-slice5', 'preflight', 'E1:setup',
-  'E1:spec', 'E1:spec-load1', 'E1:spec-load1-slice0', 'E1:spec-load1-slice1', 'E1:spec-load1-slice2', 'E1:spec-load1-slice3',
-  'E1:spec-commit', 'E1:spec-review1', 'E1:plan', 'E1:plan-load1', 'E1:plan-commit', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:status-d-read-slice1', 'E1:status-d-read-slice2',
+  'E1:spec', 'E1:spec-load1', 'E1:spec-load1-slice0', 'E1:spec-load1-slice1', 'E1:spec-load1-slice2', 'E1:spec-load1-slice3', 'E1:spec-load1-emit', 'E1:spec-load1-blob',
+  'E1:spec-load1-head', 'E1:spec-load1-porcelain', 'E1:spec-commit', 'E1:spec-review1', 'E1:plan', 'E1:plan-load1', 'E1:plan-load1-emit', 'E1:plan-load1-blob',
+  'E1:plan-load1-head', 'E1:plan-load1-porcelain', 'E1:plan-commit', 'E1:plan-review1', 'E1:status-d', 'E1:status-d-read', 'E1:status-d-read-slice1', 'E1:status-d-read-slice2',
   'E1:progress',
 ];
 const E120_LIVE = [
@@ -8384,169 +7574,6 @@ test('E120 T2: o executor simulado conta latencias em serie', async () => {
   assert.deepEqual(x.ticks.filter((t) => /^discovery/.test(t.label)).map((t) => t.label), ['discovery']);
   const plain = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   assert.ok(!('ticks' in plain), 'without the option nothing changes');
-});
-
-// ---- E125: one call per load attempt (the five commands of the old load are `<tool> load`)
-const E125_MAX_TICKS = 48;
-
-test('E125 AC1: o caminho feliz de 5 tarefas faz 51 chamadas e corta as latências', async () => {
-  const five = { ...OLD_DEFAULT_PLAN, tasks: [1, 2, 3, 4, 5].map((n) => ({ n, title: `t${n}`, tier: 'sonnet', external: false })) };
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'E1:plan' ? five : undefined), latency: true });
-  assert.equal(x.r.results[0].merged, true);
-  assert.equal(x.r.results[0].tasks, 5);
-  assert.equal(x.calls.length, 51, x.labels.join(' '));
-  assert.deepEqual(x.labels.filter((l) => /-(emit|blob|head|porcelain)/.test(l)), []);
-  const ticks = new Set(x.ticks.map((t) => t.tick)).size;
-  assert.ok(ticks <= E125_MAX_TICKS, `${ticks} latencies in series`);
-});
-
-// ---- E125: an accepted early measure is rechecked by script in place of the preflight
-const ENV_FACTS_TEXT = 'envFacts (short, factual): available shells, presence and version of the tools the gates need, measured peculiarities (e.g. CRLF, scripts that require bash).';
-const rechecks = (x) => x.calls.filter((c) => c.label.startsWith('preflight-recheck'));
-const onRecheck = (answer) => (l, p) => (l.startsWith('preflight-recheck') ? answer(p) : undefined);
-// The [nonce without the run tag, task] of each capture line of the preflight prompt.
-const preflightCaptures = (x) => capLines(callOf(x.calls, 'preflight').prompt).map((l) => [l[1].replace(/^[^:]+:/, ''), l[2]]);
-const capturesOf = (label) => GATES.map((g, i) => [`${label}:g${i}`, `${label}-gates`]);
-const measuredInFull = (x, name) => {
-  assert.deepEqual(preflightCaptures(x), capturesOf('preflight-full'), name);
-  assert.equal(x.r.results[0].merged, true, `${name}: ${JSON.stringify(x.r.operatorActions)}`);
-};
-
-test('E125 AC3: medida antecipada aceita com envFacts troca o preflight por preflight-recheck', async () => {
-  const x = await earlyRun();
-  assert.equal(x.r.results[0].merged, true, JSON.stringify(x.r.operatorActions));
-  assert.deepEqual(x.labels.slice(0, 3), ['preflight-early', 'discovery', 'preflight-recheck']);
-  assert.ok(!x.labels.includes('preflight'), x.labels.join(' '));
-  assert.deepEqual(rechecks(x).map((c) => c.label), ['preflight-recheck']);
-  assert.deepEqual(rereads(x.calls), []);
-  const early = callOf(x.calls, 'preflight-early');
-  assert.ok(early.prompt.includes(`\n4. ${ENV_FACTS_TEXT}\nReturn skipped=false, integrationWorktree, headSha, clean, gates, envFacts.\n`), early.prompt);
-  assert.deepEqual(early.opts.schema.properties.envFacts, { type: 'string' });
-  const c = rechecks(x)[0];
-  assert.deepEqual({ agentType: c.opts.agentType, phase: c.opts.phase, model: c.opts.model, effort: c.opts.effort }, { agentType: 'productivity-tools:script-runner', phase: 'Preflight', model: 'haiku', effort: 'low' });
-  assert.deepEqual(c.opts.schema.required, ['exit', 'stdout']);
-  // the whole command, with --expect at the head of the early measure; nothing between it and the one-command rule
-  const cmd = `node "/p/productivity-tools/scripts/capture.mjs" run --nonce ${fnv1a('pf-test')}:recheck1 --task preflight-recheck --cwd /wt/_integracao -- node /p/productivity-tools/skills/roadmap-release/scripts/preflight.mjs recheck --repo /r --worktree /wt/_integracao --branch integracao/x --expect ${FULL('abc1234')}`;
-  assert.ok(c.prompt.includes(`:\n${cmd}\nOne command per call;`), c.prompt);
-  const impl = callOf(x.calls, 'E1:t1:impl').prompt;
-  assert.ok(impl.includes('ENVIRONMENT MEASURED IN THE PREFLIGHT: bash 5; node 24\n'), impl);
-  const plain = await exec({ cards: [card('E1')], deliverables: ['E1'] });
-  assert.ok(callOf(plain.calls, 'preflight').prompt.includes(`\n5. ${ENV_FACTS_TEXT}\n`));
-});
-
-test('E125 AC3: recheck com outra cabeça descarta a medida antecipada e o preflight mede com nonces preflight-full', async () => {
-  // the early measure is of fff0001 and the simulated target is at abc1234, so the default recheck refuses it
-  const x = await earlyRun({ early: earlyOf(gm('fff0001', { total: 99 })) });
-  // a line that checks out ends the tries, although it says ok false
-  assert.deepEqual(x.labels.slice(0, 4), ['preflight-early', 'discovery', 'preflight-recheck', 'preflight']);
-  assert.deepEqual(rechecks(x).map((c) => c.label), ['preflight-recheck']);
-  measuredInFull(x, 'another head');
-  assert.ok(callOf(x.calls, 'preflight').prompt.includes('run-record.mjs" baseline'));
-  assert.ok(x.labels.includes('E1:setup'), x.labels.join(' '));
-  assert.ok(callOf(x.calls, 'E1:t1:impl').prompt.includes('ENVIRONMENT MEASURED IN THE PREFLIGHT: x\n'));
-  assert.equal(payloadOf(callOf(x.calls, 'E1:progress').prompt).prep.baseline.gates[1].total, 10);
-});
-
-test('E125 AC3 R6: medida antecipada sem envFacts roda o preflight', async () => {
-  const cases = [
-    ['absent', { ...gm('abc1234'), envFacts: undefined }],
-    ['empty', { ...gm('abc1234'), envFacts: '' }],
-    ['blank', { ...gm('abc1234'), envFacts: ' \n ' }],
-    ['not a string', { ...gm('abc1234'), envFacts: 7 }],
-    // refused as a whole: its gates are neither read back nor a stop
-    ['unreadable and without envFacts', { ...unreadable(gm('abc1234')), envFacts: '' }],
-  ];
-  for (const [name, measure] of cases) {
-    const x = await earlyRun({ early: earlyOf(measure) });
-    assert.deepEqual(rechecks(x), [], name);
-    assert.deepEqual(rereads(x.calls), [], name);
-    measuredInFull(x, name);
-  }
-});
-
-test('E125 C3: uma resposta antecipada fora da worktree própria não é conferida e o preflight mede com nonces preflight-full', async () => {
-  // the person's own checkout would pass the recheck, so the workflow never sends it there
-  const x = await earlyRun({ early: earlyOf(gm('abc1234'), '/r') });
-  assert.deepEqual(rechecks(x), []);
-  measuredInFull(x, 'outside the own worktree');
-  // without an answer of skipped false nothing changes: the nonces of the preflight stay
-  for (const [i, early] of [{ skipped: true }, null, {}].entries()) {
-    const y = await earlyRun({ early });
-    assert.deepEqual(rechecks(y), [], `case ${i}`);
-    assert.deepEqual(preflightCaptures(y), capturesOf('preflight'), `case ${i}`);
-  }
-});
-
-test('E125 C3: depois de recheck recusado, a linha de captura da medida antecipada copiada pelo preflight é recusada', async () => {
-  const cases = [
-    ['recheck refused', {}, ['preflight-recheck']],
-    ['no envFacts', { envFacts: '' }, []],
-  ];
-  for (const [name, over, checked] of cases) {
-    let copied;
-    const x = await earlyRun({
-      early: (p) => { const v = withCapture(p, earlyOf({ ...gm('abc1234'), ...over }), GATES); copied = v.gates; return v; },
-      also: (l, p) => {
-        if (l === 'preflight-recheck') return recheckAnswer(p, { tip: FULL('fff0001') });
-        return l === 'preflight' ? preflightOf({ ...gm('abc1234'), gates: copied }) : undefined;
-      },
-    });
-    assert.deepEqual(rechecks(x).map((c) => c.label), checked, name);
-    assert.equal(x.r.status, 'needs-operator', name);
-    assert.match(invalidBaseline(x.r).what, /the nonce of the output is not the one of this run, expected [^\s:]+:preflight-full:g0, got [^\s:]+:preflight:g0/, name);
-    assert.ok(!x.labels.some((l) => /^E1:/.test(l)), `${name}: ${x.labels.join(' ')}`);
-    const back = rereads(x.calls);
-    assert.deepEqual(back.map((c) => c.label), ['preflight:reread-g0', 'preflight:reread-g1'], name);
-    for (const [i, c] of back.entries()) {
-      assert.match(LINE_CMD.exec(c.prompt)[1], new RegExp(`:preflight-full:g${i}$`), name);
-      assert.equal(LINE_CMD.exec(c.prompt)[2], 'preflight-full-gates', name);
-    }
-  }
-});
-
-test('E125 C3: só uma cópia que não confere repete o preflight-recheck, e três cópias ruins levam ao preflight', async () => {
-  const flipped = (p) => {
-    const o = JSON.parse(recheckAnswer(p, { tip: FULL('fff0001') }).stdout);
-    return { exit: 0, stdout: JSON.stringify({ ...o, tail: o.tail.replace('"ok":false', '"ok":true') }) };
-  };
-  const cases = [
-    ['the line of the script without capture', (p) => ({ exit: 0, stdout: JSON.parse(recheckAnswer(p).stdout).tail })],
-    ['a line changed after it was signed', flipped],
-    ['the nonce of another call', (p) => recheckAnswer(p, { line: { nonce: `${fnv1a('pf-test')}:recheck0` } })],
-    ['the digest of another command', (p) => recheckAnswer(p, { line: { cmdDigest: 'ffffffff' } })],
-    ['no answer', () => null],
-  ];
-  const labels = ['preflight-recheck', 'preflight-recheck-retry2', 'preflight-recheck-retry3'];
-  for (const [name, answer] of cases) {
-    const x = await earlyRun({ also: onRecheck(answer) });
-    assert.deepEqual(rechecks(x).map((c) => c.label), labels, name);
-    assert.deepEqual(rechecks(x).map((c) => `${c.opts.agentType} ${c.opts.model}/${c.opts.effort}`), ['haiku/low', 'haiku/low', 'sonnet/medium'].map((m) => `productivity-tools:script-runner ${m}`), name);
-    assert.deepEqual(rechecks(x).map((c) => / --nonce \S+:(\S+) /.exec(c.prompt)[1]), ['recheck1', 'recheck2', 'recheck3'], name);
-    measuredInFull(x, name);
-  }
-  // a bad copy followed by a good one: accepted on the second try, without a preflight
-  const x = await earlyRun({ also: (l) => (l === 'preflight-recheck' ? { exit: 0, stdout: 'nothing' } : undefined) });
-  assert.deepEqual(rechecks(x).map((c) => c.label), labels.slice(0, 2));
-  assert.ok(!x.labels.includes('preflight'), x.labels.join(' '));
-  assert.equal(x.r.results[0].merged, true);
-});
-
-test('E125 C3: uma linha que confere encerra as tentativas, e só o ok true do recheck aceita a medida', async () => {
-  const cases = [
-    ['ok false', { over: { ok: false, why: 'worktree not clean' } }],
-    ['ok as text', { over: { ok: 'true' } }],
-    ['another tool', { over: { tool: 'release-discovery' } }],
-    ['another command', { over: { command: 'discover' } }],
-    ['a tail that is not JSON', { line: { tail: 'boom' } }],
-    ['a null tail', { line: { tail: 'null' } }],
-    ['a usage error', { line: { exit: 2, tail: '' } }],
-    ['a failed measure', { over: { ok: false, why: 'git rev-parse HEAD failed' }, line: { exit: 1 } }],
-  ];
-  for (const [name, how] of cases) {
-    const x = await earlyRun({ also: onRecheck((p) => recheckAnswer(p, how)) });
-    assert.deepEqual(rechecks(x).map((c) => c.label), ['preflight-recheck'], name);
-    measuredInFull(x, name);
-  }
 });
 
 // ---- E120 T3: slice 0 alone gives the count, slices 1..n-1 go out together (parent and child)
@@ -8585,352 +7612,4 @@ test('E120 T3 C5: uma tarefa do parallel que lanca erro conta como fatia sem res
   const lost = (l) => { if (l === 'discovery-slice2') throw new Error('the call was lost'); return undefined; };
   const x = await exec({ cards: BIG(20), deliverables: ['E1'], over: lost }).catch((e) => ({ r: { status: 'rejected', error: String(e) } }));
   assert.equal(x.r.error, 'discovery failed: slice 2: no answer');
-});
-
-// ---- E124: every agent() call of the two workflows names an agent type
-const E124_DIR = dirname(fileURLToPath(import.meta.url));
-const E124_FILES = ['roadmap-release.js', 'release-specplan.js'];
-const e124Source = (file) => readFileSync(join(E124_DIR, file), 'utf8').split('\r\n').join('\n');
-
-// Walks JavaScript source from index i, skipping strings, comments, regex literals and template literals, until the bracket that
-// closes the one before i. Returns that index and, for each argument at depth zero, its code with the literals blanked.
-function e124Walk(src, i) {
-  const args = [''];
-  let depth = 0;
-  let prev = '';  // the last significant character, which tells a regex literal from a division
-  const quoted = (q) => {
-    for (i++; i < src.length && src[i] !== q; i++) {
-      if (src[i] === '\\') i++;
-      else if (q === '`' && src[i] === '$' && src[i + 1] === '{') i = e124Walk(src, i + 2).end;
-    }
-    if (i >= src.length) throw new Error('unterminated literal');
-  };
-  const regex = () => {
-    for (let set = false, j = i + 1; j < src.length && src[j] !== '\n'; j++) {
-      if (src[j] === '\\') j++;
-      else if (src[j] === '[') set = true;
-      else if (src[j] === ']') set = false;
-      else if (src[j] === '/' && !set) { i = j; return; }
-    }
-    throw new Error('unterminated regex literal');
-  };
-  for (; i < src.length; i++) {
-    const c = src[i];
-    if (c === '/' && src[i + 1] === '/') { const n = src.indexOf('\n', i); i = n < 0 ? src.length : n; continue; }
-    if (c === '/' && src[i + 1] === '*') { const n = src.indexOf('*/', i + 2); i = n < 0 ? src.length : n + 1; continue; }
-    let code = c;
-    if (c === "'" || c === '"' || c === '`') { quoted(c); code = '""'; prev = '"'; }
-    else if (c === '/' && (prev === '' || '(,=:[!&|?{};>'.includes(prev) || /\breturn\s*$/.test(src.slice(Math.max(0, i - 12), i)))) { regex(); code = '""'; prev = '"'; }
-    else {
-      if ('([{'.includes(c)) depth++;
-      else if (')]}'.includes(c)) { if (!depth) return { end: i, args }; depth--; }
-      if (!/\s/.test(c)) prev = c;
-      if (c === ',' && !depth) { args.push(''); continue; }
-    }
-    args[args.length - 1] += code;
-  }
-  throw new Error('unclosed parenthesis');
-}
-
-// Every agent( outside a comment line, with its line number and whether its options argument names a type.
-function e124Calls(src) {
-  const found = [];
-  for (const m of src.matchAll(/\bagent\(/g)) {
-    const start = src.lastIndexOf('\n', m.index) + 1;
-    if (src.slice(start, m.index).trimStart().startsWith('//')) continue;
-    const line = src.slice(0, m.index).split('\n').length;
-    let walked;
-    try { walked = e124Walk(src, m.index + m[0].length); } catch (e) { throw new Error(`line ${line}: ${e.message}`); }
-    const args = walked.args.filter((a) => a.trim());
-    const options = args.length > 1 ? args[args.length - 1] : '';
-    found.push({ line, typed: /\bagentType:|\.\.\.FRA\b/.test(options) });
-  }
-  return found;
-}
-const e124Untyped = (src) => e124Calls(src).filter((c) => !c.typed).map((c) => c.line);
-
-test('E124 AC1 estático: o varredor acha a chamada sem tipo e ignora literais', () => {
-  const tricky = 'const a = await agent(`x ${y ? `in )( ${z}` : \'(\'} agentType: no`, { agentType: T, label: \')\', schema: s.replace(/`)/g, \'\') })';
-  assert.deepEqual(e124Calls(tricky), [{ line: 1, typed: true }]);
-  assert.deepEqual(e124Untyped(`// agent(p)\nconst a = 1\nawait agent(p,\n  { label: 'x' /* agentType: no ) */ })`), [3]);
-  assert.deepEqual(e124Untyped("agent(`agentType: ${k}`, { label: 'agentType: x' })"), [1]);
-  assert.deepEqual(e124Untyped("agent('agentType: x')"), [1]);
-  assert.deepEqual(e124Untyped("agent(p, { ...FRA, label: 'f' },)"), []);
-  assert.deepEqual(e124Untyped("revAgent(p, {}); commitAgent(a)"), []);
-  assert.throws(() => e124Calls("const x = 1\nagent(p, { label: ')'"), /line 2: unclosed parenthesis/);
-});
-
-test('E124 AC1 estático: toda chamada agent() dos dois workflows tem agentType', () => {
-  for (const file of E124_FILES) {
-    const src = e124Source(file);
-    const calls = e124Calls(src);
-    const written = src.split('\n').filter((l) => !l.trimStart().startsWith('//')).join('\n').match(/\bagent\(/g) || [];
-    assert.ok(calls.length > 0, file);
-    assert.equal(calls.length, written.length, file);
-    assert.deepEqual(calls.filter((c) => !c.typed).map((c) => `${file}:${c.line}`), []);
-  }
-});
-
-test('E124 AC1 estático: todo agentType literal dos dois workflows tem o arquivo do agente', () => {
-  const workflows = readdirSync(E124_DIR).filter((f) => f.endsWith('.js')).map((f) => /export const meta = \{\s*name: '([\w-]+)'/.exec(e124Source(f))[1]);
-  for (const file of E124_FILES) {
-    const names = [...e124Source(file).matchAll(/(['"`])productivity-tools:([\w-]+)\1/g)].map((m) => m[2]).filter((n) => !workflows.includes(n));
-    assert.ok(names.length > 0, file);
-    for (const n of names) {
-      const path = join(E124_DIR, '..', '..', '..', 'agents', `${n}.md`);
-      assert.ok(existsSync(path), `${file}: 'productivity-tools:${n}' has no agents/${n}.md`);
-      assert.match(readFileSync(path, 'utf8').split(/^---\r?$/m)[1] || '', new RegExp(`^name: ${n}\\r?$`, 'm'), `${file}: 'productivity-tools:${n}'`);
-    }
-  }
-});
-
-// The inventory of the plan, one entry per inline call. Anchored, so that no entry matches a call that already had a type.
-const E124_STEPS = {
-  'preflight-early': /^preflight-early$/, 'discovery-donot': /^discovery-donot$/, preflight: /^preflight$/,
-  gateOnce: /:(re|merge-)?gates\d+(-\d+)?(-retry\d*)?$/, 'review-log': /^E\d+:review-log(-[a-z-]+)?$/, 'resume-review-log': /^E\d+:resume-review-log$/,
-  'clean-<stage>': /^E\d+:clean-[a-z]+$/, 'merge-risks': /^E\d+:merge-risks$/, 'merge-effects': /^E\d+:merge-effects$/, docs: /^E\d+:docs\d+$/,
-  'docs-measure': /^E\d+:docs-measure\d+$/, cleanup: /^E\d+:cleanup$/, 'merge-fix-probe': /^E\d+:merge-fix-probe$/,
-  'resume-test-integrity': /^E\d+:resume-test-integrity$/, setup: /^E\d+:setup$/, progress: /^E\d+:progress$/,
-  'awaiting-person': /^E\d+:t\d+:awaiting-person$/, 'clear-awaiting': /^E\d+:t\d+:clear-awaiting$/, 'effect-completed': /^E\d+:t\d+:effect-completed$/,
-  launching: /^E\d+:t\d+:launching$/, sync: /^E\d+:sync$/, resync: /^E\d+:resync$/, evidence: /:evidence\d+(-retry)?$/, 'pre-merge': /^E\d+:pre-merge$/,
-  'merge-locate': /^E\d+:merge-locate$/, rollback: /^E\d+:rollback$/, 'rollback-retry': /^E\d+:rollback-retry$/, merge: /^E\d+:merge$/, report: /^report$/,
-  commit: /^E\d+:(spec|plan)-commit[^:]*$/, 'spec-fix': /^E\d+:spec-fix[^:]*$/, 'plan-fix': /^E\d+:plan-fix[^:]*$/,
-};
-const E124_REVIEWS = {
-  'sync-review': /^E\d+:sync-review$/, 'resync-review': /^E\d+:resync-review$/, 'merge-review': /^E\d+:merge-review$/,
-  'merge-fix-review': /^E\d+:merge-fix-review$/, 'resume-fix-review': /^E\d+:resume-fix-review$/, 'gates-fix-review': /gates-fix\d+-review$/,
-  'delta-review': /^E\d+:delta-review\d+$/, 'spec-review': /^E\d+:spec-review[^:]*$/, 'plan-review': /^E\d+:plan-review[^:]*$/,
-};
-// Entries that only the static test can cover, each with its reason. None.
-const E124_STATIC_ONLY = {};
-const E124_OLDER = ['script-runner', 'implementer', 'task-reviewer', 'test-integrity', 'final-reviewer', 'spec-author', 'plan-author'].map((n) => `productivity-tools:${n}`);
-
-function e124Typed(calls, reached, run) {
-  for (const c of calls) {
-    const type = c.opts.agentType;
-    assert.ok(type, `${run}: ${c.label} has no agentType`);
-    const step = Object.keys(E124_STEPS).filter((k) => E124_STEPS[k].test(c.label));
-    const review = Object.keys(E124_REVIEWS).filter((k) => E124_REVIEWS[k].test(c.label));
-    assert.ok(step.length + review.length <= 1, `${run}: ${c.label} matches ${[...step, ...review].join(', ')}`);
-    if (step.length) assert.equal(type, 'productivity-tools:workflow-step', `${run}: ${c.label}`);
-    else if (review.length) assert.equal(type, 'productivity-tools:workflow-reviewer', `${run}: ${c.label}`);
-    else assert.ok(E124_OLDER.includes(type), `${run}: ${c.label} is in no table and has type ${type}`);
-    for (const k of [...step, ...review]) reached.add(k);
-  }
-}
-
-test('E124 AC1 dinâmico: os passos inline usam workflow-step e as revisões workflow-reviewer em todos os caminhos', async () => {
-  const one = (over, extra = {}) => exec({ cards: [card('E1')], deliverables: ['E1'], over, ...extra });
-  const clean = (head) => ({ issues: [], headSha: head, clean: true, commitsInRange: 1 });
-  const wrongParent = (l) => (/:merge$/.test(l) ? { mergeCommit: FULL('e1'), firstParent: 'abc1234', secondParent: 'zzz9999', conflicts: 0, clean: true } : undefined);
-  const specIssue = { issues: [defect], headSha: 'a1', clean: true, commitsInRange: 2 };
-  const P0 = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false)] };
-  const P1 = { ...OLD_DEFAULT_PLAN, tasks: [tk(1, false), tk(2, false, { title: 'changed by the note' })] };
-  let gateRuns = 0, planLoads = 0;
-  const runs = {
-    happy: () => one(),
-    early: () => earlyRun(),
-    donot: () => one((l) => (l === 'discovery-donot' ? { donotHolds: [] } : undefined), { discOver: { donot: ['do not migrate X'] } }),
-    conflicts: () => one((l) => {
-      if (l === 'E1:sync') return { ok: true, head: 'a2', conflictsResolved: 1, targetTip: 'abc1234', deltaFiles: [] };
-      if (l === 'E1:resync') return { ok: true, head: 'a2', conflictsResolved: 1, targetTip: 'def5678', deltaFiles: ['src/x.js'] };
-      if (/:(sync|resync)-review$/.test(l)) return clean('a2');
-      if (/:merge$/.test(l)) return { mergeCommit: FULL('e1'), firstParent: 'abc1234', secondParent: 'a3', conflicts: 1, clean: true };
-      if (l === 'E1:merge-review') return { ...clean('e1'), issues: [riskIssue] };
-      return undefined;
-    }),
-    mergeFix: () => one(both(planRows([extRow]), evOk, (l) => {
-      if (/^E1:merge-gates1/.test(l)) return gm('e1', { exit: 1, failedNames: ['t'] });
-      if (l === 'E1:merge-fix') return { status: 'DONE', summary: 's', checks: [] };
-      if (l === 'E1:merge-fix-review') return clean('m8');
-      if (/^E1:merge-gates2/.test(l)) return gm('m8');
-      return undefined;
-    }), { args: { authorizeExternal: ['E1:AC1'] } }),
-    gatesFix: () => one((l) => {
-      if (l === 'E1:gates1-2' && gateRuns++ === 0) return gm('a2', { exit: 1, failedNames: ['new'] });
-      if (l === 'E1:gates-fix1') return { status: 'DONE', summary: 'f', checks: [] };
-      if (l === 'E1:gates-fix1-review') return clean('a2b');
-      if (/^E1:gates2-/.test(l)) return gm('a2c');
-      if (l === 'E1:evidence1') return { headSha: 'a2c', clean: true, results: [{ ac: 'AC1', command: 'npm test -- a', exit: 0 }] };
-      return undefined;
-    }),
-    resumeMerge: () => resume(probeWith(fixCommits.commits)),
-    locate: () => one(mergedProbe),
-    rollback: () => one(both(wrongParent, (l) => (l === 'E1:rollback' ? null : undefined))),
-    cleanSetup: () => one(both(planSetup({ clean: false }), (l) => (l === 'E1:clean-setup' ? { ok: true, head: 'a1', clean: true } : undefined))),
-    docsMeasure: () => one(undefined, { config: { docsStage: { instructions: 'x', measure: 'm' } } }),
-    external: () => one(withPlan(ext1), { args: extArgs }),
-    awaiting: () => one(withPlan(ext1, (l) => (l === 'E1:t1:impl' ? needsHuman : undefined)), { args: extArgs }),
-    clearAwaiting: () => one(withPlan(ext1, pendingProgress), { args: extArgs }),
-    specFix: () => one((l) => (/^E1:spec-review[12]$/.test(l) ? specIssue : /^E1:spec-fix/.test(l) ? { specPath: 'x', slug: 'x', decisions: [], humanInputs: [] } : undefined)),
-    planFix: () => one((l) => (/^E1:plan-review[12]$/.test(l) ? { ...specIssue, measuredPlanBlob: B1 } : /^E1:plan-fix/.test(l) ? planWith([tk(1, false)]) : undefined)),
-    frozen: () => one(both(planSetup({ taskCommits: 2, committedTasks: [1, 2], nativeSpec: true, nativePlan: true }), (l) => (l === 'E1:plan-load1' ? planLoadOf(planLoads++ === 0 ? P0 : P1, 'E1') : undefined)), { args: { notes: { E1: 'rewrite task 2' } } }),
-  };
-  const reached = new Set();
-  const seen = {};
-  for (const [name, start] of Object.entries(runs)) {
-    seen[name] = await start();
-    e124Typed(seen[name].calls, reached, name);
-  }
-  assert.deepEqual(seen.happy.calls.map((c) => [c.label, c.opts.model ?? null, c.opts.effort ?? null]), E119_HAPPY);
-  // The spec fix starts at opus, so a repeated finding stops it; the plan fix starts at sonnet and escalates.
-  for (const [kind, models] of [['spec', ['opus']], ['plan', ['sonnet', 'opus']]]) {
-    const fixes = seen[`${kind}Fix`].calls.filter((c) => new RegExp(`^E1:${kind}-fix\\d$`).test(c.label));
-    assert.deepEqual(fixes.map((c) => c.opts.model), models, kind);
-  }
-  const wanted = [...Object.keys(E124_STEPS), ...Object.keys(E124_REVIEWS)];
-  assert.deepEqual(wanted.filter((k) => !reached.has(k) && !E124_STATIC_ONLY[k]), [], 'entries no run reached');
-});
-
-// E124 C4 (conformance, R1): an agent type missing from the registry gives no answer or throws; either way the run stops before any write.
-const e124NoPreflight = (x) => {
-  assert.equal(x.r.status, 'needs-operator');
-  const act = x.r.operatorActions.find((o) => o.kind === 'preflight:other');
-  assert.ok(act, JSON.stringify(x.r.operatorActions));
-  assert.equal(act.what, 'null preflight agent');
-  assert.deepEqual(x.labels.filter((l) => l !== 'preflight-early' && l !== 'preflight' && !isDisc(l)), []);
-  assert.equal(x.labels.at(-1), 'preflight');
-};
-
-test('E124 C4: preflight nulo termina em needs-operator antes de qualquer escrita', async () => {
-  const early = await earlyRun({ early: null, also: (l) => (l === 'preflight' ? null : undefined) });
-  assert.equal(early.labels[0], 'preflight-early');
-  e124NoPreflight(early);
-  const late = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'preflight' ? null : undefined) });
-  noEarly(late);
-  e124NoPreflight(late);
-});
-
-test('E124 C4: uma excecao em preflight-early derruba o workflow e discovery-donot nulo devolve erro sem preflight', async () => {
-  const after = [];
-  await assert.rejects(exec({ cards: [card('E1')], deliverables: ['E1'], args: { repo: '/r' }, over: (l) => { after.push(l); if (l === 'preflight-early') throw new Error('unknown agent type'); return undefined; } }), /unknown agent type/);
-  assert.deepEqual(after, ['preflight-early']);
-  const donot = await exec({ cards: [card('E1')], deliverables: ['E1'], discOver: { donot: ['do not migrate X'] }, over: (l) => (l === 'discovery-donot' ? null : undefined) });
-  assert.equal(donot.r.status, 'error');
-  assert.equal(donot.r.error, 'discovery failed: the do-not check returned nothing');
-  assert.ok(!donot.labels.includes('preflight'), donot.labels.join(' '));
-});
-
-// ---- E126 T2: the workflow asks for the compact discovery, so a resume copies fewer slices.
-const E126_VOCAB = { integratedStatuses: ['integrada', 'publicada', 'medida'], deliverableStatuses: ['a', 'b', 'c', 'd', 'e'] };
-// 18 cards out of candidacy besides E1, of a realistic size: integrated and on-branch ('e' of the mock) on the target, discarded with no merge.
-const E126_OTHERS = Array.from({ length: 18 }, (_, i) => {
-  const id = `E${i + 2}`;
-  const status = ['integrada', 'e', 'discarded'][i % 3];
-  const merged = status !== 'discarded';
-  const sha = merged ? FULL(`c${i + 2}`) : '';
-  return card(id, {
-    title: `Delivery ${id} of the release roadmap, already out of candidacy`, phase: 'F1', track: 'core', priority: 'P2', reqs: ['R1', 'R2'], critical: false, criticalMissing: false,
-    status, onTarget: merged, mergeFound: merged, mergeCommit: sha.slice(0, 7), mergeSha: sha,
-    onTargetEvidence: merged ? `merge commit ${sha} on integracao/x` : 'no merge commit and no finished code segment with an ancestor on integracao/x',
-    acceptance: Array.from({ length: 3 + (i % 3) }, (_, k) => ({ id: `AC${k + 1}`, text: `Given the state left by ${id}, when step ${k + 1} runs, then the recorded result matches {verify: test; evidence: node --test tests/${id.toLowerCase()}-${k + 1}.test.mjs}` })),
-  });
-});
-const E126_COMPACT = E126_OTHERS.map((c) => compactCard(c, E126_VOCAB));
-const E126_FLAG = / --compact(?!\S)/;
-// The base round delivers the cards whole; the new round delivers them compacted only to a discovery prompt that asks for it.
-const e126Whole = () => E126_OTHERS;
-const e126Flagged = (prompt) => (E126_FLAG.test(prompt) ? E126_COMPACT : E126_OTHERS);
-const e126Run = ({ e1 = card('E1'), over = () => undefined, extra, ...rest }) => {
-  let lastDisc = '';
-  const seenDisc = (l, p) => { if (isDisc(l)) lastDisc = p; };
-  return exec({ cards: () => [e1, ...extra(lastDisc)], deliverables: ['E1'], over: both(seenDisc, over), ...rest });
-};
-const e126Progress = (l) => (l === 'E1:progress' ? { head: 'a1', clean: true, done: [{ n: 1, firstParent: 'h0', last: 'a1' }] } : undefined);
-let e126Stop;
-const E126_PATHS = {
-  base: (extra) => e126Run({ extra }),
-  C1: (extra) => e126Run({ extra, over: both(e126Progress, withSync(RUN_REC, 'abc1234')) }),
-  C1b: (extra) => e126Run({ extra, over: both(e126Progress, withSync(FINAL_REC, 'abc1234')) }),
-  C2: (extra) => e126Run({ extra, e1: unfinished() }),
-  C3: async (extra) => staleResume({ first: await (e126Stop ||= staleRun()), extra }),
-};
-// Measured in the simulated executor: discovery calls (slice 0 included) and all labels, before and after.
-const E126_COUNTS = {
-  base: { disc: [10, 2], total: [48, 40] },
-  C1: { disc: [10, 2], total: [42, 34] },
-  C1b: { disc: [10, 2], total: [40, 32] },
-  C2: { disc: [10, 2], total: [22, 14] },
-  C3: { disc: [10, 2], total: [13, 5] },
-};
-const e126Slices = (x) => x.labels.filter((l) => /^discovery-slice\d+$/.test(l)).length;
-const e126Disc = (x) => x.labels.filter(isDisc).length;
-
-for (const [path, go] of Object.entries(E126_PATHS)) {
-  test(`E126 AC1: ${path}: com --compact a discovery copia menos fatias e o resto do caminho segue igual`, async (t) => {
-    const before = await go(e126Whole);
-    let served;
-    const after = await go((prompt) => (served = e126Flagged(prompt)));
-    const measured = { disc: [e126Disc(before), e126Disc(after)], total: [before.labels.length, after.labels.length] };
-    t.diagnostic(`${path}: discovery ${measured.disc.join(' -> ')}, labels ${measured.total.join(' -> ')}`);
-    assert.ok(measured.disc[0] >= 3, `base discovery: ${measured.disc[0]}`);
-    assert.ok(e126Slices(after) < e126Slices(before), `discovery slices ${e126Slices(before)} -> ${e126Slices(after)}`);
-    assert.ok(measured.total[1] < measured.total[0], `labels ${measured.total.join(' -> ')}`);
-    assert.equal(served.filter((c) => c.acceptanceOmitted).length, 18);
-    assert.deepEqual(after.labels.filter((l) => !isDisc(l)), before.labels.filter((l) => !isDisc(l)));
-    for (const f of ['merged', 'error', 'failKind']) assert.deepEqual(after.r.results[0][f], before.r.results[0][f], f);
-    assert.deepEqual(measured, E126_COUNTS[path]);
-  });
-}
-
-test('E126 C1: todo comando da discovery pede --compact, e com force nenhum pede', async () => {
-  const live = await e126Run({ extra: e126Whole });
-  const asked = live.calls.filter((c) => isDisc(c.label));
-  assert.ok(asked.length >= 3, live.labels.join(' '));
-  for (const c of asked) assert.match(c.prompt, /preflight\.mjs" discover .* --compact(?!\S)/, c.label);
-  const forced = await e126Run({ extra: e126Whole, args: { force: true, mode: 'dry-run' } });
-  const whole = forced.calls.filter((c) => isDisc(c.label));
-  assert.ok(whole.length >= 1, forced.labels.join(' '));
-  for (const c of whole) assert.doesNotMatch(c.prompt, /--compact/, c.label);
-});
-
-test('E126 C5: o veto sobre um card compactado lista o id sem titulo e o E1 continua mesclando', async () => {
-  const x = await e126Run({ extra: e126Flagged, discOver: { donot: ['do not migrate X'] }, over: (l) => (l === 'discovery-donot' ? { donotHolds: [{ text: 'do not migrate X', affects: ['E2'] }] } : undefined) });
-  const prompt = x.calls.find((c) => c.label === 'discovery-donot').prompt;
-  assert.match(prompt, /^  \* E2: $/m);
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-});
-
-// ---- E126 T3: the labels each resume path produces today (conformance, no code change). Same arrangements as T2, one-call discovery.
-const e126Labels = (text) => text.split(' ');
-const E126_LABELS = {
-  C1: e126Labels('discovery preflight E1:setup E1:spec-load1 E1:plan-load1 E1:status-d E1:status-d-read E1:progress E1:resume-review-log E1:t1:spec1 E1:t1:quality1 E1:sync E1:test-integrity E1:final-1-r1 E1:gates1-1 E1:gates1-2 E1:evidence1 E1:review-log E1:pre-merge E1:resync E1:delta-review1 E1:review-log-resync E1:regates1-1 E1:regates1-2 E1:evidence2 E1:merge E1:merge-gates1-1 E1:merge-gates1-2 E1:docs1 E1:docs-read1 E1:cleanup E1:prune-evidence report'),
-  C1b: e126Labels('discovery preflight E1:setup E1:spec-load1 E1:plan-load1 E1:status-d E1:status-d-read E1:progress E1:resume-review-log E1:t1:spec1 E1:t1:quality1 E1:sync E1:gates1-1 E1:gates1-2 E1:evidence1 E1:review-log E1:pre-merge E1:resync E1:delta-review1 E1:review-log-resync E1:regates1-1 E1:regates1-2 E1:evidence2 E1:merge E1:merge-gates1-1 E1:merge-gates1-2 E1:docs1 E1:docs-read1 E1:cleanup E1:prune-evidence report'),
-  C2: e126Labels('discovery preflight E1:resume-review-log E1:merge-fix-probe E1:resume-test-integrity E1:merge-gates1-1 E1:merge-gates1-2 E1:docs-base-read E1:docs1 E1:docs-read1 E1:cleanup E1:prune-evidence report'),
-  C3: e126Labels('discovery preflight E1:setup report'),
-  C4: e126Labels('discovery preflight E1:setup E1:spec-load1 E1:spec-review1 E1:plan-load1 E1:plan-review1 E1:status-d E1:status-d-read E1:progress E1:resume-review-log E1:status-blocked E1:status-blocked-read report'),
-};
-
-test('E126 T3 C1: a retomada com tarefas commitadas produz os 33 rotulos medidos', async () => {
-  const x = await e126Run({ extra: () => [], over: both(e126Progress, withSync(RUN_REC, 'abc1234')) });
-  assert.equal(E126_LABELS.C1.length, 33);
-  assert.deepEqual(x.labels, E126_LABELS.C1);
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-});
-
-test('E126 T3 C1b: a C1 com o portao final aprovado produz os 31 rotulos medidos', async () => {
-  const x = await e126Run({ extra: () => [], over: both(e126Progress, withSync(FINAL_REC, 'abc1234')) });
-  assert.equal(E126_LABELS.C1b.length, 31);
-  assert.deepEqual(x.labels, E126_LABELS.C1b);
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-});
-
-test('E126 T3 C2: o merge interrompido produz os 13 rotulos medidos', async () => {
-  const x = await e126Run({ extra: () => [], e1: unfinished() });
-  assert.equal(E126_LABELS.C2.length, 13);
-  assert.deepEqual(x.labels, E126_LABELS.C2);
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-});
-
-test('E126 T3 C3: a parada por evidencia obsoleta para depois do setup', async () => {
-  const x = await staleResume({});
-  assert.deepEqual(x.labels, E126_LABELS.C3);
-  stoppedOnStale(x);
-});
-
-test('E126 T3 C4: a tarefa externa em duvida para depois do progress, sem rotulo E1:t1:', async () => {
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: extArgs, over: both(planSetup({ taskCommits: 1, committedTasks: [1], nativeSpec: true, nativePlan: true }), withPlan(ext1, launchOpen)) });
-  assert.deepEqual(x.labels, E126_LABELS.C4);
-  assert.equal(x.r.results[0].failKind, 'humano', x.r.results[0].error);
-  assert.ok(!x.labels.some((l) => l.startsWith('E1:t1:')), x.labels.join(' '));
 });

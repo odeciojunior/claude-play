@@ -183,7 +183,7 @@ const asList = v => (v == null || v === '' ? [] : Array.isArray(v) ? v : [v])
 function skipReview(stage, k, tip) {
   const r = k && k.recorded && k.recorded[stage]
   const ok = (a, b) => typeof a === 'string' && a !== '' && a === b
-  return !!r && ok(r.spec, k.spec) && (stage === 'spec' || ok(r.plan, k.plan)) && (stage !== 'final' || (ok(r.tree, k.tree) && ok(r.target, tip) && ok(r.version, k.version)))
+  return !!r && ok(r.spec, k.spec) && (stage === 'spec' || ok(r.plan, k.plan)) && (stage !== 'final' || (ok(r.tree, k.tree) && ok(r.target, tip)))
 }
 // </embed>
 // <embed src="../../../lib/routing.mjs" exports="strip">
@@ -699,24 +699,13 @@ function checkSpecLoad(t, E, card) {
   if (diff.length) return { ok: false, why: `the emitted spec differs from the card: ${diff.join('; ')}` }
   return { ok: true, data: o.data }
 }
-// Why the review of a stage ('spec' or 'plan') was not skipped: the first reason that applies. rec is the record of the stage in the key, or null.
-// spec-not-reused is what is left over; in the plan it is the case of a spec review that was not skipped (specSkip).
-function notReusedWhy({ stage, keyWhy, rec, blob, reused, checkFailed, gaps, specSkip }) {
-  if (keyWhy) return keyWhy
-  if (!rec) return 'no-record'
-  if (!blob || blob !== rec[stage]) return 'blob-differs'
-  if (!reused) return 'rewritten'
-  if (checkFailed) return 'check-failed'
-  return gaps ? 'plan-gaps' : 'spec-not-reused'
-}
 // </pure>
 
 if (!args || args.childOf !== 'release-workflow') return { status: 'error', error: 'release-specplan holds the spec and plan stages of the release workflow and never runs on its own: launch productivity-tools:release-workflow through the roadmap-release skill' }
 
-const { A, E, card, cardAc, cardRef, noteE, execNote, blqIds, wt, br, WT, RM, AP, pluginRoot, TARGET, NO_ASK, ONE_CMD, BASH_RUN, OWNER_DEC, DECIDE, TRAILER, RUN_TAG, LANG, TASK_LOCKS, MAXFIX, K0, keyWhy } = args
+const { A, E, card, cardAc, cardRef, noteE, execNote, blqIds, wt, br, WT, RM, AP, pluginRoot, TARGET, NO_ASK, ONE_CMD, BASH_RUN, OWNER_DEC, DECIDE, TRAILER, RUN_TAG, LANG, TASK_LOCKS, MAXFIX, K0 } = args
 const setup = { nativeSpec: args.nativeSpec, nativePlan: args.nativePlan, committedTasks: args.committedTasks }
 const C = () => args.briefC, Cn = () => args.briefCn, Cs = () => args.briefCs  // the briefings as the parent built them at the call
-const STEP = 'productivity-tools:workflow-step', REVIEWER = 'productivity-tools:workflow-reviewer'
 
 // ---------------------------------------------------------------- schemas and script runner: the text of the parent (split.test.mjs)
 const STR = { type: 'string' }, INT = { type: 'integer' }, BOOL = { type: 'boolean' }
@@ -804,7 +793,7 @@ COMMIT of the ${kind} of deliverable ${E} (mechanical). Only the file ${file} ma
 4. Only when step 3 printed the path: git -C "${wt}" commit -F "${msgFile}"
 5. Delete "${msgFile}". After the steps return head = the output of git -C "${wt}" rev-parse HEAD, commit = the same hash when a commit was made (empty when none), pending = the output of git -C "${wt}" status --porcelain -- ${file} (empty when clean)${tail}. ok is false, with error, when a command failed.
 ${ONE_CMD} ${NO_ASK}`,
-      { agentType: STEP, label: `${E}:${kind}-commit${k}`, phase, schema: S_COMMITTED, model, effort: model === 'haiku' ? 'low' : 'medium' })
+      { label: `${E}:${kind}-commit${k}`, phase, schema: S_COMMITTED, model, effort: model === 'haiku' ? 'low' : 'medium' })
   }
   // An empty commit with the file still pending is committed once more in sonnet; unmeasured counts as pending.
   const commitChecked = async (kind, file, phase, tail) => {
@@ -822,31 +811,32 @@ ${ONE_CMD} ${NO_ASK}`,
 - A ruling against a registered decision or a canonical gate keeps contradicts filled. Only an owner instruction citing a DEC recorded by the roadmap-tracker resolves it; that DEC may exist only on ${TARGET} (git -C "${wt}" show ${TARGET}:${RM}decisions.md). Then cite it in the prose as the basis and drop the ruling of that choice, even one with an id. No ruling records a decision as the owner's, and no needsPerson item asks to ratify it.
 - ${R_WT}
 - ${R_NOCOMMIT}`
-  // Loads by capture.mjs: one signed line per attempt, of `<tool> load`; a cut line (tailCut > 0) is read back by capture.mjs slice, same --cwd. Returns the load result or { loadWhy }.
+  // Loads by capture.mjs: one signed line per command; a cut line (tailCut > 0) is read back by capture.mjs slice, same --cwd. Returns the load result or { loadWhy }.
   const CAP = `node "${pluginRoot}/scripts/capture.mjs"`
   const capOf = (n, task) => `\nCAPTURE: ${CAP} run --nonce ${RUN_TAG}:${E}:${n}:<k> --task ${task} --cwd ${shq(wt)} --brief -- <command>`
+  const gitIn = (...a) => ['git', '-C', wt, ...a]
   let loadSeq = 0
-  const loadVia = async (E, base, k, argv, tool) => {
-    const m = k < 3 ? 'haiku' : 'sonnet', ph = base[0] === 's' ? 'Spec' : 'Plan', nonceOf = () => `${RUN_TAG}:${E}:load${++loadSeq}`
-    const label = `${E}:${base}${k}`, nonce = nonceOf()
-    const r = await agent(runPrompt(`${CAP} run --nonce ${nonce} --task ${E}-load --cwd ${shq(wt)} -- ${argv.map(shq).join(' ')}`, `${NO_ASK}\n`), { agentType: 'productivity-tools:script-runner', label, phase: ph, schema: S_RUN, model: m, effort: effortFor(m) })
-    const raw = String(r && r.stdout != null ? r.stdout : ''), v = checkCapture(raw, { nonce, cmdDigest: commandDigest({ argv }) })
-    const o = v.ok ? JSON.parse(raw) : {}
-    if (!v.ok || !Number.isInteger(o.tailCut)) return { loadWhy: `${label}: ${v.why || 'tailCut is not a number'}` }
-    let text = o.tail
-    if (o.tailCut > 0) {
-      const s = await readSlices({ label, phase: ph, tool: 'capture', command: 'slice', tries: 5, nonceOf, sn: (p, j) => `${p}-slice${j}`, cmdOf: (n, j) => `${CAP} slice --nonce ${n} --cwd ${shq(wt)} --path ${shq(o.path)} --sha ${o.sha256.slice(0, 12)} --slice ${j}` })
-      if (s.text === undefined || s.envs[0].total.sha256 !== o.sha256) return { loadWhy: `${label}: ${s.why || 'the slices do not match the sha256'}` }
-      text = s.text
+  const loadVia = async (E, base, k, cmds) => {
+    const m = k < 3 ? 'haiku' : 'sonnet', ph = base[0] === 's' ? 'Spec' : 'Plan', got = {}, nonceOf = () => `${RUN_TAG}:${E}:load${++loadSeq}`
+    for (const [i, [name, ...argv]] of cmds.entries()) {
+      const label = `${E}:${base}${k}${i ? '-' + name : ''}`, nonce = nonceOf()
+      const r = await agent(runPrompt(`${CAP} run --nonce ${nonce} --task ${E}-load --cwd ${shq(wt)} -- ${argv.map(shq).join(' ')}`, `${NO_ASK}\n`), { agentType: 'productivity-tools:script-runner', label, phase: ph, schema: S_RUN, model: m, effort: effortFor(m) })
+      const raw = String(r && r.stdout != null ? r.stdout : ''), v = checkCapture(raw, { nonce, cmdDigest: commandDigest({ argv }) })
+      const o = v.ok ? JSON.parse(raw) : {}
+      if (!v.ok || !Number.isInteger(o.tailCut)) return { loadWhy: `${label}: ${v.why || 'tailCut is not a number'}` }
+      got[name] = { ...o, text: o.tail }
+      if (o.tailCut > 0) {
+        const s = await readSlices({ label, phase: ph, tool: 'capture', command: 'slice', tries: 5, nonceOf, sn: (p, j) => `${p}-slice${j}`, cmdOf: (n, j) => `${CAP} slice --nonce ${n} --cwd ${shq(wt)} --path ${shq(o.path)} --sha ${o.sha256.slice(0, 12)} --slice ${j}` })
+        if (s.text === undefined || s.envs[0].total.sha256 !== o.sha256) return { loadWhy: `${label}: ${s.why || 'the slices do not match the sha256'}` }
+        got[name].text = s.text
+      }
     }
-    let t = null
-    try { t = JSON.parse(text) } catch {}
-    if (!t || t.tool !== tool || t.command !== 'load' || !t.check || !t.emit || !t.porcelain || ![t.check.exit, t.emit.exit, t.porcelain.exit, t.porcelain.bytes].every(Number.isInteger)) return { loadWhy: `${label}: the output is not a ${tool} load` }
-    const json = x => (x == null ? '' : JSON.stringify(x)), trimmed = x => String(x || '').trim()
-    return { checkExit: t.check.exit, checkStdout: json(t.check.out), emitExit: t.emit.exit, emitStdout: json(t.emit.out), blob: trimmed(t.blob), head: trimmed(t.head), clean: t.porcelain.exit === 0 && t.porcelain.bytes === 0 }
+    const top = n => (got[n] && got[n].exit === 0 && !got[n].tailCut ? got[n].text.trim() : '')
+    return { checkExit: got.check.exit, checkStdout: got.check.text, emitExit: got.emit.exit, emitStdout: got.emit.text, blob: top('blob'), head: top('head'), clean: got.porcelain.exit === 0 && got.porcelain.bytes === 0 }
   }
-  const loadArgv = (tool, abs, ...x) => ['node', tool, 'load', abs, ...x, '--worktree', wt]
-  const specLoadOnce = k => loadVia(E, 'spec-load', k, loadArgv(specTool, specAbs, '--roadmap', rmAbs), 'spec-tool')
+  const loadCmds = (tool, abs, ...x) => [['check', 'node', tool, 'check', abs, ...x, '--json'], ['emit', 'node', tool, 'emit', abs, ...x]]
+  const gitCmds = [['head', ...gitIn('rev-parse', 'HEAD')], ['porcelain', ...gitIn('status', '--porcelain')]]
+  const specLoadOnce = k => loadVia(E, 'spec-load', k, [...loadCmds(specTool, specAbs, '--roadmap', rmAbs), ['blob', ...gitIn('rev-parse', `HEAD:${AP.spec}`)], ...gitCmds])
   // Attempts 1-2 haiku, 3-5 sonnet; a failed check is not a failed load.
   const load3 = async (once, check) => {
     let why = ''
@@ -887,8 +877,6 @@ ${Cn()}`,
   let loadErr = ''
   const specLoadIssues = () => (specLoad.checkFailed ? [{ severity: 'critical', category: 'defeito', description: specLoad.why }] : [])
   const specSkip = skipRev('spec', specReused && !!specLoad.blob && specLoad.blob === ((K0 && K0.recorded && K0.recorded.spec) || {}).spec && !specLoad.checkFailed)
-  const noteNotReused = (stage, blob, reused, gaps) => out.concerns.push(`${stage} review not reused: ${notReusedWhy({ stage, keyWhy, rec: (K0 && K0.recorded && K0.recorded[stage]) || null, blob, reused, checkFailed: specLoad.checkFailed, gaps, specSkip })}`)
-  if (!specSkip) noteNotReused('spec', specLoad.blob, specReused, false)
   const specLoop = specSkip ? { ok: true } : await reviewLoop('spec',
     (round, prev) => agent(`${C()}
 
@@ -896,7 +884,7 @@ Review (read-only) the spec ${wt}/${AP.spec} of deliverable ${E} against the ${c
 Blocks: an acceptance criterion of the card missing or altered (defeito); a REQ not met (defeito); an autonomous decision that contradicts a registered decision, or a canonical gate changed (decisao, critical); a ruling that records a decision as the owner's, or one against a registered decision or gate that lost its contradicts without a roadmap-tracker DEC cited in the owner instruction (decisao, critical); scope outside the card (defeito); a violation of the "do not" block (decisao, critical); invented human data (defeito); a human input marked blocking without need, or a blocking one handled as a placeholder (defeito); a design or autonomous decision that leaves an external effect the card requires to the workflow, the operator or a later stage instead of a task of the plan, except merging the target into the integration branch and pushing it, which are the owner's (a criterion that needs them is a human act) (defeito); a design or autonomous decision that has a task of the plan, or an external effect of the design, run after the merge, in the integration worktree or in the target (defeito); a design that is not viable in the current code (defeito; check the code).${prev ? `\nIssues from the previous round (${repeatRule()}):\n${prev}` : ''}
 Measure: headSha, clean (status --porcelain empty), ${R_COUNT}.
 ${NO_ASK}`,
-      { agentType: REVIEWER, label: `${E}:spec-review${round}`, phase: 'Spec', schema: S_REVIEW, model: 'opus', effort: 'medium' }),
+      { label: `${E}:spec-review${round}`, phase: 'Spec', schema: S_REVIEW, model: 'opus', effort: 'medium' }),
     async (iss, k, tier) => {
       const fx = await agent(`${C()}
 
@@ -905,7 +893,7 @@ ${fmt(iss)}
 Return specPath, slug (without the ID), decisions (full list), humanInputs (full list).
 The spec ends with a json data block in the spec/1 schema, which must stay valid: run node "${specTool}" check "${specAbs}" --roadmap "${rmAbs}" before the commit, one simple command per call. Rulings are read from that block, never from your answer.
 ${NO_ASK}`,
-        { agentType: STEP, label: `${E}:spec-fix${k}`, phase: 'Spec', schema: S_SPEC, model: tier, effort: effortFor(tier) })
+        { label: `${E}:spec-fix${k}`, phase: 'Spec', schema: S_SPEC, model: tier, effort: effortFor(tier) })
       if (!fx) return null
       const again = await loadSpec()
       if (!again.ok) { loadErr = again.why; return null }
@@ -972,7 +960,7 @@ ${NO_ASK}`,
 - Say whether a task needs a browser and what counts as acceptable evidence when a step cannot be exercised in this environment.
 - Task commits start with "${E} T<n>:".
 - ${R_NOCOMMIT}`
-  const planLoadOnce = (k, useSpec = true) => loadVia(E, 'plan-load', k, loadArgv(planTool, planAbs, ...(useSpec ? ['--spec', specAbs] : ['--no-spec'])), 'plan-tool')
+  const planLoadOnce = (k, useSpec = true) => loadVia(E, 'plan-load', k, [...loadCmds(planTool, planAbs, ...(useSpec ? ['--spec', specAbs] : ['--no-spec'])), ['blob', ...gitIn('rev-parse', `HEAD:${AP.plan}`)], ...gitCmds])
   // The digest is recalculated here from the emit.
   // useSpec false: the frozen plan is read with --no-spec.
   const loadPlan = (useSpec = true) => load3(k => planLoadOnce(k, useSpec), t => ({ ...checkPlanLoad(t, { E, RM }), head: t && t.head }))
@@ -984,7 +972,7 @@ ${NO_ASK}`,
 RESTORE of the plan of deliverable ${E} (mechanical). ${cmd}
 Return ok = true only if it succeeded; head = the output of git -C "${wt}" rev-parse HEAD.
 ${NO_ASK}`,
-      { agentType: STEP, label: `${E}:plan-commit`, phase: 'Plan', schema: S_COMMITTED, model: 'haiku', effort: 'low' })
+      { label: `${E}:plan-commit`, phase: 'Plan', schema: S_COMMITTED, model: 'haiku', effort: 'low' })
     const list = diffs.join('; ')
     op('plan-frozen-tasks', E, `${who} for ${E} rewrote task(s) already committed on ${br}${tries}: ${list}`,
       `${hint} (committed: ${committedTasks.join(', ')}), or revert those task commits on ${br} first. The plan file ${AP.plan} was restored to its committed version${restored && restored.ok ? '' : ' (WARNING: the restore could not be confirmed; check git status in the worktree)'}; no task ran`,
@@ -1067,7 +1055,6 @@ ${Cn()}`,
   const declared = () => [...((specLoad.data || {}).removedTests || []), ...((planLoad && planLoad.plan.removedTests) || [])]
   const RM_CLAUSE = () => declared().length ? `\nremovedTests declared (${JSON.stringify(declared())}): check each entry against the diff; a test declared removed that was renamed, moved or still covers live behavior is a defeito.` : ''
   const planSkip = skipRev('plan', specSkip && plan.reused && plan.planBlob === ((K0 && K0.recorded && K0.recorded.plan) || {}).plan && !planGaps().length)
-  if (!planSkip) noteNotReused('plan', plan.planBlob, plan.reused, planGaps().length > 0)
   const planLoop = planSkip ? { ok: true } : await reviewLoop('plan',
     (round, prev) => agent(`${C()}
 
@@ -1076,7 +1063,7 @@ Blocks (defeito): an acceptance criterion with no task or no test; a task with n
 THE TASKS THE CODE ACTS ON (read by the script from the plan-tool emit, whose integrity digest it checked; these external and noCommit flags and the files lists decide what is held and how many commits a task must leave, so compare each one with the plan file, and a flag or list that differs from the file is a defect): ${JSON.stringify({ tasks: plan.tasks })}${prev ? `\nIssues from the previous round (${repeatRule()}):\n${prev}` : ''}${RM_CLAUSE()}
 Measure: headSha, clean, ${R_COUNT}, measuredPlanBlob = the output of git -C "${wt}" rev-parse "HEAD:${plan.planPath}", run by you; do not copy it from the plan load.
 ${NO_ASK}`,
-      { agentType: REVIEWER, label: `${E}:plan-review${round}`, phase: 'Plan', schema: S_PLANREVIEW, model: 'opus', effort: 'medium' }),
+      { label: `${E}:plan-review${round}`, phase: 'Plan', schema: S_PLANREVIEW, model: 'opus', effort: 'medium' }),
     async (iss, k, tier) => {
       const fx = await agent(`${C()}
 
@@ -1086,7 +1073,7 @@ Every ac of the evidence list is ONLY the criterion id (e.g. AC1), nothing else;
 Return planPath, planBlob (output of git rev-parse HEAD:<planPath>, measured after the commit), roadmapHeader, ac (full list, each command copied verbatim from the file with a table-escaped \\| written as |, with external and externalDedupe) and tasks (full list, with files copied from the plan, noCommit (same rule as the plan stage), tier, reviewTier, needsLock, external and externalDedupe).
 The plan ends with a json data block in the plan/1 schema, which must stay valid: run node "${planTool}" check "${planAbs}" --spec "${specAbs}" before the commit, one simple command per call. Tasks and evidence rows are read from that block, never from your answer.
 ${NO_ASK}`,
-        { agentType: STEP, label: `${E}:plan-fix${k}`, phase: 'Plan', model: tier, effort: effortFor(tier) })
+        { label: `${E}:plan-fix${k}`, phase: 'Plan', model: tier, effort: effortFor(tier) })
       if (!fx) return null
       const again = await loadPlan()
       if (!again.ok) { planLoadErr = again; return null }

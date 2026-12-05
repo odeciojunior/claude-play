@@ -1586,50 +1586,6 @@ test('apply --events refuses without writing', () => withSandbox((sb) => {
   assert.ok(fs.readFileSync(sb.state).equals(bytes));
 }));
 
-// Takes steps 1, 2 and 3 of the plan-tool fixture to pass (two waves).
-const PASS_1_TO_3 = [
-  { type: 'approve-map' }, { type: 'launch', steps: [1] }, { type: 'report', step: 1, value: 'pass' }, { type: 'wave-gate', value: 'pass' },
-  { type: 'advance' }, { type: 'launch', steps: [2, 3] }, { type: 'report', step: 2, value: 'pass' }, { type: 'report', step: 3, value: 'pass' },
-];
-
-// Characterization (E127): progress.mjs already takes the commit events of several steps, built the way the batch of commit-step builds them.
-test('apply --events with the commit events of several steps records each sha', () => withSandbox((sb) => {
-  initSandbox(sb);
-  const at = '2026-12-04T10:00:00.000Z';
-  const shas = ['a', 'b', 'c'].map((c) => c.repeat(40));
-  const events = [...PASS_1_TO_3, ...shas.map((sha, i) => ({ type: 'commit', step: i + 1, sha, at }))];
-  const r = cli(['apply', sb.state, '--events', payloadOf(stateDigest(readJson(sb.state)), events), '--nonce', 'N']);
-  assert.equal(r.code, 0, r.err + r.out);
-  const st = readJson(sb.state);
-  assert.deepEqual(st.steps.slice(0, 3).map((s) => s.sha), shas);
-}));
-
-test('E127 AC1/AC2: the state re-read after a batch with a body has the sha git has for each step', () => withSandbox((sb) => {
-  initSandbox(sb);
-  sh(sb.dir, 'git', ['config', 'user.name', 't']);
-  sh(sb.dir, 'git', ['config', 'user.email', 't@t']);
-  sh(sb.dir, 'git', ['config', 'commit.gpgsign', 'false']);
-  const body = 'Corpo exigido pelo plano.\n\nCo-Authored-By: X <x@example.com>';
-  const steps = [1, 2, 3].map((n) => {
-    const file = 'src/f' + n + '.mjs';
-    fs.mkdirSync(path.join(sb.dir, 'src'), { recursive: true });
-    fs.writeFileSync(path.join(sb.dir, file), n + '\n');
-    return { n, subject: 'E1 T' + n + ': passo ' + n, grep: '^E1 T' + n + ':', files: [file] };
-  });
-  const load = { expect: stateDigest(readJson(sb.state)), events: PASS_1_TO_3, at: '2026-12-04T10:00:00.000Z', body, steps };
-  const payload = encodeURIComponent(JSON.stringify({ ...load, digest: signDigest(load) }));
-  const r = spawnSync(process.execPath, [path.join(here, 'commit-step.mjs'), '--root', sb.dir, '--batch', payload, '--progress', PROGRESS, '--state', sb.state, '--nonce', 'N'], { encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr + r.stdout);
-  const read = cli(['read', sb.state, '--nonce', 'R', '--json']);
-  assert.equal(read.code, 0, read.err);
-  const state = JSON.parse(read.out).state;
-  for (const n of [1, 2, 3]) {
-    const sha = sh(sb.dir, 'git', ['log', '-1', '--format=%H', '--grep', '^E1 T' + n + ':']);
-    assert.equal(step(state, n).sha, sha, 'T' + n);
-    assert.equal(sh(sb.dir, 'git', ['log', '-1', '--format=%b', sha]), body);
-  }
-}));
-
 test('baseline event accepts failedNamesCut', () => {
   const s = started();
   const b = { type: 'baseline', test: 'npm t', exit: 1, tail: 'x', failedNames: ['a'] };

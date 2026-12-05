@@ -2,14 +2,13 @@
 // plan-tool: valida um plano com bloco de dados `json data` no esquema plan/1 contra o spec.
 // Uso: node plan-tool.mjs check <plan.md> [--spec <spec.md> | --no-spec] [--json] (ver USAGE)
 // Saida: 0 sem erro, 1 com erro, 2 uso invalido ou arquivo ilegivel.
-// load sai 0 sempre que mediu (os codigos de check e emit vao no JSON) e 2 so em erro de uso.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { readDataBlock } from '../lib/data-block.mjs';
 import { norm, parseVerifyTag, EXECUTABLE_KINDS } from '../lib/roadmap-format.mjs';
-import { checkSpec, checkRecords, checkRemovedTests, proseConnector, SUMMARY_LANGS, mdTable, stopsOf, formatRecords, loadGit } from './spec-tool.mjs';
+import { checkSpec, checkRecords, checkRemovedTests, proseConnector, SUMMARY_LANGS, mdTable, stopsOf, formatRecords } from './spec-tool.mjs';
 import { route } from '../lib/routing.mjs';
 import { canon, fnv1a, planDigest } from '../lib/plan-digest.mjs';
 
@@ -728,29 +727,7 @@ export function formatPlanSummary(s, { lang = 'pt' } = {}) {
   ].join('\n');
 }
 
-// O objeto que check --json imprime.
-function checkReport(file, r) {
-  return {
-    tool: 'plan-tool', schema: SCHEMA, path: file, errors: r.errors, warnings: r.warnings,
-    summary: { errors: r.errors.length, warnings: r.warnings.length, exitCode: r.errors.length ? 1 : 0 },
-  };
-}
-
-// O que emit produz: o objeto do stdout (enxuto, salvo `full`) ou, com erro, as linhas do stderr.
-function emitReport(text, opts, full = false) {
-  const e = emitPlan(text, opts);
-  if (e.errors.length) return { exit: 1, out: null, errors: e.errors.map((x) => `ERROR ${x.code} ${x.ref}: ${x.message}`) };
-  return { exit: 0, out: full ? e.out : leanEmit(e.out), errors: [] };
-}
-
-// check e emit de load; `failure` é a mensagem de arquivo ilegível (código 2).
-function loadReport(file, text, opts, failure) {
-  if (failure !== null) return { check: { exit: 2, out: null }, emit: { exit: 2, out: null, errors: [failure] } };
-  const out = checkReport(file, checkPlan(text, opts));
-  return { check: { exit: out.summary.exitCode, out }, emit: emitReport(text, opts) };
-}
-
-const USAGE = 'uso: node plan-tool.mjs check <plan.md> [--spec <spec.md> | --no-spec] [--json]\n     node plan-tool.mjs emit <plan.md> [--spec <spec.md> | --no-spec] [--max-width <n>] [--full] [--json]\n     node plan-tool.mjs map <plan.md> [--spec <spec.md> | --no-spec] [--max-width <n>] [--json]\n     node plan-tool.mjs brief <plan.md> [--spec <spec.md> | --no-spec] [--max-width <n>] [--out <pasta>] [--task <n>]\n     node plan-tool.mjs summary <plan.md> [--spec <spec.md> | --no-spec] [--lang pt|en] [--json]\n     node plan-tool.mjs load <plan.md> [--spec <spec.md> | --no-spec] --worktree <wt>';
+const USAGE = 'uso: node plan-tool.mjs check <plan.md> [--spec <spec.md> | --no-spec] [--json]\n     node plan-tool.mjs emit <plan.md> [--spec <spec.md> | --no-spec] [--max-width <n>] [--full] [--json]\n     node plan-tool.mjs map <plan.md> [--spec <spec.md> | --no-spec] [--max-width <n>] [--json]\n     node plan-tool.mjs brief <plan.md> [--spec <spec.md> | --no-spec] [--max-width <n>] [--out <pasta>] [--task <n>]\n     node plan-tool.mjs summary <plan.md> [--spec <spec.md> | --no-spec] [--lang pt|en] [--json]';
 
 export function main(argv, io = { stdout: process.stdout, stderr: process.stderr }) {
   const out = (s) => io.stdout.write(s + '\n');
@@ -760,7 +737,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
   };
   const [cmd, ...rest] = argv;
   if (!cmd) return bad(USAGE);
-  if (!['check', 'emit', 'map', 'brief', 'summary', 'load'].includes(cmd)) return bad(`comando desconhecido: ${cmd}\n${USAGE}`);
+  if (!['check', 'emit', 'map', 'brief', 'summary'].includes(cmd)) return bad(`comando desconhecido: ${cmd}\n${USAGE}`);
   let file = null;
   let json = false;
   let specPath = null;
@@ -770,20 +747,15 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
   let only = null;
   let lang = 'pt';
   let full = false;
-  let worktree = null;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
-    if (a === '--json' && cmd !== 'load') json = true;
-    else if (a === '--worktree' && cmd === 'load') {
-      if (i + 1 >= rest.length) return bad(`--worktree exige uma pasta\n${USAGE}`);
-      worktree = rest[++i];
-    }
+    if (a === '--json') json = true;
     else if (a === '--full' && cmd === 'emit') full = true;
     else if (a === '--no-spec') noSpec = true;
     else if (a === '--spec') {
       if (i + 1 >= rest.length) return bad(`--spec exige um caminho\n${USAGE}`);
       specPath = rest[++i];
-    } else if (a === '--max-width' && cmd !== 'check' && cmd !== 'load') {
+    } else if (a === '--max-width' && cmd !== 'check') {
       const v = rest[++i];
       if (v === undefined || !/^\d+$/.test(v) || Number(v) < 1) return bad('--max-width exige um inteiro >= 1\n' + USAGE);
       maxWidth = Number(v);
@@ -803,22 +775,15 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     else if (file === null) file = a;
     else return bad(`argumento extra: ${a}\n${USAGE}`);
   }
-  if (!file || (cmd === 'load' && !worktree)) return bad(USAGE);
+  if (!file) return bad(USAGE);
   if (noSpec && specPath !== null) return bad(`--no-spec não combina com --spec
 ${USAGE}`);
   let text;
-  let failure = null;
   try {
     text = fs.readFileSync(file, 'utf8');
   } catch (e) {
-    failure = `não foi possível ler ${file}: ${e.message}`;
+    return bad(`não foi possível ler ${file}: ${e.message}`);
   }
-  if (cmd === 'load') {
-    const opts = { planPath: file, specPath, noSpec };
-    out(JSON.stringify({ tool: 'plan-tool', command: 'load', path: file, ...loadReport(file, text, opts, failure), ...loadGit(worktree, file) }));
-    return 0;
-  }
-  if (failure !== null) return bad(failure);
   if (cmd === 'map' || cmd === 'brief') {
     const r = checkPlan(text, { planPath: file, specPath, noSpec });
     if (r.errors.length) {
@@ -856,18 +821,22 @@ ${USAGE}`);
     return 0;
   }
   if (cmd === 'emit') {
-    const e = emitReport(text, { planPath: file, specPath, maxWidth, noSpec }, full);
-    if (e.exit) {
-      io.stderr.write(e.errors.join('\n') + '\n');
-      return e.exit;
+    const e = emitPlan(text, { planPath: file, specPath, maxWidth, noSpec });
+    if (e.errors.length) {
+      for (const x of e.errors) io.stderr.write(`ERROR ${x.code} ${x.ref}: ${x.message}
+`);
+      return 1;
     }
-    out(JSON.stringify(e.out)); // compact and lean (DEC-640): the workflow load agent copies this stdout whole
+    out(JSON.stringify(full ? e.out : leanEmit(e.out))); // compact and lean (DEC-640): the workflow load agent copies this stdout whole
     return 0;
   }
   const r = checkPlan(text, { planPath: file, specPath, noSpec });
   const code = r.errors.length ? 1 : 0;
   if (json) {
-    out(JSON.stringify(checkReport(file, r), null, 2));
+    out(JSON.stringify({
+      tool: 'plan-tool', schema: SCHEMA, path: file, errors: r.errors, warnings: r.warnings,
+      summary: { errors: r.errors.length, warnings: r.warnings.length, exitCode: code },
+    }, null, 2));
   } else {
     for (const e of r.errors) out(`ERROR ${e.code} ${e.ref}: ${e.message}`);
     for (const w of r.warnings) out(`WARN ${w.code} ${w.ref}: ${w.message}`);

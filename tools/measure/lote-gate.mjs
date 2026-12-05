@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Gate of a paid measurement batch (parada-retomada runs, one at a time): reads the authorization decision and the run
-// folders and says whether the next run may start, under the limits of the deliverable (BATCHES below).
-// Read only: it launches no process, uses no network and changes no file.
+// folders and says whether the next run may start. Read only: it launches no process, uses no network and changes no file.
 // Usage: node tools/measure/lote-gate.mjs --out <batch folder> --commit <candidate sha> --autorizacao <DEC-NNN> --entregavel <Ennn> --decisions <decisions.md>
 // Exit codes: 0 pode-seguir, 2 usage error, 3 fechar, 4 parar.
 // The output is one JSON line without session ids or absolute paths.
@@ -13,19 +12,9 @@ import { extract, loadPrices } from './session-metrics.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-// Limits per deliverable: cap of the batch, cap of one run, reserve the next run must fit in, goal of valid runs and the
-// number of invalid runs that closes the batch. E53 and E104 hold the constants of DEC-025 (roadmap pos-2.10.4); E121 has
-// its own (spend of DEC-039, delegate decision of card E121), with a reserve of US$ 7: two sessions per run, each with the
-// largest budget of US$ 3.00 plus US$ 0.50 of overshoot slack. A deliverable outside the table is refused, and no
-// command-line option sets or raises a limit: a change goes back to the delegate.
-const E104_LIMITS = Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 });
-export const BATCHES = Object.freeze({
-  E53: E104_LIMITS,
-  E104: E104_LIMITS,
-  E121: Object.freeze({ capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2 }),
-});
-export const LIMITS = BATCHES.E104;
-const limitsOf = (entregavel) => (Object.hasOwn(BATCHES, entregavel) ? BATCHES[entregavel] : null);
+// Constants of DEC-025 (roadmap pos-2.10.4): cap of the batch, cap of one run, reserve the next run must fit in,
+// goal of valid runs and the number of invalid runs that closes the batch. A change goes back to the delegate.
+export const LIMITS = { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 };
 
 // Largest --max-budget-usd of one claude -p; an attempt of parada-retomada has two, so half of what is left also bounds it.
 const SESSION_BUDGET_USD = 3;
@@ -79,8 +68,6 @@ function decisionRows(text) {
 
 export function checkAuthorization({ decisionsText, id, commit, entregavel }) {
   const no = (why) => ({ ok: false, why });
-  const limits = limitsOf(entregavel);
-  if (!limits) return no(`entregável sem limites de lote: ${entregavel}`);
   const rows = decisionRows(decisionsText);
   if (!rows) return no('tabela de decisões ausente ou sem as colunas esperadas');
   const found = rows.filter((r) => r.ID === id);
@@ -93,8 +80,8 @@ export function checkAuthorization({ decisionsText, id, commit, entregavel }) {
   const tokens = row.Decisão.match(/(?<![\p{L}\p{N}_])[0-9a-fA-F]{7,40}(?![\p{L}\p{N}_])/gu) ?? [];
   if (!tokens.some((t) => sha.startsWith(t.toLowerCase()))) return no(`${id}: a decisão não cita o SHA do candidato`);
   // US$ 18 or US$ 18,00; a final period is fine, a further digit (180, 18,50, 18.5) is another amount
-  const cap = new RegExp(`US\\$ ${limits.capUsd}(?:,00)?(?!\\d|[.,]\\d)`);
-  if (!cap.test(row.Decisão)) return no(`${id}: a decisão não cita o teto US$ ${limits.capUsd}`);
+  const cap = new RegExp(`US\\$ ${LIMITS.capUsd}(?:,00)?(?!\\d|[.,]\\d)`);
+  if (!cap.test(row.Decisão)) return no(`${id}: a decisão não cita o teto US$ ${LIMITS.capUsd}`);
   return { ok: true, why: 'ok' };
 }
 
@@ -246,9 +233,8 @@ function describeValid(runDir, k, entry, item, stop) {
 }
 
 // Fills `item` (class, status, costUsd and the data of a valid run) and reports every reason to stop.
-// Returns { sumsOk, environment } (environment null without a readable aggregate). limits is null for a deliverable
-// outside BATCHES (already a stop of the authorization).
-function evaluateRun(runDir, item, { commit, prices, limits, stop }) {
+// Returns { sumsOk, environment } (environment null without a readable aggregate).
+function evaluateRun(runDir, item, { commit, prices, stop }) {
   const transcripts = join(runDir, 'private', 'transcripts');
   const raw = readJson(join(runDir, 'aggregate.json'));
   const aggregate = isObject(raw) ? raw : null;
@@ -284,13 +270,11 @@ function evaluateRun(runDir, item, { commit, prices, limits, stop }) {
     if (isCost(entry.costUsd)) item.costUsd = entry.extraSessions > 0 && cost.usd !== null ? Math.max(entry.costUsd, cost.usd) : entry.costUsd;
     else stop(`costUsd ausente ou não numérico; ${describeCost(cost)}`);
     if (cost.sessions === 0) stop('válida sem sessão nas transcrições');
-    if (limits && cost.usd !== null && micro(cost.usd) > micro(limits.perRunUsd)) stop(`custo das transcrições ${money(cost.usd)} acima de US$ ${limits.perRunUsd.toFixed(2)}`);
+    if (cost.usd !== null && micro(cost.usd) > micro(LIMITS.perRunUsd)) stop(`custo das transcrições ${money(cost.usd)} acima de US$ ${LIMITS.perRunUsd.toFixed(2)}`);
     describeValid(runDir, k, entry, item, stop);
   } else {
     item.costUsd = cost.usd;
     if (item.status === 'invalid' || item.status === 'denied') {
-      // a recorded costUsd counts when larger; an unknown transcript cost stays unknown (already a stop)
-      if (cost.usd !== null && isCost(entry.costUsd)) item.costUsd = Math.max(entry.costUsd, cost.usd);
       item.class = cost.sessions > 0 ? 'invalida' : 'invalida-sem-sessao';
       if (cost.sessions === 0) stop('inválida ou negada sem sessão');
     } else {
@@ -305,7 +289,6 @@ function evaluateRun(runDir, item, { commit, prices, limits, stop }) {
 
 export function gate({ out, commit, autorizacao, entregavel, decisions }) {
   const stops = [];
-  const limits = limitsOf(entregavel);
   try {
     const auth = checkAuthorization({ decisionsText: readFileSync(decisions, 'utf8'), id: autorizacao, commit, entregavel });
     if (!auth.ok) stops.push(`autorização: ${auth.why}`);
@@ -336,7 +319,7 @@ export function gate({ out, commit, autorizacao, entregavel, decisions }) {
     const item = { folder, class: 'incompleta', status: null, costUsd: null };
     let sumsOk = false;
     try {
-      const run = evaluateRun(join(out, folder), item, { commit, prices, limits, stop });
+      const run = evaluateRun(join(out, folder), item, { commit, prices, stop });
       sumsOk = run.sumsOk;
       if (run.environment) {
         reference ??= run.environment;
@@ -351,7 +334,7 @@ export function gate({ out, commit, autorizacao, entregavel, decisions }) {
     executions.push(item);
     if (item.costUsd !== null) {
       spent += micro(item.costUsd);
-      if (limits && micro(item.costUsd) > micro(limits.perRunUsd)) stop(`custo ${money(item.costUsd)} acima de US$ ${limits.perRunUsd.toFixed(2)}`);
+      if (micro(item.costUsd) > micro(LIMITS.perRunUsd)) stop(`custo ${money(item.costUsd)} acima de US$ ${LIMITS.perRunUsd.toFixed(2)}`);
     }
     // a run whose SHA256SUMS does not match never counts as valid (the delegate settles it first)
     if (item.class === 'valida' && sumsOk) valid += 1;
@@ -359,17 +342,14 @@ export function gate({ out, commit, autorizacao, entregavel, decisions }) {
   }
 
   const accumulatedUsd = spent / 1e6;
-  const cap = limits ? micro(limits.capUsd) : 0;
+  const cap = micro(LIMITS.capUsd);
+  if (spent > cap) stops.push(`acumulado ${money(accumulatedUsd)} acima de US$ ${LIMITS.capUsd.toFixed(2)}`);
   const closes = [];
-  if (limits) {
-    if (spent > cap) stops.push(`acumulado ${money(accumulatedUsd)} acima de US$ ${limits.capUsd.toFixed(2)}`);
-    if (valid >= limits.validGoal) closes.push(`meta de válidas atingida (${valid} de ${limits.validGoal})`);
-    if (invalid >= limits.invalidLimit) closes.push(`inválidas (${invalid}) no limite de ${limits.invalidLimit}`);
-    if (spent + micro(limits.reserveUsd) > cap) closes.push(`acumulado ${money(accumulatedUsd)} mais a reserva de US$ ${limits.reserveUsd.toFixed(2)} passa de US$ ${limits.capUsd.toFixed(2)}`);
-  }
+  if (valid >= LIMITS.validGoal) closes.push(`meta de válidas atingida (${valid} de ${LIMITS.validGoal})`);
+  if (invalid >= LIMITS.invalidLimit) closes.push(`inválidas (${invalid}) no limite de ${LIMITS.invalidLimit}`);
+  if (spent + micro(LIMITS.reserveUsd) > cap) closes.push(`acumulado ${money(accumulatedUsd)} mais a reserva de US$ ${LIMITS.reserveUsd.toFixed(2)} passa de US$ ${LIMITS.capUsd.toFixed(2)}`);
 
-  // without limits the authorization has already stopped the batch
-  const verdict = stops.length || !limits ? 'parar' : closes.length ? 'fechar' : 'pode-seguir';
+  const verdict = stops.length ? 'parar' : closes.length ? 'fechar' : 'pode-seguir';
   const reasons = stops.length ? stops : closes;
   // whole cents, rounded down
   const cents = Math.min(SESSION_BUDGET_USD * 100, Math.floor((cap - spent) / 2 / 10000));

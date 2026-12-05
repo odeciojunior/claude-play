@@ -31,7 +31,7 @@ test('E119 T2: the parent embeds lib/release-shared.mjs and the copy is current'
 // ---- E119 T4: the contract of workflow('productivity-tools:release-specplan', args)
 const ARGS_KEYS = [
   'childOf', 'A', 'E', 'card', 'cardAc', 'cardRef', 'noteE', 'execNote', 'blqIds', 'nativeSpec', 'nativePlan', 'committedTasks', 'wt', 'br', 'WT', 'RM', 'AP', 'pluginRoot', 'TARGET',
-  'NO_ASK', 'ONE_CMD', 'BASH_RUN', 'OWNER_DEC', 'DECIDE', 'TRAILER', 'briefC', 'briefCn', 'briefCs', 'RUN_TAG', 'LANG', 'TASK_LOCKS', 'MAXFIX', 'K0', 'keyWhy',
+  'NO_ASK', 'ONE_CMD', 'BASH_RUN', 'OWNER_DEC', 'DECIDE', 'TRAILER', 'briefC', 'briefCn', 'briefCs', 'RUN_TAG', 'LANG', 'TASK_LOCKS', 'MAXFIX', 'K0',
 ];
 const RESULT_KEYS = [
   'failKind', 'msg', 'doNow', 'ops', 'reviews', 'concerns', 'acceptedRisks', 'human', 'specRef', 'specData', 'spec', 'plan', 'planLoad', 'rulings', 'decisions', 'committedTasks',
@@ -54,10 +54,9 @@ const observed = async (arrange = {}) => {
 };
 const nullKeys = (o) => Object.keys(o).filter((k) => o[k] === null);
 
-test('E119 T4 R2: on the happy path the child receives the 34 fields and returns the 21, none undefined', async () => {
+test('E119 T4 R2: on the happy path the child receives the 33 fields and returns the 21, none undefined', async () => {
   const { r, args, result } = await observed();
   assert.equal(r.results[0].merged, true);
-  assert.equal(args.keyWhy, '');
   assert.equal(args.childOf, 'release-workflow');
   assert.equal(args.noteE, null);
   assert.deepEqual(args.blqIds, []);

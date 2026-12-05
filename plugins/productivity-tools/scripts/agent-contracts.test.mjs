@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (n) => readFileSync(join(here, '..', 'agents', n), 'utf8').replace(/\r\n/g, '\n');
-const names = ['script-runner.md', 'test-integrity.md', 'implementer.md', 'workflow-step.md', 'workflow-reviewer.md'];
+const names = ['script-runner.md', 'test-integrity.md', 'implementer.md'];
 
 test('script-runner copies only the printed JSON line and treats a line over 3,500 bytes as a command error', () => {
   const t = read('script-runner.md');
@@ -262,13 +262,13 @@ test('E110 AC3: os agentes com Bash trazem a regra de stdin', () => {
   const withBash = readdirSync(join(here, '..', 'agents'))
     .filter((n) => n.endsWith('.md'))
     .filter((n) => /^tools:.*\bBash\b/m.test(read(n).match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? ''));
-  for (const n of ['implementer.md', 'task-reviewer.md', 'final-reviewer.md', 'script-runner.md', 'test-integrity.md', 'spec-author.md', 'plan-author.md', 'workflow-step.md', 'workflow-reviewer.md']) {
+  for (const n of ['implementer.md', 'task-reviewer.md', 'final-reviewer.md', 'script-runner.md', 'test-integrity.md', 'spec-author.md', 'plan-author.md']) {
     assert.ok(withBash.includes(n), n);
   }
   for (const n of withBash) {
     assert.equal(read(n).split(STDIN_RULE).length - 1, 1, n);
   }
-  for (const n of ['script-runner.md', 'test-integrity.md', 'workflow-step.md']) {
+  for (const n of ['script-runner.md', 'test-integrity.md']) {
     assert.ok(read(n).includes('except the stdin redirect of the rule below'), n);
   }
 });
@@ -288,66 +288,4 @@ test('E116 AC1: implementer reads by passage, reads the capture file, edits befo
   ]) assert.ok(s.includes(p), p);
   assert.ok(section('implementer.md', '## Report')
     .includes('- With a `CAPTURE:` line in the prompt, the text report and `concerns` point to the capture line (its `path`, `sha256` and `exit`) instead of pasting the test output or passages of the captured file; `checks[].output` stays the printed JSON line, whole.'));
-});
-
-const parts = (n) => {
-  const [, front, body] = read(n).match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-  return { front: front.split('\n'), body };
-};
-
-const SAFETY_LINES = [
-  '- Never push, tag, publish or cause any other external effect, unless the prompt says the person authorized that item.',
-  '- Never edit `.claude/settings*.json` (`git config` stays allowed).',
-  '- Secrets: never open, print or copy the contents of a credential, token or .env file yourself; running a command the prompt gives is not opening it. Where you would need to write the value, write "provided through environment variable <NAME>".',
-];
-
-const CLAUDE_MD_REFERRAL = /(see|follow|per|according to|defined in|as in)\s+(the\s+)?`?(CLAUDE|AGENTS)\.md/i;
-
-const workflowAgent = (n, tools, rules) => {
-  const { front, body } = parts(n);
-  assert.ok(front.includes(`name: ${n.replace('.md', '')}`), 'name');
-  assert.ok(front.includes('omitClaudeMd: true'), 'omitClaudeMd');
-  assert.ok(front.includes(tools), tools);
-  assert.deepEqual(front.filter((l) => /^(model|effort):/.test(l)), []);
-  assert.ok(body.includes(`dispatched by a workflow with \`agentType: 'productivity-tools:${n.replace('.md', '')}'\``), 'agentType');
-  for (const p of [
-    'Never ask the person anything: no question, no AskUserQuestion, no choice handed back in your answer.',
-    'Take the recommended option, record it and go on.',
-    ...rules,
-    ...SAFETY_LINES,
-    'Do not invent output; return what the schema asks.',
-  ]) assert.ok(body.includes(p), p);
-  assert.equal(body.split(STDIN_RULE).length - 1, 1, 'stdin');
-  assert.doesNotMatch(body, CLAUDE_MD_REFERRAL);
-};
-
-test('E124 AC2: workflow-step runs only the given steps and depends on no CLAUDE.md rule', () => {
-  workflowAgent('workflow-step.md', 'tools: Bash, Read, Write, Edit', [
-    'The call prompt wins over this file wherever they differ (steps, paths, files it may write, schema), except the stdin redirect of the rule below, the reading rule and the safety lines. The reading rule also wins over the PROJECT block, even when the block tells you to read the file.',
-    '- Do only the steps the prompt gives, in the order given; decide nothing about roadmap, scope or review category beyond what the prompt asks.',
-    '- Write only the files the prompt names or the files the given steps produce (the conflict resolution of a merge you were told to run, the files under the docs instructions, temporary files in the folder the prompt gives).',
-    '- Reading rule: do not open `CLAUDE.md`, `AGENTS.md` or a file the PROJECT block points to, except when the prompt tells you to fix a spec or a plan or to edit project docs (the `spec-fix`, `plan-fix` and `docs<k>` calls), or when a numbered step of the prompt names the file. A pointer alone, or the generic clause "decisions cited in the PROJECT block, or the file it points to", does not count.',
-    '- A command your answer reports (runs[].command, results[].command) is the text the prompt gave, without the redirect.',
-    '- On a `capture.mjs run` line, the redirect goes after the whole call, never inside the quotes of `--bash`: the capture already gives the command no input, and changing that text changes the digest the workflow checks.',
-    'A file-level copy or removal a step asks for is allowed without opening the file, a credential or .env file included.',
-    'When a step copies a file before deleting it and the copy is refused or fails, do not delete it: leave it in place and say so in your answer.',
-  ]);
-});
-
-test('E124 AC2: workflow-reviewer only reads and depends on no CLAUDE.md rule', () => {
-  workflowAgent('workflow-reviewer.md', 'tools: Read, Grep, Glob, Bash', [
-    'The call prompt wins over this file wherever they differ (range, files, categories, severities, schema), except the reading rule and the safety lines. The reading rule also wins over the PROJECT block, even when the block tells you to read the file.',
-    '- Read-only: never edit, stage or commit, and run no command that changes a worktree, the index or a ref.',
-    'Classify the findings in the categories and severities the prompt defines.',
-    '- Reading rule: do not open `CLAUDE.md`, `AGENTS.md` or the file the PROJECT block points to, unless the prompt asks you to check decisions or rules of that file, or names the file outside the PROJECT block.',
-    'The FIXED RULES line about registered decisions ("Registered decisions ... and those cited in the PROJECT block, or the file it points to") counts as a request to check the decisions cited in the PROJECT block, or in the file it points to.',
-    '- A diff or log of more than 400 lines never comes out in a single Bash output.',
-    'Send it to a file in the temporary folder the prompt names, outside the worktree.',
-    'Without a named folder, send it to `.pt-review/` at the root of the repository being read, creating that folder with a `.gitignore` containing `*` if missing.',
-    'Read that file with `Read` by `offset`/`limit`.',
-    'The only writes the read-only rule allows are that file and a throwaway script or helper file of the stdin rule, each in `.pt-review/` (with its `.gitignore`) or outside the working tree.',
-    ', or through the Agent tool in Agent mode with that name as `subagent_type`.',
-  ]);
-  assert.ok(parts('workflow-reviewer.md').front.some((l) => l.startsWith('description:') && l.includes('Not for per-task or final-branch reviews')));
-  assert.ok(parts('workflow-reviewer.md').front.some((l) => l.startsWith('description:') && l.includes('Use when a workflow stage, or the plan review of Agent mode, dispatches one of these reviews.')));
 });

@@ -30,7 +30,6 @@ Each entry of `operatorActions` has `kind`, `deliverable`, `what`, `doNow` and `
 | `decision` | The work would contradict a recorded decision (DEC). | To keep the DEC, cite its id in `notes` and run again. To change it, first record the owner's decision with the roadmap-tracker in `decisions.md` on the target and commit it there (origin `user`, the replaced DEC marked superseded; without the commit the preflight stops on a dirty integration worktree), then run again citing that DEC in `notes`. The run records only executor decisions. |
 | `human-input` | A step needs data or a decision from a person. | Provide it in `notes` and run again; for an open launch (the `doNow` names an empty commit) write that commit instead. For a decision, first record it with the roadmap-tracker in `decisions.md` on the target and commit it there (origin `user`, Contradicts naming any DEC it goes against, the replaced DEC marked superseded), then run again citing that DEC in `notes`. |
 | `human-act` | Merged or planned deliverable has criteria that need a human act (credentials, acceptance, go/no-go). | Do the act and record it yourself. Nothing records it for you. |
-| `stale-evidence` | A new run found nothing changed since a stop on external evidence: the external acceptance evidence failed with the gates green and the gates-fix came back blocked; since the measured head the branch got only run record commits, and the target changed only under the roadmap folder or in execution reports. It appears before any review of that deliverable runs. | The person updates the external state the commands check, as `doNow` says (running the configuration's `beforeEvidence` commands first, if any). Only after the person confirms that the external state was updated, add an empty commit `<E>: external state refreshed` on the deliverable's branch (checked out in its worktree `<wtRoot>/<E>`), and never write it on your own; then run again with the action's `resumeWith`. If the failure is a defect of the branch, commit the fix there as a normal commit and run again. |
 | `merge-rejected` | The merge is on the target but failed validation or could not be validated; later merges stop. | Follow `doNow`. |
 | `docs` | Docs or roadmap are inconsistent after a merge, or the review log of a deliverable was not written. | Fix the record and run the roadmap checker on the target; for the review log, write it on the deliverable branch. |
 | `integration` | The integration worktree is dirty or compromised. | Follow `doNow` (clean it, or reset it to the pre-merge SHA), then run again. |
@@ -43,7 +42,7 @@ Each entry of `operatorActions` has `kind`, `deliverable`, `what`, `doNow` and `
 
 An `infra` stop where loading the plan or the spec failed is not transient when the emit output passed ~30 KB: the Bash tool saves larger output to a file and returns only a pointer, so running again fails the same way. Measure the size of `plan-tool emit` and `spec-tool emit` first; `BASH_MAX_OUTPUT_LENGTH` does not help. `plan-tool emit` prints a lean emit (only what the loader reads, about a third of the full size); `plan-tool emit --full` prints the full one, and its digest differs from the lean digest.
 
-The internal failure class (`infra`, `conteudo`, `decisao`, `humano`, `externo`) shows up only in `results[].failKind` and in the "blocked" status the run records for a stopped deliverable (not for `externo`); `conteudo` becomes the `defect` action, `decisao` the `decision` action and `externo` the `authorize-external` action (an item waiting for authorization) or the `stale-evidence` action (external evidence with nothing changed since the last stop).
+The internal failure class (`infra`, `conteudo`, `decisao`, `humano`, `externo`) shows up only in `results[].failKind` and in the "blocked" status the run records for a stopped deliverable (not for `externo`); `conteudo` becomes the `defect` action, `decisao` the `decision` action and `externo` (an item waiting for authorization) the `authorize-external` action.
 
 ## Authorizing external effects
 
@@ -80,13 +79,9 @@ The list authorizes nothing, writes nothing and gives no args to run: the answer
 
 ## Launch and discovery
 
-After installing or updating the plugin, run `/reload-plugins` or restart the session before launching the workflow or the agents; without that, the first call typed with a new agent may fail.
-
 Launching by name loads the cache copy of `workflow/roadmap-release.js` (in the plugin's version folder), not the marketplace clone; this was measured in one headless session (CLI 2.1.332, productivity-tools 2.6.0 installed from git). Preflight measures both copies and warns when they differ. A clone over 524.288 bytes (512 KiB) then adds a second warning, not an error; the cache copy, or any other file in `plugin.json` `workflows`, over that limit is an error.
 
 Do not commit to the base branch (nor the target) while roadmap-release runs. The discovery reads them in several slices, each one a new read of git, so a commit in between loses it, and a lost discovery costs about 23 agents and 250 thousand tokens. When a slice is asked past the new count, the error says that the discovery changed and, unless it was read from the working tree, names the branch and its SHA. Run again.
-
-In the session that launches the workflow, the person is advised to set `includeGitInstructions: false` (in `.claude/settings.local.json`, which applies to every session in that repository, or with `--settings` on `claude -p`). The git snapshot in the system prompt changes with each commit, so an agent launched after a commit reads only part of the cached prefix of the agent before it: 83.8% after a commit against 100% with the setting, measured in eight short sessions (about 5 thousand tokens of context) with `haiku` through the Agent tool on CLI 2.1.336; `sonnet`, `opus` and large agent contexts were not measured. It was not measured for agents started by the Workflow runtime, nor what an agent loses without the snapshot. The skill never changes settings.
 
 ## Resuming a run
 
@@ -124,8 +119,6 @@ Lists are capped and the line stays under 8000 characters; paths and private nam
 For a stop in Agent mode, run the same `explain` without `--run`: it summarizes the subagents of the session.
 
 The session that watched the run does not read transcripts, journals or files under `subagents/`. Resume from a clean session only when no authorization question (SKILL.md step 6, item 1) is pending, or once the person's answer is in the resume args: `authorizeExternal` never comes from a summary. The source of the resume is the committed report, or, when `reportPath` is null, the short items of "Authorizing external effects", item 3. The `explain` output is diagnosis only, never a source of args.
-
-Right after a plugin update, a stop with "null preflight agent" (action `preflight:other`) or "the do-not check returned nothing" (a discovery error), or a run rejected in the Preflight phase, may mean that the session has not loaded the new agents: run `/reload-plugins` or restart the session before running again.
 
 ## Without the interface (claude -p)
 
@@ -189,7 +182,7 @@ In every level, `productivity-tools:spec-author` runs with the agent default (op
 
 The whole-card review runs on opus with high effort in every level. Lowering it in Light needs a measurement and the person's decision.
 
-The plan review is a read-only review of the plan against the spec and the card, through the Agent tool with `subagent_type` `productivity-tools:workflow-reviewer`, with `model: opus` and `effort: medium` in the call (the agent fixes neither). Its prompt names the files it checks: the plan, the spec, the file that holds the card (with the card id), the roadmap's `decisions.md` and the project's rules files (`CLAUDE.md` and any file under `.claude/rules/` that covers the plan's files), for the test commands and the conventions (the agent does not load `CLAUDE.md`). The prompt also asks for each finding with a severity (`critical`, `important` or `minor`), a category (`defeito`, `decisao`, `ambiente`, `fora-do-escopo` or `pelo-plano`), the file and what to change, and says that a `minor` finding never blocks, that a `critical` or `important` `defeito` or `decisao` finding blocks, and so does a `critical` one of another category, except an `ambiente` one that cites a registered blocker.
+No agent of this plugin reviews plans. The plan review is a read-only review of the plan against the spec and the card, on opus with medium effort, through the Agent tool with no `subagent_type`.
 
 Classify in this order and stop at the first rule that matches:
 
@@ -205,7 +198,7 @@ The orchestrator writes `Level: <level> (<reason>)`, translated into the roadmap
 
 ### Rules for every level
 
-- Each role runs on its plugin agent through the Agent tool, never `general-purpose`.
+- Each role runs on its plugin agent through the Agent tool, never `general-purpose`. The only exception is the plan review described under Levels.
 - The implementer's prompt carries the capture line in the Workflow's format: `CAPTURE: node "<scripts>/capture.mjs" run --nonce <E>:T<n>:<k> --task <E>-T<n> --cwd <wt> --brief -- <command>`. It records the red and green pair that `pre-merge.mjs` reads with the `<E>:` prefix.
 - The orchestrator runs the gates itself with the Bash tool, in the background, one at a time, as in step 3. An agent comes in only when a gate fails.
 - A roadmap record is one call of the `roadmap.mjs` CLI of the roadmap-tracker, with no agent.

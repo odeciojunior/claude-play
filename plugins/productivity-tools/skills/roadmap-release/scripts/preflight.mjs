@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // Preflight for the roadmap-release skill: validates (or derives) release.config.json
-// and checks permission rules. It writes only two things: the permission declaration (--declare-permissions),
-// in the git common dir (--forget-permissions removes it), and rerere.enabled in the repository config (recheck).
-// It never writes a Claude setting or a file of the working tree.
-import { readFileSync, existsSync, readdirSync, statSync, lstatSync, writeFileSync, renameSync, rmSync, unlinkSync, realpathSync } from 'node:fs';
+// and checks permission rules. The only thing it writes is the permission declaration (--declare-permissions),
+// in the git common dir (--forget-permissions removes it); it never writes a setting or a file of the repository.
+import { readFileSync, existsSync, readdirSync, statSync, lstatSync, writeFileSync, renameSync, rmSync, unlinkSync } from 'node:fs';
 import { join, resolve, isAbsolute, relative, sep, dirname, posix, win32 } from 'node:path';
 import { homedir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -653,19 +652,6 @@ function codeWord(cell) {
   return segs.length === 1 && segs[0].label === '' ? segs[0].word : null;
 }
 
-// A card out of candidacy (finished on the target, or discarded in every segment with no merge) keeps only what the
-// workflow reads of it; any other card is returned as is. vocab: integratedStatuses, deliverableStatuses, discardedStatus.
-export function compactCard(card, vocab) {
-  const word = codeWord(card.status);
-  const finished = card.onTarget && ((vocab.integratedStatuses || []).includes(word) || word === (vocab.deliverableStatuses || [])[4]);
-  const segs = parseStatusSegments(card.status);
-  // Not by codeWord: the workflow reads "code: discarded; docs: executing" as executing, so every segment must agree.
-  const discarded = !card.mergeFound && segs.length > 0 && segs.every((s) => s.word === (vocab.discardedStatus || 'discarded'));
-  if (!finished && !discarded) return card;
-  const { id, deps, status, onTarget, mergeFound, mergeSha } = card;
-  return { id, deps, status, onTarget, mergeFound, mergeSha, acceptance: [], acceptanceOmitted: true };
-}
-
 const localDate = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -685,7 +671,7 @@ function mergeOf(root, ref, id) {
 // Read-only discovery of the roadmap for the release workflow: the same parser as the checker, the git rules in code.
 // Throws an Error when the folder or the strategy is not readable.
 // seen (out): seen.refs = the refs this read depended on (texts, then merges); empty when the texts came from the working tree.
-export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compact } = {}, seen = {}) {
+export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix } = {}, seen = {}) {
   void prefix; // the delivery branch <prefix><id> is born from the target and never counts as evidence
   const root = repoRoot(resolve(repo || '.')).split(sep).join('/');
   let dir;
@@ -772,7 +758,6 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compa
     pendingDecisions: readPendingDecisions(texts, warnings),
     mergePush: mergePushOf(texts, warnings),
   };
-  if (compact) data.cards = data.cards.map((c) => compactCard(c, data));
   return data;
 }
 
@@ -1145,17 +1130,15 @@ export async function listAuthorizations(folder, { current, deliverables, planRe
   return { tool: 'release-authorizations', authorizes: false, deliverables: list, gates, warnings };
 }
 
-// discover --repo <r> [--roadmap <p>] [--ref <t>] [--base <b>] [--today <d>] --prefix <x> --nonce <n> [--slice <k>] [--compact]
+// discover --repo <r> [--roadmap <p>] [--ref <t>] [--base <b>] [--today <d>] --prefix <x> --nonce <n> [--slice <k>]
 function discoverCli(argv) {
   // No process.exit: a large JSON on a pipe must be flushed before the process ends.
   const out = (obj, code) => { process.exitCode = code; process.stdout.write(`${JSON.stringify(obj)}\n`); };
-  const usage = 'usage: node preflight.mjs discover --repo <r> [--roadmap <p>] [--ref <t>] [--base <b>] [--today <d>] --prefix <x> --nonce <n> [--slice <k>] [--compact]';
-  // --compact takes no value: it leaves argv before the pairs are read.
-  const pairs = argv.filter((a) => a !== '--compact');
-  const opts = { compact: pairs.length < argv.length };
-  for (let i = 0; i < pairs.length; i += 2) {
-    if (!/^--(repo|roadmap|ref|base|today|prefix|nonce|slice)$/.test(pairs[i] || '') || pairs[i + 1] === undefined) return out({ tool: 'release-discovery', error: `${usage} (bad argument: ${pairs[i]})` }, 2);
-    opts[pairs[i].slice(2)] = pairs[i + 1];
+  const usage = 'usage: node preflight.mjs discover --repo <r> [--roadmap <p>] [--ref <t>] [--base <b>] [--today <d>] --prefix <x> --nonce <n> [--slice <k>]';
+  const opts = {};
+  for (let i = 0; i < argv.length; i += 2) {
+    if (!/^--(repo|roadmap|ref|base|today|prefix|nonce|slice)$/.test(argv[i] || '') || argv[i + 1] === undefined) return out({ tool: 'release-discovery', error: `${usage} (bad argument: ${argv[i]})` }, 2);
+    opts[argv[i].slice(2)] = argv[i + 1];
   }
   if (!opts.repo || opts.prefix === undefined || !opts.nonce) return out({ tool: 'release-discovery', error: `${usage} (--repo, --prefix and --nonce are required)` }, 2);
   const slice = opts.slice === undefined ? null : Number(opts.slice);
@@ -1179,71 +1162,10 @@ function discoverCli(argv) {
   return out({ tool: 'release-discovery', nonce: opts.nonce, digest: fnv1a(JSON.stringify(canon({ nonce: opts.nonce, data }))), data }, 0);
 }
 
-// recheck --repo <repo> --worktree <wt> --branch <name> --expect <sha>
-// Says whether a gate measure taken at --expect still holds, in place of the full preflight. ok only when nothing refuses;
-// why names the first refusal. Exit 0 when measured, 1 when the head or the status cannot be read.
-const RECHECK_USAGE = 'node preflight.mjs recheck --repo <repo> --worktree <wt> --branch <name> --expect <sha>';
-function recheckCli(argv) {
-  const opts = {};
-  for (let i = 0; i < argv.length; i += 2) {
-    if (!/^--(repo|worktree|branch|expect)$/.test(argv[i]) || !argv[i + 1]) { opts.bad = true; break; }
-    opts[argv[i].slice(2)] = argv[i + 1];
-  }
-  if (opts.bad || !opts.repo || !opts.worktree || !opts.branch || !opts.expect) {
-    process.exitCode = 2;
-    return console.error(`usage: ${RECHECK_USAGE}`);
-  }
-  // As in declarationPlace: the folders given alone decide what is measured.
-  const env = { ...process.env };
-  for (const key of ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[key];
-  const run = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  // The real paths of what rev-parse answers for dir, or null when git or a path fails.
-  const realPlaces = (dir, ...asked) => {
-    const r = run(dir, 'rev-parse', '--path-format=absolute', ...asked);
-    if (r.status !== 0) return null;
-    try { return r.stdout.replace(/\n$/, '').split('\n').map((p) => realpathSync.native(p)); } catch { return null; }
-  };
-  const isWorktreeTop = () => {
-    const wt = realPlaces(opts.worktree, '--git-common-dir', '--show-toplevel');
-    const repo = realPlaces(opts.repo, '--git-common-dir');
-    return wt !== null && repo !== null && wt[0] === repo[0] && wt[1] === realpathSync.native(opts.worktree);
-  };
-  const out = ({ ok = false, targetHead = '', clean = false, merging = false, why = '' }, code = 0) => {
-    process.exitCode = code;
-    process.stdout.write(`${JSON.stringify({ tool: 'release-preflight', command: 'recheck', ok, targetHead, clean, merging, why })}\n`);
-  };
-  // The first step of the preflight this recheck stands for.
-  const rerere = run(opts.repo, 'config', 'rerere.enabled', 'true').status === 0;
-  const head = run(opts.worktree, 'rev-parse', 'HEAD');
-  if (head.status !== 0) return out({ why: 'git rev-parse HEAD failed' }, 1);
-  const targetHead = head.stdout.trim();
-  const top = isWorktreeTop();
-  // Fails on a detached head, and so during a rebase. The full name, since --short changes when a tag shares it.
-  const ref = run(opts.worktree, 'symbolic-ref', '-q', 'HEAD');
-  // Explicit, so that no configuration hides an untracked file or a dirty submodule.
-  const status = run(opts.worktree, 'status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none');
-  if (status.status !== 0) return out({ targetHead, why: 'git status --porcelain failed' }, 1);
-  const clean = status.stdout === '';
-  // Only the exit 1 of --verify says there is no MERGE_HEAD.
-  const merging = run(opts.worktree, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').status !== 1;
-  const branch = ref.status === 0 ? ref.stdout.trim().replace(/^refs\/heads\//, '') : null;
-  const why = [
-    [!rerere, 'cannot set rerere.enabled'],
-    [!top, `${opts.worktree} is not the top of a worktree of ${opts.repo}`],
-    [targetHead !== opts.expect, `HEAD is ${targetHead}, expected ${opts.expect}`],
-    [branch === null, 'detached HEAD'],
-    [branch !== opts.branch, `branch is ${branch}, expected ${opts.branch}`],
-    [!clean, 'worktree not clean'],
-    [merging, 'merge in progress'],
-  ].find(([refused]) => refused)?.[1] ?? '';
-  return out({ ok: why === '', targetHead, clean, merging, why });
-}
-
 // The options of the list of authorizations: the last three mean nothing without the first.
 const LIST_FLAGS = ['--authorize-external', '--deliverable', '--plan-ref', '--branch-prefix'];
 const USAGE = 'usage: node preflight.mjs <roadmap-folder> [--ref <target-branch>] [--base <base-branch>] [--declare-permissions "<text>"] [--forget-permissions] [--wt-root <path>]\n'
-  + '   or: node preflight.mjs <roadmap-folder> --authorize-external <json list> --deliverable <E>[,<E>...] [--plan-ref <rev>] [--branch-prefix <p>] [--ref <target-branch>]\n'
-  + `   or: ${RECHECK_USAGE}`;
+  + '   or: node preflight.mjs <roadmap-folder> --authorize-external <json list> --deliverable <E>[,<E>...] [--plan-ref <rev>] [--branch-prefix <p>] [--ref <target-branch>]';
 const flagValue = (v) => (v === undefined || v.startsWith('--') ? null : v);
 
 // args = what is left of the command line; flags = the list options given, each with its value or null.
@@ -1265,7 +1187,6 @@ async function authorizationsCli({ args, flags, ref, refMissing, declaring }) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv[2] === 'discover') discoverCli(process.argv.slice(3));
-else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv[2] === 'recheck') recheckCli(process.argv.slice(3));
 else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   // Read before anything is taken out: a flag swallowed as the value of another one still asked for the list.

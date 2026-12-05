@@ -22,9 +22,7 @@ A stopped return is `{ status: 'stopped', stop: { kind, ... }, resumeArgs }`. Sh
 
 ## Relaunch
 
-After the person answers, call the workflow again with the `resumeArgs` it returned, the same `state`, a new `progress.mjs token` as `runToken`, and what the person gave. Before relaunching, replace `progress` in the args with the absolute path of `scripts/progress.mjs` in the current skill folder (the "Base directory for this skill" line of this session), taken from a load of the skill made after the last plugin update or `/reload-plugins`: if the plugin was updated in this session, load the plan-coordinator skill again (or relaunch from a new session) and use the folder its newest line names, so that `progress`, `scriptPath` and the workflow launched by name are the same version, never reusing the path from the old `resumeArgs`: the workflow derives its other script paths from it, so a run started under an older plugin version would call that version's scripts, which reject the newer `commit-step.mjs` flags (`--dirty`, `--batch`) and stop the run at the first commit. Older `resumeArgs` may lack `commitBody`: if the plan requires one, pass it as on the first launch. A relaunch by `scriptPath` also takes `workflow/coordinator.js` from the current skill folder.
-
-What the person gave goes in:
+After the person answers, call the workflow again with the `resumeArgs` it returned, the same `state`, a new `progress.mjs token` as `runToken`, and what the person gave:
 
 - `authorizeExternal`: the authorized items, copied exactly from the `authorize` stop.
 - `answers`: a list of objects `{ event, step, value, text }`, one per answer; `event` is `answer`, `unblock`, `release`, `hold` or `refuse` (`type` is accepted as a synonym), and `step`, `value` and `text` are the fields the state reference (linked from `SKILL.md`) lists for that event (the CLI flags `--step`, `--value`, `--text`). Example: `{ "event": "answer", "step": 3, "value": "done" }`.

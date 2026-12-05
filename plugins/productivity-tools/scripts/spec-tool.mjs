@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 // spec-tool: valida um spec com bloco de dados `json data` no esquema spec/1.
-// Uso: node spec-tool.mjs check|emit|summary|load <spec.md> (ver USAGE)
+// Uso: node spec-tool.mjs check|emit|summary <spec.md> (ver USAGE)
 // Saida: 0 sem erro, 1 com erro, 2 uso invalido ou arquivo ilegivel.
-// load sai 0 sempre que mediu (os codigos de check e emit vao no JSON) e 2 so em erro de uso.
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -389,46 +387,10 @@ export function formatSummary(s, { lang = 'pt' } = {}) {
   ].join('\n');
 }
 
-// Os três comandos git da carga: blob do arquivo em HEAD, HEAD e estado do worktree.
-export function loadGit(wt, file) {
-  const rel = path.relative(wt, file).split(path.sep).join('/');
-  const run = (...args) => spawnSync('git', ['-C', wt, ...args], { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
-  const line = (r) => (r.status === 0 ? r.stdout.toString('utf8').trim() : '');
-  const blob = line(run('rev-parse', `HEAD:${rel}`));
-  const head = line(run('rev-parse', 'HEAD'));
-  const st = run('status', '--porcelain');
-  return { blob, head, porcelain: { exit: st.status ?? 1, bytes: st.stdout ? st.stdout.length : 0 } };
-}
-
-// O objeto que check --json imprime.
-function checkReport(file, r) {
-  return {
-    tool: 'spec-tool', schema: SCHEMA, path: file, errors: r.errors, warnings: r.warnings,
-    summary: { errors: r.errors.length, warnings: r.warnings.length, exitCode: r.errors.length ? 1 : 0 },
-  };
-}
-
-// O que emit produz: o objeto do stdout ou, com erro, as linhas do stderr.
-function emitReport(file, text, roadmap) {
-  const r = emitSpec(text, { roadmap });
-  if (!r.errors.length) return { exit: 0, out: { tool: 'spec-tool', schema: SCHEMA, path: file, data: r.data }, errors: [] };
-  const errors = r.errors.map((e) => `ERROR ${e.code} ${e.ref}: ${e.message}`);
-  errors.push(`Result: ${r.errors.length} errors, ${r.warnings.length} warnings`);
-  return { exit: 1, out: null, errors };
-}
-
-// check e emit de load; `failure` é a mensagem de arquivo ilegível ou roadmap recusado (código 2).
-function loadReport(file, text, roadmap, failure) {
-  if (failure !== null) return { check: { exit: 2, out: null }, emit: { exit: 2, out: null, errors: [failure] } };
-  const out = checkReport(file, checkSpec(text, { roadmap }));
-  return { check: { exit: out.summary.exitCode, out }, emit: emitReport(file, text, roadmap) };
-}
-
 const USAGE = [
   'uso: node spec-tool.mjs check <spec.md> [--roadmap <pasta>] [--json]',
   '     node spec-tool.mjs emit <spec.md> [--roadmap <pasta>]',
   '     node spec-tool.mjs summary <spec.md> [--lang pt|en] [--json]',
-  '     node spec-tool.mjs load <spec.md> [--roadmap <pasta>] --worktree <wt>',
 ].join('\n');
 
 export function main(argv, io = { stdout: process.stdout, stderr: process.stderr }) {
@@ -439,24 +401,19 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
   };
   const [cmd, ...rest] = argv;
   if (!cmd) return bad(USAGE);
-  if (!['check', 'emit', 'summary', 'load'].includes(cmd)) return bad(`comando desconhecido: ${cmd}\n${USAGE}`);
+  if (!['check', 'emit', 'summary'].includes(cmd)) return bad(`comando desconhecido: ${cmd}\n${USAGE}`);
   const takesRoadmap = cmd !== 'summary';
-  const takesJson = cmd === 'check' || cmd === 'summary';
+  const takesJson = cmd !== 'emit';
   let file = null;
   let json = false;
   let roadmapDir = null;
   let lang = 'pt';
-  let worktree = null;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === '--json' && takesJson) json = true;
     else if (a === '--roadmap' && takesRoadmap) {
       if (i + 1 >= rest.length) return bad(`--roadmap exige uma pasta\n${USAGE}`);
       roadmapDir = rest[++i];
-    }
-    else if (a === '--worktree' && cmd === 'load') {
-      if (i + 1 >= rest.length) return bad(`--worktree exige uma pasta\n${USAGE}`);
-      worktree = rest[++i];
     }
     else if (a === '--lang' && cmd === 'summary') {
       const v = rest[i + 1];
@@ -468,27 +425,13 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     else if (file === null) file = a;
     else return bad(`argumento extra: ${a}\n${USAGE}`);
   }
-  if (!file || (cmd === 'load' && !worktree)) return bad(USAGE);
+  if (!file) return bad(USAGE);
   let text;
-  let roadmap = null;
-  let failure = null;
   try {
     text = fs.readFileSync(file, 'utf8');
   } catch (e) {
-    failure = `não foi possível ler ${file}: ${e.message}`;
+    return bad(`não foi possível ler ${file}: ${e.message}`);
   }
-  if (failure === null && roadmapDir !== null) {
-    try {
-      roadmap = loadRoadmap(roadmapDir);
-    } catch (e) {
-      failure = e.message;
-    }
-  }
-  if (cmd === 'load') {
-    out(JSON.stringify({ tool: 'spec-tool', command: 'load', path: file, ...loadReport(file, text, roadmap, failure), ...loadGit(worktree, file) }));
-    return 0;
-  }
-  if (failure !== null) return bad(failure);
   if (cmd === 'summary') {
     const s = summarize(text);
     if (s.error) {
@@ -499,19 +442,31 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     else out(formatSummary(s, { lang }));
     return 0;
   }
-  if (cmd === 'emit') {
-    const e = emitReport(file, text, roadmap);
-    if (e.exit) {
-      io.stderr.write(e.errors.join('\n') + '\n');
-      return e.exit;
+  let roadmap = null;
+  if (roadmapDir !== null) {
+    try {
+      roadmap = loadRoadmap(roadmapDir);
+    } catch (e) {
+      return bad(e.message);
     }
-    out(JSON.stringify(e.out)); // compact: the workflow load agent copies this stdout whole
+  }
+  if (cmd === 'emit') {
+    const r = emitSpec(text, { roadmap });
+    if (r.errors.length) {
+      for (const e of r.errors) io.stderr.write(`ERROR ${e.code} ${e.ref}: ${e.message}\n`);
+      io.stderr.write(`Result: ${r.errors.length} errors, ${r.warnings.length} warnings\n`);
+      return 1;
+    }
+    out(JSON.stringify({ tool: 'spec-tool', schema: SCHEMA, path: file, data: r.data })); // compact: the workflow load agent copies this stdout whole
     return 0;
   }
   const r = checkSpec(text, { roadmap });
   const code = r.errors.length ? 1 : 0;
   if (json) {
-    out(JSON.stringify(checkReport(file, r), null, 2));
+    out(JSON.stringify({
+      tool: 'spec-tool', schema: SCHEMA, path: file, errors: r.errors, warnings: r.warnings,
+      summary: { errors: r.errors.length, warnings: r.warnings.length, exitCode: code },
+    }, null, 2));
   } else {
     for (const e of r.errors) out(`ERROR ${e.code} ${e.ref}: ${e.message}`);
     for (const w of r.warnings) out(`WARN ${w.code} ${w.ref}: ${w.message}`);

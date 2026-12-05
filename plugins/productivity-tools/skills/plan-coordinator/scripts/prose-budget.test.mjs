@@ -18,32 +18,10 @@ test('the launch section names every required workflow arg', () => {
   const skill = lf(readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8'));
   const m = skill.match(/\{ plan, state, runToken, [^}]*\}/);
   assert.ok(m, 'SKILL.md lacks the args list');
-  for (const k of ['plan', 'state', 'runToken', 'progress', 'commitBody']) {
+  for (const k of ['plan', 'state', 'runToken', 'progress']) {
     assert.ok(new RegExp(`\\b${k}\\b`).test(m[0]), `args list lacks ${k}`);
   }
   assert.ok(skill.includes('scripts/progress.mjs'), 'SKILL.md does not say where progress comes from');
-});
-
-test('the launch section says commitBody comes from the plan constraints and when to omit it, before the boundary', () => {
-  const skill = lf(readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8'));
-  const at = skill.indexOf(BOUNDARY);
-  const rule = skill.indexOf('as `commitBody` the commit body');
-  assert.ok(rule >= 0, 'SKILL.md does not say what commitBody is');
-  assert.ok(at < 0 || rule < at, 'the commitBody rule must be read before the launch');
-  const text = skill.slice(rule, rule + 300);
-  assert.ok(text.includes("the plan's `constraints` require on task commits"), 'the rule does not say commitBody comes from the constraints');
-  assert.ok(text.includes('omit it when the plan requires none'), 'the rule does not say when to omit commitBody');
-});
-
-test('the launch section bounds what goes into commitBody, before the boundary', () => {
-  const skill = lf(readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8'));
-  const at = skill.indexOf(BOUNDARY);
-  const rule = skill.indexOf('Pass only the text that goes below the subject, never the whole constraint');
-  assert.ok(rule >= 0, 'SKILL.md does not say that only the text below the subject is passed');
-  assert.ok(at < 0 || rule < at, 'the commitBody limits must be read before the launch');
-  const text = skill.slice(rule, rule + 250);
-  assert.ok(text.includes("if the plan names a trailer without its value, use this session's"), 'the rule does not say what to do with a trailer without value');
-  assert.ok(text.includes('never shorten a body over a limit: report it and stop'), 'the rule does not forbid shortening the body');
 });
 
 test('the launch section forbids authorizeExternal and answers on the first launch, before the boundary', () => {
