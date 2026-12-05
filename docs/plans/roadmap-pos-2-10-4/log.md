@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-05 | E106 | condicao do BLQ-1 conferida (delegado opus): preparo do linux-run no WSL 1,1 s de 72,9 s no G7 da candidata; 37 rodadas de G7, mediana 1,0 s, maximo 3,8 s; nao pesa, E106 segue bloqueado; medida pela linha de log do linux-run, com imagem e conteiner quentes | `cff3d716` |
 | 2026-12-05 | E122, E123, E124, E125, E126, E127, E129, E128 | pacote productivity-tools 2.13.0 (tag productivity-tools--v2.13.0) publicado em marketplace claude-play | `docs/reports/2026-12-05-E128-lote-2-13-0.md` |
 | 2026-12-05 | E122, E123, E124, E125, E126, E127, E128, E129 | E122, E123, E124, E125, E126, E127, E128, E129 integrada(s) em main via release/pos-2.10.4 | `cff3d7160b5f` |
 | 2026-12-05 | E128 | publicada: main e tag productivity-tools--v2.13.0 em cff3d716, volta no remoto; cache 2.13.0 igual a tag, so .in_use a mais | `cff3d716` |

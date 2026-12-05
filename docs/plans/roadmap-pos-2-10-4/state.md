@@ -1,8 +1,8 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. 2.13.0 publicada e medida; fim da fase
-2. Abertos: E106 (BLQ-1) e as pendencias; propor revisao da estrategia ao dono
+1. 2.13.0 publicada e medida; roadmap implementado exceto o E106, bloqueado (BLQ-1): preparo no WSL medido em 1 s, nao pesa
+2. Abertos: pendencias; propor revisao da estrategia ao dono
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
