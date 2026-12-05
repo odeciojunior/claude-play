@@ -60,6 +60,7 @@ Estratégia v1.3 -- 2026-12-04
 - (user) E129: a retomada só reaproveita a medida se a execução foi cortada antes do relatório; paradas que chegam ao resultado final movem o alvo (relatório, registro de bloqueio) e medem de novo; cobrir pede card novo em revisão da estratégia
 - (executor) Residuos E110/E111: duas corridas raras no capture.mjs (job.json do reapJob; orfao no prune); medir na primeira execucao real se o redirecionamento de stdin ainda casa com as regras em acceptEdits
 - (executor) E125: AC4/AC5 (lentes spec e quality em paralelo, quality restrita) nao entregues; flow.test.mjs verde nao os prova (DEC-051); pede card novo em revisao da estrategia
+- (executor) Residuos E123/E124/E126/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md e ponteiro do CLAUDE.md; agentes novos apos reload; medir no E128 o '23 agentes, 250 mil tokens' dos docs
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
