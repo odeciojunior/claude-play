@@ -15,7 +15,7 @@ Project-specific settings for `roadmap-release`, stored in the roadmap folder ne
 
 | Field | Required | Meaning |
 |---|---|---|
-| `projectContext` | yes | Project rules for every briefing. Prefer the one-line pointer the preflight derives (`Project rules: CLAUDE.md at the repository root (already in your context; if not, read it).`): the text is pasted into every agent prompt, about 40 per deliverable. May be an empty string. A committed file that holds the text of `CLAUDE.md` should get the pointer at its next review. |
+| `projectContext` | yes | Project rules for every briefing. Prefer the one-line pointer the preflight derives (`Project rules: CLAUDE.md at the repository root (already in your context; if not, read it).`): the text is pasted into every agent prompt, about 40 per deliverable. May be an empty string. A committed file that holds the text of `CLAUDE.md` should get the pointer at its next review. The inline steps and reviews (`workflow-step`, `workflow-reviewer`) do not load `CLAUDE.md` and open the pointed file only in the cases their agent files name, so a rule they must always follow has to be written in `projectContext` itself. |
 | `install` | yes | Command that installs dependencies in a fresh worktree. Empty string when none is needed. A non-empty value keeps the post-merge gate measurement: the branch's measure is reused only without `install`. |
 | `setup` | no | Command or list of commands that prepare the environment in the preflight, such as starting services. |
 | `beforeEvidence` | no | Command or list run before measuring gates that declare `needsLock` and before the acceptance evidence commands, such as recreating a database. Gates without a lock do not run it. |
