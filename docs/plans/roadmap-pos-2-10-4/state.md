@@ -35,7 +35,7 @@ Estratégia v1.4 -- 2026-12-05
 | E128 | medido | `cff3d716` | - |
 | E129 | publicado | `docs/plans/pos-2-10-4-E129/spec.md`, `7e8de91d`, `docs/plans/pos-2-10-4-E129/plan.md`, `299707e2`, `feat/pos-2-10-4-E129`, `8ea1191e`, `cff3d7160b5f` | - |
 | E130 | spec | `docs/plans/pos-2-10-4-E130/spec.md`, `cfadfb7c` | backlog depois da 2.13.0; espera o dono priorizar (DEC-059) |
-| E131 | nao-iniciado | - | backlog depois da 2.13.0; espera o dono priorizar (DEC-059) |
+| E131 | spec | `docs/plans/pos-2-10-4-E131/spec.md`, `feb44f50` | backlog depois da 2.13.0; espera o dono priorizar (DEC-059) |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
