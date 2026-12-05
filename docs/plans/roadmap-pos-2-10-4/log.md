@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E128 | trava de gasto com limites do E128 (18, 6, reserva 7, 3 validas, 2 invalidas); revisao opus achou 1 teste fragil, trocado; G2-G7 3630 testes, 0 falhas | `a5f2fab0` |
 | 2026-12-04 | E128 | correcao: a coluna Contradiz da DEC-056 foi gravada com DEC-053 por engano; ela complementa e nao contradiz | `DEC-056` |
 | 2026-12-04 | E128 | limites do lote fixados pelo delegado (DEC-056): teto 18, 6 por execucao, reserva 7, 3 validas, 2 invalidas fecham | `DEC-056` |
 | 2026-12-04 | E128 | dono respondeu em pessoa: gasto ate US$ 18, token copiado so para o lote, publicacao depois do relatorio, historico como esta | `DEC-053` |
