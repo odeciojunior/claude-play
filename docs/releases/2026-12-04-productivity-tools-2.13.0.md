@@ -41,7 +41,7 @@ Entrega os cards **E122**, **E123**, **E124**, **E125** (só as fatias 1 e 2), *
 
 - `spec-tool load` e `plan-tool load` entregam numa chamada o que a carga fazia em cinco.
 - Quando a medida antecipada é aceita (agora ela precisa trazer `envFacts`), uma conferência por script (`preflight.mjs recheck`, num `script-runner`) toma o lugar do agente `preflight`. Se a conferência recusa, o `preflight` roda inteiro e mede de novo.
-- **No executor simulado**, o caminho feliz de uma entrega com 5 tarefas cai de 59 para 51 chamadas, e de 56 para 48 latências em série.
+- **No executor simulado**, o caminho feliz de uma entrega com 5 tarefas cai de 59 para 51 chamadas, e as latências em série de 56 para no máximo 48 (o teste afirma o teto).
 - **As lentes spec e quality em paralelo não são entregues**, nem a quality em modo `restricted` depois de correção da spec: a fatia 3 saiu porque, depois das duas primeiras, o `roadmap-release.js` já passava do tamanho que o plano exigia para começá-la (DEC-051). As duas lentes continuam em série.
 
 ### Retomada com discovery compacta (E126)
@@ -72,7 +72,7 @@ Entrega os cards **E122**, **E123**, **E124**, **E125** (só as fatias 1 e 2), *
 
 ## Como voltar (volta 2.13.1)
 
-Prefira corrigir adiante numa `2.13.x`. Em último caso há a branch `volta/productivity-tools-2.13.1`, com o conteúdo da 2.12.0 numerado 2.13.1, criada logo depois desta candidata; **publicá-la pede autorização explícita do dono**. Depois de publicada, atualize com os mesmos comandos acima, rode `/reload-plugins` (ou reinicie) e, numa execução do `plan-coordinator` em andamento, carregue o skill de novo antes de relançar.
+Prefira corrigir adiante numa `2.13.x`. Em último caso há a branch `volta/productivity-tools-2.13.1`, com o conteúdo da 2.12.0 numerado 2.13.1, criada logo depois desta candidata; **publicá-la pede autorização explícita do dono**. Depois de publicada, atualize com os mesmos comandos acima, rode `/reload-plugins` (ou reinicie) e, numa execução do `plan-coordinator` em andamento, carregue o skill de novo antes de relançar, trocando o `progress` como abaixo.
 
 Ao voltar, perde-se:
 
@@ -83,6 +83,12 @@ Ao voltar, perde-se:
 - no `plan-coordinator`, o `commitBody` (os commits voltam a sair só com o assunto), o commit em lote, a varredura numa chamada e as fatias em paralelo;
 - no `operator.md`, a recomendação sobre `includeGitInstructions` e a ação `stale-evidence`.
 
+O que a 2.13.1 faz com o que a 2.13.0 gravou:
+
+- `run.json`, o prep do diretório git comum e `progress.json` têm o mesmo formato. A 2.13.1 ignora `final.version` e o registro `stale`: reaproveita a aprovação final e o prep quando conferem, e um entregável parado por `stale-evidence` segue o caminho comum, com as revisões.
+- Os `resumeArgs` do `plan-coordinator` trazem `commitBody`, que a 2.13.1 aceita e ignora (os commits seguintes saem sem corpo), e o `progress` da pasta da 2.13.0. Troque-o pelo `scripts/progress.mjs` da pasta da 2.13.1: o `delegation-protocol.md` da 2.13.1 não pede isso, e a pasta da 2.13.0 sai do cache em 14 dias.
+- Um roadmap com erro antigo do checker volta a reprovar todo registro e os docs.
+
 ## Limites conhecidos
 
 - **Retomar uma execução que terminou em falha ainda repete a revisão final aprovada** (DEC-052): o relatório e o status gravados no alvo movem a ponta dele. Pelo mesmo motivo, a medida de gates gravada pela parada só é reaproveitada quando a execução foi cortada antes do relatório. Cobrir isso pede card novo.
@@ -90,7 +96,7 @@ Ao voltar, perde-se:
 - Defeito anterior ao E127, no `plan-coordinator`: uma correção do portão final num passo já commitado pode não ser commitada se a execução morrer antes do veredito, porque a varredura de retomada pula o passo com revisão pendente e roda uma vez só.
 - No `plan-coordinator`, um passo devolvido ao commit sem mudança nos arquivos e sem commit achável pelo assunto é gravado com o SHA do `HEAD`.
 - Na parada cedo do E123, uma mudança de estratégia dentro da pasta do roadmap não conta como mudança no alvo: para a revisão rodar, passe uma nota ou faça um commit na branch do entregável. O `doNow` é impreciso sobre o alvo: diz que só houve commits de registro desde a medida, mas a pasta do roadmap no alvo pode ter mudado.
-- O `config.md` ainda recomenda o ponteiro como `projectContext`, dizendo que o arquivo já está no contexto, e não avisa que as etapas com os agentes novos não o carregam.
+- O ponteiro que o preflight deriva para o `projectContext` ainda diz que o `CLAUDE.md` "já está no contexto"; para o `workflow-step` e o `workflow-reviewer` isso não vale, como o `config.md` avisa: regra que precisa valer sempre vai escrita no próprio `projectContext`.
 - O registro do checker compara no máximo os 10 códigos de erro que a leitura devolve: com a lista cortada, um erro antigo que estava fora dela pode ser tomado por novo.
 - O conselho de reverter commits de uma tarefa já commitada (no `roadmap-release.js` e no `operator.md`) continua não fazendo a tarefa voltar a rodar.
 - O custo de uma discovery perdida citado no `operator.md` (cerca de 23 agentes e 250 mil tokens) não foi medido de novo com a discovery compacta.
