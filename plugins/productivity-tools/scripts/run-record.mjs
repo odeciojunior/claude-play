@@ -26,7 +26,8 @@
 //                                                      commits de status e de relatorio da propria
 //                                                      execucao e que HEAD so difere de final.at nesses
 //                                                      arquivos, iguais aos de <tip>; sem prova, ou sem
-//                                                      <tip>, sai o final gravado. Repositorio com ref
+//                                                      <tip>, sai o final gravado. <tip> fora da
+//                                                      historia de HEAD, repositorio raso, enxertos, ref
 //                                                      de substituicao ou arvore com nome repetido nao
 //                                                      provam. Nada e persistido
 //   prep <repo> <payload>                              grava o prep no diretorio git comum, sem commit
@@ -38,9 +39,9 @@
 // Uso invalido sai 2. Git por execFileSync, sem shell.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { canon, fnv1a } from '../lib/plan-digest.mjs';
 
 const USAGE = 'usage: run-record.mjs approve <wt> <dir> <E> <stages> <tip|-> <payload> | stale <wt> <dir> <E> <payload> | key <wt> <dir> [<tip>] | prep <repo> <payload> | baseline <repo> <target> <gatesKey> [<branch:dir>...]';
@@ -222,11 +223,21 @@ function ownRecord(repo, sha, roadmapDir) {
 const hasReplaceRefs = (repo) => proofGit(repo, 'replace', '-l') !== ''
   || proofGit(repo, 'for-each-ref', '--count=1', 'refs/replace/') !== '';
 
-// Verdadeiro so quando o repositorio nao tem ref de substituicao, <from>, o SHA completo gravado, e
-// ancestral de <to> e todo commit de <from>..<to> e da propria execucao com a pasta de roadmap <roadmapDir>.
+// Enxertos (info/grafts, ou o arquivo de GIT_GRAFT_FILE) trocam os pais que a historia mostra, e
+// GIT_NO_REPLACE_OBJECTS nao os desliga: movem a base do merge de entrega.
+const hasGrafts = (repo) => process.env.GIT_GRAFT_FILE !== undefined
+  || existsSync(resolve(repo, proofGit(repo, 'rev-parse', '--git-path', 'info/grafts').replace(/\n$/, '')));
+
+// Num repositorio raso a historia esta cortada.
+const isShallow = (repo) => proofGit(repo, 'rev-parse', '--is-shallow-repository') !== 'false\n';
+
+// Verdadeiro so quando o repositorio nao tem ref de substituicao nem enxerto e nao e raso, <from>, o SHA
+// completo gravado, e ancestral de <to> e todo commit de <from>..<to> e da propria execucao com a pasta de
+// roadmap <roadmapDir>.
 function ownRecordsOnly(repo, from, to, roadmapDir) {
   try {
-    if (hasReplaceRefs(repo) || !text(roadmapDir) || !fullSha(from) || !isCommit(repo, from)) return false;
+    if (hasReplaceRefs(repo) || hasGrafts(repo) || isShallow(repo)) return false;
+    if (!text(roadmapDir) || !fullSha(from) || !isCommit(repo, from)) return false;
     proofGit(repo, 'merge-base', '--is-ancestor', from, to);
     return proofGit(repo, 'rev-list', `${from}..${to}`).split('\n').filter(Boolean).every((sha) => ownRecord(repo, sha, roadmapDir));
   } catch { return false; }
@@ -257,14 +268,17 @@ function carryFinal(wt, dir, k, tip) {
     const { final } = k.recorded;
     const to = proofGit(wt, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${tip}^{commit}`).trim();
     if (final.tree === k.tree && final.target === to) return null;
+    // HEAD resolvido uma vez: toda leitura daqui em diante e do mesmo commit
+    const head = proofGit(wt, 'rev-parse', '--verify', '--quiet', '--end-of-options', 'HEAD^{commit}').trim();
     // 1: o commit revisado esta na historia de HEAD
     if (!fullSha(final.at) || final.at.length !== 40 || !isCommit(wt, final.at)) return null;
-    proofGit(wt, 'merge-base', '--is-ancestor', final.at, 'HEAD');
+    proofGit(wt, 'merge-base', '--is-ancestor', final.at, head);
     // 2: a arvore gravada e a dele
     if (treeKey(wt, dir, final.at, proofGit) !== final.tree) return null;
     // a arvore impressa, a que leva a aprovacao, e a de HEAD como a prova a le
-    if (treeKey(wt, dir, 'HEAD', proofGit) !== k.tree) return null;
-    // 3: sem ref de substituicao, o alvo so ganhou commits da propria execucao
+    if (treeKey(wt, dir, head, proofGit) !== k.tree) return null;
+    // 3: a ponta ja esta mesclada em HEAD, e o alvo so ganhou commits da propria execucao
+    proofGit(wt, 'merge-base', '--is-ancestor', to, head);
     if (!ownRecordsOnly(wt, final.target, to, final.roadmapDir)) return null;
     // 4: HEAD so difere do revisado em arquivos de status ou relatorio, com a mesma entrada do alvo
     const records = new Set([`${dir}run.json`, `${dir}reviews.md`]);
@@ -272,10 +286,10 @@ function carryFinal(wt, dir, k, tip) {
     const entry = (ref, f) => proofGit(wt, 'ls-tree', '-z', '--full-tree', ref, '--', f);
     const fromTarget = (f) => {
       if (!accepted.has(f) && !RUN_REPORT.test(f)) return false;
-      const here = entry('HEAD', f);
+      const here = entry(head, f);
       return here.startsWith('100644 blob ') && here === entry(to, f);
     };
-    if (!changedPaths(wt, final.at, 'HEAD').filter((f) => !records.has(f)).every(fromTarget)) return null;
+    if (!changedPaths(wt, final.at, head).filter((f) => !records.has(f)).every(fromTarget)) return null;
     return { ...final, tree: k.tree, target: to, carriedFrom: { tree: final.tree, target: final.target } };
   } catch { return null; }
 }

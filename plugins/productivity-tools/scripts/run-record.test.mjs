@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { canon, fnv1a } from '../lib/plan-digest.mjs';
 import { skipReview } from '../lib/release-shared.mjs';
 
@@ -736,7 +736,7 @@ const after = (change) => (repo) => {
 // pasta de roadmap no commit base, branch alvo, branch do card com a revisao final aprovada sobre T0,
 // commits no alvo ate T1, merge do alvo na branch e o review log; base, target e branch variam o cenario
 function carried(opts, body) {
-  const { config = configOf(FILES), base, drift, recordedTip, approval = (at) => ({ at, roadmapDir: RM }), approved, target = ownCommits, branch } = opts;
+  const { config = configOf(FILES), base, drift, recordedTip, approval = (at) => ({ at, roadmapDir: RM }), approved, target = ownCommits, unsynced, branch } = opts;
   const repo = makeRepo();
   try {
     commitWith(repo, 'roadmap', {
@@ -762,7 +762,7 @@ function carried(opts, body) {
     target(repo);
     git(repo, 'checkout', '-q', '-f', 'feat');
     const T1 = head(repo, 'alvo');
-    git(repo, 'merge', '-q', '--no-ff', '-m', 'merge alvo', 'alvo');
+    if (!unsynced) git(repo, 'merge', '-q', '--no-ff', '-m', 'merge alvo', 'alvo');
     commitWith(repo, 'E9: review log (final)', { [`${DIR}reviews.md`]: 'review\n' });
     branch?.(repo);
     body({ repo, T0, T1, at });
@@ -1068,8 +1068,73 @@ test('E131 C3: a delivered tree with a duplicate directory entry: nothing is car
   noCarry(c, 'duplicate directory entry');
 }));
 
+const writeGrafts = (repo, text) => {
+  git(repo, 'config', 'advice.graftFileDeprecated', 'false');
+  mkdirSync(join(repo, '.git', 'info'), { recursive: true });
+  writeFileSync(join(repo, '.git', 'info', 'grafts'), text);
+};
+
+// os enxertos movem a base do merge de entrega para o commit revisado, e o alvo passa a "apagar" o codigo
+test('E131 C3: grafts on the recorded tip and on the sync merge: nothing is carried', () => carried({}, (c) => {
+  const sync = git(c.repo, 'rev-parse', 'HEAD~1');
+  writeGrafts(c.repo, `${c.T0} ${c.at}\n${sync} ${git(c.repo, 'rev-parse', `${sync}^1`)}\n`);
+  const delivered = git(c.repo, 'merge-tree', '--write-tree', 'alvo', 'HEAD');
+  assert.notEqual(git(c.repo, 'ls-tree', 'HEAD', 'code.txt'), '');
+  assert.equal(git(c.repo, 'ls-tree', delivered, 'code.txt'), '');
+  noCarry(c, 'grafts that drop the reviewed code on delivery');
+}));
+
+test('E131 C3: any grafts file, seen from a linked worktree: nothing is carried', () => carried({}, (c) => {
+  const wt = `${c.repo}-wt`;
+  try {
+    git(c.repo, 'worktree', 'add', '-q', '--detach', wt, 'HEAD');
+    const linked = { ...c, repo: wt };
+    carries(linked, 'control without a grafts file');
+    writeGrafts(c.repo, '');
+    noCarry(linked, 'empty grafts file in the common git directory');
+  } finally { rmSync(wt, { recursive: true, force: true }); }
+}));
+
+test('E131 C3: GIT_GRAFT_FILE set, even to a missing file: nothing is carried', () => carried({}, (c) => {
+  withEnv('GIT_GRAFT_FILE', join(c.repo, '.git', 'no-such-grafts'), () => noCarry(c, 'GIT_GRAFT_FILE set'));
+  carries(c, 'control without GIT_GRAFT_FILE');
+}));
+
+test('E131 C3: a shallow clone: nothing is carried', () => carried({}, (c) => {
+  const clones = mkdtempSync(join(tmpdir(), 'run-record-clone-'));
+  try {
+    const cloneOf = (name, ...depth) => {
+      const dir = join(clones, name);
+      execFileSync('git', ['clone', '-q', ...depth, '--branch', 'feat', pathToFileURL(c.repo).href, dir]);
+      return { ...c, repo: dir };
+    };
+    carries(cloneOf('full'), 'control: a full clone');
+    // a fronteira fica no T0: todo commit que a prova percorre ainda esta la
+    const shallow = cloneOf('shallow', '--depth', '5');
+    assert.equal(git(shallow.repo, 'rev-parse', '--is-shallow-repository'), 'true');
+    assert.equal(git(shallow.repo, 'rev-list', `${c.T0}..${c.T1}`), git(c.repo, 'rev-list', `${c.T0}..${c.T1}`));
+    noCarry(shallow, 'shallow repository');
+  } finally { rmSync(clones, { recursive: true, force: true }); }
+}));
+
+test('E131 C3: a tip that was never merged into HEAD: nothing is carried', () => carried({
+  unsynced: true,
+}, (c) => {
+  assert.notEqual(spawnSync('git', ['-C', c.repo, 'merge-base', '--is-ancestor', c.T1, 'HEAD']).status, 0);
+  noCarry(c, 'unmerged tip');
+}));
+
+test('E131 C3: a tip that moved after the sync merge: nothing is carried', () => carried({}, (c) => {
+  carries(c, 'control with the merged tip');
+  git(c.repo, 'checkout', '-q', 'alvo');
+  commitWith(c.repo, 'docs: relatorio do E2', { 'docs/reports/2026-12-05-E2-run.md': 'run\n' });
+  const T2 = head(c.repo);
+  git(c.repo, 'checkout', '-q', 'feat');
+  noCarry(c, 'report committed on the target after the sync', T2);
+}));
+
 // regrava run.final num commit de registro, senao readRecorded o recusa
-const tamper =(repo, change) => {
+const tamper = (repo, change) => {
   const record = readRun(repo);
   change(record.final, repo);
   commitWith(repo, 'E9: run record (final)', { [`${DIR}run.json`]: `${JSON.stringify(record)}\n` });
