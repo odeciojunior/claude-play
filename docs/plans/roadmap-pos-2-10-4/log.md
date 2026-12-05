@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-04 | E128 | copia do token apagada ao fim do lote (DEC-054) | `DEC-054` |
+| 2026-12-04 | E128 | lote pago na candidata: 3 validas, 0 invalidas, US$ 10,362109 de 18; trava fechou; custos 3,4430 3,4662 3,4529; sonnet 12 opus 5 haiku 34 a 36 | `cff3d716` |
 | 2026-12-04 | E128 | trava de gasto com limites do E128 (18, 6, reserva 7, 3 validas, 2 invalidas); revisao opus achou 1 teste fragil, trocado; G2-G7 3630 testes, 0 falhas | `a5f2fab0` |
 | 2026-12-04 | E128 | correcao: a coluna Contradiz da DEC-056 foi gravada com DEC-053 por engano; ela complementa e nao contradiz | `DEC-056` |
 | 2026-12-04 | E128 | limites do lote fixados pelo delegado (DEC-056): teto 18, 6 por execucao, reserva 7, 3 validas, 2 invalidas fecham | `DEC-056` |

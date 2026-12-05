@@ -1,8 +1,8 @@
 Estratégia v1.3 -- 2026-12-04
 
 <!-- roadmap:now -->
-1. E128: candidata 2.13.0 (cff3d716) e volta (fc990c1f) prontas e verdes
-2. Falta o dono: gasto do lote, login e, depois do relatorio, publicacao
+1. E128: lote pago feito (3 validas, US$ 10,36); relatorio em analise
+2. Depois do relatorio revisado: pedir ao dono a publicacao
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
