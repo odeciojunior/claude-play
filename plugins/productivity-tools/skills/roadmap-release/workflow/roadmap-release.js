@@ -126,6 +126,7 @@ async function runReviewLoop(env, stage, review, fix, truth, opt = {}) {
   let iss = truth(r)
   const lim = opt.once ? Math.min(1, env.maxFix) : env.maxFix
   let bonus = false, old = []
+  const closedIds = new Set()
   const halt = (why, l) => (record(r, iss), { ok: false, kind: kindOf(iss), msg: `${stage}: ${why}:\n${fmt(l)}` })
   for (let k = 1; iss.length && env.maxFix > 0 && k <= lim + (bonus ? 1 : 0); k++) {
     const fixable = iss.filter(i => isHard(i, env.blqIds))  // ambiente/fora-do-escopo/pelo-plano do not spend a fix
@@ -143,8 +144,10 @@ async function runReviewLoop(env, stage, review, fix, truth, opt = {}) {
     note(k + 1, fixTier, reviewer)
     if (!r) { record(r, iss); return { ok: false, kind: 'infra', msg: `${stage}: null re-review` } }
     iss = truth(r)
-    const back = iss.filter(i => sameFinding(old, [i], env.blqIds, opt.byId) && !sameFinding(fixable, [i], env.blqIds, opt.byId))
+    const currIds = new Set(iss.map(i => i.id).filter(Boolean))
+    const back = iss.filter(i => (opt.byId && i.id && closedIds.has(i.id)) || (sameFinding(old, [i], env.blqIds, opt.byId) && !sameFinding(fixable, [i], env.blqIds, opt.byId)))
     if (back.length) return halt(`regression after fix ${k}; adjust spec or plan per the log`, back)
+    for (const f of fixable) if (f.id && !currIds.has(f.id)) closedIds.add(f.id)
     old.push(...fixable)
     if (sameFinding(fixable, iss, env.blqIds, opt.byId)) {
       const up = nextTier(tier, true)
@@ -526,8 +529,11 @@ function implEffort(task) {
   const e = task && task.route && task.route.effort
   return ['low', 'medium', 'high'].includes(e) ? e : effortFor(implModel(task))
 }
-function reviewModelFor() {
-  return 'opus'
+function reviewModelFor(task, opts) {
+  if (!opts || opts.routed !== true) return 'opus'
+  if (!task || opts.critical === true || task.external === true || task.gate === true || (task.route && task.route.gate === true) || (task.score && task.score.blast === 2)) return 'opus'
+  const rt = task.route && task.route.reviewTier
+  return rt === 'sonnet' || rt === 'opus' ? rt : 'opus'
 }
 // Criteria left open for a human: a human/blocked tag or any human/blocked plan row opens it, even next to a test row.
 // Plan rows that match no card criterion are walked too.
@@ -723,8 +729,9 @@ function parseAuthorizeExternal(v) {
   if (v == null || v === '') return { items: [], error: null }
   if (!Array.isArray(v)) return { items: [], error: 'authorizeExternal must be a list of items such as "gate:G3", "E18:T4", "E18:AC1" or "checkout:<target>"' }
   const re = /^(gate:\S+|[A-Za-z][A-Za-z0-9-]*:(?!AC.*#)(T|AC)[1-9]\d*(@[0-9a-f]{8})?(#[0-9a-f]{7,40})?|checkout:\S+)$/
-  const w = v.map(o => { const { item: i, mark: m, ...x } = o || 0
-    return !i?.trim || Object.keys(x).length ? o : m === undefined ? i : m?.trim && /^(?!gate:|checkout:)[^#]*:T[^#]*$/.test(i) ? `${i}#${m}` : o })
+  const okStr = s => s === undefined || (typeof s === 'string' && s.trim() !== '')
+  const w = v.map(o => { const { item: i, mark: m, scope: sc, reason: rs, ...x } = o || 0
+    return !i?.trim || Object.keys(x).length || !okStr(sc) || !okStr(rs) ? o : m === undefined ? i : m?.trim && /^(?!gate:|checkout:)[^#]*:T[^#]*$/.test(i) ? `${i}#${m}` : o })
   const bad = w.findIndex(i => typeof i !== 'string' || !re.test(i))
   if (bad !== -1) return { items: [], error: `authorizeExternal item not recognized: ${JSON.stringify(v[bad])}` }
   return { items: [...new Set(w)], error: null }
@@ -1400,6 +1407,22 @@ const intArg = (v, d, min) => (Number.isInteger(v) && v >= min ? v : d)
 function maxPar(c, a) {
   return intArg(c.generated && !c.locks?.length ? (a.parallelOk === true ? a.maxParallel : 1) : a.maxParallel ?? c.maxParallel, 3, 1)
 }
+const taskFileList = t => Array.isArray(t?.files) ? t.files : [...(t?.files?.create || []), ...(t?.files?.modify || []), ...(t?.files?.test || [])]
+function taskWaves(tasks, maxPar = 1) {
+  const cap = Math.max(1, Number.isInteger(maxPar) ? maxPar : 1), waves = [], done = new Set()
+  let rem = [...(tasks || [])]
+  while (rem.length) {
+    const ready = rem.filter(t => (t.deps || []).every(d => done.has(d))), pick = [], uf = new Set(), ul = new Set()
+    for (const t of ready.length ? ready : [rem[0]]) {
+      const fs = taskFileList(t), ls = lockList(t)
+      if (pick.length && (pick[0].external !== false || t.external !== false || fs.some(x => uf.has(x)) || ls.some(x => ul.has(x)))) continue
+      pick.push(t); fs.forEach(x => uf.add(x)); ls.forEach(x => ul.add(x))
+      if (pick.length >= cap || t.external !== false) break
+    }
+    const ps = new Set(pick.map(t => t.n)); waves.push(pick); pick.forEach(t => done.add(t.n)); rem = rem.filter(t => !ps.has(t.n))
+  }
+  return waves
+}
 // </pure>
 
 // ---------------------------------------------------------------- args and config
@@ -1963,16 +1986,16 @@ const measuredGroup = async (g, dir, label, ph, exp, range) => {
   }
   return null
 }
-const gates = async (dir, label, ph, B = null, exp = null, range = `${TARGET}...HEAD`) => {
-  const groups = gateGroups(GATES)
+const gates = async (dir, label, ph, B = null, exp = null, range = `${TARGET}...HEAD`, gateDefs = GATES) => {
+  const groups = gateGroups(gateDefs)
   const parts = await parallel(groups.map((g, i) => () => measuredGroup(g, dir, `${label}${groups.length > 1 ? '-' + (i + 1) : ''}`, ph, exp, range)))
   if (parts.some(p => !p) || parts.some(p => !gateShaMatch(p.headSha, parts[0].headSha))) {
     return { m: null, ok: false, nullAgent: true, failures: [], summary: 'measurement null or invalid (dirty tree, wrong commit, a missing gate or exit and failing names in disagreement)' }
   }
   const changedFiles = [...new Set(parts.flatMap(p => p.changedFiles || []))]
   const m = { headSha: parts[0].headSha, clean: true, gates: parts.flatMap(p => p.gates), changedFiles, log: parts.map(p => p.log || '').join('\n---\n') }
-  const r = allPass(GATES, m, B || BASE, changedFiles)
-  return { m, ok: r.ok, nullAgent: false, failures: r.failures, summary: gateSummary(GATES, m, B || BASE) }
+  const r = allPass(gateDefs, m, B || BASE, changedFiles)
+  return { m, ok: r.ok, nullAgent: false, failures: r.failures, summary: gateSummary(gateDefs, m, B || BASE) }
 }
 
 // ---------------------------------------------------------------- roadmap record (serialized on the target)
@@ -2594,12 +2617,12 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
   let head = prog.head
   const taskLog = []
   out.tasks = taskLog  // a stop inside the loop still reports the tasks already done
-  for (const t of plan.tasks) {
+  const runTask = async (t, baseHead) => {
     const resumed = doneMap[t.n]
     // A later task stopped for a person ran after this one passed its reviews, and its commits are not this task's scope.
-    if (resumed && (t.n < lastDone || awaitingPerson.some(n => n > t.n))) { taskLog.push({ n: t.n, title: t.title, status: 'RESUMED (already reviewed)' }); const seen = out.externalRun.find(e => e.item === `${E}:T${t.n}`); if (seen) seen.reviewed = true; continue }
+    if (resumed && (t.n < lastDone || awaitingPerson.some(n => n > t.n))) { const seen = out.externalRun.find(e => e.item === `${E}:T${t.n}`); if (seen) seen.reviewed = true; return { _taskOk: true, log: { n: t.n, title: t.title, status: 'RESUMED (already reviewed)' }, head: baseHead } }
     const earlier = awaitingPerson.includes(t.n) ? (prog.done || []).find(d => d.n === t.n) : null
-    let start = resumed ? resumed.firstParent : earlier ? earlier.firstParent : head  // a re-run may add nothing to the commits of the run that stopped
+    let start = resumed ? resumed.firstParent : earlier ? earlier.firstParent : baseHead  // a re-run may add nothing to the commits of the run that stopped
     const runRecNote = ` A commit "${E}: run record (...)" is bookkeeping, not extra scope.`
     const bookkeepingNote = ` The range may hold this task's commits from a run that stopped for a person: commits with the subject "${E} T${t.n} awaiting person:", "${mayHaveRunMark(t.n)}:", "${E} T${t.n} awaiting person (effect unknown):", "${launchSubject(t.n)}", "${startedSubject(t.n)}", "${effectDone(t.n)}", "${effectDone(t.n, true)}", "${E} T${t.n}: resumed after awaiting person" or "${E}: review log" are bookkeeping and not extra scope. The spec ${spec.specPath} and the plan ${plan.planPath}, committed by this resume, may be in the range too and are not extra scope.${runRecNote}`
     let rangeNote = earlier || (resumed && t.external !== false) ? bookkeepingNote : resumed ? runRecNote : ''
@@ -2669,8 +2692,9 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     const tr = CFG.taskReview || {}, TR = { restricted: tr.restricted === true }
     // Round 1 of both lenses goes out together, spec first (fixed order: the journal keys chain by dispatch). Both only read, and no fix starts before both are back.
     const ctx1 = {}
+    const rOpts = { routed: A.routedReview === true, critical: !!card.critical }
     const dispatchL1 = kind => () => revAgent(buildTaskReviewPrompt(ctx1[kind] = ctxFor({ locks, start, round: 1, rangeNote, taskReview: TR, pluginRoot, diffPath: `${WT}/_tmp/${E}-t${t.n}-${kind}1.diff` }), t, kind, cur),
-      { label: `${E}:t${t.n}:${kind}1`, phase: 'Implementation', model: reviewModelFor(t), effort: effortFor(reviewModelFor(t)) })
+      { label: `${E}:t${t.n}:${kind}1`, phase: 'Implementation', model: reviewModelFor(t, rOpts), effort: effortFor(reviewModelFor(t, rOpts)) })
     const [spec1, quality1] = locks.length > 0 && A.serializeReviewWithLocks === true
       ? [await withLocks(locks, dispatchL1('spec')), await withLocks(locks, dispatchL1('quality'))]
       : await parallel(['spec', 'quality'].map(dispatchL1))
@@ -2686,7 +2710,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
           const tag = redo ? `${kind}-restricted` : kind
           return revAgent(buildTaskReviewPrompt(cx = ctxFor({ locks, start, round, prev, rangeNote, taskReview: TR, pluginRoot, was, diffPath: `${WT}/_tmp/${E}-t${t.n}-${tag}${round}.diff`,
             ...(redo && { prev: fmt(quality1.issues), taskReview: { restricted: true }, afterSpec: true, was: { iss: quality1.issues, head: quality1.headSha } }) }), t, kind, cur),
-          { label: `${E}:t${t.n}:${tag}${round}`, phase: 'Implementation', model: rvModel || reviewModelFor(t), effort: effortFor(rvModel || reviewModelFor(t)) })
+          { label: `${E}:t${t.n}:${tag}${round}`, phase: 'Implementation', model: rvModel || reviewModelFor(t, rOpts), effort: effortFor(rvModel || reviewModelFor(t, rOpts)) })
         },
         (iss, k, tier) => withLocks(locks, async () => {
           if (kind === 'spec') specFixes++
@@ -2698,15 +2722,31 @@ ${fmt(iss)}`, { label: `${E}:t${t.n}:${kind}-fix${k}`, phase: 'Implementation', 
           return fx
         }),
         r => reviewTruth({ ...r, issues: taskIssues(r, cx) }, impl.status === 'NEEDS_HUMAN' ? 0 : (noFiles(t) ? 0 : 1) + completionInRange + startedInRange, `${start}..HEAD`, impl.status === 'NEEDS_HUMAN' ? 0 : completionInRange + startedInRange),
-        { tier: implModel(t), reviewModel: reviewModelFor(t), haltOn: fx => authorizedExt && !resumed && fx.status === 'NEEDS_HUMAN', byId: true })
+        { tier: implModel(t), reviewModel: reviewModelFor(t, rOpts), haltOn: fx => authorizedExt && !resumed && fx.status === 'NEEDS_HUMAN', byId: true })
       if (loop.halted) return stopForPerson(t, loop.halted, true)
       if (!loop.ok) return fail(loop.kind, `task ${t.n}: ${loop.msg}`)
       lastR = loop.r
     }
-    head = lastR.headSha
-    taskLog.push({ n: t.n, title: t.title, status: impl.status, commits: lastR.commitsInRange })
     const ranEntry = out.externalRun.find(e => e.item === `${E}:T${t.n}`)
     if (ranEntry) ranEntry.reviewed = true
+    return { _taskOk: true, head: lastR.headSha, log: { n: t.n, title: t.title, status: impl.status, commits: lastR.commitsInRange } }
+  }
+  const waves = A.parallelTasks === true && MAXPAR > 1 ? taskWaves(plan.tasks, MAXPAR) : plan.tasks.map(t => [t])
+  for (const w of waves) {
+    if (w.length > 1 && w.every(t => !doneMap[t.n] && !awaitingPerson.includes(t.n))) {
+      const rs = await parallel(w.map(t => () => runTask(t, head)))
+      const f = rs.find(x => !x || !x._taskOk)
+      if (f) return f
+      for (const r of rs) taskLog.push(r.log)
+      head = rs[rs.length - 1].head
+    } else {
+      for (const t of w) {
+        const r = await runTask(t, head)
+        if (!r || !r._taskOk) return r
+        taskLog.push(r.log)
+        head = r.head
+      }
+    }
   }
   out.tasks = taskLog
   annotateHuman()
@@ -2767,7 +2807,7 @@ ${fmt(bl)}`, { label: `${E}:final-verify-r${round}`, schema: S_VERIFY, ...FRA })
 Fix the final review problems below and commit "${E} final-fix: ...". ${lockNote(planLocks)} ${noSpecEdit()}${capOf(`final${k}`, `${E}-final`)}
 ${fmt(iss)}`, { label: `${E}:final-fix${k}`, phase: 'Final review', model: tier, effort: effortFor(tier) })),
     r => reviewTruth(r, 1, `${TARGET}..HEAD`),
-    { tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/DEC-\d/.test(noteE) })
+    { tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/\bDEC-\d+\b/.test(String(noteE || '')) })
   if (!finalLoop.ok) return fail(finalLoop.kind, finalLoop.msg)
   const reviewed = !skipFin && fullRef(finalLoop.r?.headSha)
   if (reviewed?.length === 40) finalOk = { at: reviewed, tip: sync.targetTip }
@@ -2829,13 +2869,14 @@ ${rows.map(p => `${p.ac}: ${p.command}`).join('\n') || '(none)'}${rows.some(p =>
     return allPass(GATES, g.m, myBase, g.m.changedFiles, n).ok ? { ok: true, n, msg } : { ok: false, msg: `${msg}. Declare them in removedTests and resume, or restore them` }
   }
   const branchGates = async (tag, firstExp) => {
+    const activeGates = tag === 're' && A.fastResync === true && GATES.some(d => d.slow !== true) ? GATES.filter(d => d.slow !== true) : GATES
     let exp = firstExp
     for (let k = 0; ; k++) {
-      let g = await gates(wt, `${E}:${tag}gates${k + 1}`, 'Gates', myBase, exp)
+      let g = await gates(wt, `${E}:${tag}gates${k + 1}`, 'Gates', myBase, exp, `${TARGET}...HEAD`, activeGates)
       out.gates = g.summary
       out.removedN = {}
       if (g.nullAgent) return { ok: false, kind: 'infra', msg: `gates: ${g.summary}` }
-      if (!g.ok && g.failures.every(n => totalOnlyGates(GATES, g.m, myBase, g.m.changedFiles).includes(n))) {
+      if (!g.ok && g.failures.every(n => totalOnlyGates(activeGates, g.m, myBase, g.m.changedFiles).includes(n))) {
         const rf = await removedFloor(g, tag, k)
         if (!rf.ok) return { ok: false, kind: 'conteudo', msg: rf.msg }
         out.removedN = rf.n

@@ -328,6 +328,14 @@ const COMMANDS = { gates: gatesCommand, check, reuse };
 
 export function runPreMerge(argv) {
   let command = argv[0] ?? null;
+  if (argv.includes('--help') || argv.includes('-h')) {
+    const schema = {
+      tool: 'pre-merge',
+      commands: Object.entries(FLAGS).map(([name, required]) => ({ name, required, optional: OPTIONAL[name] ?? [] })),
+      flags: ['--repo', '--base', '--card', '--gates', '--spec', '--plan', '--release-js', '--merge', '--validated', '--record-dir', '--help'],
+    };
+    return { code: 0, line: argv.includes('--json') ? JSON.stringify(schema) : USAGE };
+  }
   try {
     const parsed = parseArgs(argv);
     command = parsed.command;

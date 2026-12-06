@@ -1328,6 +1328,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv[2] === 'recheck') recheckCli(process.argv.slice(3));
 else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
+  if (argv.includes('--help') || argv.includes('-h')) {
+    if (argv.includes('--json')) {
+      console.log(JSON.stringify({
+        tool: 'release-preflight',
+        commands: ['preflight', 'discover', 'recheck'],
+        flags: ['--ref', '--base', '--wt-root', '--declare-permissions', '--forget-permissions', '--authorize-external', '--deliverable', '--plan-ref', '--branch-prefix', '--worktree', '--branch', '--expect', '--help', '--json'],
+      }));
+    } else console.log(USAGE);
+    process.exit(0);
+  }
   // Read before anything is taken out: a flag swallowed as the value of another one still asked for the list.
   const listing = argv.includes('--authorize-external');
   const ri = argv.indexOf('--ref');

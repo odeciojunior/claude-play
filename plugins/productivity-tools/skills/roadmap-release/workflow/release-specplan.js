@@ -116,6 +116,7 @@ async function runReviewLoop(env, stage, review, fix, truth, opt = {}) {
   let iss = truth(r)
   const lim = opt.once ? Math.min(1, env.maxFix) : env.maxFix
   let bonus = false, old = []
+  const closedIds = new Set()
   const halt = (why, l) => (record(r, iss), { ok: false, kind: kindOf(iss), msg: `${stage}: ${why}:\n${fmt(l)}` })
   for (let k = 1; iss.length && env.maxFix > 0 && k <= lim + (bonus ? 1 : 0); k++) {
     const fixable = iss.filter(i => isHard(i, env.blqIds))  // ambiente/fora-do-escopo/pelo-plano do not spend a fix
@@ -133,8 +134,10 @@ async function runReviewLoop(env, stage, review, fix, truth, opt = {}) {
     note(k + 1, fixTier, reviewer)
     if (!r) { record(r, iss); return { ok: false, kind: 'infra', msg: `${stage}: null re-review` } }
     iss = truth(r)
-    const back = iss.filter(i => sameFinding(old, [i], env.blqIds, opt.byId) && !sameFinding(fixable, [i], env.blqIds, opt.byId))
+    const currIds = new Set(iss.map(i => i.id).filter(Boolean))
+    const back = iss.filter(i => (opt.byId && i.id && closedIds.has(i.id)) || (sameFinding(old, [i], env.blqIds, opt.byId) && !sameFinding(fixable, [i], env.blqIds, opt.byId)))
     if (back.length) return halt(`regression after fix ${k}; adjust spec or plan per the log`, back)
+    for (const f of fixable) if (f.id && !currIds.has(f.id)) closedIds.add(f.id)
     old.push(...fixable)
     if (sameFinding(fixable, iss, env.blqIds, opt.byId)) {
       const up = nextTier(tier, true)
@@ -715,6 +718,7 @@ if (!args || args.childOf !== 'release-workflow') return { status: 'error', erro
 
 const { A, E, card, cardAc, cardRef, noteE, execNote, blqIds, wt, br, WT, RM, AP, pluginRoot, TARGET, NO_ASK, ONE_CMD, BASH_RUN, OWNER_DEC, DECIDE, TRAILER, RUN_TAG, LANG, TASK_LOCKS, MAXFIX, K0, keyWhy } = args
 const setup = { nativeSpec: args.nativeSpec, nativePlan: args.nativePlan, committedTasks: args.committedTasks }
+const authorOpt = !card?.critical && (A.authorModel === 'sonnet' || A.authorModel === 'opus') ? { model: A.authorModel, effort: effortFor(A.authorModel) } : {}
 const C = () => args.briefC, Cn = () => args.briefCn, Cs = () => args.briefCs  // the briefings as the parent built them at the call
 const STEP = 'productivity-tools:workflow-step', REVIEWER = 'productivity-tools:workflow-reviewer'
 
@@ -859,7 +863,8 @@ ${ONE_CMD} ${NO_ASK}`,
     return { ok: false, why }
   }
   const loadSpec = () => load3(specLoadOnce, t => ({ ...checkSpecLoad(t, E, card), head: t && t.head, blob: t && /^[0-9a-f]{40,64}$/.test(t.blob) ? t.blob : '' }))
-  const reusedAsIs = setup.nativeSpec === true && (!noteE || execNote)
+  const planOnlyNote = /^\s*(plan-only|task:\d+):/i.test(noteE || '')
+  const reusedAsIs = setup.nativeSpec === true && (!noteE || execNote || planOnlyNote)
   if (!reusedAsIs) {
     const authored = await agent(`mode: unattended
 output: ${specAbs}
@@ -870,7 +875,7 @@ card: ${E}
 ownerNote:
 ${R_NOTE}${setup.nativeSpec === true ? `The file ${AP.spec} already exists on this branch: edit it to take the instruction into account. A ruling the instruction does not change keeps its id and its text.\n` : ''}${specRules}
 ${Cn()}`,
-      { agentType: 'productivity-tools:spec-author', label: `${E}:spec`, phase: 'Spec' })
+      { agentType: 'productivity-tools:spec-author', label: `${E}:spec`, phase: 'Spec', ...authorOpt })
     if (authored == null) return fail('infra', 'spec: null agent')
   }
   let specLoad = await loadSpec()
@@ -1001,7 +1006,7 @@ card: ${E}
 ownerNote:
 ${R_NOTE}${hasPlanFile ? `The file ${AP.plan} already exists on this branch: edit it to take the instruction into account; if the instruction changes nothing, leave the file untouched.\n` : ''}${frozen ? frozenRule : ''}${diffs.length ? `The previous attempt changed frozen tasks: ${diffs.join('; ')}. Undo those changes.\n` : ''}${planRules}
 ${Cn()}`,
-    { agentType: 'productivity-tools:plan-author', label: `${E}:plan`, phase: 'Plan' })
+    { agentType: 'productivity-tools:plan-author', label: `${E}:plan`, phase: 'Plan', ...authorOpt })
   let planLoad = null
   let planCommitted = false
   let planBlobNow = '', blob0

@@ -3010,3 +3010,13 @@ test('E126: sem compact o card terminado sai como hoje', () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.deepEqual(JSON.parse(r.stdout).data, canon(disc(root)));
 });
+
+test('P1.4: preflight --help --json returns schema and exits 0', () => {
+  const cli = fileURLToPath(new URL('./preflight.mjs', import.meta.url));
+  const r = spawnSync(process.execPath, [cli, '--help', '--json'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.tool, 'release-preflight');
+  assert.deepEqual(out.commands, ['preflight', 'discover', 'recheck']);
+  assert.ok(out.flags.includes('--authorize-external'));
+});

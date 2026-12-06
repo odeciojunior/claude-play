@@ -549,6 +549,27 @@ test('edge-case-uncovered', () => {
   assert.equal(find(r, 'edge-case-uncovered').ref, 'C1');
 });
 
+test('P1.5: edge-case-untested and acceptance-no-test-file catch code-points and empty files.test', () => {
+  const specText = mutateSpec((s) => { s.edgeCases[0].text = 'multi-byte code points stay intact'; });
+  const untested = check(mutate((d) => {
+    d.tasks[1].files.test = [];
+    d.tasks[1].checks = [];
+    d.tasks[1].testFirst = true;
+  }), { specText });
+  assert.equal(find(untested, 'edge-case-untested').ref, 'C1');
+
+  const tested = check(mutate((d) => {
+    d.tasks[1].files.test = ['tests/codepoints.test.js'];
+  }), { specText });
+  assert.equal(tested.errors.filter((e) => e.code === 'edge-case-untested').length, 0);
+
+  const acNoTest = check(mutate((d) => {
+    const cov = d.tasks.filter((t) => t.covers.includes('AC1'));
+    for (const t of cov) { t.files.test = []; t.external = false; t.testFirst = true; }
+  }));
+  assert.ok(acNoTest.warnings.some((w) => w.code === 'acceptance-no-test-file' && w.ref === 'AC1'));
+});
+
 test('external-effect-unperformed', () => {
   const a = check(mutate((d) => (d.tasks[4].external = false)));
   assert.equal(find(a, 'external-effect-unperformed').ref, 'X1');

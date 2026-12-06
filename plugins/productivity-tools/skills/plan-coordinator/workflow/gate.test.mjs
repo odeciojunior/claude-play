@@ -227,3 +227,13 @@ test('E73 C1: validateArgs refuses a short runToken and names progress.mjs token
   for (const runToken of ['abc', 'x'.repeat(15)]) assert.match(P.validateArgs({ ...ok, runToken }).error ?? '', /progress\.mjs token/);
   assert.equal(P.validateArgs({ ...ok, runToken: 'x'.repeat(16) }).error, null);
 });
+
+test('P1.3: validateArgs and waveGateCmd honor optional waveTest override cleanly', () => {
+  const ok = { plan: 'a', state: 'b', runToken: TOKEN };
+  assert.equal(P.validateArgs({ ...ok, waveTest: 'node --test {files}' }).error, null);
+  assert.match(P.validateArgs({ ...ok, waveTest: 42 }).error ?? '', /args\.waveTest must be a string/);
+  assert.equal(P.waveGateCmd(waveState({ run: { waveTest: null } }), 1, FULL, 'node --test {files}'), WAVE1);
+  assert.equal(P.waveGateCmd(waveState({ run: { waveTest: null } }), 2, FULL, 'node --test {files}'), FULL);
+  const gatedLater = waveState({ run: { waveTest: null }, steps: [{ n: 1, wave: 1, gated: false }, { n: 3, wave: 2, gated: true }] });
+  assert.equal(P.waveGateCmd(gatedLater, 1, FULL, 'node --test {files}'), FULL);
+});

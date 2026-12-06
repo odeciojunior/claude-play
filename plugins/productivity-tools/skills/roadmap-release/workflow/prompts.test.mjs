@@ -93,6 +93,24 @@ test('reviewer model: opus by default for every task; implementer model comes fr
   // E8 T6: a transcribed tier/reviewTier without route is no longer read for implModel; reviewModelFor defaults to opus
   assert.equal(P.implModel({ tier: 'haiku' }), 'sonnet');
   assert.equal(P.reviewModelFor({ tier: 'sonnet', reviewTier: 'sonnet' }), 'opus');
+
+  // P1.1: opt-in routed review respects reviewTier for non-critical, non-gate, non-external, blast < 2 tasks
+  assert.equal(P.reviewModelFor(r('sonnet', 'medium', 'sonnet'), { routed: true }), 'sonnet');
+  assert.equal(P.reviewModelFor({ ...r('sonnet', 'medium', 'sonnet'), score: { blast: 1 } }, { routed: true }), 'sonnet');
+  assert.equal(P.reviewModelFor({ ...r('sonnet', 'medium', 'sonnet'), score: { blast: 2 } }, { routed: true }), 'opus');
+  assert.equal(P.reviewModelFor({ ...r('sonnet', 'medium', 'sonnet'), external: true }, { routed: true }), 'opus');
+  assert.equal(P.reviewModelFor({ ...r('sonnet', 'medium', 'sonnet'), gate: true }, { routed: true }), 'opus');
+  assert.equal(P.reviewModelFor({ route: { tier: 'sonnet', effort: 'medium', reviewTier: 'sonnet', gate: true } }, { routed: true }), 'opus');
+  assert.equal(P.reviewModelFor(r('sonnet', 'medium', 'sonnet'), { routed: true, critical: true }), 'opus');
+  assert.equal(P.reviewModelFor(r('sonnet', 'medium', 'opus'), { routed: true }), 'opus');
+
+  // P1.3: taskWaves respects deps, shared files, shared locks, external isolation and maxPar
+  const t = (n, extra = {}) => ({ n, deps: [], external: false, files: { create: [`s${n}.js`], modify: [], test: [`t${n}.test.js`] }, needsLock: [], ...extra });
+  assert.deepEqual(P.taskWaves([t(1), t(2), t(3, { deps: [1] })], 3).map(w => w.map(x => x.n)), [[1, 2], [3]]);
+  assert.deepEqual(P.taskWaves([t(1, { files: { modify: ['shared.js'] } }), t(2, { files: { create: ['shared.js'] } })], 3).map(w => w.map(x => x.n)), [[1], [2]]);
+  assert.deepEqual(P.taskWaves([t(1, { needsLock: ['db'] }), t(2, { needsLock: ['db'] })], 3).map(w => w.map(x => x.n)), [[1], [2]]);
+  assert.deepEqual(P.taskWaves([t(1), t(2, { external: true }), t(3)], 3).map(w => w.map(x => x.n)), [[1, 3], [2]]);
+  assert.deepEqual(P.taskWaves([t(1), t(2), t(3)], 2).map(w => w.map(x => x.n)), [[1, 2], [3]]);
 });
 
 test('issue helpers: blocking, fmt, compact, reviewTruth', () => {
@@ -205,6 +223,23 @@ test('reviewLoop with maxFix 0 never fixes', async () => {
   const res = await P.runReviewLoop(mkEnv({ maxFix: 0 }), 's', async () => rev(), async () => { fixed++; return {}; }, r => r.issues, { tier: 'haiku' });
   assert.equal(fixed, 0);
   assert.equal(res.ok, false);
+});
+
+test('PT-007: runReviewLoop tracks closedIds across rounds and halts on reintroduced ID', async () => {
+  const f1 = { id: 'ISS-1', severity: 'critical', category: 'defeito', description: 'first wording', file: 'a.js' };
+  const f2 = { id: 'ISS-2', severity: 'critical', category: 'defeito', description: 'other bug', file: 'b.js' };
+  const f1Back = { id: 'ISS-1', severity: 'critical', category: 'defeito', description: 'reworded wording', file: 'c.js' };
+  let r = 0;
+  const res = await P.runReviewLoop(
+    mkEnv({ maxFix: 3 }),
+    'T1:spec',
+    async () => (++r === 1 ? rev([f1]) : r === 2 ? rev([f2]) : rev([f1Back])),
+    async () => ({ status: 'DONE' }),
+    (x) => x.issues,
+    { tier: 'sonnet', byId: true }
+  );
+  assert.equal(res.ok, false);
+  assert.match(res.msg, /regression after fix 2/);
 });
 
 test('buildImplPrompt forbids external effects outside an authorized task and, for an authorized one, carries the dedupe note', () => {

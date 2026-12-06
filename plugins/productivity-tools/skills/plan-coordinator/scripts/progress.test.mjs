@@ -618,6 +618,22 @@ test('review action names opus for a gated step whatever the routing reviewTier'
   assert.deepEqual(nextAction(c), { action: 'review', step: 1, steps: [1], reviewTier: 'opus' });
 });
 
+test('P1.1: nextAction with routedReview respects per-step reviewTier while keeping gate and external on opus', () => {
+  const c = withSteps(approved(stateFor()), {
+    1: { status: 'review-owed', gate: false, external: false, reviewTier: 'sonnet' },
+    2: { status: 'review-owed', gate: true, external: false, reviewTier: 'sonnet' },
+  });
+  assert.deepEqual(nextAction(c, { routedReview: true }), {
+    action: 'review', step: 1, steps: [1, 2], reviewTier: 'opus', stepReviewTiers: { 1: 'sonnet', 2: 'opus' },
+  });
+  const onlySonnet = withSteps(approved(stateFor()), {
+    1: { status: 'review-owed', gate: false, external: false, reviewTier: 'sonnet' },
+  });
+  assert.deepEqual(nextAction(onlySonnet, { routedReview: true }), {
+    action: 'review', step: 1, steps: [1], reviewTier: 'sonnet', stepReviewTiers: { 1: 'sonnet' },
+  });
+});
+
 // Percorre as ondas deixando T3 e T5 retidos e avança até a última onda.
 function pastHeld() {
   let s = run(
@@ -1845,4 +1861,24 @@ test('E92 AC1: a bare item with a mark binds to the plan, and one bound to an ol
   assert.deepEqual(bindAuthorizations(['E18:T4', 'E18:AC1', 'E19:T4#ab12cd3', 'gate:G3', 'E18:T4@ffffffff#ab12cd3'], 'E18', fp),
     [`E18:T4@${fp}`, `E18:AC1@${fp}`, 'E19:T4#ab12cd3', 'gate:G3', 'E18:T4@ffffffff#ab12cd3']);
   assert.equal(externalHold({ n: 4, external: true }, 'E18', ['E18:T4@ffffffff#ab12cd3'], fp, 'ab12cd3'), `E18:T4@${fp}#ab12cd3`);
+});
+
+test('PT-038: authorizeExternal objects accept optional non-empty scope and reason strings and reject invalid ones', () => {
+  assert.deepEqual(
+    parseAuthorizeExternal([{ item: 'E18:T4@0123abcd', scope: 'staging', reason: 'smoke check' }]),
+    { items: ['E18:T4@0123abcd'], error: null }
+  );
+  assert.deepEqual(
+    parseAuthorizeExternal([{ item: 'E18:T4', mark: 'ab12cd3', scope: 'prod', reason: 'retry deploy' }]),
+    { items: ['E18:T4#ab12cd3'], error: null }
+  );
+  for (const bad of [
+    [{ item: 'E18:T4', scope: '' }],
+    [{ item: 'E18:T4', scope: '   ' }],
+    [{ item: 'E18:T4', reason: 123 }],
+    [{ item: 'E18:T4', reason: '' }],
+    [{ item: 'E18:T4', scope: 'ok', extra: 'nope' }],
+  ]) {
+    assert.ok(parseAuthorizeExternal(bad).error, JSON.stringify(bad));
+  }
 });

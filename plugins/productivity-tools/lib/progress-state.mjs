@@ -142,7 +142,7 @@ export function initState(emitted, opts = {}) {
 }
 
 // Próxima ação, lida só do estado. Não muta nada.
-export function nextAction(state) {
+export function nextAction(state, opts = {}) {
   const { run, steps } = state;
   if (run.status === 'completed') return { action: 'done' };
   if (run.status === 'map-ready') return { action: 'approve-map' };
@@ -154,8 +154,17 @@ export function nextAction(state) {
   }
 
   const owed = steps.filter((s) => s.status === 'review-owed').sort(psByN);
-  if (owed.length) // DEC-206: passo com portão tem revisor opus, qualquer que seja o reviewTier do roteamento.
-  return { action: 'review', step: owed[0].n, steps: owed.map((s) => s.n), reviewTier: 'opus' };
+  if (owed.length) {
+    if (opts.routedReview === true || run.routedReview === true) {
+      const stepReviewTiers = {};
+      for (const s of owed) {
+        stepReviewTiers[s.n] = s.gate || s.external || s.reviewTier === 'opus' ? 'opus' : (s.reviewTier === 'sonnet' ? 'sonnet' : 'opus');
+      }
+      const reviewTier = Object.values(stepReviewTiers).includes('opus') ? 'opus' : 'sonnet';
+      return { action: 'review', step: owed[0].n, steps: owed.map((s) => s.n), reviewTier, stepReviewTiers };
+    }
+    return { action: 'review', step: owed[0].n, steps: owed.map((s) => s.n), reviewTier: 'opus' };
+  }
 
   if (run.waveGateOwed !== null && run.waveGateOwed !== undefined) {
     return { action: 'wave-gate', wave: run.waveGateOwed };

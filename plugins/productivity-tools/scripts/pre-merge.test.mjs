@@ -641,3 +641,10 @@ test('uso errado sai com 2', (t) => {
   bad('reuse', '--repo', f.repo, '--merge', 'HEAD', '--validated', 'nao-existe');
   bad('check', '--repo', f.repo, '--base', 'alvo', '--card', 'E1', '--gates', f.gates);
 });
+
+test('P1.4: pre-merge --help --json returns schema and exits 0', () => {
+  const r = preMerge('--help', '--json');
+  assert.equal(r.code, 0);
+  assert.equal(r.out.tool, 'pre-merge');
+  assert.deepEqual(r.out.commands.map((c) => c.name), ['gates', 'check', 'reuse']);
+});

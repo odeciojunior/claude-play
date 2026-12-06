@@ -1026,6 +1026,102 @@ test('P0.2: serializeReviewWithLocks serializes spec1 and quality1 when task has
   assert.notEqual(tickOf('E1:t1:spec1'), tickOf('E1:t1:quality1'));
 });
 
+test('P1.1: routedReview routes non-critical/non-gate task reviews to sonnet and preserves opus on critical and final-reviewer', async () => {
+  const task = { ...tk(1, false), route: { tier: 'sonnet', effort: 'medium', reviewTier: 'sonnet' } };
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { routedReview: true }, over: withPlan([task]) });
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  assert.equal(callOf(x.calls, 'E1:t1:spec1').opts.model, 'sonnet');
+  assert.equal(callOf(x.calls, 'E1:t1:quality1').opts.model, 'sonnet');
+  assert.equal(callOf(x.calls, 'E1:final-1-r1').opts.model, 'opus');
+
+  const crit = await exec({ cards: [card('E1', { critical: true })], deliverables: ['E1'], args: { routedReview: true }, over: withPlan([task]) });
+  assert.equal(callOf(crit.calls, 'E1:t1:spec1').opts.model, 'opus');
+});
+
+test('P1.2: authorModel routes non-critical spec and plan authors with explicit effort and keeps critical on default', async () => {
+  const def = await exec({ cards: [card('E1')], deliverables: ['E1'] });
+  assert.equal(callOf(def.calls, 'E1:spec').opts.model, undefined);
+  assert.equal(callOf(def.calls, 'E1:plan').opts.model, undefined);
+
+  const son = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { authorModel: 'sonnet' } });
+  assert.equal(callOf(son.calls, 'E1:spec').opts.model, 'sonnet');
+  assert.equal(callOf(son.calls, 'E1:spec').opts.effort, 'medium');
+  assert.equal(callOf(son.calls, 'E1:plan').opts.model, 'sonnet');
+  assert.equal(callOf(son.calls, 'E1:plan').opts.effort, 'medium');
+
+  const crit = await exec({ cards: [card('E1', { critical: true })], deliverables: ['E1'], args: { authorModel: 'sonnet' } });
+  assert.equal(callOf(crit.calls, 'E1:spec').opts.model, undefined);
+  assert.equal(callOf(crit.calls, 'E1:plan').opts.model, undefined);
+});
+
+test('P1.3: fastResync skips slow gates on re-sync while keeping all gates on post-merge', async () => {
+  const cfg = { gates: [{ name: 'unit', cmd: 'npm test', kind: 'tests' }, { name: 'e2e', cmd: 'npm run e2e', kind: 'exit', slow: true }] };
+  const two = (h) => ({ headSha: FULL(h), clean: true, changedFiles: ['src/a.js'], log: '', gates: [{ name: 'unit', ran: true, exit: 0, total: 10, skipped: 0, failedNames: [] }, { name: 'e2e', ran: true, exit: 0 }] });
+  const unitOnly = { headSha: FULL('a3'), clean: true, changedFiles: ['src/x.js'], log: '', gates: [{ name: 'unit', ran: true, exit: 0, total: 10, skipped: 0, failedNames: [] }] };
+  const x = await exec({
+    cards: [card('E1')],
+    deliverables: ['E1'],
+    config: cfg,
+    args: { fastResync: true },
+    over: (l) => {
+      if (l === 'preflight') return { ok: true, integrationWorktree: '/wt/_integracao', targetHead: FULL('abc1234'), clean: true, envFacts: 'x', baseline: two('abc1234') };
+      if (/^E1:gates1/.test(l)) return two('a2');
+      if (/^E1:merge-gates1/.test(l)) return two('e1');
+      if (/^E1:regates1/.test(l)) return unitOnly;
+      return undefined;
+    },
+  });
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  const resync = x.calls.find((c) => /^E1:regates1/.test(c.label));
+  assert.ok(resync && !resync.prompt.includes('npm run e2e'), 'fastResync omits slow gate during re-sync');
+  const postMerge = x.calls.find((c) => /^E1:merge-gates1/.test(c.label));
+  assert.ok(postMerge && postMerge.prompt.includes('npm run e2e'), 'post-merge keeps slow gate');
+});
+
+test('P1.3: parallelTasks runs independent non-external tasks cleanly', async () => {
+  const tasks = [
+    { ...tk(1, false), files: ['src/a.js'] },
+    { ...tk(2, false), files: ['src/b.js'] },
+  ];
+  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { parallelTasks: true, maxParallel: 2 }, over: withPlan(tasks) });
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  assert.equal(x.r.results[0].tasks, 2);
+});
+
+test('PT-037: plan-only or task:N note reuses nativeSpec without re-running E:spec', async () => {
+  for (const note of ['plan-only: split task 2', 'task:2: add edge case test']) {
+    const x = await exec({
+      cards: [card('E1')],
+      deliverables: ['E1'],
+      args: { notes: { E1: note } },
+      over: (l) => (l === 'E1:setup' ? { ok: true, worktree: '/wt/E1', baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 0, committedTasks: [], nativeSpec: true, nativePlan: true } : undefined),
+    });
+    assert.ok(!x.labels.includes('E1:spec'), `${note}: E1:spec skipped`);
+    assert.ok(x.labels.includes('E1:plan'), `${note}: E1:plan runs`);
+    assert.match(callOf(x.calls, 'E1:plan').prompt, new RegExp(note.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')));
+  }
+});
+
+test('PT-026: final decide respects word boundary \\bDEC-\\d+\\b (ADEC-1 does not suppress decide, DEC-12 does)', async () => {
+  const decFinding = { issues: [{ id: 'F1', severity: 'critical', category: 'decisao', description: 'needs owner decision', file: 'a.js' }], headSha: 'a2', clean: true, commitsInRange: 1 };
+  const fakeDec = await exec({
+    cards: [card('E1')],
+    deliverables: ['E1'],
+    args: { notes: { E1: 'ADEC-1 or DEC-1a mentioned in note' } },
+    over: (l) => (l === 'E1:final-1-r1' ? decFinding : undefined),
+  });
+  assert.equal(fakeDec.r.results[0].merged, false);
+  assert.match(fakeDec.r.results[0].error, /decide before a fix/);
+
+  const realDec = await exec({
+    cards: [card('E1')],
+    deliverables: ['E1'],
+    args: { notes: { E1: 'follow DEC-12 on retry' } },
+    over: (l) => (l === 'E1:final-1-r1' ? decFinding : l === 'E1:final-1-r2' ? { issues: [], headSha: 'a2', clean: true, commitsInRange: 1 } : l === 'E1:final-fix1' ? { status: 'DONE', summary: 'fixed', checks: [] } : undefined),
+  });
+  assert.equal(realDec.r.results[0].merged, true, realDec.r.results[0].error);
+});
+
 test('m2: the docs are not ok when the panel does not show the status after the merge', async () => {
   const good = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   assert.equal(good.r.results[0].merge.docsOk, true);

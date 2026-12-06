@@ -1405,7 +1405,8 @@ const COMMANDS = {
     if (!pend) throw usage('state.md has no readable pending block');
     const marker = /^\s*(?:\d+[.)]|[-*+])\s+/;
     ctx.result = { item };
-    if (pend.items.some((it) => collapse(it.text.replace(marker, '')) === item)) {
+    const normPending = (s) => collapse(s).toLowerCase();
+    if (pend.items.some((it) => normPending(it.text.replace(marker, '')) === normPending(item))) {
       commitWrites(ctx, new Map());
       return;
     }
