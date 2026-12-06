@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-06 | E9 | E9 integrado na release (merge --no-ff): removidas parallelTasks, fastResync, routedReview, serializeReviewWithLocks, authorModel e slow; waveTest fica como campo do plano; config.md e teste de opções corrigidos após a revisão opus; G7 verde, 3815 testes | `d1c72b1a3ba8d9015d9efcffad9c774847705e53` |
 | 2026-12-06 | - | pendência retirada: (dono) routedReview com revisor de tarefa sonnet: aceitar ou proibir o rebaixamento sem medição (D6, REQ-035) | `E9` |
 | 2026-12-06 | E3 | E3 integrado na release (merge --no-ff); closedIds revertido, o lib fica igual ao de c2a856f8; a revisão opus simulou 17 sequências e nenhum achado duro que volta passa pela regra antiga; o teste novo falha com o módulo de 7f320ceb; G7 verde com 3824 testes | `a032348f7359d86dd018db3c050f5a7eead371ad` |
 | 2026-12-06 | E10 | E10 integrado na release (merge --no-ff); a revisão opus achou que recusar reviewLogs sem sha256 derrubaria o workflow (crítico, DEC-014); duas rodadas de correção; G7 verde com 3823 testes; D8 (plan-tool) segue com o dono | `58fa084705bcf5786d83b8bde44e364368227f53` |
