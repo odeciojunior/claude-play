@@ -17,7 +17,7 @@ Estratégia v1.0 -- 2026-12-06
 | E7 | na-branch | `fd4c5d90365f1acb00f548657e4dbdf5020a47fb` | aguarda E11 |
 | E8 | na-branch | `41dae3e12fceffea2cc4acc8c121a1d4d399c7c1` | aguarda E11 |
 | E9 | nao-iniciado | - | - |
-| E10 | nao-iniciado | - | - |
+| E10 | na-branch | `58fa084705bcf5786d83b8bde44e364368227f53` | aguarda E11 |
 | E11 | nao-iniciado | - | - |
 | E12 | bloqueado (BLQ-1) | - | BLQ-1 |
 <!-- /roadmap:panel -->

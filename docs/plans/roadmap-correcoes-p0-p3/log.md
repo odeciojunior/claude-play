@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-06 | E10 | E10 integrado na release (merge --no-ff); a revisão opus achou que recusar reviewLogs sem sha256 derrubaria o workflow (crítico, DEC-014); duas rodadas de correção; G7 verde com 3823 testes; D8 (plan-tool) segue com o dono | `58fa084705bcf5786d83b8bde44e364368227f53` |
 | 2026-12-06 | E10 | DEC-014 ratificada por delegação ao opus (regra do dono de 2026-12-03): o revisor opus do E10 recomendou manter a entrada sem sha256 na checagem de existência; a recusa do card derrubaria toda execução com entregável integrado | `decisions.md` |
 | 2026-12-06 | E8 | E8 integrado na release (merge --no-ff); --seed-defect grava em scenario.seedDefects e não mais em scenario.seeded; os dois testes novos falham no make-scenario.mjs de 7f320ceb; revisão opus sem defeito, só o achado menor sobre aggregate.json que virou pendência; G7 verde com 3816 testes | `41dae3e12fceffea2cc4acc8c121a1d4d399c7c1` |
 | 2026-12-06 | E7 | E7 integrado na release (merge --no-ff); capture.mjs volta à entrada síncrona e perde as cinco funções assíncronas; revisão opus sem defeito, entrada idêntica à de c2a856f8; G7 verde com 3814 testes; a prova de Windows fica para o G8 do E11 | `fd4c5d90365f1acb00f548657e4dbdf5020a47fb` |
