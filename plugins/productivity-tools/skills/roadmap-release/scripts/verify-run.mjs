@@ -79,6 +79,8 @@ export function truthDivergences(truth, slim, claims, target, lastGood, integBro
   }
   for (const m of truth.reviewsMissing || []) out.push(m.id + ': the review log ' + m.path + ' cited by the report is not on ' + m.ref);
   for (const rl of truth.reviewLogChecks || []) {
+    // a missing log of a merged deliverable is already reported through reviewsMissing: do not say it twice
+    if (!rl.ok && rl.kind === 'review-log-missing' && (truth.reviewsMissing || []).some((m) => m.id === rl.deliverable && m.path === rl.path)) continue;
     if (!rl.ok) out.push(`${rl.deliverable}: review log ${rl.path} (${rl.kind}): ${rl.detail}`);
   }
   return out;
@@ -749,7 +751,7 @@ function cli(argv) {
   if (byFile) {
     let raw;
     try { raw = readFileSync(arg2, 'utf8').trim(); } catch (e) { return refuse(`cannot read payload file ${arg2}: ${e.message}`); }
-    try { p = raw.startsWith('{') ? JSON.parse(raw) : JSON.parse(decodeURIComponent(raw)); } catch (e) { return refuse(`invalid payload file JSON: ${e.message}`); }
+    try { p = raw.startsWith('{') ? JSON.parse(raw) : JSON.parse(decodeURIComponent(raw)); } catch { return refuse('invalid payload'); }
   } else {
     try { p = JSON.parse(decodeURIComponent(arg)); } catch (e) { return refuse(`the payload is not encodeURIComponent(JSON): ${e.message}`); }
   }
