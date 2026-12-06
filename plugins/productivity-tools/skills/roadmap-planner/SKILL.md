@@ -1,6 +1,6 @@
 ---
 name: roadmap-planner
-description: "Plans a multi-deliverable roadmap: clarifies objective, reads sources, traces requirements (REQ) to deliverables, criteria, tracks and DAG, and writes a versioned strategy plus tracking folder with vendored checker. Use for initiatives needing a tracked roadmap (\"plan the roadmap for X\", \"break into deliverables\"), BEFORE spec-writer. If input is only SWOT/gap analysis, use report-analyzer first. Not for updating an existing roadmap (use roadmap-tracker) or single-deliverable task plans (use plan-writer)."
+description: "Plans a multi-deliverable roadmap: clarifies objective, reads sources, traces requirements (REQ) to deliverables, criteria, tracks and DAG, and writes a versioned strategy plus tracking folder with vendored checker. Use when the user wants a roadmap or an initiative with several deliverables to plan or break down: \"plan the roadmap for X\", \"break this initiative into deliverables\", \"we need a roadmap\". It is the choice for a tracked roadmap, even when a report is the input, and goes BEFORE spec-writer. A report used only as input for SWOT, gap or risk analysis goes to report-analyzer first. Not for updating an existing roadmap (use roadmap-tracker) or single-deliverable task plans (use plan-writer)."
 ---
 
 # Roadmap Planner

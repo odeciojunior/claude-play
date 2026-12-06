@@ -12,7 +12,7 @@ Estratégia v1.0 -- 2026-12-06
 | E2 | nao-iniciado | - | - |
 | E3 | nao-iniciado | - | - |
 | E4 | nao-iniciado | - | - |
-| E5 | nao-iniciado | - | - |
+| E5 | na-branch | `bb19c21c3af24970cdeafa634006842248b030d2` | aguarda E11 |
 | E6 | nao-iniciado | - | - |
 | E7 | nao-iniciado | - | - |
 | E8 | nao-iniciado | - | - |
