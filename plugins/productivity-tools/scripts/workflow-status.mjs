@@ -11,13 +11,27 @@ const SCHEMA = {
   flags: ['--progress', '--run', '--journal', '--json', '--help'],
 };
 
-// Upper bound, in characters, of every free-text field the tool prints (blockers, labels, warnings).
+// Upper bound, in UTF-8 bytes, of every free-text field the tool prints (blockers, labels, warnings),
+// and of how many blockers and warnings are listed.
 const MAX_FIELD_BYTES = 2000;
-const clipv = (v) => (typeof v === 'string' ? clip(v) : v);
+const MAX_LIST_ITEMS = 20;
 const clip = (v) => {
-  const t = String(v);
-  return t.length > MAX_FIELD_BYTES ? `${t.slice(0, MAX_FIELD_BYTES)}...[cut]` : t;
+  let t = typeof v === 'string' ? v : (JSON.stringify(v) ?? String(v));
+  if (Buffer.byteLength(t) <= MAX_FIELD_BYTES) return t;
+  let out = '';
+  let bytes = 0;
+  for (const ch of t) { // iterates by code point: never splits a surrogate pair
+    const n = Buffer.byteLength(ch);
+    if (bytes + n > MAX_FIELD_BYTES) break;
+    out += ch;
+    bytes += n;
+  }
+  return `${out}...[cut]`;
 };
+const clipv = (v) => (v === null || v === undefined || typeof v === 'number' || typeof v === 'boolean' ? v : clip(v));
+const clipList = (list) => (list.length > MAX_LIST_ITEMS
+  ? [...list.slice(0, MAX_LIST_ITEMS).map(clip), `+${list.length - MAX_LIST_ITEMS} more`]
+  : list.map(clip));
 
 function readJsonSafe(file, label, warnings, sources) {
   if (!file) return null;
@@ -120,10 +134,10 @@ export function collectWorkflowStatus(opts = {}) {
       blocked: blocked.length,
       pending,
     },
-    blockers: blockers.map(clip),
+    blockers: clipList(blockers),
     updatedAt: clipv(updatedAt),
     sources,
-    warnings: warnings.map(clip),
+    warnings: clipList(warnings),
   };
 }
 

@@ -297,8 +297,10 @@ export function runCheck(p) {
     if (!Array.isArray(p.reviewLogs)) malformed('reviewLogs is not a list');
     for (const entry of Array.isArray(p.reviewLogs) ? p.reviewLogs : []) {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) { malformed('review log entry is not an object'); continue; }
-      if (typeof entry.sha256 !== 'string' || !entry.sha256) {
-        reviewLogChecks.push({ deliverable: entry.deliverable || entry.id || '?', path: typeof entry.path === 'string' ? entry.path : '', kind: 'review-log-malformed', ok: false, detail: 'review log entry has no sha256' });
+      // sha256 is optional (the workflow sends { deliverable, path, ref }); when present it must be a non-empty string.
+      const hasSha = entry.sha256 !== undefined;
+      if (hasSha && (typeof entry.sha256 !== 'string' || !entry.sha256)) {
+        reviewLogChecks.push({ deliverable: entry.deliverable || entry.id || '?', path: typeof entry.path === 'string' ? entry.path : '', kind: 'review-log-malformed', ok: false, detail: 'review log entry sha256 is not a non-empty string' });
         continue;
       }
       const deliverable = entry.deliverable || entry.id || '?';
@@ -320,7 +322,7 @@ export function runCheck(p) {
         reviewLogChecks.push({ deliverable, path: relPath, kind: 'review-log-missing', ok: false, detail: `not found on ${ref || p.intwt}` });
       } else {
         const actual = createHash('sha256').update(bytes).digest('hex');
-        if (actual !== entry.sha256) {
+        if (hasSha && actual !== entry.sha256) {
           reviewLogChecks.push({ deliverable, path: relPath, kind: 'review-log-mismatch', ok: false, detail: `sha256 mismatch (${actual} !== ${entry.sha256})` });
         } else reviewLogChecks.push({ deliverable, path: relPath, kind: 'ok', ok: true });
       }

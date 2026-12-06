@@ -137,16 +137,21 @@ test('E10: errors do not echo file content', (t) => {
   const SECRET = 'TOPSECRETBYTES';
   const prog = join(dir, 'progress.json');
   const journal = join(dir, 'journal.jsonl');
-  writeFileSync(prog, `{"token": "${SECRET}" oops`);
+  // The marker comes first so a JSON.parse message would quote it (V8 quotes the start of the input).
+  writeFileSync(prog, `${SECRET} {`);
   writeFileSync(journal, `${SECRET} not json\n`);
   const r = spawnSync(process.execPath, [CLI, '--progress', prog, '--journal', journal, '--json'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.ok(!r.stdout.includes(SECRET), r.stdout);
   assert.ok(!r.stderr.includes(SECRET), r.stderr);
   assert.match(JSON.parse(r.stdout).warnings.join('\n'), /progress invalid JSON/);
-  // A directory given as a journal is reported without throwing.
+});
+
+test('E10: a directory given as a journal is reported without throwing', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wf-status-dir-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const res = collectWorkflowStatus({ journal: dir });
-  assert.match(res.warnings.join('\n'), /journal unreadable/);
+  assert.match(res.warnings.join('\n'), /journal unreadable \(EISDIR\)/);
 });
 
 test('E10: bounds the free text it prints', (t) => {
@@ -162,4 +167,29 @@ test('E10: bounds the free text it prints', (t) => {
   assert.equal(out.blockers.length, 3);
   for (const b of out.blockers) assert.ok(b.length <= 2100, `${b.length}`);
   assert.ok(out.deliverable.length <= 2100);
+});
+
+test('E10: caps the number of blockers, clips non-strings and cuts on a code-point boundary', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wf-status-cap-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const prog = join(dir, 'progress.json');
+  const manual = Array.from({ length: 500 }, (_, i) => ({ step: i, text: 'open item' }));
+  // 1999 ASCII bytes + an emoji (4 bytes) straddles the 2000-byte cut.
+  const emoji = `${'a'.repeat(1999)}\u{1F600}${'b'.repeat(50)}`;
+  const obj = { nested: 'y'.repeat(100000), list: Array.from({ length: 5000 }, (_, i) => i) };
+  writeFileSync(prog, JSON.stringify({ run: { status: obj, question: emoji }, piece: Array.from({ length: 5000 }, () => 'zzzzzzzz'), steps: [], manual }));
+  const r = spawnSync(process.execPath, [CLI, '--progress', prog, '--json'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(Buffer.byteLength(r.stdout) < 20000, `output has ${Buffer.byteLength(r.stdout)} bytes`);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.blockers.length, 21);
+  assert.match(out.blockers[20], /\+481 more/);
+  assert.equal(typeof out.status, 'string');
+  assert.ok(Buffer.byteLength(out.status) <= 2100);
+  assert.equal(typeof out.deliverable, 'string');
+  assert.ok(Buffer.byteLength(out.deliverable) <= 2100);
+  const cut = out.blockers[0];
+  assert.ok(!/[\ud800-\udfff]/.test(cut), 'no surrogate left at the cut');
+  assert.ok(!cut.includes('\ufffd'));
+  assert.ok(Buffer.byteLength(cut) <= 2100);
 });
