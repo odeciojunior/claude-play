@@ -49,7 +49,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readdirSync, statSync, realpathSync, mkdirSync, writeFileSync, readFileSync, unlinkSync, renameSync } from 'node:fs';
+import { existsSync, readdirSync, statSync, realpathSync, mkdirSync, writeFileSync, readFileSync, unlinkSync, renameSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute, basename, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -291,10 +291,18 @@ export function measureTruth(p) {
 
 export function runCheck(p) {
   const truth = measureTruth(p);
-  if (Array.isArray(p.reviewLogs)) {
+  if (p.reviewLogs !== undefined) {
     const reviewLogChecks = [];
-    for (const entry of p.reviewLogs) {
-      if (!entry || typeof entry !== 'object') continue;
+    const malformed = (detail) => reviewLogChecks.push({ deliverable: '?', path: '', kind: 'review-log-malformed', ok: false, detail });
+    if (!Array.isArray(p.reviewLogs)) malformed('reviewLogs is not a list');
+    for (const entry of Array.isArray(p.reviewLogs) ? p.reviewLogs : []) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) { malformed('review log entry is not an object'); continue; }
+      // sha256 is optional (the workflow sends { deliverable, path, ref }); when present it must be a non-empty string.
+      const hasSha = entry.sha256 !== undefined;
+      if (hasSha && (typeof entry.sha256 !== 'string' || !entry.sha256)) {
+        reviewLogChecks.push({ deliverable: entry.deliverable || entry.id || '?', path: typeof entry.path === 'string' ? entry.path : '', kind: 'review-log-malformed', ok: false, detail: 'review log entry sha256 is not a non-empty string' });
+        continue;
+      }
       const deliverable = entry.deliverable || entry.id || '?';
       const rawPath = typeof entry.path === 'string' ? entry.path : '';
       const relPath = validateReviewPath(entry.path, p.intwt);
@@ -309,44 +317,15 @@ export function runCheck(p) {
           const blob = spawnSync('git', ['-C', p.repo, 'show', `${ref}:${relPath}`], { maxBuffer: 16 * 1024 * 1024, windowsHide: true });
           if (blob.status === 0 && blob.stdout) bytes = blob.stdout;
         }
-      } else if (!ref && !p.target && p.intwt) {
-        const candidate = join(p.intwt, relPath);
-        let cur = resolve(p.intwt);
-        let unsafeDisk = false;
-        let leafIsFile = false;
-        const segs = relPath.split('/');
-        for (let i = 0; i < segs.length; i++) {
-          cur = join(cur, segs[i]);
-          let lst;
-          try { lst = lstatSync(cur); } catch { lst = null; }
-          if (!lst) break;
-          if (lst.isSymbolicLink()) { unsafeDisk = true; break; }
-          if (i === segs.length - 1) leafIsFile = lst.isFile();
-        }
-        if (!unsafeDisk && leafIsFile) {
-          try {
-            const realBase = realpathSync(p.intwt);
-            const realTarget = realpathSync(candidate);
-            const relReal = relative(realBase, realTarget);
-            if (!relReal || relReal.startsWith('..') || isAbsolute(relReal)) unsafeDisk = true;
-          } catch {
-            unsafeDisk = true;
-          }
-        }
-        if (unsafeDisk) {
-          reviewLogChecks.push({ deliverable, path: rawPath, kind: 'review-log-invalid-path', ok: false, detail: 'unsafe review log path' });
-          continue;
-        }
-        if (leafIsFile) bytes = readFileSync(candidate);
       }
       if (!bytes) {
         reviewLogChecks.push({ deliverable, path: relPath, kind: 'review-log-missing', ok: false, detail: `not found on ${ref || p.intwt}` });
-      } else if (entry.sha256) {
+      } else {
         const actual = createHash('sha256').update(bytes).digest('hex');
-        if (actual !== entry.sha256) {
+        if (hasSha && actual !== entry.sha256) {
           reviewLogChecks.push({ deliverable, path: relPath, kind: 'review-log-mismatch', ok: false, detail: `sha256 mismatch (${actual} !== ${entry.sha256})` });
         } else reviewLogChecks.push({ deliverable, path: relPath, kind: 'ok', ok: true });
-      } else reviewLogChecks.push({ deliverable, path: relPath, kind: 'ok', ok: true });
+      }
     }
     truth.reviewLogChecks = reviewLogChecks;
   }

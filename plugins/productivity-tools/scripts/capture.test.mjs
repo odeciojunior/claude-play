@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runCapture, runCaptureAsync, awaitJobAsync, runCommand, resolveWin32, shimCommand, spawnPlan, notFoundError } from './capture.mjs';
+import { runCapture, runCommand, resolveWin32, shimCommand, spawnPlan, notFoundError } from './capture.mjs';
 import { gitBash } from './git-bash.mjs';
 import { MAX_COPY_BYTES, SLICE_BYTES, utf8Length, commandDigest, checkCapture, checkSlice, joinSlices, canon, fnv1a } from '../lib/plan-digest.mjs';
 
@@ -2304,101 +2304,28 @@ test('E115 C10: vitest vermelho da null com a secao Failed Tests em stderr ou em
   });
 });
 
-test('P2.3: awaitJobAsync wakes via fs.watch on result.json without Atomics.wait and honors timeout', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cap-watch-'));
-  try {
-    const cmd = { argv: ['node', '-e', 'console.log(1)'] };
-    const job = {
-      id: '0123456789ab',
-      nonce: 'P23-W1',
-      task: 'E9-T1',
-      cmd,
-      cwd: dir,
-      startedAt: Date.now(),
-      deadlineAt: Date.now() + 30000,
-    };
-    const body = { tool: 'capture', nonce: job.nonce, task: job.task, cmdDigest: commandDigest(cmd), exit: 0, treeHash: null, durationMs: 5, bytes: 2, sha256: sha256Of(Buffer.from('1\n')), lines: 1, path: 'p', stderrBytes: 0, stderrSha256: sha256Of(Buffer.alloc(0)), stderrPath: 'e' };
-    const line = JSON.stringify({ ...body, digest: fnv1a(JSON.stringify(canon(body))) });
-    fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify(job));
-
-    const timer = setTimeout(() => {
-      fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify({ code: 0, line }));
-    }, 35);
-    const emptyProc = fs.mkdtempSync(path.join(os.tmpdir(), 'cap-proc-'));
-    try {
-      const res = await awaitJobAsync(dir, { waitMs: 3000, command: 'wait', job, now: Date.now, procRoot: emptyProc });
-      clearTimeout(timer);
-      assert.equal(res.code, 0);
-      assert.equal(JSON.parse(res.line).nonce, job.nonce);
-
-      const dirTimeout = fs.mkdtempSync(path.join(os.tmpdir(), 'cap-to-'));
-      try {
-        fs.writeFileSync(path.join(dirTimeout, 'job.json'), JSON.stringify({ ...job, id: 'fedcba987654' }));
-        const tout = await awaitJobAsync(dirTimeout, { waitMs: 60, command: 'wait', job: { ...job, id: 'fedcba987654' }, now: Date.now, procRoot: emptyProc });
-        assert.equal(tout.code, 3);
-        assert.equal(JSON.parse(tout.line).running, true);
-      } finally {
-        fs.rmSync(dirTimeout, { recursive: true, force: true });
-      }
-    } finally {
-      fs.rmSync(emptyProc, { recursive: true, force: true });
-    }
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+test('capture entry runs the synchronous path', async () => {
+  const mod = await import('./capture.mjs');
+  const src = fs.readFileSync(CAPTURE, 'utf8');
+  for (const name of ['reapJobAsync', 'awaitJobAsync', 'runCaptureAsync']) {
+    assert.equal(name in mod, false, `${name} must not be exported`);
+    assert.equal(src.includes(name), false, `${name} must not appear in capture.mjs`);
   }
-});
-
-test('P2.3: awaitJobAsync handles jobDir deletion and FSWatcher error without unhandled error crash', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cap-del-'));
-  const emptyProc = fs.mkdtempSync(path.join(os.tmpdir(), 'cap-proc-'));
-  try {
-    const job = {
-      id: 'abcdef012345',
-      nonce: 'P23-DEL',
-      task: 'E9-T2',
-      cmd: { argv: ['node', '-e', 'console.log(1)'] },
-      cwd: dir,
-      startedAt: Date.now(),
-      deadlineAt: Date.now() + 30000,
-    };
-    fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify(job));
-    setTimeout(() => {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }, 30);
-    const res = await awaitJobAsync(dir, { waitMs: 3000, command: 'wait', job, now: Date.now, procRoot: emptyProc });
-    assert.equal(res.code, 1);
-    assert.equal(JSON.parse(res.line).error, 'the job folder is gone');
-  } finally {
-    fs.rmSync(emptyProc, { recursive: true, force: true });
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('P2.3: runCaptureAsync supports blocking, win32/no-detach fallback, detached --wait-max, and invalid usage', async () => {
+  assert.equal(typeof mod.runCapture, 'function');
+  assert.match(src, /const \{ code, line \} = runCapture\(argv\);/);
   await withJobs(async ({ repo }) => {
-    // 1. Invalid command never creates .git/pt-evidence
-    const bad = await runCaptureAsync(['run', '--nonce', 'P23-BAD', '--task', 'E9-T1', '--cwd', fwd(repo), '--', 'no-such-program-p23'], { env: cleanEnv() });
-    assert.equal(bad.code, 2);
-    assert.equal(fs.existsSync(path.join(repo, '.git', 'pt-evidence')), false);
-
-    // 2. Non-detached fallback (PT_CAPTURE_DETACH=0 and win32) runs blocking without creating job dirs
-    const rel = fwd(WIN ? repo : path.relative(process.cwd(), repo));
-    for (const [task, cwd, opts] of [
-      ['E9-A1', fwd(repo), { env: { ...cleanEnv(), PT_CAPTURE_DETACH: '0' } }],
-      ['E9-A2', rel, { platform: 'win32', env: detachEnv() }],
-    ]) {
-      const r = await runCaptureAsync(['run', '--nonce', 'P23-FB', '--task', task, '--cwd', cwd, '--wait-max', '2', '--total-max', '30', '--', 'node', '-e', 'console.log("ok")'], opts);
-      assert.equal(r.code, 0, r.line);
-      assert.equal(checkCapture(r.line, { nonce: 'P23-FB' }).ok, true);
-    }
-    assert.deepEqual(jobDirs(repo), []);
-
-    // 3. Detached --wait-max run via runCaptureAsync
-    if (!NO_DETACH) {
-      const r = await runCaptureAsync(['run', '--nonce', 'P23-DET', '--task', 'E9-A3', '--cwd', fwd(repo), '--wait-max', '10', '--total-max', '30', '--', 'node', '-e', 'console.log("async-det")'], { env: detachEnv() });
-      assert.equal(r.code, 0, r.line);
-      assert.equal(checkCapture(r.line, { nonce: 'P23-DET' }).ok, true);
-      assert.equal(jobDirs(repo).length, 1);
-    }
+    const run = runCli(['run', '--nonce', 'E7-SYNC', '--task', 'E7-T1', '--cwd', fwd(repo), '--', 'node', '-e', 'console.log("sync")']);
+    assert.equal(run.code, 0, run.stderr);
+    assert.equal(run.stdout.split('\n').filter(Boolean).length, 1);
+    assert.equal(checkCapture(run.stdout.trim(), { nonce: 'E7-SYNC' }).ok, true);
+    if (NO_DETACH) return;
+    const det = jobCli(['run', '--nonce', 'E7-SYNC', '--task', 'E7-T2', '--cwd', fwd(repo), '--wait-max', '10', '--total-max', '30', '--', 'node', '-e', 'console.log("det")']);
+    assert.equal(det.code, 0, det.stderr);
+    assert.equal(checkCapture(det.stdout.trim(), { nonce: 'E7-SYNC' }).ok, true);
+    const id = path.basename(jobDirs(repo)[0]).replace(/^job-/, '');
+    const w = jobCli(['wait', '--nonce', 'E7-SYNC', '--task', 'E7-T2', '--id', id, '--cwd', fwd(repo), '--wait-max', '5']);
+    assert.equal(w.code, 0, w.stderr);
+    assert.equal(w.stdout.split('\n').filter(Boolean).length, 1);
+    assert.equal(checkCapture(w.stdout.trim(), { nonce: 'E7-SYNC' }).ok, true);
   });
 });

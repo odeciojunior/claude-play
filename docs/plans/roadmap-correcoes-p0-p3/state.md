@@ -14,10 +14,10 @@ Estratégia v1.0 -- 2026-12-06
 | E4 | na-branch | `5f4bc4b4dd1e0fbbf5cb9e23a73c3a8ad962aca6` | aguarda E11 |
 | E5 | na-branch | `bb19c21c3af24970cdeafa634006842248b030d2` | aguarda E11 |
 | E6 | na-branch | `36700a8f64347d1a9c5a7b37a13f2938501a9fcc` | aguarda E11 |
-| E7 | nao-iniciado | - | - |
-| E8 | nao-iniciado | - | - |
+| E7 | na-branch | `fd4c5d90365f1acb00f548657e4dbdf5020a47fb` | aguarda E11 |
+| E8 | na-branch | `41dae3e12fceffea2cc4acc8c121a1d4d399c7c1` | aguarda E11 |
 | E9 | nao-iniciado | - | - |
-| E10 | nao-iniciado | - | - |
+| E10 | na-branch | `58fa084705bcf5786d83b8bde44e364368227f53` | aguarda E11 |
 | E11 | nao-iniciado | - | - |
 | E12 | bloqueado (BLQ-1) | - | BLQ-1 |
 <!-- /roadmap:panel -->

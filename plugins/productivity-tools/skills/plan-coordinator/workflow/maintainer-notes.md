@@ -87,3 +87,9 @@ Comentários movidos de `coordinator.js`, com o texto original. Cada título ind
   `// Queued verdicts are written before any commit: a run that dies in a batch never leaves a committed step review-owed.`
 - Loop principal:
   `// Every other action means the wave is settled: its passed steps are committed first.`
+
+## Decisão 206: revisor opus em passo com portão (`nextAction`, `lib/progress-state.mjs`)
+
+- `nextAction` (ramo `review-owed`):
+  `// DEC-206: passo com portão tem revisor opus, qualquer que seja o reviewTier do roteamento.`
+  Com o roteamento de revisão ligado, o `reviewTier` de um passo só vale quando o passo não tem portão (`gate`) nem efeito externo (`external`): um passo com portão ou externo é sempre revisado por opus, e o `reviewTier` da ação é `opus` se algum passo devido o for. Sem roteamento, o `reviewTier` é sempre `opus`. Este texto vive aqui, e não em `coordinator.js`, por causa do teto de tamanho do arquivo.

@@ -904,7 +904,7 @@ export function includeGitInstructionsOf(settings, warnings) {
   const vals = (Array.isArray(settings) ? settings : []).map((s) => s?.includeGitInstructions).filter((v) => typeof v === 'boolean');
   const val = vals.length ? vals[vals.length - 1] : null;
   if (val !== false && Array.isArray(warnings)) {
-    warnings.push('includeGitInstructions is not set to false in settings.json: git instructions in system prompts break prompt cache prefixes after git commit (~16% cache hit drop); set "includeGitInstructions": false in settings.json');
+    warnings.push('includeGitInstructions is not set to false in settings.json: git instructions in system prompts break prompt cache prefixes after git commit (cache hit rate drops); set "includeGitInstructions": false in settings.json');
   }
   return val;
 }

@@ -1663,7 +1663,7 @@ test('R2 security: verify-run does not fall back to disk when git show fails for
   }
 });
 
-test('R2 security: verify-run rejects symlinks inside intwt escaping outside when target and ref are empty', (t) => {
+test('R2 security: verify-run never reads the disk of intwt when target and ref are empty', (t) => {
   const r = repo();
   const outsideDir = mkdtempSync(join(tmpdir(), 'vr-outside-'));
   const outsideFile = join(outsideDir, 'outside.txt');
@@ -1671,49 +1671,74 @@ test('R2 security: verify-run rejects symlinks inside intwt escaping outside whe
   const sha = createHash('sha256').update('OUTSIDE_SECRET\n').digest('hex');
   try {
     mkdirSync(join(r.dir, 'docs', 'plans'), { recursive: true });
-    const fileLink = join(r.dir, 'docs', 'plans', 'link.md');
-    const dirLink = join(r.dir, 'docs', 'plans', 'linkdir');
     try {
-      symlinkSync(outsideFile, fileLink, 'file');
-      symlinkSync(outsideDir, dirLink, 'junction');
+      symlinkSync(outsideFile, join(r.dir, 'docs', 'plans', 'link.md'), 'file');
+      symlinkSync(outsideDir, join(r.dir, 'docs', 'plans', 'linkdir'), 'junction');
     } catch (e) {
       if (e.code === 'EPERM') return t.skip('symlinks not permitted');
       throw e;
     }
-
-    // Control: regular file inside intwt is still readable when !ref && !target
-    const okFile = 'docs/plans/local.md';
-    writeFileSync(join(r.dir, okFile), 'LOCAL_OK\n');
-    const okSha = createHash('sha256').update('LOCAL_OK\n').digest('hex');
-    const okRes = runCheck({
-      nonce: NONCE, repo: r.dir, intwt: r.dir, target: '', lastGood: r.merge, order: [],
-      claims: [], reported: [], integBroken: true,
-      reviewLogs: [{ deliverable: 'E1', path: okFile, ref: '', sha256: okSha }],
-    });
-    assert.equal(okRes.truth.reviewLogChecks[0].kind, 'ok');
-    assert.equal(okRes.truth.reviewLogChecks[0].ok, true);
-
-    // Leaf symlink escaping p.intwt -> review-log-invalid-path
-    const resFile = runCheck({
-      nonce: NONCE, repo: r.dir, intwt: r.dir, target: '', lastGood: r.merge, order: [],
-      claims: [], reported: [], integBroken: true,
-      reviewLogs: [{ deliverable: 'E1', path: 'docs/plans/link.md', ref: '', sha256: sha }],
-    });
-    assert.equal(resFile.ok, false);
-    assert.equal(resFile.truth.reviewLogChecks[0].kind, 'review-log-invalid-path');
-    assert.equal(resFile.truth.reviewLogChecks[0].ok, false);
-
-    // Intermediate directory symlink escaping p.intwt -> review-log-invalid-path
-    const resDir = runCheck({
-      nonce: NONCE, repo: r.dir, intwt: r.dir, target: '', lastGood: r.merge, order: [],
-      claims: [], reported: [], integBroken: true,
-      reviewLogs: [{ deliverable: 'E1', path: 'docs/plans/linkdir/outside.txt', ref: '', sha256: sha }],
-    });
-    assert.equal(resDir.ok, false);
-    assert.equal(resDir.truth.reviewLogChecks[0].kind, 'review-log-invalid-path');
-    assert.equal(resDir.truth.reviewLogChecks[0].ok, false);
+    writeFileSync(join(r.dir, 'docs/plans/local.md'), 'LOCAL_OK\n');
+    const localSha = createHash('sha256').update('LOCAL_OK\n').digest('hex');
+    for (const [path, hash] of [['docs/plans/local.md', localSha], ['docs/plans/link.md', sha], ['docs/plans/linkdir/outside.txt', sha]]) {
+      const res = runCheck({
+        nonce: NONCE, repo: r.dir, intwt: r.dir, target: '', lastGood: r.merge, order: [],
+        claims: [], reported: [], integBroken: true,
+        reviewLogs: [{ deliverable: 'E1', path, ref: '', sha256: hash }],
+      });
+      assert.equal(res.ok, false, path);
+      assert.equal(res.truth.reviewLogChecks[0].kind, 'review-log-missing', path);
+    }
   } finally {
     rmSync(outsideDir, { recursive: true, force: true });
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+test('E10: rejects malformed reviewLogs', () => {
+  const r = repo();
+  try {
+    const base = { nonce: NONCE, repo: r.dir, intwt: r.dir, target: 'main', lastGood: r.merge, order: [], claims: [], reported: [], integBroken: true };
+    const sha = createHash('sha256').update('x').digest('hex');
+    const cases = [
+      ['not a list', 'oops'],
+      ['object instead of a list', { path: 'a.md', sha256: sha }],
+      ['null', null],
+      ['entry that is not an object', ['text']],
+      ['null entry', [null]],
+      ['sha256 present but empty', [{ deliverable: 'E1', path: 'docs/plans/x-E1/reviews.md', sha256: '' }]],
+      ['sha256 present but a number', [{ deliverable: 'E1', path: 'docs/plans/x-E1/reviews.md', sha256: 7 }]],
+    ];
+    for (const [label, reviewLogs] of cases) {
+      const res = runCheck({ ...base, reviewLogs });
+      assert.equal(res.ok, false, label);
+      assert.ok(res.truth.reviewLogChecks.some((c) => c.kind === 'review-log-malformed' && c.ok === false), label);
+      assert.match(res.divergences.join('\n'), /review-log-malformed/, label);
+    }
+  } finally {
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+test('E10/PT-027 payload shape: reviewLogs entry { deliverable, path, ref } without sha256 uses the existence check', () => {
+  const r = repo();
+  try {
+    const revPath = 'docs/plans/x-E1/reviews.md';
+    mkdirSync(join(r.dir, 'docs/plans/x-E1'), { recursive: true });
+    writeFileSync(join(r.dir, revPath), '# Reviews E1\nCLEAN\n');
+    r.git('add', revPath); r.git('commit', '-qm', 'E1 review log');
+    const head = r.git('rev-parse', 'HEAD');
+    const base = { nonce: NONCE, repo: r.dir, intwt: r.dir, target: 'integ', lastGood: head, order: [], claims: [], reported: [], integBroken: false };
+    const present = runCheck({ ...base, reviewLogs: [{ deliverable: 'E1', path: revPath, ref: 'integ' }] });
+    assert.equal(present.ok, true, JSON.stringify(present.divergences));
+    assert.deepEqual(present.divergences, []);
+    assert.equal(present.truth.reviewLogChecks[0].kind, 'ok');
+    const missing = runCheck({ ...base, reviewLogs: [{ deliverable: 'E1', path: 'docs/plans/x-E1/absent.md', ref: 'integ' }] });
+    assert.equal(missing.ok, false);
+    assert.equal(missing.truth.reviewLogChecks[0].kind, 'review-log-missing');
+    assert.match(missing.divergences.join('\n'), /review-log-missing/);
+    assert.doesNotMatch(missing.divergences.join('\n'), /review-log-malformed/);
+  } finally {
     rmSync(r.dir, { recursive: true, force: true });
   }
 });

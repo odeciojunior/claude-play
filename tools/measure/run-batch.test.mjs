@@ -5625,6 +5625,18 @@ test('E131 a scenario that did not arm the fault stops the batch before any clau
   }
 });
 
+test('completo with seed-defect code-points is a valid attempt', async () => {
+  const s = setup();
+  try {
+    const fake = makeFake(s.configDir);
+    const r = await runBatch(baseOpts(s, { variant: 'completo', runs: 1, withClaudeMd: true, seedDefect: 'code-points' }), { exec: fake.exec, now: NOW });
+    const agg = JSON.parse(readFileSync(join(r.dir, 'aggregate.json'), 'utf8'));
+    assert.equal(agg.attempts.length, 1);
+    assert.equal(agg.attempts[0].status, 'valid', JSON.stringify(agg.attempts[0]));
+    assert.equal(agg.valid, 1);
+  } finally { s.done(); }
+});
+
 test('P3.1: parseCli parses --with-claude-md and --seed-defect, rejects invalid --seed-defect with exit 2, and runBatch forwards both to scenarioFn', async () => {
   assert.equal(parseCli(CLI_BASE).withClaudeMd, undefined);
   assert.equal(parseCli(CLI_BASE).seedDefect, undefined);
