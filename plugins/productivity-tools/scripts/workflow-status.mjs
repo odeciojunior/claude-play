@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Read-only live status telemetry (PT-012): summarizes progress.json, run.json, journal.jsonl
 // into a single JSON snapshot or concise text block without mutating any state file.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,6 +10,28 @@ const SCHEMA = {
   commands: ['status'],
   flags: ['--progress', '--run', '--journal', '--json', '--help'],
 };
+
+// Upper bound, in UTF-8 bytes, of every free-text field the tool prints (blockers, labels, warnings),
+// and of how many blockers and warnings are listed.
+const MAX_FIELD_BYTES = 2000;
+const MAX_LIST_ITEMS = 20;
+const clip = (v) => {
+  let t = typeof v === 'string' ? v : (JSON.stringify(v) ?? String(v));
+  if (Buffer.byteLength(t) <= MAX_FIELD_BYTES) return t;
+  let out = '';
+  let bytes = 0;
+  for (const ch of t) { // iterates by code point: never splits a surrogate pair
+    const n = Buffer.byteLength(ch);
+    if (bytes + n > MAX_FIELD_BYTES) break;
+    out += ch;
+    bytes += n;
+  }
+  return `${out}...[cut]`;
+};
+const clipv = (v) => (v === null || v === undefined || typeof v === 'number' || typeof v === 'boolean' ? v : clip(v));
+const clipList = (list) => (list.length > MAX_LIST_ITEMS
+  ? [...list.slice(0, MAX_LIST_ITEMS).map(clip), `+${list.length - MAX_LIST_ITEMS} more`]
+  : list.map(clip));
 
 function readJsonSafe(file, label, warnings, sources) {
   if (!file) return null;
@@ -23,7 +45,8 @@ function readJsonSafe(file, label, warnings, sources) {
     sources.push(label);
     return data;
   } catch (e) {
-    warnings.push(`${label} invalid JSON: ${e.message}`);
+    // Never echo e.message: a JSON parse error quotes bytes of the file.
+    warnings.push(e instanceof SyntaxError ? `${label} invalid JSON` : `${label} unreadable (${e.code || 'error'})`);
     return null;
   }
 }
@@ -35,7 +58,12 @@ function readJournalSafe(file, warnings, sources) {
     warnings.push(`journal missing: ${p}`);
     return [];
   }
-  const lines = readFileSync(p, 'utf8').split(/\r?\n/).filter(Boolean);
+  let text;
+  try { text = readFileSync(p, 'utf8'); } catch (e) {
+    warnings.push(`journal unreadable (${e.code || 'error'})`);
+    return [];
+  }
+  const lines = text.split(/\r?\n/).filter(Boolean);
   const events = [];
   let bad = 0;
   for (const line of lines) {
@@ -72,9 +100,8 @@ export function collectWorkflowStatus(opts = {}) {
     else if (evType === 'result' || evType === 'end' || evType === 'done') activeStarts.delete(key);
   }
   const activeAgents = [...activeStarts.values()];
-  const activeAgent = activeAgents.length
-    ? (activeAgents[activeAgents.length - 1].label || activeAgents[activeAgents.length - 1].agentType || activeAgents[activeAgents.length - 1].agentId || null)
-    : null;
+  const lastAgent = activeAgents.length ? activeAgents[activeAgents.length - 1] : null;
+  const activeAgent = lastAgent ? (lastAgent.label || lastAgent.agentType || lastAgent.agentId || null) : null;
 
   const blockers = [];
   if (prog?.run?.question) blockers.push(prog.run.question);
@@ -95,11 +122,11 @@ export function collectWorkflowStatus(opts = {}) {
 
   return {
     tool: 'workflow-status',
-    status,
-    phase,
-    deliverable,
-    currentTask,
-    activeAgent,
+    status: clipv(status),
+    phase: clipv(phase),
+    deliverable: clipv(deliverable),
+    currentTask: clipv(currentTask),
+    activeAgent: clipv(activeAgent),
     progress: {
       total: steps.length,
       done,
@@ -107,10 +134,11 @@ export function collectWorkflowStatus(opts = {}) {
       blocked: blocked.length,
       pending,
     },
-    blockers,
-    updatedAt,
+    blockerCount: blockers.length,
+    blockers: clipList(blockers),
+    updatedAt: clipv(updatedAt),
     sources,
-    warnings,
+    warnings: clipList(warnings),
   };
 }
 
@@ -122,7 +150,7 @@ function parseCli(argv) {
   for (; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json' || a === '--help' || a === '-h') { opts[a === '-h' ? 'help' : a.slice(2)] = true; continue; }
-    if (!VALUE_FLAGS.has(a)) return { error: `unknown argument: ${a}` };
+    if (!VALUE_FLAGS.has(a)) return { error: `unknown argument: ${clip(a)}` };
     if (i + 1 >= argv.length || argv[i + 1].startsWith('--') || argv[i + 1] === '' || argv[i + 1] === '-h') {
       return { error: `missing value for ${a}` };
     }
@@ -146,11 +174,11 @@ export function main(argv = process.argv.slice(2)) {
   const res = collectWorkflowStatus(opts);
   const text = opts.json
     ? JSON.stringify(res)
-    : `status=${res.status} phase=${res.phase ?? '-'} deliverable=${res.deliverable ?? '-'} task=${res.currentTask ?? '-'} done=${res.progress.done}/${res.progress.total} blockers=${res.blockers.length}`;
+    : `status=${res.status} phase=${res.phase ?? '-'} deliverable=${res.deliverable ?? '-'} task=${res.currentTask ?? '-'} done=${res.progress.done}/${res.progress.total} blockers=${res.blockerCount}`;
   process.stdout.write(`${text}\n`);
   return 0;
 }
 
 let isMain = false;
-try { isMain = !!process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url); } catch { /* */ }
+try { isMain = !!process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url)); } catch { /* not a script run */ }
 if (isMain) main();

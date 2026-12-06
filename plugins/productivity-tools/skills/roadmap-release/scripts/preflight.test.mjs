@@ -330,6 +330,8 @@ test('P0.4: includeGitInstructionsOf reads boolean precedence and warns unless f
   assert.strictEqual(includeGitInstructionsOf([{}], w1), null);
   assert.equal(w1.length, 1);
   assert.match(w1[0], /includeGitInstructions/);
+  assert.doesNotMatch(w1[0], /\d\s*%/, 'E10: the warning must not quote an unmeasured percentage');
+  assert.match(w1[0], /prompt cache/);
 
   const w2 = [];
   assert.strictEqual(includeGitInstructionsOf([{ includeGitInstructions: true }], w2), true);
