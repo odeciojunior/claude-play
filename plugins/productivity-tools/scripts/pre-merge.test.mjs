@@ -646,5 +646,31 @@ test('P1.4: pre-merge --help --json returns schema and exits 0', () => {
   const r = preMerge('--help', '--json');
   assert.equal(r.code, 0);
   assert.equal(r.out.tool, 'pre-merge');
-  assert.deepEqual(r.out.commands.map((c) => c.name), ['gates', 'check', 'reuse']);
+  assert.deepEqual(r.out.commands.map((c) => c.name), ['gates', 'check', 'reuse', 'verify-and-integrate']);
+});
+
+test('P2.2: verify-and-integrate fails closed when check is incomplete and passes when verified', (t) => {
+  const f = fixture(t);
+  const headBefore = git(f.repo, 'rev-parse', 'HEAD');
+  const failRes = preMerge('verify-and-integrate', '--repo', f.repo, '--base', f.base, '--card', 'E1', '--gates', f.gates,
+    '--spec', f.spec, '--plan', f.plan, '--release-js', f.releaseJs, '--dry-run', 'false');
+  assert.equal(failRes.code, 1);
+  assert.equal(failRes.out.ok, false);
+  assert.equal(failRes.out.stage, 'check');
+  assert.equal(failRes.out.integrated, false);
+  assert.equal(git(f.repo, 'rev-parse', 'HEAD'), headBefore, 'zero mutations on failed check');
+
+  f.evidence();
+  const dryRes = preMerge('verify-and-integrate', '--repo', f.repo, '--base', f.base, '--card', 'E1', '--gates', f.gates,
+    '--spec', f.spec, '--plan', f.plan, '--release-js', f.releaseJs, '--dry-run', 'true');
+  assert.equal(dryRes.code, 0, JSON.stringify(dryRes.out));
+  assert.equal(dryRes.out.ok, true);
+  assert.equal(dryRes.out.stage, 'verified');
+  assert.equal(dryRes.out.integrated, false);
+
+  const liveRes = preMerge('verify-and-integrate', '--repo', f.repo, '--base', f.base, '--card', 'E1', '--gates', f.gates,
+    '--spec', f.spec, '--plan', f.plan, '--release-js', f.releaseJs, '--dry-run', 'false');
+  assert.equal(liveRes.code, 0, JSON.stringify(liveRes.out));
+  assert.equal(liveRes.out.ok, true);
+  assert.equal(liveRes.out.integrated, true);
 });

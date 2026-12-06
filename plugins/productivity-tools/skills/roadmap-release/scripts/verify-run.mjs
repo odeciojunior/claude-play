@@ -48,6 +48,7 @@
 // Exit codes: 0 the command ran (a failing step is reported in the output, not in the exit code), 2 refused payload or explain arguments.
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, statSync, realpathSync, mkdirSync, writeFileSync, readFileSync, unlinkSync, renameSync } from 'node:fs';
 import { join, resolve, basename, dirname } from 'node:path';
 import { homedir } from 'node:os';
@@ -77,6 +78,9 @@ export function truthDivergences(truth, slim, claims, target, lastGood, integBro
     if (!t || t.reachable !== true) out.push(c.id + ': the claimed merge commit ' + c.commit + ' is not on ' + target);
   }
   for (const m of truth.reviewsMissing || []) out.push(m.id + ': the review log ' + m.path + ' cited by the report is not on ' + m.ref);
+  for (const rl of truth.reviewLogChecks || []) {
+    if (!rl.ok) out.push(`${rl.deliverable}: review log ${rl.path} (${rl.kind}): ${rl.detail}`);
+  }
   return out;
 }
 
@@ -267,6 +271,32 @@ export function measureTruth(p) {
 
 export function runCheck(p) {
   const truth = measureTruth(p);
+  if (Array.isArray(p.reviewLogs)) {
+    const reviewLogChecks = [];
+    for (const entry of p.reviewLogs) {
+      if (!entry || typeof entry !== 'object') continue;
+      const deliverable = entry.deliverable || entry.id || '?';
+      const relPath = String(entry.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
+      const ref = entry.ref || p.target;
+      let bytes = null;
+      if (relPath && p.repo && ref && !String(ref).startsWith('-')) {
+        const blob = spawnSync('git', ['-C', p.repo, 'show', `${ref}:${relPath}`], { maxBuffer: 16 * 1024 * 1024, windowsHide: true });
+        if (blob.status === 0 && blob.stdout) bytes = blob.stdout;
+      }
+      if (!bytes && relPath && p.intwt && existsSync(join(p.intwt, relPath))) {
+        bytes = readFileSync(join(p.intwt, relPath));
+      }
+      if (!bytes) {
+        reviewLogChecks.push({ deliverable, path: relPath, kind: 'review-log-missing', ok: false, detail: `not found on ${ref || 'target'} or ${p.intwt}` });
+      } else if (entry.sha256) {
+        const actual = createHash('sha256').update(bytes).digest('hex');
+        if (actual !== entry.sha256) {
+          reviewLogChecks.push({ deliverable, path: relPath, kind: 'review-log-mismatch', ok: false, detail: `sha256 mismatch (${actual} !== ${entry.sha256})` });
+        } else reviewLogChecks.push({ deliverable, path: relPath, kind: 'ok', ok: true });
+      } else reviewLogChecks.push({ deliverable, path: relPath, kind: 'ok', ok: true });
+    }
+    truth.reviewLogChecks = reviewLogChecks;
+  }
   const divergences = truthDivergences(truth, p.reported || [], p.claims || [], p.target, p.lastGood, !!p.integBroken);
   return { tool: TOOL, mode: 'check', nonce: p.nonce, ok: divergences.length === 0, divergences, truth };
 }
@@ -664,15 +694,32 @@ function cli(argv) {
     const o = obj.error === undefined ? { ...obj, digest: signDigest(obj) } : obj;
     process.stdout.write(`${JSON.stringify(o)}\n`);
   };
-  const [mode, arg] = argv;
+  if (argv.includes('--help') || argv.includes('-h')) {
+    const schema = {
+      tool: TOOL,
+      commands: ['group', 'read', 'check', 'procs', 'explain'],
+      flags: ['--payload-file', '--root', '--cwd', '--session', '--run', '--help', '--json'],
+    };
+    process.exitCode = 0;
+    process.stdout.write(argv.includes('--json') ? `${JSON.stringify(schema)}\n` : 'usage: node verify-run.mjs group|read|check|procs (<payload: encodeURIComponent(JSON)> | --payload-file <path>) | explain [--root <dir>] [--cwd <dir>] [--session <sid>] [--run <wf_id>]\n');
+    return;
+  }
+  const [mode, arg, arg2] = argv;
   const refuse = (error, nonce) => out({ tool: TOOL, mode, ...(nonce === undefined ? {} : { nonce }), error }, 2);
   if (mode === 'explain') {
     const e = explain(argv.slice(1));
     return e.error ? refuse(e.error) : out(e.result, 0);
   }
-  if (!REQUIRED[mode] || argv.length !== 2) return refuse('usage: node verify-run.mjs group|read|check|procs <payload: encodeURIComponent(JSON)> | explain [--root <dir>] [--cwd <dir>] [--session <sid>] [--run <wf_id>]');
+  const byFile = argv.length === 3 && arg === '--payload-file' && typeof arg2 === 'string' && arg2 !== '';
+  if (!REQUIRED[mode] || (!byFile && argv.length !== 2)) return refuse('usage: node verify-run.mjs group|read|check|procs (<payload: encodeURIComponent(JSON)> | --payload-file <path>) | explain [--root <dir>] [--cwd <dir>] [--session <sid>] [--run <wf_id>]');
   let p;
-  try { p = JSON.parse(decodeURIComponent(arg)); } catch (e) { return refuse(`the payload is not encodeURIComponent(JSON): ${e.message}`); }
+  if (byFile) {
+    let raw;
+    try { raw = readFileSync(arg2, 'utf8').trim(); } catch (e) { return refuse(`cannot read payload file ${arg2}: ${e.message}`); }
+    try { p = raw.startsWith('{') ? JSON.parse(raw) : JSON.parse(decodeURIComponent(raw)); } catch (e) { return refuse(`invalid payload file JSON: ${e.message}`); }
+  } else {
+    try { p = JSON.parse(decodeURIComponent(arg)); } catch (e) { return refuse(`the payload is not encodeURIComponent(JSON): ${e.message}`); }
+  }
   if (!p || typeof p !== 'object' || Array.isArray(p) || typeof p.nonce !== 'string' || !p.nonce || typeof p.digest !== 'string') return refuse('the payload needs nonce and digest');
   const { digest, ...rest } = p;
   if (signDigest(rest) !== digest) return refuse('the payload digest does not match: nothing was run');

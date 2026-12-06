@@ -810,6 +810,68 @@ function awaitJob(jobDir, { waitMs, command, job = readJson(path.join(jobDir, 'j
   }
 }
 
+// Event-driven wait for result.json during waitMs without synchronous Atomics.wait busy polling.
+export async function awaitJobAsync(jobDir, { waitMs, command, job = readJson(path.join(jobDir, 'job.json')), now = Date.now, procRoot = '/proc' }) {
+  const jobFile = path.join(jobDir, 'job.json');
+  const refuse = (code, error) => ({ code, line: jobEnvelope(command, job, { error }) });
+  const started = Date.now();
+  const checkOnce = () => {
+    let text = null;
+    try { text = fs.readFileSync(path.join(jobDir, 'result.json'), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    if (text !== null) return checkResult(job, text) ?? refuse(1, 'the saved result of this job is not its signed line');
+    let state;
+    try {
+      state = reapJob(jobDir, { now, procRoot });
+    } catch (e) {
+      if (readJson(jobFile)) throw e;
+      return refuse(1, 'the job folder is gone');
+    }
+    if (state === 'done') return checkOnce();
+    if (state !== 'running') {
+      return refuse(4, state === 'lost' ? ENDED.lost : readJson(jobFile)?.reason === 'deadline' ? ENDED.deadline : ENDED.gone);
+    }
+    return null;
+  };
+  const immediate = checkOnce();
+  if (immediate) return immediate;
+  return await new Promise((resolve) => {
+    let settled = false;
+    let watcher = null;
+    let deadlineTimer = null;
+    let healthTimer = null;
+    const finish = (res) => {
+      if (settled) return;
+      settled = true;
+      if (deadlineTimer) clearTimeout(deadlineTimer);
+      if (healthTimer) clearInterval(healthTimer);
+      try { watcher?.close(); } catch { /* */ }
+      resolve(res);
+    };
+    const poll = () => {
+      try {
+        const res = checkOnce();
+        if (res) finish(res);
+      } catch (e) {
+        finish(refuse(1, e.message));
+      }
+    };
+    try {
+      watcher = fs.watch(jobDir, (_ev, fname) => { if (!fname || fname === 'result.json' || fname === 'job.json') poll(); });
+      watcher.unref?.();
+    } catch { /* fallback to coarse health timer */ }
+    healthTimer = setInterval(poll, 2000);
+    healthTimer.unref?.();
+    const remain = Math.max(1, waitMs - (Date.now() - started));
+    deadlineTimer = setTimeout(() => {
+      const done = (() => { try { return checkOnce(); } catch (e) { return refuse(1, e.message); } })();
+      if (done) return finish(done);
+      const waitedMs = Date.now() - started;
+      const error = `still running: node capture.mjs wait --id ${job.id} --nonce ${job.nonce} --task ${job.task} [--cwd <dir>]`;
+      finish({ code: 3, line: jobEnvelope(command, job, { running: true, waitedMs, error }) });
+    }, remain);
+  });
+}
+
 function runWait(argv, platform, { now, procRoot }) {
   const o = parseFlags(argv, { '--id': 'id', '--nonce': 'nonce', '--task': 'task', '--cwd': 'cwd', '--wait-max': 'waitMax' });
   if (o.nonce === undefined || !NONCE_RE.test(o.nonce)) throw new UsageError('--nonce ausente ou fora de ^[A-Za-z0-9:._@-]{1,160}$');
@@ -992,6 +1054,46 @@ function planCommand(opts, platform, env, childEnv) {
     : spawnPlan(opts.program, { platform, env: childEnv });
 }
 
+export async function runCaptureAsync(argv, { platform = process.platform, env = process.env, now = Date.now, procRoot = '/proc' } = {}) {
+  try {
+    if (argv[0] === 'wait') {
+      const o = parseFlags(argv, { '--id': 'id', '--nonce': 'nonce', '--task': 'task', '--cwd': 'cwd', '--wait-max': 'waitMax' });
+      if (o.nonce === undefined || !NONCE_RE.test(o.nonce)) throw new UsageError('--nonce ausente ou fora de ^[A-Za-z0-9:._@-]{1,160}$');
+      if (o.task === undefined || !TASK_RE.test(o.task)) throw new UsageError(`--task ausente ou fora de ^[A-Za-z0-9._-]+$ (sem barras). ${WAIT_USAGE}`);
+      if (o.id === undefined || !ID_RE.test(o.id)) throw new UsageError(`--id ausente ou fora de ^[0-9a-f]{12}$. ${WAIT_USAGE}`);
+      const waitMax = o.waitMax === undefined ? WAIT_DEFAULT : seconds('--wait-max', o.waitMax, WAIT_MAX, WAIT_USAGE);
+      if (platform === 'win32' && o.cwd !== undefined && isMsys(o.cwd)) throw new UsageError(MSYS_MSG);
+      const { gitDir } = gitDirOrThrow(o.cwd);
+      const jobDir = path.join(gitDir, 'pt-evidence', o.task, `job-${o.id}`);
+      const job = readJson(path.join(jobDir, 'job.json'));
+      const refuse = (error) => ({ code: 1, line: jobEnvelope('wait', { nonce: o.nonce, task: o.task, id: o.id }, { error }) });
+      if (!job) return refuse(`no job with this id in pt-evidence/${o.task}`);
+      if (job.nonce !== o.nonce || job.task !== o.task) return refuse('nonce or task does not match this job');
+      return await awaitJobAsync(jobDir, { waitMs: waitMax * 1000, command: 'wait', job, now, procRoot });
+    }
+    if (['slice', 'pairs', 'line', 'prune', 'list'].includes(argv[0])) return runCapture(argv, { platform, env, now, procRoot });
+    const opts = parseArgs(argv);
+    validate(opts, platform);
+    const cwd = path.resolve(opts.cwd ?? process.cwd());
+    const gitDir = gitOut(['-C', cwd, 'rev-parse', '--absolute-git-dir']);
+    if (!gitDir) throw new UsageError(`${fwd(cwd)} não está dentro de um repositório git (git rev-parse --absolute-git-dir falhou)`);
+    const cmd = opts.bash !== null ? { bash: opts.bash } : { argv: opts.program };
+    const childEnv = childEnvOf(env);
+    const { file, args, windowsVerbatimArguments } = planCommand(opts, platform, env, childEnv);
+    const evidence = path.join(gitDir, 'pt-evidence');
+    sweep(evidence, now() - KEEP_MS, true);
+    if (platform !== 'win32') reapExpired(evidence, { now, procRoot });
+    if (opts.waitMax !== null && platform !== 'win32' && env.PT_CAPTURE_DETACH !== '0' && procIdentity('self', procRoot)) {
+      const { jobDir, job } = startJob({ opts, cmd, cwd, evidence, env, now });
+      return await awaitJobAsync(jobDir, { waitMs: opts.waitMax * 1000, command: 'run', job, now, procRoot });
+    }
+    return runCapture(argv, { platform, env, now, procRoot });
+  } catch (e) {
+    if (!(e instanceof UsageError)) throw e;
+    return usageResult(e);
+  }
+}
+
 export function runCapture(argv, { platform = process.platform, env = process.env, now = Date.now, procRoot = '/proc' } = {}) {
   try {
     if (argv[0] === 'wait') return runWait(argv, platform, { now, procRoot });
@@ -1075,8 +1177,9 @@ if (isMain()) {
   if (argv[0] === '__worker') {
     runWorker(argv[1]).catch(() => { globalThis.process.exit(1); });
   } else {
-    const { code, line } = runCapture(argv);
-    globalThis.process.stdout.write(`${line}\n`);
-    globalThis.process.exitCode = code;
+    runCaptureAsync(argv).then(({ code, line }) => {
+      globalThis.process.stdout.write(`${line}\n`);
+      globalThis.process.exitCode = code;
+    });
   }
 }

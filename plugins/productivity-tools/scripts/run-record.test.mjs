@@ -1308,3 +1308,29 @@ test('E131 C5: a tip that does not resolve: key exits 0 and prints the record un
   for (const tip of ['nowhere', '0123456789'.repeat(4), '--all', '']) noCarry(c, `tip ${tip}`, tip);
   assert.equal(run('key', c.repo, DIR, c.T1, 'extra').status, 2);
 }));
+
+test('P2.3: run-record prep and stale accept --payload-file > 20 KB', () => {
+  const repo = makeRepo();
+  const pf = join(repo, 'big-payload.json');
+  try {
+    const bigPrep = { targetHead: head(repo), gatesKey: 'kbig', baseline: { G1: 'ok', pad: 'p'.repeat(21000) } };
+    assert.ok(JSON.stringify(bigPrep).length > 20000);
+    writeFileSync(pf, JSON.stringify(bigPrep));
+    rr('prep', repo, '--payload-file', pf);
+
+    const tip = head(repo);
+    const bigStale = {
+      headSha: tip, br: 'main', target: 'main', targetTip: tip, roadmapDir: DIR,
+      beforeKey: 'bk1', fp: 'fp1', rows: [{ ac: 'AC1', command: 'echo ok', exit: 1 }],
+      why: 'stale '.repeat(4000), trailer: TRAILER,
+    };
+    assert.ok(JSON.stringify(bigStale).length > 20000);
+    writeFileSync(pf, JSON.stringify(bigStale));
+    rr('stale', repo, DIR, 'E9', '--payload-file', pf);
+    const run = readRun(repo);
+    assert.equal(run.stale.E, 'E9');
+    assert.ok(run.stale.why.length >= 20000);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});

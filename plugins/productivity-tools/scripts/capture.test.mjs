@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runCapture, runCommand, resolveWin32, shimCommand, spawnPlan, notFoundError } from './capture.mjs';
+import { runCapture, runCaptureAsync, awaitJobAsync, runCommand, resolveWin32, shimCommand, spawnPlan, notFoundError } from './capture.mjs';
 import { gitBash } from './git-bash.mjs';
 import { MAX_COPY_BYTES, SLICE_BYTES, utf8Length, commandDigest, checkCapture, checkSlice, joinSlices, canon, fnv1a } from '../lib/plan-digest.mjs';
 
@@ -2302,4 +2302,48 @@ test('E115 C10: vitest vermelho da null com a secao Failed Tests em stderr ou em
       if (label === 'dividido') assert.ok(o.stderrBytes > 0);
     }
   });
+});
+
+test('P2.3: awaitJobAsync wakes via fs.watch on result.json without Atomics.wait and honors timeout', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cap-watch-'));
+  try {
+    const cmd = { argv: ['node', '-e', 'console.log(1)'] };
+    const job = {
+      id: '0123456789ab',
+      nonce: 'P23-W1',
+      task: 'E9-T1',
+      cmd,
+      cwd: dir,
+      startedAt: Date.now(),
+      deadlineAt: Date.now() + 30000,
+    };
+    const body = { tool: 'capture', nonce: job.nonce, task: job.task, cmdDigest: commandDigest(cmd), exit: 0, treeHash: null, durationMs: 5, bytes: 2, sha256: sha256Of(Buffer.from('1\n')), lines: 1, path: 'p', stderrBytes: 0, stderrSha256: sha256Of(Buffer.alloc(0)), stderrPath: 'e' };
+    const line = JSON.stringify({ ...body, digest: fnv1a(JSON.stringify(canon(body))) });
+    fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify(job));
+
+    const timer = setTimeout(() => {
+      fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify({ code: 0, line }));
+    }, 35);
+    const emptyProc = fs.mkdtempSync(path.join(os.tmpdir(), 'cap-proc-'));
+    try {
+      const res = await awaitJobAsync(dir, { waitMs: 3000, command: 'wait', job, now: Date.now, procRoot: emptyProc });
+      clearTimeout(timer);
+      assert.equal(res.code, 0);
+      assert.equal(JSON.parse(res.line).nonce, job.nonce);
+
+      const dirTimeout = fs.mkdtempSync(path.join(os.tmpdir(), 'cap-to-'));
+      try {
+        fs.writeFileSync(path.join(dirTimeout, 'job.json'), JSON.stringify({ ...job, id: 'fedcba987654' }));
+        const tout = await awaitJobAsync(dirTimeout, { waitMs: 60, command: 'wait', job: { ...job, id: 'fedcba987654' }, now: Date.now, procRoot: emptyProc });
+        assert.equal(tout.code, 3);
+        assert.equal(JSON.parse(tout.line).running, true);
+      } finally {
+        fs.rmSync(dirTimeout, { recursive: true, force: true });
+      }
+    } finally {
+      fs.rmSync(emptyProc, { recursive: true, force: true });
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

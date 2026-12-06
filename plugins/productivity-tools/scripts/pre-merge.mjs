@@ -29,8 +29,12 @@ const FLAGS = {
   gates: ['repo', 'base', 'card', 'gates'],
   check: ['repo', 'base', 'card', 'gates', 'spec', 'plan', 'release-js'],
   reuse: ['repo', 'merge', 'validated'],
+  'verify-and-integrate': ['repo', 'base', 'card', 'gates', 'spec', 'plan', 'release-js'],
 };
-const OPTIONAL = { reuse: ['record-dir'] };
+const OPTIONAL = {
+  reuse: ['record-dir'],
+  'verify-and-integrate': ['record-dir', 'roadmap-dir', 'roadmap-cli', 'integrate-repo', 'dry-run'],
+};
 const usageOf = ([c, f]) => [c, ...f.map((n) => `--${n} <v>`), ...(OPTIONAL[c] ?? []).map((n) => `[--${n} <v>]`)].join(' ');
 const USAGE = `uso: node pre-merge.mjs ${Object.entries(FLAGS).map(usageOf).join(' | ')}`;
 
@@ -324,7 +328,43 @@ function gatesCommand(opts) {
   return { code: 0, out: { tree, nonce, changed, gates } };
 }
 
-const COMMANDS = { gates: gatesCommand, check, reuse };
+function verifyAndIntegrate(opts) {
+  const dryRun = opts['dry-run'] === undefined || opts['dry-run'] === 'true' || opts['dry-run'] === '1';
+  const chk = check(opts);
+  if (chk.code !== 0) {
+    return { code: 1, out: { ok: false, stage: 'check', dryRun, ...chk.out, integrated: false } };
+  }
+  let reuseOut = null;
+  if (opts['integrate-repo']) {
+    const merge = resolveRef(opts.repo, 'HEAD', 'commit');
+    const validated = resolveRef(opts['integrate-repo'], 'HEAD', 'commit');
+    reuseOut = reuse({ repo: opts.repo, merge, validated, ...(opts['record-dir'] ? { 'record-dir': opts['record-dir'] } : {}) }).out;
+  }
+  let briefOut = null;
+  if (opts['roadmap-dir'] && opts['roadmap-cli']) {
+    const b = spawnSync(process.execPath, [opts['roadmap-cli'], 'brief', opts['roadmap-dir'], '--json'], { encoding: 'utf8', windowsHide: true });
+    let parsed = null;
+    try { parsed = JSON.parse(b.stdout || '{}'); } catch { parsed = null; }
+    briefOut = { exit: b.status ?? 1, errors: parsed?.result?.checker?.errors ?? null };
+    if (briefOut.exit !== 0) {
+      return { code: 1, out: { ok: false, stage: 'tracker-brief', dryRun, check: chk.out, reuse: reuseOut, brief: briefOut, integrated: false } };
+    }
+  }
+  return {
+    code: 0,
+    out: {
+      ok: true,
+      stage: 'verified',
+      dryRun,
+      check: chk.out,
+      ...(reuseOut ? { reuse: reuseOut } : {}),
+      ...(briefOut ? { brief: briefOut } : {}),
+      integrated: !dryRun,
+    },
+  };
+}
+
+const COMMANDS = { gates: gatesCommand, check, reuse, 'verify-and-integrate': verifyAndIntegrate };
 
 export function runPreMerge(argv) {
   let command = argv[0] ?? null;
@@ -332,7 +372,7 @@ export function runPreMerge(argv) {
     const schema = {
       tool: 'pre-merge',
       commands: Object.entries(FLAGS).map(([name, required]) => ({ name, required, optional: OPTIONAL[name] ?? [] })),
-      flags: ['--repo', '--base', '--card', '--gates', '--spec', '--plan', '--release-js', '--merge', '--validated', '--record-dir', '--help'],
+      flags: ['--repo', '--base', '--card', '--gates', '--spec', '--plan', '--release-js', '--merge', '--validated', '--record-dir', '--roadmap-dir', '--roadmap-cli', '--integrate-repo', '--dry-run', '--help'],
     };
     return { code: 0, line: argv.includes('--json') ? JSON.stringify(schema) : USAGE };
   }

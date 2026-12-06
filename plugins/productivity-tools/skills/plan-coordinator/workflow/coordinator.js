@@ -1100,6 +1100,15 @@ function bindAuthorizations(items, E, fp) {
   const re = /^[^:]+:(T|AC)[1-9]\d*(?=#|$)/
   return (items || []).map(i => (i.startsWith(E + ':') && re.test(i) && i.indexOf('@') < 0 ? i.replace(re, `$&@${fp}`) : i))
 }
+function dropStaleBoundCommitted(items, bound, committedFps = {}) {
+  return (items || []).filter(i => {
+    const m = /^([^:]+):(T|AC)([1-9]\d*)@([0-9a-f]{8})$/.exec(i)
+    if (!m) return true
+    const [, E, kind, n, fp] = m
+    if (kind === 'T' && committedFps[`${E}:T${n}`] === fp) return true
+    return bound[E] === undefined || bound[E] === fp
+  })
+}
 // </embed>
 
 function waveGatePasses(gate, baseline) {
@@ -1477,6 +1486,7 @@ const RULES = [
   '- Run targeted checks only; the orchestrator runs the full suite.',
   '- Do not spawn subagents.',
   '- Never commit. The orchestrator commits.',
+  '- One simple command per Bash call (no cd, &&, || or ; outside quotes); pass --cwd or git -C instead.',
   "- Never push, deploy or cause any other external effect (production, e-mail or messages, shared data, someone's checkout) unless the brief marks the step external and this prompt says it is authorized; then do it exactly as written, once.",
   '- Never ask the person anything: if a decision is missing, stop and report BLOCKED with the question.',
 ].join('\n')

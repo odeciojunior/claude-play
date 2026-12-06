@@ -1555,3 +1555,54 @@ test('E113: explain in Agent mode keeps the line under 8000 characters', () => {
     assert.deepEqual(kept, kept.map((_, i) => i));
   });
 });
+
+test('P2.3/PT-027: verify-run supports --payload-file > 20 KB and checks reviewLogs sha256', async () => {
+  const r = repo();
+  try {
+    const revPath = 'docs/plans/x-E1/reviews.md';
+    execFileSync('git', ['-C', r.dir, 'checkout', '-qb', 'e1-rev'], { stdio: 'ignore' });
+    mkdirSync(join(r.dir, 'docs/plans/x-E1'), { recursive: true });
+    const revBytes = Buffer.from('# Reviews E1\nCLEAN\n', 'utf8');
+    writeFileSync(join(r.dir, revPath), revBytes);
+    execFileSync('git', ['-C', r.dir, 'add', revPath], { stdio: 'ignore' });
+    execFileSync('git', ['-C', r.dir, 'commit', '-qm', 'E1 review log'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', r.dir, 'checkout', '-q', 'integ'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', r.dir, 'merge', '-q', '--no-ff', 'e1-rev', '-m', 'merge: E1 in integ'], { stdio: 'ignore' });
+    const mergeHead = execFileSync('git', ['-C', r.dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const { createHash } = await import('node:crypto');
+    const sha256 = createHash('sha256').update(revBytes).digest('hex');
+
+    const pf = join(dirname(r.dir), `${basename(r.dir)}-payload.json`);
+    const big = checkPayload(r, {
+      lastGood: mergeHead,
+      claims: [{ id: 'E1', commit: mergeHead }],
+      padding: 'x'.repeat(22000),
+      reviewLogs: [{ deliverable: 'E1', path: revPath, sha256 }],
+    });
+    assert.ok(JSON.stringify(big).length > 20000);
+    writeFileSync(pf, JSON.stringify(big));
+    const ok = spawnSync(process.execPath, [SCRIPT, 'check', '--payload-file', pf], { encoding: 'utf8' });
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+    const okJson = JSON.parse(ok.stdout);
+    assert.equal(okJson.ok, true, JSON.stringify(okJson));
+
+    // Tampered hash on reviewLogs produces a divergence; tampered digest exits 2.
+    writeFileSync(pf, JSON.stringify(checkPayload(r, {
+      lastGood: mergeHead,
+      claims: [{ id: 'E1', commit: mergeHead }],
+      reviewLogs: [{ deliverable: 'E1', path: revPath, sha256: '0'.repeat(64) }],
+    })));
+    const badHash = spawnSync(process.execPath, [SCRIPT, 'check', '--payload-file', pf], { encoding: 'utf8' });
+    assert.equal(badHash.status, 0, badHash.stdout);
+    const badJson = JSON.parse(badHash.stdout);
+    assert.equal(badJson.ok, false);
+    assert.match(badJson.divergences.join('\n'), /review-log-mismatch/);
+
+    writeFileSync(pf, JSON.stringify({ ...big, digest: 'deadbeef' }));
+    const tampered = spawnSync(process.execPath, [SCRIPT, 'check', '--payload-file', pf], { encoding: 'utf8' });
+    assert.equal(tampered.status, 2);
+  } finally {
+    rmSync(join(dirname(r.dir), `${basename(r.dir)}-payload.json`), { force: true });
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});

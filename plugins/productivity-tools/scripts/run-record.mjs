@@ -136,6 +136,18 @@ function decodePayload(rawPayload) {
   return payload;
 }
 
+function readPayloadFile(filePath) {
+  let raw;
+  try { raw = readFileSync(filePath, 'utf8').trim(); } catch (e) { fail(2, `cannot read payload file: ${e.message}`); }
+  try {
+    const p = raw.startsWith('{') ? JSON.parse(raw) : JSON.parse(decodeURIComponent(raw));
+    if (!p || typeof p !== 'object' || Array.isArray(p)) fail(2, 'invalid payload');
+    return p;
+  } catch {
+    fail(2, 'invalid payload');
+  }
+}
+
 const text = (v) => typeof v === 'string' && v !== '';
 const fullSha = (v) => typeof v === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(v);
 
@@ -323,8 +335,8 @@ function prepFile(repo, gatesKey) {
   return common && join(common, `run-record-prep-${gatesKey}.json`);
 }
 
-function prep(repo, rawPayload) {
-  const p = decodePayload(rawPayload);
+function prep(repo, rawPayload, payloadFile) {
+  const p = payloadFile ? readPayloadFile(payloadFile) : decodePayload(rawPayload);
   const object = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   if (!text(p.targetHead) || !text(p.gatesKey) || !object(p.baseline)) fail(2, 'invalid payload');
   const file = prepFile(repo, p.gatesKey);
@@ -375,8 +387,8 @@ function writeRun(wt, dir, run, subject, trailer) {
 }
 
 // So os campos nomeados entram no run.json commitado: nada de log de linha nem de comandos de preparo.
-function stale(wt, dir, E, rawPayload) {
-  const p = decodePayload(rawPayload);
+function stale(wt, dir, E, rawPayload, payloadFile) {
+  const p = payloadFile ? readPayloadFile(payloadFile) : decodePayload(rawPayload);
   if (!validStale(p)) fail(2, 'invalid payload');
   const { headSha, br, target, targetTip, roadmapDir, beforeKey, fp, why } = p;
   const rows = p.rows.map(({ ac, command, exit }) => ({ ac, command, exit }));
@@ -418,9 +430,14 @@ function baseline(repo, target, gatesKey, specs) {
 }
 
 const [cmd, ...a] = process.argv.slice(2);
-if (cmd === 'approve' && a.length === 6) approve(a[0], withSlash(a[1]), a[2], a[3], a[4], a[5]);
+if (cmd === '--help' || cmd === '-h') {
+  const out = a.includes('--json') ? JSON.stringify({ tool: 'run-record', commands: ['approve', 'stale', 'key', 'prep', 'baseline'], flags: ['--payload-file', '--help', '--json'] }) : USAGE;
+  process.stdout.write(`${out}\n`);
+} else if (cmd === 'approve' && a.length === 6) approve(a[0], withSlash(a[1]), a[2], a[3], a[4], a[5]);
 else if (cmd === 'stale' && a.length === 4) stale(a[0], withSlash(a[1]), a[2], a[3]);
+else if (cmd === 'stale' && a.length === 5 && a[3] === '--payload-file') stale(a[0], withSlash(a[1]), a[2], null, a[4]);
 else if (cmd === 'key' && (a.length === 2 || a.length === 3)) process.stdout.write(`${JSON.stringify(signed(printedKey(a[0], withSlash(a[1]), a[2])))}\n`);
 else if (cmd === 'prep' && a.length === 2) prep(a[0], a[1]);
+else if (cmd === 'prep' && a.length === 3 && a[1] === '--payload-file') prep(a[0], null, a[2]);
 else if (cmd === 'baseline' && a.length >= 3) baseline(a[0], a[1], a[2], a.slice(3));
 else fail(2, USAGE);

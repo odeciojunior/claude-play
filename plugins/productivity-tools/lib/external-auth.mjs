@@ -22,3 +22,12 @@ export function bindAuthorizations(items, E, fp) {
   const re = /^[^:]+:(T|AC)[1-9]\d*(?=#|$)/
   return (items || []).map(i => (i.startsWith(E + ':') && re.test(i) && i.indexOf('@') < 0 ? i.replace(re, `$&@${fp}`) : i))
 }
+export function dropStaleBoundCommitted(items, bound, committedFps = {}) {
+  return (items || []).filter(i => {
+    const m = /^([^:]+):(T|AC)([1-9]\d*)@([0-9a-f]{8})$/.exec(i)
+    if (!m) return true
+    const [, E, kind, n, fp] = m
+    if (kind === 'T' && committedFps[`${E}:T${n}`] === fp) return true
+    return bound[E] === undefined || bound[E] === fp
+  })
+}
