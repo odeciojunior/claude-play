@@ -976,6 +976,7 @@ export function stageLoopFor(stage, reviewModel) {
   return STAGE_LOOP[stage] ?? null;
 }
 // The options literal each stage passes to reviewLoop, searched only inside that stage's call (the plan one repeats in the delta stage).
+// `literals` accepts both the new and the old literal: the old one is kept so copies of measure 2.14.2 still match; drop the old literal after the new version is published.
 const STAGE_CALL = {
   'spec-review': { call: "reviewLoop('spec',", literal: "{ tier: 'opus', reviewModel: 'opus' })", name: 'spec' },
   'plan-review': { call: "reviewLoop('plan',", literal: "{ tier: 'sonnet', reviewModel: 'opus' })", name: 'plan' },
@@ -2795,7 +2796,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
     let loop = null;
     let singleWave = null;
     let settled = null;
-    if (scenario.seeded?.length > 0) {
+    if (scenario.seeded?.length > 0) { // seed-defect ids live in scenario.seedDefects, not here
       journal = readSessionJournals(opts.configDir, sessions);
       const rawEntries = journal.entries;
       if (h?.rounds === 'loop') journal = { ...journal, entries: loopEntries(h, journal.entries) };

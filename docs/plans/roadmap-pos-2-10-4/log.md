@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-06 | - | pendência retirada: (executor) Não rodar G8 no Windows com testes do WSL em paralelo: o trava da porta 48731 do sandbox fica em os.tmpdir(), pasta diferente no WSL e no Windows, e não serializa os dois; rede espelhada divide a porta | `3b59a950` |
+| 2026-12-06 | - | pendência retirada: (executor) Residuos E123/E124/E126/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; config.md e ponteiro do CLAUDE.md; medir o '23 agentes, 250 mil tokens' dos docs | `3b59a950` |
 | 2026-12-06 | - | drena pendências resolvidas ou consolidadas no plano P0-P3 (P0.1, P0.3, P1.4, P3.1) | `docs/plans/2026-12-06-plano-evolucao-productivity-tools-p0-p3.md`, `c2a856f8` |
 | 2026-12-06 | - | corrigidos | `6d17c29f` |
 | 2026-12-06 | - | dois testes instaveis no Windows corrigidos (grafts do E131 C3 sem ciclo; bloqueio entre processos para a porta 48731, endurecido apos revisao opus); Linux 3778/3770 e Windows 3778/3748, 0 falhas; so testes, sem versao nova nem publicacao | `6d17c29f` |
