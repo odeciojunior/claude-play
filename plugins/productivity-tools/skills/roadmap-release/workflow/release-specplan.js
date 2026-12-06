@@ -116,7 +116,6 @@ async function runReviewLoop(env, stage, review, fix, truth, opt = {}) {
   let iss = truth(r)
   const lim = opt.once ? Math.min(1, env.maxFix) : env.maxFix
   let bonus = false, old = []
-  const closedIds = new Set()
   const halt = (why, l) => (record(r, iss), { ok: false, kind: kindOf(iss), msg: `${stage}: ${why}:\n${fmt(l)}` })
   for (let k = 1; iss.length && env.maxFix > 0 && k <= lim + (bonus ? 1 : 0); k++) {
     const fixable = iss.filter(i => isHard(i, env.blqIds))  // ambiente/fora-do-escopo/pelo-plano do not spend a fix
@@ -134,10 +133,8 @@ async function runReviewLoop(env, stage, review, fix, truth, opt = {}) {
     note(k + 1, fixTier, reviewer)
     if (!r) { record(r, iss); return { ok: false, kind: 'infra', msg: `${stage}: null re-review` } }
     iss = truth(r)
-    const currIds = new Set(iss.map(i => i.id).filter(Boolean))
-    const back = iss.filter(i => (opt.byId && i.id && closedIds.has(i.id)) || (sameFinding(old, [i], env.blqIds, opt.byId) && !sameFinding(fixable, [i], env.blqIds, opt.byId)))
+    const back = iss.filter(i => sameFinding(old, [i], env.blqIds, opt.byId) && !sameFinding(fixable, [i], env.blqIds, opt.byId))
     if (back.length) return halt(`regression after fix ${k}; adjust spec or plan per the log`, back)
-    for (const f of fixable) if (f.id && !currIds.has(f.id)) closedIds.add(f.id)
     old.push(...fixable)
     if (sameFinding(fixable, iss, env.blqIds, opt.byId)) {
       const up = nextTier(tier, true)
