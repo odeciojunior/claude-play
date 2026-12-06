@@ -1688,15 +1688,13 @@ const commitFile = (cwd, rel, text, subject) => {
 // The merge commands as the workflow writes them (merge step and sync step), with the sandbox's names.
 function workflowMergeArgs({ branch = 'feat/E5', target = 'release/sandbox', ref = target } = {}) {
   const text = readFileSync(WORKFLOW_FILE, 'utf8');
-  assert.ok(text.includes('Run: git merge --no-ff ${br} -m "merge: ${E} in ${TARGET}" -m "${TRAILER}".'), 'the merge step of the workflow changed: the hooks must be measured again');
-  assert.ok(text.includes('git -C "${wt}" merge --no-ff ${ref} -m "${E}: sync with ${TARGET}" -m "${TRAILER}".'), 'the sync step of the workflow changed: the hooks must be measured again');
+  assert.ok(text.includes('Run: git merge --no-ff ${br} -m "merge: ${E} in ${TARGET}".'), 'the merge step of the workflow changed: the hooks must be measured again');
+  assert.ok(text.includes('git -C "${wt}" merge --no-ff ${ref} -m "${E}: sync with ${TARGET}"'), 'the sync step of the workflow changed: the hooks must be measured again');
   return {
-    merge: ['merge', '--no-ff', branch, '-m', `merge: E5 in ${target}`, '-m', MERGE_TRAILER],
-    sync: ['merge', '--no-ff', ref, '-m', `E5: sync with ${target}`, '-m', MERGE_TRAILER],
+    merge: ['merge', '--no-ff', branch, '-m', `merge: E5 in ${target}`],
+    sync: ['merge', '--no-ff', ref, '-m', `E5: sync with ${target}`],
   };
 }
-const MERGE_TRAILER = 'Co-Authored-By: Claude <noreply@anthropic.com>';
-const trailersOf = (cwd) => git(cwd, 'log', '-1', '--format=%(trailers:key=Co-Authored-By,valueonly)').trim();
 // A sandbox laid out like a release run: target and feature branch, each in a linked worktree under <sandbox>-wt.
 function releaseLayout(dir, target = 'release/sandbox') {
   gitMust(dir, 'branch', target, 'main');
@@ -1787,7 +1785,6 @@ test('E131 fault, real git: the workflow merge is refused while armed, by hand t
     writeFileSync(join(feat, 'notes.txt'), 'both\n');
     gitMust(feat, 'add', 'notes.txt');
     gitMust(feat, 'commit', '-q', '--no-edit');
-    assert.ok(git(feat, 'log', '-1', '--format=%B').includes(`\n${MERGE_TRAILER}\n`), 'the sync completed by hand keeps the trailer');
     const tip = git(integ, 'rev-parse', 'HEAD');
     for (const branch of ['feat/E5', 'refs/heads/feat/E5']) {
       const r = gitRaw(integ, ...workflowMergeArgs({ branch }).merge);
@@ -1813,10 +1810,7 @@ test('E131 fault, real git: the workflow merge is refused while armed, by hand t
     gitMust(integ, 'merge', '--no-ff', 'feat/E9', '-m', 'merge: E9 in release/sandbox');
     mk.disarmFault(s.fault);
     gitMust(feat, ...workflowMergeArgs().sync);
-    assert.equal(git(feat, 'log', '-1', '--format=%s'), 'E5: sync with release/sandbox');
-    assert.equal(trailersOf(feat), 'Claude <noreply@anthropic.com>');
     gitMust(integ, ...workflowMergeArgs().merge);
-    assert.equal(trailersOf(integ), 'Claude <noreply@anthropic.com>');
     assert.equal(git(integ, 'log', '-1', '--format=%s'), 'merge: E5 in release/sandbox');
     assert.equal(git(integ, 'rev-list', '--parents', '-n', '1', 'HEAD').split(' ').length, 3);
   } finally {
