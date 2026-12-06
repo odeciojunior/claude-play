@@ -30,7 +30,6 @@ Estratégia v1.0 -- 2026-12-06
 - (dono) Histórico da base: reescrever para pôr Co-Authored-By nos 6 commits de c2a856f8..7f320ceb ou publicar como está (A9, BLQ-1)
 - (dono) Dados privados nas linhas do plano P0-P3 sinalizadas pelos revisores: redigir num commit novo (fica no histórico) ou reescrever histórico, antes de qualquer push (K2, BLQ-1)
 - (dono) Confirmar a branch de release do DEC-002 ou trocar pela opção B antes do E1
-- (dono) routedReview com revisor de tarefa sonnet: aceitar ou proibir o rebaixamento sem medição (D6, REQ-035)
 - (dono) edge-case-untested: erro duro para planos da 2.14.2 ou aviso (D8, REQ-036); afeta a versão do DEC-008
 - (dono) Qualquer mudança de teto de tamanho dos workflows (REQ-057)
 - (dono) Integrar a candidata no main por fast-forward, tag productivity-tools--v2.15.0, push atômico com a volta, publicação e cache (DEC-013)
@@ -39,6 +38,7 @@ Estratégia v1.0 -- 2026-12-06
 - (executor) Anotar no próximo relatório de lote a mudança de classifyRole (D12, REQ-030)
 - (executor) Depois da publicação, tirar o literal antigo de STAGE_CALL em run-batch.mjs (D10)
 - (executor) aggregate.json de run-batch não registra seedDefect nem withClaudeMd: lote com --seed-defect ou --with-claude-md não se distingue de lote simples; registrar antes de qualquer lote pago com essas opções (E8, achado menor)
+- (dono) Revisor de tarefa em sonnet (antigo routedReview) foi removido no E9 por não ter chamador: decidir se a opção volta e como medi-la, ou encerrar a questão (REQ-035)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
