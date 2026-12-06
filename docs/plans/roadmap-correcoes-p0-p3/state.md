@@ -8,7 +8,7 @@ Estratégia v1.0 -- 2026-12-06
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E1 | nao-iniciado | - | - |
+| E1 | na-branch | `73492351cbff3e48ea06033ce937cc741f96d082` | E2 a E8 e E10 podem começar (E2 antes do E3) |
 | E2 | nao-iniciado | - | - |
 | E3 | nao-iniciado | - | - |
 | E4 | nao-iniciado | - | - |
