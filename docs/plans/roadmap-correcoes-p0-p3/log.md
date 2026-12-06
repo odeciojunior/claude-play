@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-06 | - | 2 pendências retiradas: (dono) Histórico da base: reescrever para pôr Co-Authored-By nos 6 commits de c2a856f8..7f320ceb ou publicar como está (A9, BLQ-1); (dono) Dados privados nas linhas do plano P0-P3 sinalizadas pelos revisores: redigir num commit novo (fica no histórico) ou reescrever… | `DEC-016` |
 | 2026-12-06 | E11 | Revisão opus final da branch inteira em 1b24088a: mergeable, sem bloqueio; achados menores corrigidos e integrados; dados privados do plano P0-P3 e Co-Authored-By dos 6 commits seguem como decisão do dono (BLQ-1) | `1b24088a` |
 | 2026-12-06 | E11 | E11 verificado em e09c342fdb5d4d401ec852e94dfd3ccc24e75e0a: G1 Linux 3826/0 (um teste instável do relator corrigido antes); G8 Windows na 3a execução 3796/0/30; 1a falhou com EADDRINUSE na 48731 (make-sandbox), 2a com EPERM ao gravar state.md (E95 AC5), testes diferentes, ambiente | `e09c342fdb5d4d401ec852e94dfd3ccc24e75e0a` |
 | 2026-12-06 | E9 | E9 integrado na release (merge --no-ff): removidas parallelTasks, fastResync, routedReview, serializeReviewWithLocks, authorModel e slow; waveTest fica como campo do plano; config.md e teste de opções corrigidos após a revisão opus; G7 verde, 3815 testes | `d1c72b1a3ba8d9015d9efcffad9c774847705e53` |

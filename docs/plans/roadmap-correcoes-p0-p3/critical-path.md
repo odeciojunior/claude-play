@@ -32,8 +32,6 @@ graph LR
   E6 --> E11
   E7 --> E11
   E11 --> E12
-  BLQ1["BLQ-1: Dono não decidiu o histórico da base: Co-Authored-By nos 6 commits (A9) e dados privados do plano P0-P3 (K2)"]
-  BLQ1 --> E12
 ```
 
 Caminho crítico: E1 -> E2 -> E11 -> E12. Próximo gate por trilha: ver `state.md`.

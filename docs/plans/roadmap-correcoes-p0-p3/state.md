@@ -1,9 +1,10 @@
 Estratégia v1.0 -- 2026-12-06
 
 <!-- roadmap:now -->
-1. (dono) Decidir o histórico da base antes do E1, se possível (BLQ-1). Runs: dono. Approves: dono. Depends on: -.
-2. Commitar este roadmap e criar release/correcoes-p0-p3 a partir dele (DEC-002). Runs: dono. Approves: dono. Depends on: -.
-3. Iniciar E1 com spec-writer pelo card E1. Runs: executor. Approves: revisão final opus. Depends on: item 2.
+1. Reescrever o histórico da release sem os dados privados e com Co-Authored-By nos 6 commits do agy (DEC-016). Runs: executor. Approves: dono. Depends on: -.
+2. Reverificar a release reescrita (G1 Linux, G8 Windows, revisão opus) e montar a candidata 2.15.0 com a volta 2.15.1 (E12). Runs: executor. Approves: revisão final opus. Depends on: item 1.
+3. Medição paga até US$ 600 com a candidata final, após decisão nova com o SHA (DEC-018). Runs: executor. Approves: dono. Depends on: item 2.
+4. Merge no main, tag, push e publicação só com o dono em pessoa (DEC-013). Runs: dono. Approves: dono. Depends on: item 3.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -18,7 +19,7 @@ Estratégia v1.0 -- 2026-12-06
 | E8 | na-branch | `41dae3e12fceffea2cc4acc8c121a1d4d399c7c1` | aguarda E11 |
 | E9 | na-branch | `d1c72b1a3ba8d9015d9efcffad9c774847705e53` | aguarda E11 |
 | E10 | na-branch | `58fa084705bcf5786d83b8bde44e364368227f53` | aguarda E11 |
-| E11 | na-branch | `e09c342fdb5d4d401ec852e94dfd3ccc24e75e0a` | E12 aguarda BLQ-1 |
+| E11 | na-branch | `e09c342fdb5d4d401ec852e94dfd3ccc24e75e0a` | E12: reescrita do histórico e candidata |
 | E12 | bloqueado (BLQ-1) | - | BLQ-1 |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
@@ -27,8 +28,6 @@ Estratégia v1.0 -- 2026-12-06
 | BLQ-1 | Dono não decidiu o histórico da base: Co-Authored-By nos 6 commits (A9) e dados privados do plano P0-P3 (K2) | E12 | 2026-12-06 | o dono decide e a decisão é registrada pelo tracker; restaura E12 para nao-iniciado |
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
-- (dono) Histórico da base: reescrever para pôr Co-Authored-By nos 6 commits de c2a856f8..7f320ceb ou publicar como está (A9, BLQ-1)
-- (dono) Dados privados nas linhas do plano P0-P3 sinalizadas pelos revisores: redigir num commit novo (fica no histórico) ou reescrever histórico, antes de qualquer push (K2, BLQ-1)
 - (dono) Confirmar a branch de release do DEC-002 ou trocar pela opção B antes do E1
 - (dono) edge-case-untested: erro duro para planos da 2.14.2 ou aviso (D8, REQ-036); afeta a versão do DEC-008
 - (dono) Qualquer mudança de teto de tamanho dos workflows (REQ-057)
