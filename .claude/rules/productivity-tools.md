@@ -1,6 +1,11 @@
-# CLAUDE.md (plugins/productivity-tools)
+---
+paths:
+  - "plugins/productivity-tools/**"
+---
 
-Read the root `CLAUDE.md` and `.claude/rules/` first. This file only adds what trips up edits inside this plugin.
+# Productivity-tools plugin
+
+Read the root `CLAUDE.md` and the other `.claude/rules/` files first. This rule only adds what trips up edits inside this plugin. It lives here and not in the plugin folder because a `CLAUDE.md` at a plugin root is not loaded for plugins (the lint warns about it).
 
 ## Map
 
@@ -12,12 +17,12 @@ Read the root `CLAUDE.md` and `.claude/rules/` first. This file only adds what t
 
 ## Pinned by tests
 
-- **Size caps** (LF chars): `roadmap-release.js` 255,000, `release-specplan.js` 120,000, `skills/plan-coordinator/workflow/coordinator.js` 95,000 with only a few hundred chars of headroom. Measure before adding text; raising a cap is the owner's call.
+- **Size caps** (LF chars): see `.claude/rules/workflows-and-lib.md`. Measure before adding text; raising a cap is the owner's call.
 - **Prompt wording:** tests pin exact lines (`prompts.test.mjs`, `flow.test.mjs`). Change a reviewer or fix prompt and `tools/measure/arms/*-atual.md` must change with it, byte for byte. The `key` command of the `sync` prompt sits alone on its last line because agents appended `run` to it when text followed it.
 - **Contracts:** `split.test.mjs` pins the export list of `lib/release-shared.mjs` and the args and result keys passed to the child. A new field means updating the lists and the child together.
-- **Copied output** is bounded (`MAX_COPY_BYTES` 3500, `SLICE_BYTES` 3072 in `lib/plan-digest.mjs`) and sliced as xor-base64, because cheap models mangled `,` and newlines. Any new script an agent must copy needs the same slicing.
+- **Copied output** is bounded (`MAX_COPY_BYTES` = `3500` and `SLICE_BYTES` = `3072` in `lib/plan-digest.mjs`) and sliced as xor-base64, because cheap models mangled `,` and newlines. Any new script an agent must copy needs the same slicing.
 - **Approvals bind to the plugin version:** the final review approval and a `stale-evidence` stop record count only for the same version, so a version bump repeats the final review of a run in progress.
-- **Whole-tree checks:** `scripts/encoding.test.mjs` and `scripts/independence.test.mjs` read every `.mjs`, `.js`, `.md`, `.json` and `.py` of every plugin: valid UTF-8, and no `superpowers` mention in non-test files.
+- **Whole-tree checks:** `scripts/encoding.test.mjs` reads every `.mjs`, `.js`, `.md`, `.json` and `.py` file of every plugin (valid UTF-8). `scripts/independence.test.mjs` reads every non-test file of `productivity-tools`, whatever the extension: it rejects the word `superpowers` (E13) and, outside the two-line `## Antigravity` note of the README, `agy`, `antigravity` and `run_workflow` (E103); it also requires the lint at 0 WARN. `scripts/copy-budget.test.mjs` reads every non-binary, non-test file of this plugin, skipping `fixtures` and `node_modules`, and requires the literal `3500` to appear exactly once, in `lib/plan-digest.mjs` (embedded copies of that module are stripped before counting). Keep this guidance out of the plugin folder for that reason.
 
 ## Tests
 
