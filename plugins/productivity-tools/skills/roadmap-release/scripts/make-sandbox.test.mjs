@@ -6,6 +6,10 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { STOP_RESUME } from './make-sandbox.mjs';
+import { serializeSandboxSuites } from '../../../../../tools/test-support/sandbox-port-lock.mjs';
+
+// the sandbox suite binds a shared port: take the cross-process lock around every whole-suite run
+serializeSandboxSuites();
 
 const here = dirname(fileURLToPath(import.meta.url));
 const make = join(here, 'make-sandbox.mjs');

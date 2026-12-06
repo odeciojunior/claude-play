@@ -8,6 +8,10 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyTree, runSandboxSuite } from '../make-scenario.mjs';
 import { makeSandbox } from '../../../plugins/productivity-tools/skills/roadmap-release/scripts/make-sandbox.mjs';
+import { serializeSandboxSuites } from '../../test-support/sandbox-port-lock.mjs';
+
+// the sandbox suite binds a shared port: take the cross-process lock around every whole-suite run
+serializeSandboxSuites();
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CODE = join(here, '..', 'scenario', 'e5-native', 'code');

@@ -1192,9 +1192,16 @@ const writeGrafts = (repo, text) => {
   writeFileSync(join(repo, '.git', 'info', 'grafts'), text);
 };
 
-// os enxertos movem a base do merge de entrega para o commit revisado, e o alvo passa a "apagar" o codigo
-test('E131 C3: grafts on the recorded tip and on the sync merge: nothing is carried', () => carried({}, (c) => {
+// os enxertos movem a base do merge de entrega para o commit revisado, e o alvo passa a "apagar" o codigo.
+// O alvo precisa ter andado (drift): sem isso T0 e o pai do commit revisado e o enxerto `T0 -> at` fecha um
+// ciclo no grafo, e a base do merge passa a depender das datas dos commits (mesmo segundo, segundos diferentes)
+test('E131 C3: grafts on the recorded tip and on the sync merge: nothing is carried', () => carried({
+  drift: (repo) => commitWith(repo, 'chore: target moved on'),
+}, (c) => {
   const sync = git(c.repo, 'rev-parse', 'HEAD~1');
+  // sem ciclo: T0 nao e ancestral do commit revisado, entao o enxerto nao o liga a si mesmo
+  assert.equal(spawnSync('git', ['-C', c.repo, 'merge-base', '--is-ancestor', c.T0, c.at]).status, 1);
+  carries(c, 'control without a grafts file');
   writeGrafts(c.repo, `${c.T0} ${c.at}\n${sync} ${git(c.repo, 'rev-parse', `${sync}^1`)}\n`);
   const delivered = git(c.repo, 'merge-tree', '--write-tree', 'alvo', 'HEAD');
   assert.notEqual(git(c.repo, 'ls-tree', 'HEAD', 'code.txt'), '');
