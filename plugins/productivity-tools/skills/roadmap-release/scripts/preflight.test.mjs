@@ -405,7 +405,20 @@ test('I5: a derived config detects the lockfile for install, or warns about the 
   assert.equal(npm.config.install, 'npm ci');
   assert.deepEqual(npm.warnings, ['roadmap cards read from the working tree (no --ref given)']);
   const reviewed = repoWithRoadmap(true);
+  writeFileSync(join(reviewed.root, 'a.test.js'), '');
   assert.deepEqual(runPreflight(reviewed.dir, { home, ref: 'rel', probe: fakeProbe() }).warnings, []);
+});
+
+test('PT-004: warns when a tests gate has no cited test dirs and repo has no test dirs or test files', () => {
+  const home = mkdtempSync(join(tmpdir(), 'home-'));
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Workflow(productivity-tools:release-workflow)'] }, includeGitInstructions: false }));
+  const bare = repoWithRoadmap(true);
+  const r0 = runPreflight(bare.dir, { home, ref: 'rel', probe: fakeProbe() });
+  assert.ok(r0.warnings.some((w) => w.includes('gate unit:') && w.includes('no test directory or test file')), r0.warnings.join('\n'));
+  mkdirSync(join(bare.root, 'tests'), { recursive: true });
+  const r1 = runPreflight(bare.dir, { home, ref: 'rel', probe: fakeProbe() });
+  assert.deepEqual(r1.warnings.filter((w) => w.includes('no test directory or test file')), []);
 });
 
 test('m4: the helpers unused by the workflow are gone', async () => {
@@ -1000,6 +1013,7 @@ test('E10 AC1: discoverRoadmap over the valid fixture matches the checker', () =
   assert.equal(data.deliverableStatuses.length, 10);
   assert.equal(data.language, 'en');
   assert.equal(data.cellChars, 300);
+  assert.ok('checkerSummary' in data);
 });
 
 test('E10 AC1: today is --today when given and the local date otherwise (C5)', () => {

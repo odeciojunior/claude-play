@@ -35,6 +35,7 @@ Return `verdicts` only in `restricted` mode, and `spec` and `quality` only in `r
 - Resumed task (the summary says it was resumed from a previous run): missing check output is never a finding; run the task's verification commands from the plan yourself and judge by their result, except those the rule above tells you not to re-run (shared lock, external effect): judge those from the code, and their missing output is not a finding either.
 - Otherwise, when the prompt reports no checks (`(no checks reported)`), a task that claims to be done without any check output is a defect.
 - Evidence that the MEASURED ENVIRONMENT cannot produce is category `ambiente`, not `defeito`, if the plan foresaw the alternative evidence (cite in `blq` the registered blocker, if any).
+- In `spec` mode when dispatched alongside `quality` on the same worktree, inspect the diff, spec, test files and captured check outputs statically: do not run state-mutating or port-binding test commands in the worktree (leave command re-runs to `quality` mode).
 - Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`, or wrap a compound command as `{ ...; } < /dev/null`), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. A throwaway script or helper file that is not one of the task's files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.
 
 ## Reading a range

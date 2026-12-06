@@ -162,6 +162,19 @@ test('a pause needs a gap strictly above the TTL; its loss is null without a pri
   });
 });
 
+test('P3.1: collect uses prices.json over usage lines and ignores conflicting cost-state records', async () => {
+  await inTemp((dir) => {
+    const usage = { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 5 };
+    jsonl(join(dir, 'p', `${sid(1)}.jsonl`), [
+      { type: 'cost-state', totalCostUsd: 999.99, costUsd: 999.99 },
+      reply('msg_cs1', {}, usage),
+    ]);
+    const expected = (10 * 2 + 5 * 10) / 1e6;
+    const r = collect({ root: dir, prices }).runs[0];
+    same(r.totals.main.cost, expected);
+  });
+});
+
 test('free agent types, free workflow labels and a non-semver version never appear as text', async () => {
   await inTemp(async (dir) => {
     const session = join(dir, 'root', 'p', sid(1));

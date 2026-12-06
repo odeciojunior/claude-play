@@ -995,6 +995,37 @@ test('I5: another red gate keeps the offer', async () => {
   assert.match(r.operatorActions.find((x) => x.kind === 'preflight:red-baseline').doNow, /acceptRedBaseline/);
 });
 
+test('PT-030: preflight:red-baseline includes failedNames and capture log path', async () => {
+  const b = gm('abc1234', { exit: 1, total: 0, failedNames: ['suite A', 'suite B'] });
+  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: redBase(b) });
+  const act = r.operatorActions.find((x) => x.kind === 'preflight:red-baseline');
+  assert.ok(act, JSON.stringify(r.operatorActions));
+  assert.match(act.what, /unit \(exit 1; failed: suite A, suite B; log: p\)/);
+});
+
+test('PT-032: an early stop before recordStatus still populates CHECKERS when discovery carries checkerSummary', async () => {
+  const summary = { folder: 'docs/plans/roadmap-x/', errors: 0, warnings: 1, stale: false };
+  const x = await exec({
+    cards: [card('E1')], deliverables: ['E1'],
+    discOver: { checkerSummary: summary },
+    over: (l) => (l === 'E1:setup' ? { ok: false, error: 'setup boom' } : undefined),
+  });
+  assert.equal(x.r.results[0].merged, false);
+  const sent = JSON.parse(/errors, warnings, folder, stale\): (\{.*\}); do not run/.exec(callOf(x.calls, 'report').prompt)[1]);
+  assert.deepEqual(sent, { E1: summary });
+});
+
+test('P0.2: serializeReviewWithLocks serializes spec1 and quality1 when task has locks, keeping default parallel', async () => {
+  const x = await e130Run(undefined, {
+    args: { serializeReviewWithLocks: true },
+    latency: true,
+    over: withPlan([{ ...tk(1, false), needsLock: ['db'] }]),
+  });
+  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
+  const tickOf = (label) => x.ticks.find((t) => t.label === label).tick;
+  assert.notEqual(tickOf('E1:t1:spec1'), tickOf('E1:t1:quality1'));
+});
+
 test('m2: the docs are not ok when the panel does not show the status after the merge', async () => {
   const good = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   assert.equal(good.r.results[0].merge.docsOk, true);

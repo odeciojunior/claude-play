@@ -10,6 +10,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { pendingDecisions } from '../../roadmap-tracker/scripts/roadmap.mjs';
+import { loadRoadmap, checkRoadmap, createGitAdapter } from '../../roadmap-tracker/scripts/check-roadmap.mjs';
 import { parseRoadmapTexts, parseStatusSegments, EXECUTABLE_KINDS, idsIn, shasIn } from '../../../lib/roadmap-format.mjs';
 import { canon, fnv1a, sliceEnvelopes } from '../../../lib/plan-digest.mjs';
 import { parseAuthorizeExternal } from '../../../lib/external-auth.mjs';
@@ -476,6 +477,26 @@ function isDirectory(p) {
   try { return statSync(p).isDirectory(); } catch { return false; }
 }
 
+const TEST_DIR_NAMES = new Set(['tests', 'test', '__tests__']);
+const TEST_FILE_RE = /(\.test\.|\.spec\.|_test\.|^test_[^/]*\.py$)/i;
+export function hasRecognizableTests(root, maxDepth = 3) {
+  const walk = (dir, depth) => {
+    let entries;
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+    for (const e of entries) {
+      if (e.name === '.git' || e.name === 'node_modules') continue;
+      if (e.isDirectory()) {
+        if (TEST_DIR_NAMES.has(e.name)) return true;
+        if (depth < maxDepth && walk(join(dir, e.name), depth + 1)) return true;
+      } else if (e.isFile() && TEST_FILE_RE.test(e.name)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return walk(root, 0);
+}
+
 function repoRoot(from) {
   try {
     return execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: from, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -758,10 +779,27 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compa
       acceptanceOmitted: omitted,
     };
   });
+  let checkerSummary = null;
+  if (texts.from === 'working tree' && existsSync(join(dir, 'roadmap.config.json'))) {
+    try {
+      const problems = checkRoadmap(loadRoadmap(dir), createGitAdapter(dir));
+      const errs = problems.filter((p) => p.severity === 'error');
+      const warns = problems.filter((p) => p.severity !== 'error');
+      checkerSummary = {
+        folder: dirPath,
+        errors: errs.length,
+        warnings: warns.length,
+        errorCodes: [...new Set(errs.map((p) => p.code))],
+        warningCodes: [...new Set(warns.map((p) => p.code))],
+        stale: !existsSync(join(dir, 'check-roadmap.mjs')),
+      };
+    } catch { checkerSummary = null; }
+  }
   const data = {
     repo: root, today: today || localDate(), roadmapDir: dirPath, roadmapSlug: slug,
     strategy: posix.normalize(`${rel}/${cfg.strategy}`), checker: `${dirPath}check-roadmap.mjs`,
     checkerExists: existsSync(join(dir, 'check-roadmap.mjs')) || (refExists(root, gitRef) && readRef(root, gitRef, `${dirPath}check-roadmap.mjs`) !== null),
+    checkerSummary,
     integrationBranch, releaseBranch: cfg.releaseBranch || '', target, targetExists, readFrom: texts.from,
     deliverableStatuses: vocab.deliverableStatuses || [], integratedStatuses: integrated, discardedStatus: discarded, blockedStatus: vocab.blockedStatus || 'blocked',
     language: cfg.language || '',
@@ -977,9 +1015,15 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
       warnings.push(`locks of the generated release.config.json (${config.locks.join(', ')}) are cited by no gate in needsLock, so gates run unlocked at the maxParallel in use: add needsLock to each gate that uses one`);
     }
     // The same gates the workflow's zeroTestGates measures: warned here, before a run is spent on the baseline.
+    let anyTests = null;
     for (const g of config.gates.filter((x) => x.kind === 'tests' && !x.invariant)) {
-      for (const seg of citedTestDirs(g.cmd)) {
+      const cited = citedTestDirs(g.cmd);
+      for (const seg of cited) {
         if (!isDirectory(join(root, seg))) warnings.push(`gate ${g.name}: its command cites ${seg}/, but ${root.split(sep).join('/')}/${seg} does not exist, so the gate would measure 0 tests and fail any deliverable that adds none`);
+      }
+      if (cited.length === 0) {
+        if (anyTests === null) anyTests = hasRecognizableTests(root);
+        if (!anyTests) warnings.push(`gate ${g.name}: no test directory or test file was found under ${root.split(sep).join('/')}, so this tests gate would measure 0 tests and fail any deliverable that adds none`);
       }
     }
     let texts = null;

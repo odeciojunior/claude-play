@@ -1912,3 +1912,33 @@ test('E131 fault: the CLI takes --fault and refuses it without a value', () => {
     t.done();
   }
 });
+
+test('P3.1: --with-claude-md and --seed-defect add CLAUDE.md and seeded fixtures without altering defaults', async () => {
+  const t1 = tmp('def');
+  const t2 = tmp('cmd');
+  const t3 = tmp('qres');
+  try {
+    const base = await makeScenario(t1.dir, 'completo');
+    assert.equal(existsSync(join(t1.dir, 'CLAUDE.md')), false);
+    assert.deepEqual(base.seeded, []);
+
+    const r = spawnSync(process.execPath, [script, t2.dir, '--variant', 'completo', '--with-claude-md', '--seed-defect', 'code-points'], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    const s2 = JSON.parse(r.stdout);
+    assert.equal(s2.withClaudeMd, true);
+    assert.deepEqual(s2.seeded, ['code-points']);
+    assert.ok(existsSync(join(t2.dir, 'CLAUDE.md')));
+    assert.match(readFileSync(join(t2.dir, 'docs/plans/roadmap-sandbox/strategy.md'), 'utf8'), /code points/);
+    assert.equal(git(t2.dir, 'status', '--porcelain'), '');
+
+    const s3 = await makeScenario(t3.dir, 'completo', { seedDefect: 'quality-restricted' });
+    assert.deepEqual(s3.seeded, ['quality-restricted']);
+    assert.equal(git(t3.dir, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+    assert.match(git(t3.dir, 'show', 'feat/E5:src/seed-restricted.mjs'), /countCodePoints/);
+
+    await assert.rejects(makeScenario(join(t3.base, 'bad'), 'completo', { seedDefect: 'nope' }), /unknown seedDefect: nope/);
+    assert.equal(existsSync(join(t3.base, 'bad')), false);
+  } finally {
+    t1.done(); t2.done(); t3.done();
+  }
+});

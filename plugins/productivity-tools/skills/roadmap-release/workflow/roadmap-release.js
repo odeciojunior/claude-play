@@ -1923,7 +1923,16 @@ if (MODE === 'run' && !foreignHold) {
   }
   const red = isRedBaseline(GATES, BASE)
   if (red.length && !ACCEPT_RED) {
-    op('preflight:red-baseline', null, `baseline of ${TARGET} is red in: ${red.join(', ')}`,
+    const redDetails = red.map(name => {
+      const b = BASE[name] || {}
+      const names = Array.isArray(b.failedNames) ? b.failedNames : []
+      const shown = names.slice(0, 10)
+      const extra = names.length - shown.length + (Number.isInteger(b.failedNamesCut) && b.failedNamesCut > 0 ? b.failedNamesCut : 0)
+      const logRef = b.outPath || b.path || b.logPath
+      const parts = [Number.isInteger(b.exit) ? `exit ${b.exit}` : null, shown.length ? `failed: ${shown.join(', ')}${extra > 0 ? ` (+${extra} more)` : ''}` : null, logRef ? `log: ${logRef}` : null].filter(Boolean)
+      return parts.length ? `${name} (${parts.join('; ')})` : name
+    })
+    op('preflight:red-baseline', null, `baseline of ${TARGET} is red in: ${redDetails.join(' | ')}`,
       zeroTestGates(GATES, BASE).length
         ? `Fix the command of ${zeroTestGates(GATES, BASE).join(', ')} so it runs tests, or set kind: exit on it in release.config.json if it is not a test suite. An explicitly accepted red baseline is honoured, but a tests gate with total 0 fails any deliverable that adds no tests`
         : 'Fix the target (or the environment) before running; with a red baseline the matching gates stop blocking regressions. To accept it anyway, pass acceptRedBaseline:true', { ...A })
@@ -1987,6 +1996,7 @@ const lastWord = new Map(disc.cards.map(c => {
   return [c.id, sg ? sg.status : '']
 }))
 const CHECKERS = {}  // E -> result.checker of the last brief --json read by the docs stage
+if (disc.checkerSummary) for (const id of order) CHECKERS[id] = disc.checkerSummary
 let CHECK_BASE = null  // checker of the first valid record read-back of this invocation, never updated: the tracker refuses a new error per write
 const numbered = list => list.map((c, i) => (i + 1) + '. ' + c).join('\n')
 // Records one status of deliverable E through the tracker CLI; the verdict is computed over raw outputs only.
@@ -2659,8 +2669,11 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     const tr = CFG.taskReview || {}, TR = { restricted: tr.restricted === true }
     // Round 1 of both lenses goes out together, spec first (fixed order: the journal keys chain by dispatch). Both only read, and no fix starts before both are back.
     const ctx1 = {}
-    const [spec1, quality1] = await parallel(['spec', 'quality'].map(kind => () => revAgent(buildTaskReviewPrompt(ctx1[kind] = ctxFor({ locks, start, round: 1, rangeNote, taskReview: TR, pluginRoot, diffPath: `${WT}/_tmp/${E}-t${t.n}-${kind}1.diff` }), t, kind, cur),
-      { label: `${E}:t${t.n}:${kind}1`, phase: 'Implementation', model: reviewModelFor(t), effort: effortFor(reviewModelFor(t)) })))
+    const dispatchL1 = kind => () => revAgent(buildTaskReviewPrompt(ctx1[kind] = ctxFor({ locks, start, round: 1, rangeNote, taskReview: TR, pluginRoot, diffPath: `${WT}/_tmp/${E}-t${t.n}-${kind}1.diff` }), t, kind, cur),
+      { label: `${E}:t${t.n}:${kind}1`, phase: 'Implementation', model: reviewModelFor(t), effort: effortFor(reviewModelFor(t)) })
+    const [spec1, quality1] = locks.length > 0 && A.serializeReviewWithLocks === true
+      ? [await withLocks(locks, dispatchL1('spec')), await withLocks(locks, dispatchL1('quality'))]
+      : await parallel(['spec', 'quality'].map(dispatchL1))
     let specFixes = 0
     for (const kind of ['spec', 'quality']) {
       let cx = ctx1[kind]
@@ -2709,7 +2722,7 @@ ${fmt(iss)}`, { label: `${E}:t${t.n}:${kind}-fix${k}`, phase: 'Implementation', 
   const planLocks = [...new Set(plan.tasks.flatMap(t => asList(t.needsLock)))].filter(n => TASK_LOCKS.includes(n))
   const syncBranch = (label, ref, from) => agent(`${Cs()}
 
-Bring the target state into the branch: headBefore = git -C "${wt}" rev-parse HEAD; git -C "${wt}" merge --no-ff ${ref} -m "${E}: sync with ${TARGET}"${TRAILER ? ` -m "${TRAILER}"` : ''}. Conflicts: keep both parts.${conflictTxt} Do not use any shared resource. Nothing to merge: ok=true without a commit.
+Bring the target state into the branch: headBefore = git -C "${wt}" rev-parse HEAD; ${TRAILER ? `git -C "${wt}" merge --no-ff ${ref} -m "${E}: sync with ${TARGET}" -m "${TRAILER}".` : `git -C "${wt}" merge --no-ff ${ref} -m "${E}: sync with ${TARGET}".`} Conflicts: keep both parts.${conflictTxt} Do not use any shared resource. Nothing to merge: ok=true without a commit.
 Return ok (false if a conflict stayed unresolved; then git merge --abort), head, conflictsResolved, details, targetTip = git -C "${wt}" rev-parse ${ref}, deltaFiles = git -C "${wt}" diff --name-only ${from}..${ref} (empty when nothing came in), record = the raw stdout (empty when it fails) of this command, run after the merge, with nothing added:
 node "${RR}" key "${wt}" ${AP.dir} ${ref}`,
     { agentType: STEP, label, phase: 'Final review', schema: S_SYNC, model: 'sonnet', effort: 'medium' })
@@ -2945,7 +2958,7 @@ ${fmt(iss)}`, { label: `${E}:delta-fix${k}`, phase: 'Merge', model: tier, effort
     }
     const mg = await agent(`${Cs()}
 
-MERGE STAGE of deliverable ${E} in the integration worktree ${INTWT} (branch ${TARGET}).${FOREIGN ? ` The operator authorized ${FOREIGN_ITEM}: this merge may be done in that checkout.` : ''} Run: git merge --no-ff ${br} -m "merge: ${E} in ${TARGET}"${TRAILER ? ` -m "${TRAILER}"` : ''}. Conflicts: keep both parts.${conflictTxt} Do not use any shared resource.
+MERGE STAGE of deliverable ${E} in the integration worktree ${INTWT} (branch ${TARGET}).${FOREIGN ? ` The operator authorized ${FOREIGN_ITEM}: this merge may be done in that checkout.` : ''} ${TRAILER ? `Run: git merge --no-ff ${br} -m "merge: ${E} in ${TARGET}" -m "${TRAILER}".` : `Run: git merge --no-ff ${br} -m "merge: ${E} in ${TARGET}".`} Conflicts: keep both parts.${conflictTxt} Do not use any shared resource.
 Return mergeCommit (git rev-parse HEAD after the commit), firstParent (git rev-parse HEAD^1), secondParent (git rev-parse HEAD^2), conflicts (how many files), clean (status --porcelain empty at the end), details. If you cannot finish, git merge --abort.`,
       { agentType: STEP, label: `${E}:merge`, phase: 'Merge', schema: S_MERGE, model: 'sonnet', effort: 'medium' })
     const rawMc = mg && typeof mg.mergeCommit === 'string' ? mg.mergeCommit.trim() : ''

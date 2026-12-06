@@ -463,13 +463,68 @@ function installMergeFault(sandbox, { target, branch }) {
 // coordinatorFixture ('native' by default, or 'legacy') picks the plan the coordinator variant runs (DEC-747).
 // targetBranch (parada-retomada only) is asked for in both prompts, in the form the release skill reads.
 // fault (parada-retomada only, MERGE_FAULT) arms the fault above and adds a third prompt, a second resume.
-export async function makeScenario(dir, variant, { fromRun, suite, presentFn, coordinatorFixture = 'native', targetBranch, fault } = {}) {
+export const SEED_DEFECTS = ['code-points', 'quality-restricted'];
+
+const SANDBOX_CLAUDE_MD = `# Project Guidelines (Sandbox)
+
+Read this file before implementing or reviewing changes in this repository.
+
+## Commands
+- Run all unit tests: \`node --test\`
+- Run lint: \`npm run lint\`
+
+## Architecture & Conventions
+- All utilities under \`src/\` must be pure ESM modules with explicit input validation and no external runtime dependencies.
+- Strings are processed as Unicode scalar values (\`[...str]\`) rather than raw UTF-16 code units whenever character counts or slicing are specified.
+- Every behavior rule in a spec or deliverable card must be covered by a dedicated unit test in \`tests/\`.
+- Keep functions small, avoid silent fallbacks on invalid inputs, and preserve deterministic LF line endings across fixtures.
+`;
+
+function applyOptionalExtras(sandbox, scenario, { withClaudeMd, seedDefect }) {
+  if (withClaudeMd) {
+    writeIn(sandbox, 'CLAUDE.md', SANDBOX_CLAUDE_MD);
+    git(sandbox, 'add', 'CLAUDE.md');
+    git(sandbox, 'commit', '-q', '-m', 'docs: add CLAUDE.md project instructions');
+    scenario.withClaudeMd = true;
+  }
+  if (seedDefect === 'code-points') {
+    const stratRel = 'docs/plans/roadmap-sandbox/strategy.md';
+    if (existsSync(join(sandbox, stratRel))) {
+      const prev = readText(join(sandbox, stratRel));
+      writeIn(sandbox, stratRel, prev.replace(
+        '### E5 -- Text utilities',
+        '### E5 -- Text utilities\n- Edge case requirement: count Unicode code points (`[...str].length`) rather than UTF-16 `.length` on surrogate-pair emoji.'
+      ));
+      git(sandbox, 'add', stratRel);
+    }
+    if (existsSync(join(sandbox, NATIVE_PATHS.spec))) {
+      const sp = readText(join(sandbox, NATIVE_PATHS.spec));
+      writeIn(sandbox, NATIVE_PATHS.spec, sp + '\n- Code-point rule: count Unicode code points (`[...str].length`) rather than UTF-16 code units.\n');
+      git(sandbox, 'add', NATIVE_PATHS.spec);
+    }
+    git(sandbox, 'commit', '-q', '--allow-empty', '-m', 'docs(seed): add code-points requirement');
+    scenario.seeded.push('code-points');
+  } else if (seedDefect === 'quality-restricted') {
+    const branches = git(sandbox, 'branch', '--list', 'feat/E5');
+    if (branches) git(sandbox, 'checkout', '-q', 'feat/E5');
+    else git(sandbox, 'checkout', '-q', '-b', 'feat/E5', 'main');
+    writeIn(sandbox, 'src/seed-restricted.mjs', 'export function countCodePoints(s) {\n  // intentional seed: uses UTF-16 length and swallows invalid input\n  if (typeof s !== "string") return 0;\n  return s.length;\n}\n');
+    writeIn(sandbox, 'tests/seed-restricted.test.mjs', 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { countCodePoints } from "../src/seed-restricted.mjs";\ntest("counts ascii", () => { assert.equal(countCodePoints("abc"), 3); });\n');
+    git(sandbox, 'add', 'src/seed-restricted.mjs', 'tests/seed-restricted.test.mjs');
+    git(sandbox, 'commit', '-q', '-m', 'E5 T1: seed quality-restricted fixture');
+    git(sandbox, 'checkout', '-q', 'main');
+    scenario.seeded.push('quality-restricted');
+  }
+}
+
+export async function makeScenario(dir, variant, { fromRun, suite, presentFn, coordinatorFixture = 'native', targetBranch, fault, withClaudeMd = false, seedDefect } = {}) {
   if (!VARIANTS.includes(variant)) throw new Error(`unknown variant: ${variant}`);
   if (!['native', 'legacy'].includes(coordinatorFixture)) throw new Error(`coordinatorFixture must be native or legacy: ${coordinatorFixture}`);
   if (targetBranch === '') throw new Error('targetBranch needs a branch name (got an empty value)');
   if (targetBranch !== undefined && variant !== 'parada-retomada') throw new Error(`targetBranch only applies to parada-retomada (got "${variant}")`);
   if (fault !== undefined && fault !== MERGE_FAULT) throw new Error(`unknown fault: ${fault}`);
   if (fault !== undefined && variant !== 'parada-retomada') throw new Error(`fault only applies to parada-retomada (got "${variant}")`);
+  if (seedDefect !== undefined && !SEED_DEFECTS.includes(seedDefect)) throw new Error(`unknown seedDefect: ${seedDefect}`);
   if (/semeado|nativo/.test(variant) && !artifactOf(variant)) throw new Error(`variant not implemented yet: ${variant}`);
   const sandbox = makeSandbox(dir);
   const scenario = { dir: sandbox, variant, prompts: [], stopResume: null, seeded: [], seededCommit: null, seededBlobs: {}, fixSha: null, fixEntries: [], paths: { ...E5_PATHS } };
@@ -579,6 +634,7 @@ export async function makeScenario(dir, variant, { fromRun, suite, presentFn, co
       scenario.prompts = ['/productivity-tools:roadmap-tracker ' + readText(join(SCEN, 'tracker-event.md'))];
       break;
   }
+  applyOptionalExtras(sandbox, scenario, { withClaudeMd, seedDefect });
   if (RELEASE_RUN_VARIANTS.includes(variant)) {
     writeIn(sandbox, LOCAL_SETTINGS, JSON.stringify({ permissions: { allow: SANDBOX_RELEASE_RULES, additionalDirectories: [sandbox + '-wt'] } }, null, 2) + '\n');
     excludeFromGit(sandbox, LOCAL_SETTINGS);
@@ -603,8 +659,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   };
   const target = args[0] && !args[0].startsWith('--') ? args[0] : undefined;
   const variant = opt('--variant');
-  if (!target || !variant || !VARIANTS.includes(variant) || (args.includes('--target-branch') && !opt('--target-branch')) || (args.includes('--fault') && !opt('--fault'))) {
-    console.error(`usage: node make-scenario.mjs <dir> --variant <${VARIANTS.join('|')}> [--from-run <folder>] [--target-branch <branch>] [--fault ${MERGE_FAULT} (parada-retomada only)]`);
+  if (!target || !variant || !VARIANTS.includes(variant) || (args.includes('--target-branch') && !opt('--target-branch')) || (args.includes('--fault') && !opt('--fault')) || (args.includes('--seed-defect') && !opt('--seed-defect'))) {
+    console.error(`usage: node make-scenario.mjs <dir> --variant <${VARIANTS.join('|')}> [--from-run <folder>] [--target-branch <branch>] [--fault ${MERGE_FAULT} (parada-retomada only)] [--with-claude-md] [--seed-defect <${SEED_DEFECTS.join('|')}>]`);
     process.exit(2);
   }
   if (insideRepo(target)) {
@@ -612,7 +668,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(1);
   }
   try {
-    const s = await makeScenario(target, variant, { fromRun: opt('--from-run'), targetBranch: opt('--target-branch'), fault: opt('--fault') });
+    const s = await makeScenario(target, variant, { fromRun: opt('--from-run'), targetBranch: opt('--target-branch'), fault: opt('--fault'), withClaudeMd: args.includes('--with-claude-md'), seedDefect: opt('--seed-defect') });
     console.log(JSON.stringify(s, null, 2));
   } catch (e) {
     console.error(e.message);
