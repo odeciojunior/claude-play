@@ -184,6 +184,11 @@ test('E10: caps the number of blockers, clips non-strings and cuts on a code-poi
   const out = JSON.parse(r.stdout);
   assert.equal(out.blockers.length, 21);
   assert.match(out.blockers[20], /\+481 more/);
+  // The true count survives the clipping, in JSON and in text mode.
+  assert.equal(out.blockerCount, 501);
+  const txt = spawnSync(process.execPath, [CLI, '--progress', prog], { encoding: 'utf8' });
+  assert.equal(txt.status, 0, txt.stderr);
+  assert.match(txt.stdout, /blockers=501\b/);
   assert.equal(typeof out.status, 'string');
   assert.ok(Buffer.byteLength(out.status) <= 2100);
   assert.equal(typeof out.deliverable, 'string');

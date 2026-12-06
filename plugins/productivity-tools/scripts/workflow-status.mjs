@@ -134,6 +134,7 @@ export function collectWorkflowStatus(opts = {}) {
       blocked: blocked.length,
       pending,
     },
+    blockerCount: blockers.length,
     blockers: clipList(blockers),
     updatedAt: clipv(updatedAt),
     sources,
@@ -173,7 +174,7 @@ export function main(argv = process.argv.slice(2)) {
   const res = collectWorkflowStatus(opts);
   const text = opts.json
     ? JSON.stringify(res)
-    : `status=${res.status} phase=${res.phase ?? '-'} deliverable=${res.deliverable ?? '-'} task=${res.currentTask ?? '-'} done=${res.progress.done}/${res.progress.total} blockers=${res.blockers.length}`;
+    : `status=${res.status} phase=${res.phase ?? '-'} deliverable=${res.deliverable ?? '-'} task=${res.currentTask ?? '-'} done=${res.progress.done}/${res.progress.total} blockers=${res.blockerCount}`;
   process.stdout.write(`${text}\n`);
   return 0;
 }
