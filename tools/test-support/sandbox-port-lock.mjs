@@ -21,6 +21,9 @@ const alive = (pid) => {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 };
 
+// On Windows a reader that still holds the pid file makes rmSync fail with EPERM/EBUSY/ENOTEMPTY for a moment.
+const removeDir = (dir) => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
+
 function ownerOf(dir) {
   try {
     const pid = Number(readFileSync(join(dir, 'pid'), 'utf8'));
@@ -30,19 +33,26 @@ function ownerOf(dir) {
 
 // Removes the lock when its owner is gone or it has been held too long. The directory is first renamed to a unique
 // name, so only one cleaner wins and a lock taken meanwhile by someone else is not deleted by a late cleaner.
-function removeIfStale(dir) {
-  let age;
-  try { age = Date.now() - statSync(dir).mtimeMs; } catch { return; }
+// afterCheck is a test seam: it runs between the staleness check and the rename, where the races happen.
+export function removeIfStale(dir, { afterCheck } = {}) {
+  let seen;
+  try { seen = statSync(dir); } catch { return; }
+  const age = Date.now() - seen.mtimeMs;
   const pid = ownerOf(dir);
   const stale = pid === null ? age > NO_OWNER_MS : !alive(pid) || age > STALE_MS;
   if (!stale) return;
+  afterCheck?.();
   const grave = `${dir}.stale-${process.pid}-${Date.now()}`;
   try { renameSync(dir, grave); } catch { return; }
-  if (ownerOf(grave) !== pid) {
-    // took a lock that was not the stale one: put it back if the name is free, otherwise drop it
-    try { renameSync(grave, dir); return; } catch { /* the name is taken again: nothing left to protect */ }
+  // the stale directory is the same one only if device and inode are unchanged (the owner text can repeat)
+  let moved;
+  try { moved = statSync(grave); } catch { return; }
+  if (moved.ino !== seen.ino || moved.dev !== seen.dev) {
+    // took a lock that is not the stale one: put it back; if the name is taken again, leave it alone
+    try { renameSync(grave, dir); } catch { /* left where it is: deleting it could destroy a live lock */ }
+    return;
   }
-  rmSync(grave, { recursive: true, force: true });
+  removeDir(grave);
 }
 
 let depth = 0;
@@ -68,7 +78,8 @@ export function withSandboxPortLock(fn, dir = LOCK_DIR) {
     return fn();
   } finally {
     depth--;
-    rmSync(dir, { recursive: true, force: true });
+    // only the owner releases: a lock taken over after it went stale belongs to someone else now
+    if (ownerOf(dir) === process.pid) removeDir(dir);
   }
 }
 
