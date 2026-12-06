@@ -1327,9 +1327,31 @@ test('P2.3: run-record prep and stale accept --payload-file > 20 KB', () => {
     assert.ok(JSON.stringify(bigStale).length > 20000);
     writeFileSync(pf, JSON.stringify(bigStale));
     rr('stale', repo, DIR, 'E9', '--payload-file', pf);
-    const run = readRun(repo);
-    assert.equal(run.stale.E, 'E9');
-    assert.ok(run.stale.why.length >= 20000);
+    const runRec = readRun(repo);
+    assert.equal(runRec.stale.E, 'E9');
+    assert.ok(runRec.stale.why.length >= 20000);
+
+    const bigApprove = {
+      prep: bigPrep,
+      roadmapDir: DIR,
+      trailer: TRAILER,
+    };
+    assert.ok(JSON.stringify(bigApprove).length > 20000);
+    writeFileSync(pf, JSON.stringify(bigApprove));
+    rr('approve', repo, DIR, 'E9', 'spec,plan,final', '-', '--payload-file', pf);
+    const afterApprove = readRun(repo);
+    assert.ok(afterApprove.spec && afterApprove.plan && afterApprove.final);
+    assert.equal(afterApprove.prep.baseline.pad.length, 21000);
+
+    for (const args of [
+      ['prep', repo, '--payload-file', ''],
+      ['stale', repo, DIR, 'E9', '--payload-file', ''],
+      ['approve', repo, DIR, 'E9', 'spec', '-', '--payload-file', ''],
+    ]) {
+      const r = run(...args);
+      assert.equal(r.status, 2, args.join(' '));
+      assert.match(r.stderr, /cannot read payload file/);
+    }
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

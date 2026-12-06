@@ -66,23 +66,32 @@ export function collectWorkflowStatus(opts = {}) {
   for (const ev of journal) {
     if (ev.phase) lastPhase = ev.phase;
     if (ev.at || ev.ts || ev.timestamp) lastAt = ev.at || ev.ts || ev.timestamp;
-    const key = ev.callId || ev.label;
+    const evType = ev.type || ev.event || ev.kind;
+    const key = ev.agentId || ev.callId || ev.label;
     if (!key) continue;
-    if (ev.event === 'start' || ev.type === 'start' || ev.kind === 'start') activeStarts.set(key, ev);
-    else if (ev.event === 'end' || ev.event === 'done' || ev.type === 'end' || ev.kind === 'end') activeStarts.delete(key);
+    if (evType === 'started' || evType === 'start') activeStarts.set(key, ev);
+    else if (evType === 'result' || evType === 'end' || evType === 'done') activeStarts.delete(key);
   }
   const activeAgents = [...activeStarts.values()];
-  const activeAgent = activeAgents.length ? (activeAgents[activeAgents.length - 1].label || activeAgents[activeAgents.length - 1].agentType || null) : null;
+  const activeAgent = activeAgents.length
+    ? (activeAgents[activeAgents.length - 1].label || activeAgents[activeAgents.length - 1].agentType || activeAgents[activeAgents.length - 1].agentId || null)
+    : null;
 
   const blockers = [];
   if (prog?.run?.question) blockers.push(prog.run.question);
+  if (Array.isArray(prog?.manual)) {
+    for (const m of prog.manual) {
+      if (!m || m.open === false) continue;
+      blockers.push(`manual${m.step != null ? ` T${m.step}` : ''}${m.kind ? ` [${m.kind}]` : ''}: ${m.text || 'open'}`);
+    }
+  }
   for (const b of blocked) blockers.push(`T${b.n}: ${b.status}${b.note ? ` (${b.note})` : ''}`);
   if (orch?.latest?.aborts?.length) {
     for (const a of orch.latest.aborts) blockers.push(`${a.stage}: ${a.reason}`);
   }
   if (runJson?.stale?.why) blockers.push(`stale: ${runJson.stale.why}`);
 
-  const deliverable = prog?.piece || orch?.latest?.selected?.[0] || runJson?.stale?.E || null;
+  const deliverable = prog?.plan?.id || prog?.piece || orch?.latest?.selected?.[0] || runJson?.stale?.E || null;
   const currentTask = running[0]?.n ?? (blocked[0]?.n ?? null);
   const status = orch?.latest?.status || prog?.run?.status || (sources.length ? 'unknown' : 'no-sources');
   const phase = lastPhase || (running[0]?.status === 'review-owed' ? 'Review' : running[0] ? 'Wave' : orch?.latest?.status || null);
@@ -109,12 +118,18 @@ export function collectWorkflowStatus(opts = {}) {
   };
 }
 
+const VALUE_FLAGS = new Set(['--progress', '--run', '--journal', '--state']);
+
 function parseCli(argv) {
   const opts = {};
-  for (let i = 0; i < argv.length; i++) {
+  let i = argv[0] === 'status' ? 1 : 0;
+  for (; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--json' || a === '--help' || a === '-h') { opts[a.replace(/^--?/, '')] = true; continue; }
-    if (!a.startsWith('--') || i + 1 >= argv.length) return { error: `invalid argument: ${a}` };
+    if (a === '--json' || a === '--help' || a === '-h') { opts[a === '-h' ? 'help' : a.slice(2)] = true; continue; }
+    if (!VALUE_FLAGS.has(a)) return { error: `unknown argument: ${a}` };
+    if (i + 1 >= argv.length || argv[i + 1].startsWith('--') || argv[i + 1] === '' || argv[i + 1] === '-h') {
+      return { error: `missing value for ${a}` };
+    }
     opts[a.slice(2)] = argv[++i];
   }
   return opts;

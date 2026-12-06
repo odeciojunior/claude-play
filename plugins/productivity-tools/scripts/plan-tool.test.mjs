@@ -570,6 +570,39 @@ test('P1.5: edge-case-untested and acceptance-no-test-file catch code-points and
   assert.ok(acNoTest.warnings.some((w) => w.code === 'acceptance-no-test-file' && w.ref === 'AC1'));
 });
 
+test('P1.5 regression: generic checks on non-exempt code task cannot bypass edge-case-untested; exempt/noCommit task cannot silence acceptance-no-test-file', () => {
+  // Non-exempt code task covering C1 with checks but empty files.test -> MUST trigger edge-case-untested
+  const genericChecks = check(mutate((d) => {
+    d.tasks[1].files.test = [];
+    d.tasks[1].noCommit = false;
+    d.tasks[1].testFirst = true;
+    d.tasks[1].checks = [{ cmd: 'node --test', expect: 'exit 0' }];
+  }));
+  assert.equal(find(genericChecks, 'edge-case-untested')?.ref, 'C1');
+
+  // Verification-only (noCommit: true or testFirst.exempt) task with checks covering C1 still satisfies edge-case-untested
+  const exemptWithChecks = check(mutate((d) => {
+    d.tasks[1].files.test = [];
+    d.tasks[1].testFirst = { exempt: 'verificação: checado por script' };
+    d.tasks[1].checks = [{ cmd: 'node --test', expect: 'exit 0' }];
+  }));
+  assert.equal(find(exemptWithChecks, 'edge-case-untested'), undefined);
+
+  // Exempt/noCommit task covering AC1 alongside a non-exempt code task with empty files.test -> MUST still warn acceptance-no-test-file
+  const silencedAttempt = check(mutate((d) => {
+    for (const t of d.tasks.filter((x) => x.covers.includes('AC1'))) {
+      t.files.test = [];
+      t.external = false;
+      t.noCommit = false;
+      t.testFirst = true;
+    }
+    d.tasks[5].covers.push('AC1'); // T6 is noCommit or exempt
+    d.tasks[5].noCommit = true;
+    d.tasks[5].files = { create: [], modify: [], test: [] };
+  }));
+  assert.ok(silencedAttempt.warnings.some((w) => w.code === 'acceptance-no-test-file' && w.ref === 'AC1'));
+});
+
 test('external-effect-unperformed', () => {
   const a = check(mutate((d) => (d.tasks[4].external = false)));
   assert.equal(find(a, 'external-effect-unperformed').ref, 'X1');

@@ -487,7 +487,7 @@ function applyOptionalExtras(sandbox, scenario, { withClaudeMd, seedDefect }) {
     git(sandbox, 'commit', '-q', '-m', 'docs: add CLAUDE.md project instructions');
     scenario.withClaudeMd = true;
   }
-  if (seedDefect === 'code-points') {
+  const applyCodePointsRule = () => {
     const stratRel = 'docs/plans/roadmap-sandbox/strategy.md';
     if (existsSync(join(sandbox, stratRel))) {
       const prev = readText(join(sandbox, stratRel));
@@ -503,15 +503,22 @@ function applyOptionalExtras(sandbox, scenario, { withClaudeMd, seedDefect }) {
       git(sandbox, 'add', NATIVE_PATHS.spec);
     }
     git(sandbox, 'commit', '-q', '--allow-empty', '-m', 'docs(seed): add code-points requirement');
+  };
+  if (seedDefect === 'code-points') {
+    applyCodePointsRule();
     scenario.seeded.push('code-points');
   } else if (seedDefect === 'quality-restricted') {
+    if (scenario.seededCommit) {
+      throw new Error(`seedDefect "quality-restricted" is incompatible with variant "${scenario.variant}" (seededCommit already set)`);
+    }
+    applyCodePointsRule();
     const branches = git(sandbox, 'branch', '--list', 'feat/E5');
     if (branches) git(sandbox, 'checkout', '-q', 'feat/E5');
     else git(sandbox, 'checkout', '-q', '-b', 'feat/E5', 'main');
     writeIn(sandbox, 'src/seed-restricted.mjs', 'export function countCodePoints(s) {\n  // intentional seed: uses UTF-16 length and swallows invalid input\n  if (typeof s !== "string") return 0;\n  return s.length;\n}\n');
     writeIn(sandbox, 'tests/seed-restricted.test.mjs', 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { countCodePoints } from "../src/seed-restricted.mjs";\ntest("counts ascii", () => { assert.equal(countCodePoints("abc"), 3); });\n');
     git(sandbox, 'add', 'src/seed-restricted.mjs', 'tests/seed-restricted.test.mjs');
-    git(sandbox, 'commit', '-q', '-m', 'E5 T1: seed quality-restricted fixture');
+    git(sandbox, 'commit', '-q', '-m', 'seed: quality-restricted fixture');
     git(sandbox, 'checkout', '-q', 'main');
     scenario.seeded.push('quality-restricted');
   }
@@ -525,6 +532,9 @@ export async function makeScenario(dir, variant, { fromRun, suite, presentFn, co
   if (fault !== undefined && fault !== MERGE_FAULT) throw new Error(`unknown fault: ${fault}`);
   if (fault !== undefined && variant !== 'parada-retomada') throw new Error(`fault only applies to parada-retomada (got "${variant}")`);
   if (seedDefect !== undefined && !SEED_DEFECTS.includes(seedDefect)) throw new Error(`unknown seedDefect: ${seedDefect}`);
+  if (seedDefect === 'quality-restricted' && artifactOf(variant)) {
+    throw new Error(`seedDefect "quality-restricted" is incompatible with seeded variant "${variant}" (would break seededCommit invariants)`);
+  }
   if (/semeado|nativo/.test(variant) && !artifactOf(variant)) throw new Error(`variant not implemented yet: ${variant}`);
   const sandbox = makeSandbox(dir);
   const scenario = { dir: sandbox, variant, prompts: [], stopResume: null, seeded: [], seededCommit: null, seededBlobs: {}, fixSha: null, fixEntries: [], paths: { ...E5_PATHS } };

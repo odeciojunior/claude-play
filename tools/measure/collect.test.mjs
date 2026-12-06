@@ -232,6 +232,55 @@ test('a ruled label stays literal only when every segment is an index or a plugi
   });
 });
 
+test('P3.1: all ROLE_RULES workflow labels stay literal instead of hashing to free:<hex>', async () => {
+  await inTemp(async (dir) => {
+    const session = join(dir, 'root', 'p', sid(1));
+    jsonl(`${session}.jsonl`, [reply('msg_fab1')]);
+    const descriptions = [
+      'discovery-slice2',
+      'E5:spec-load1',
+      'E5:plan-load3',
+      'E5:resume-review-log',
+      'E5:t1:launching',
+      'E5:t2:effect-completed',
+      'E5:t3:awaiting-person',
+      'E5:t4:clear-awaiting',
+      'E5:prune-evidence',
+      'preflight-early',
+      'preflight-workflow',
+      'gates-recheck',
+      'gates-removed',
+    ];
+    descriptions.forEach((description, i) => {
+      const base = join(session, 'subagents', 'workflows', 'wf_fab01', `agent-afab1${i}`);
+      jsonl(`${base}.jsonl`, [reply(`msg_fab2${i}`)]);
+      put(`${base}.meta.json`, JSON.stringify({ description }));
+    });
+    const out = join(dir, 'out');
+    assert.equal(await main(['--root', join(dir, 'root'), '--out', out, '--prices', pricesFile]), 0);
+    const parsed = JSON.parse(readFileSync(join(out, 'collect.json'), 'utf8'));
+    const roles = Object.fromEntries(Object.entries(parsed.runs[0].labels).map(([label, g]) => [label, g.role]));
+    for (const label of Object.keys(roles)) {
+      assert.ok(!label.startsWith('free:'), `expected literal label, got ${label}`);
+    }
+    assert.deepEqual(roles, {
+      'discovery-slice2': 'discovery-slice',
+      'spec-load1': 'spec-load',
+      'plan-load3': 'plan-load',
+      'resume-review-log': 'review-log',
+      't1:launching': 'status-record',
+      't2:effect-completed': 'status-record',
+      't3:awaiting-person': 'status-record',
+      't4:clear-awaiting': 'status-record',
+      'prune-evidence': 'guards',
+      'preflight-early': 'preflight',
+      'preflight-workflow': 'preflight',
+      'gates-recheck': 'gates',
+      'gates-removed': 'gates',
+    });
+  });
+});
+
 // Runs fn collecting what it prints on stdout through console.log.
 async function printed(fn) {
   const { log } = console;

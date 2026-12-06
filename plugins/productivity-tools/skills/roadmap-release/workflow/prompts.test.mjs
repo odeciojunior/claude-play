@@ -111,6 +111,9 @@ test('reviewer model: opus by default for every task; implementer model comes fr
   assert.deepEqual(P.taskWaves([t(1, { needsLock: ['db'] }), t(2, { needsLock: ['db'] })], 3).map(w => w.map(x => x.n)), [[1], [2]]);
   assert.deepEqual(P.taskWaves([t(1), t(2, { external: true }), t(3)], 3).map(w => w.map(x => x.n)), [[1, 3], [2]]);
   assert.deepEqual(P.taskWaves([t(1), t(2), t(3)], 2).map(w => w.map(x => x.n)), [[1, 2], [3]]);
+  assert.deepEqual(P.taskWaves([t(1, { writes: ['data'] }), t(2, { writes: ['data/x.json'] })], 3).map(w => w.map(x => x.n)), [[1], [2]]);
+  assert.deepEqual(P.taskWaves([t(1, { files: ['./src/a.js'] }), t(2, { files: ['src\\a.js'] })], 3).map(w => w.map(x => x.n)), [[1], [2]]);
+  assert.deepEqual(P.taskWaves([t(1, { writes: ['data'] }), t(2, { writes: ['data2/x.json'] })], 3).map(w => w.map(x => x.n)), [[1, 2]]);
 });
 
 test('issue helpers: blocking, fmt, compact, reviewTruth', () => {

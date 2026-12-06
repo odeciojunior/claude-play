@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, realpathSync, readFileSync, utimesSync, readdirSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, realpathSync, readFileSync, utimesSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, dirname, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync, spawn } from 'node:child_process';
 import { canon, fnv1a } from '../../../lib/plan-digest.mjs';
-import { parseCimProcs } from './verify-run.mjs';
+import { parseCimProcs, runCheck } from './verify-run.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(HERE, 'verify-run.mjs');
@@ -1603,6 +1604,116 @@ test('P2.3/PT-027: verify-run supports --payload-file > 20 KB and checks reviewL
     assert.equal(tampered.status, 2);
   } finally {
     rmSync(join(dirname(r.dir), `${basename(r.dir)}-payload.json`), { force: true });
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+test('R2 security: verify-run rejects unsafe reviewLogs paths without reading disk or git', () => {
+  const r = repo();
+  const outsideSecret = join(dirname(r.dir), 'secret.txt');
+  writeFileSync(outsideSecret, 'TOP_SECRET\n');
+  try {
+    const shaOutside = createHash('sha256').update('TOP_SECRET\n').digest('hex');
+    const unsafePaths = [
+      '../secret.txt',
+      'a/../../secret.txt',
+      'C:/secret.txt',
+      'C:\\secret.txt',
+      '\\\\server\\share\\secret.txt',
+      '/etc/passwd',
+      'a\0b.md',
+      './docs/plans/x-E1/reviews.md',
+      '',
+    ];
+    for (const badPath of unsafePaths) {
+      const res = run('check', checkPayload(r, {
+        reviewLogs: [{ deliverable: 'E1', path: badPath, sha256: shaOutside }],
+      }));
+      assert.equal(res.exit, 0, `${badPath}: ${res.stdout}`);
+      assert.equal(res.json.ok, false, badPath);
+      assert.equal(res.json.truth.reviewLogChecks.length, 1);
+      assert.equal(res.json.truth.reviewLogChecks[0].kind, 'review-log-invalid-path', badPath);
+      assert.equal(res.json.truth.reviewLogChecks[0].ok, false, badPath);
+      assert.match(res.json.divergences.join('\n'), /review-log-invalid-path/);
+    }
+  } finally {
+    rmSync(outsideSecret, { force: true });
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+test('R2 security: verify-run does not fall back to disk when git show fails for reviewLogs', () => {
+  const r = repo();
+  try {
+    const revPath = 'docs/plans/x-E1/reviews.md';
+    mkdirSync(join(r.dir, 'docs/plans/x-E1'), { recursive: true });
+    writeFileSync(join(r.dir, revPath), '# Uncommitted review\n');
+    const sha = createHash('sha256').update('# Uncommitted review\n').digest('hex');
+    const res = run('check', checkPayload(r, {
+      integBroken: true,
+      reviewLogs: [{ deliverable: 'E1', path: revPath, sha256: sha }],
+    }));
+    assert.equal(res.exit, 0, res.stdout);
+    assert.equal(res.json.ok, false);
+    assert.equal(res.json.truth.reviewLogChecks[0].kind, 'review-log-missing');
+    assert.equal(res.json.truth.reviewLogChecks[0].ok, false);
+    assert.match(res.json.divergences.join('\n'), /review-log-missing/);
+  } finally {
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+test('R2 security: verify-run rejects symlinks inside intwt escaping outside when target and ref are empty', (t) => {
+  const r = repo();
+  const outsideDir = mkdtempSync(join(tmpdir(), 'vr-outside-'));
+  const outsideFile = join(outsideDir, 'outside.txt');
+  writeFileSync(outsideFile, 'OUTSIDE_SECRET\n');
+  const sha = createHash('sha256').update('OUTSIDE_SECRET\n').digest('hex');
+  try {
+    mkdirSync(join(r.dir, 'docs', 'plans'), { recursive: true });
+    const fileLink = join(r.dir, 'docs', 'plans', 'link.md');
+    const dirLink = join(r.dir, 'docs', 'plans', 'linkdir');
+    try {
+      symlinkSync(outsideFile, fileLink, 'file');
+      symlinkSync(outsideDir, dirLink, 'junction');
+    } catch (e) {
+      if (e.code === 'EPERM') return t.skip('symlinks not permitted');
+      throw e;
+    }
+
+    // Control: regular file inside intwt is still readable when !ref && !target
+    const okFile = 'docs/plans/local.md';
+    writeFileSync(join(r.dir, okFile), 'LOCAL_OK\n');
+    const okSha = createHash('sha256').update('LOCAL_OK\n').digest('hex');
+    const okRes = runCheck({
+      nonce: NONCE, repo: r.dir, intwt: r.dir, target: '', lastGood: r.merge, order: [],
+      claims: [], reported: [], integBroken: true,
+      reviewLogs: [{ deliverable: 'E1', path: okFile, ref: '', sha256: okSha }],
+    });
+    assert.equal(okRes.truth.reviewLogChecks[0].kind, 'ok');
+    assert.equal(okRes.truth.reviewLogChecks[0].ok, true);
+
+    // Leaf symlink escaping p.intwt -> review-log-invalid-path
+    const resFile = runCheck({
+      nonce: NONCE, repo: r.dir, intwt: r.dir, target: '', lastGood: r.merge, order: [],
+      claims: [], reported: [], integBroken: true,
+      reviewLogs: [{ deliverable: 'E1', path: 'docs/plans/link.md', ref: '', sha256: sha }],
+    });
+    assert.equal(resFile.ok, false);
+    assert.equal(resFile.truth.reviewLogChecks[0].kind, 'review-log-invalid-path');
+    assert.equal(resFile.truth.reviewLogChecks[0].ok, false);
+
+    // Intermediate directory symlink escaping p.intwt -> review-log-invalid-path
+    const resDir = runCheck({
+      nonce: NONCE, repo: r.dir, intwt: r.dir, target: '', lastGood: r.merge, order: [],
+      claims: [], reported: [], integBroken: true,
+      reviewLogs: [{ deliverable: 'E1', path: 'docs/plans/linkdir/outside.txt', ref: '', sha256: sha }],
+    });
+    assert.equal(resDir.ok, false);
+    assert.equal(resDir.truth.reviewLogChecks[0].kind, 'review-log-invalid-path');
+    assert.equal(resDir.truth.reviewLogChecks[0].ok, false);
+  } finally {
+    rmSync(outsideDir, { recursive: true, force: true });
     rmSync(r.dir, { recursive: true, force: true });
   }
 });

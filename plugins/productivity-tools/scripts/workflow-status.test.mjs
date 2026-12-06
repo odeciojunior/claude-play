@@ -62,3 +62,56 @@ test('P2.2 PT-012: reads progress.json, run.json, journal.jsonl (even with trunc
   assert.equal(empty.status, 'no-sources');
   assert.equal(empty.warnings.length, 1);
 });
+
+test('P2.2 PT-012: supports real Claude Code journal.jsonl, prog.plan.id, open prog.manual blockers, and strict parseCli', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wf-status-real-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const prog = join(dir, 'progress.json');
+  const journal = join(dir, 'journal.jsonl');
+
+  writeFileSync(prog, JSON.stringify({
+    plan: { id: 'E9' },
+    run: { status: 'in-progress', updated: '2026-12-06T14:00:00Z' },
+    steps: [{ n: 1, status: 'pass' }, { n: 2, status: 'launched' }],
+    manual: [
+      { kind: 'gate', step: 2, text: 'run prod smoke check', open: true },
+      { kind: 'auth', step: null, text: 'already resolved', open: false },
+      { kind: 'secret', text: 'provide API token' },
+    ],
+  }));
+  writeFileSync(journal, [
+    JSON.stringify({ type: 'started', agentId: 'a1', label: 'E9:t1:impl', phase: 'Wave', timestamp: '2026-12-06T14:00:01Z' }),
+    JSON.stringify({ type: 'result', agentId: 'a1', timestamp: '2026-12-06T14:00:10Z' }),
+    JSON.stringify({ type: 'started', agentId: 'a2', label: 'E9:t2:impl', phase: 'Wave', timestamp: '2026-12-06T14:00:11Z' }),
+  ].join('\n'));
+
+  const res = spawnSync(process.execPath, [CLI, 'status', '--progress', prog, '--journal', journal, '--json'], { encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr || res.stdout);
+  const out = JSON.parse(res.stdout);
+  assert.equal(out.deliverable, 'E9');
+  assert.equal(out.activeAgent, 'E9:t2:impl');
+  assert.equal(out.phase, 'Wave');
+  assert.deepEqual(out.blockers, [
+    'manual T2 [gate]: run prod smoke check',
+    'manual [secret]: provide API token',
+  ]);
+
+  // Fallback to agentId when label & agentType are omitted
+  writeFileSync(journal, JSON.stringify({ type: 'started', agentId: 'agent-xyz', phase: 'Review' }) + '\n');
+  const fallback = collectWorkflowStatus({ progress: prog, journal });
+  assert.equal(fallback.activeAgent, 'agent-xyz');
+
+  // Strict parseCli rejects missing/flag-like values and unknown flags with exit 2
+  for (const badArgs of [
+    ['--progress', '--json'],
+    ['--progress'],
+    ['--journal', ''],
+    ['--bogus', 'val'],
+  ]) {
+    const bad = spawnSync(process.execPath, [CLI, ...badArgs], { encoding: 'utf8' });
+    assert.equal(bad.status, 2, `${badArgs.join(' ')}: ${bad.stdout}`);
+    const err = JSON.parse(bad.stdout);
+    assert.ok(err.error);
+  }
+});

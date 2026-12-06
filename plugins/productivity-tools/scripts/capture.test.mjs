@@ -2347,3 +2347,58 @@ test('P2.3: awaitJobAsync wakes via fs.watch on result.json without Atomics.wait
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('P2.3: awaitJobAsync handles jobDir deletion and FSWatcher error without unhandled error crash', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cap-del-'));
+  const emptyProc = fs.mkdtempSync(path.join(os.tmpdir(), 'cap-proc-'));
+  try {
+    const job = {
+      id: 'abcdef012345',
+      nonce: 'P23-DEL',
+      task: 'E9-T2',
+      cmd: { argv: ['node', '-e', 'console.log(1)'] },
+      cwd: dir,
+      startedAt: Date.now(),
+      deadlineAt: Date.now() + 30000,
+    };
+    fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify(job));
+    setTimeout(() => {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }, 30);
+    const res = await awaitJobAsync(dir, { waitMs: 3000, command: 'wait', job, now: Date.now, procRoot: emptyProc });
+    assert.equal(res.code, 1);
+    assert.equal(JSON.parse(res.line).error, 'the job folder is gone');
+  } finally {
+    fs.rmSync(emptyProc, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('P2.3: runCaptureAsync supports blocking, win32/no-detach fallback, detached --wait-max, and invalid usage', async () => {
+  await withJobs(async ({ repo }) => {
+    // 1. Invalid command never creates .git/pt-evidence
+    const bad = await runCaptureAsync(['run', '--nonce', 'P23-BAD', '--task', 'E9-T1', '--cwd', fwd(repo), '--', 'no-such-program-p23'], { env: cleanEnv() });
+    assert.equal(bad.code, 2);
+    assert.equal(fs.existsSync(path.join(repo, '.git', 'pt-evidence')), false);
+
+    // 2. Non-detached fallback (PT_CAPTURE_DETACH=0 and win32) runs blocking without creating job dirs
+    const rel = fwd(WIN ? repo : path.relative(process.cwd(), repo));
+    for (const [task, cwd, opts] of [
+      ['E9-A1', fwd(repo), { env: { ...cleanEnv(), PT_CAPTURE_DETACH: '0' } }],
+      ['E9-A2', rel, { platform: 'win32', env: detachEnv() }],
+    ]) {
+      const r = await runCaptureAsync(['run', '--nonce', 'P23-FB', '--task', task, '--cwd', cwd, '--wait-max', '2', '--total-max', '30', '--', 'node', '-e', 'console.log("ok")'], opts);
+      assert.equal(r.code, 0, r.line);
+      assert.equal(checkCapture(r.line, { nonce: 'P23-FB' }).ok, true);
+    }
+    assert.deepEqual(jobDirs(repo), []);
+
+    // 3. Detached --wait-max run via runCaptureAsync
+    if (!NO_DETACH) {
+      const r = await runCaptureAsync(['run', '--nonce', 'P23-DET', '--task', 'E9-A3', '--cwd', fwd(repo), '--wait-max', '10', '--total-max', '30', '--', 'node', '-e', 'console.log("async-det")'], { env: detachEnv() });
+      assert.equal(r.code, 0, r.line);
+      assert.equal(checkCapture(r.line, { nonce: 'P23-DET' }).ok, true);
+      assert.equal(jobDirs(repo).length, 1);
+    }
+  });
+});

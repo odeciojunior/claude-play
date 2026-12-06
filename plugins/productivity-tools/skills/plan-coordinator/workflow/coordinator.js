@@ -1102,7 +1102,7 @@ function bindAuthorizations(items, E, fp) {
 }
 function dropStaleBoundCommitted(items, bound, committedFps = {}) {
   return (items || []).filter(i => {
-    const m = /^([^:]+):(T|AC)([1-9]\d*)@([0-9a-f]{8})$/.exec(i)
+    const m = /^([^:]+):(T|AC)([1-9]\d*)@([0-9a-f]{8})(?:#([0-9a-f]{7,40}))?$/.exec(i)
     if (!m) return true
     const [, E, kind, n, fp] = m
     if (kind === 'T' && committedFps[`${E}:T${n}`] === fp) return true
@@ -1144,7 +1144,7 @@ function validateArgs(args) {
     }
   }
   if (args.test !== undefined && args.test !== null && typeof args.test !== 'string') return fail('args.test must be a string')
-  if (args.waveTest !== undefined && args.waveTest !== null && typeof args.waveTest !== 'string') return fail('args.waveTest must be a string')
+  if (args.waveTest !== undefined && args.waveTest !== null && (typeof args.waveTest !== 'string' || !args.waveTest.includes('{files}'))) return fail('args.waveTest must be a string containing {files}')
   if (args.routedReview !== undefined && args.routedReview !== null && typeof args.routedReview !== 'boolean') return fail('args.routedReview must be a boolean')
   const body = args.commitBody
   if (body != null && (typeof body !== 'string' || body.length > 1000 || /[^\P{Cc}\n]/u.test(body) || encodeURIComponent(JSON.stringify(body)).length > 3000)) {

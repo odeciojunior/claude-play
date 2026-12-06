@@ -11,7 +11,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { pendingDecisions } from '../../roadmap-tracker/scripts/roadmap.mjs';
 import { loadRoadmap, checkRoadmap, createGitAdapter } from '../../roadmap-tracker/scripts/check-roadmap.mjs';
-import { parseRoadmapTexts, parseStatusSegments, EXECUTABLE_KINDS, idsIn, shasIn } from '../../../lib/roadmap-format.mjs';
+import { norm, parseRoadmapTexts, parseStatusSegments, EXECUTABLE_KINDS, idsIn, shasIn } from '../../../lib/roadmap-format.mjs';
 import { canon, fnv1a, sliceEnvelopes } from '../../../lib/plan-digest.mjs';
 import { parseAuthorizeExternal } from '../../../lib/external-auth.mjs';
 import { readDataBlock } from '../../../lib/data-block.mjs';
@@ -779,10 +779,55 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compa
       acceptanceOmitted: omitted,
     };
   });
+  const CHECKER_ROLES = ['readme', 'state', 'decisions', 'log', 'criticalPath', 'measurements', 'sources', 'requirements'];
   let checkerSummary = null;
-  if (texts.from === 'working tree' && existsSync(join(dir, 'roadmap.config.json'))) {
-    try {
-      const problems = checkRoadmap(loadRoadmap(dir), createGitAdapter(dir));
+  try {
+    let roadmapObj = null;
+    let stale = true;
+    if (texts.from === 'working tree') {
+      if (existsSync(join(dir, 'roadmap.config.json'))) {
+        roadmapObj = loadRoadmap(dir);
+        stale = !existsSync(join(dir, 'check-roadmap.mjs'));
+      }
+    } else if (texts.config) {
+      const at = (name) => posix.normalize(rel ? `${rel}/${name}` : name);
+      const loadedFiles = {};
+      const paths = {};
+      let missingRequired = false;
+      for (const role of CHECKER_ROLES) {
+        const name = texts.config.files?.[role];
+        if (role === 'measurements' && name === null) {
+          paths[role] = null;
+          loadedFiles[role] = null;
+          continue;
+        }
+        if (typeof name !== 'string' || !name) {
+          missingRequired = true;
+          break;
+        }
+        paths[role] = name;
+        const txt = Object.hasOwn(texts.files, role) ? texts.files[role] : readRef(root, texts.from, at(name));
+        if (txt === null) {
+          missingRequired = true;
+          break;
+        }
+        loadedFiles[role] = norm(txt);
+      }
+      if (!missingRequired) {
+        roadmapObj = {
+          folder: dir,
+          config: texts.config,
+          strategyPath: at(texts.config.strategy),
+          strategy: norm(texts.strategy),
+          files: loadedFiles,
+          paths,
+          invalidUtf8: [],
+        };
+        stale = readRef(root, texts.from, at('check-roadmap.mjs')) === null;
+      }
+    }
+    if (roadmapObj) {
+      const problems = checkRoadmap(roadmapObj, createGitAdapter(root));
       const errs = problems.filter((p) => p.severity === 'error');
       const warns = problems.filter((p) => p.severity !== 'error');
       checkerSummary = {
@@ -791,10 +836,10 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compa
         warnings: warns.length,
         errorCodes: [...new Set(errs.map((p) => p.code))],
         warningCodes: [...new Set(warns.map((p) => p.code))],
-        stale: !existsSync(join(dir, 'check-roadmap.mjs')),
+        stale,
       };
-    } catch { checkerSummary = null; }
-  }
+    }
+  } catch { checkerSummary = null; }
   const data = {
     repo: root, today: today || localDate(), roadmapDir: dirPath, roadmapSlug: slug,
     strategy: posix.normalize(`${rel}/${cfg.strategy}`), checker: `${dirPath}check-roadmap.mjs`,
@@ -840,12 +885,12 @@ const TRAILER_MAX_CHARS = 500;
 const TRAILER_SHAPE = /^([\w-]+: [^"$\x60\\\x00-\x1f“-„]+(\r?\n|$))+$/;
 
 // Commit trailer of the settings: attribution.commit of the last one that defines it as text; null when none does.
-// An empty text (attribution off) or a text outside the rule above is also null, with a warning, because the workflow then adds its default trailer.
+// An empty text (attribution off) returns null without warning (trailerDisabledOf returns true);
+// a non-empty text outside the rule above returns null with a warning, because the workflow then adds its default trailer.
 export function commitTrailerOf(settings, warnings) {
   const commit = settings.map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
-  if (commit === undefined) return null;
-  if (commit.trim() === '') warnings.push('attribution.commit is empty in the settings: the workflow still adds its default commit trailer');
-  else if (commit.length > TRAILER_MAX_CHARS || !TRAILER_SHAPE.test(commit)) warnings.push(`attribution.commit is not a safe commit trailer (every line "Token: value", at most ${TRAILER_MAX_CHARS} characters, no double quote, dollar, backtick, backslash or control character): the workflow adds its default commit trailer`);
+  if (commit === undefined || commit.trim() === '') return null;
+  if (commit.length > TRAILER_MAX_CHARS || !TRAILER_SHAPE.test(commit)) warnings.push(`attribution.commit is not a safe commit trailer (every line "Token: value", at most ${TRAILER_MAX_CHARS} characters, no double quote, dollar, backtick, backslash or control character): the workflow adds its default commit trailer`);
   else return commit;
   return null;
 }

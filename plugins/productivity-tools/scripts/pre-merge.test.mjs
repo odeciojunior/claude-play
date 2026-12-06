@@ -14,6 +14,8 @@ const ROOT = path.resolve(HERE, '..', '..', '..');
 const SCRIPT = path.join(HERE, 'pre-merge.mjs');
 const CAPTURE = path.join(HERE, 'capture.mjs');
 const PLAN_TOOL = path.join(HERE, 'plan-tool.mjs');
+const ROADMAP_CLI = path.join(HERE, '..', 'skills', 'roadmap-tracker', 'scripts', 'roadmap.mjs');
+const VALID_ROADMAP = path.join(HERE, '..', 'skills', 'roadmap-tracker', 'scripts', 'fixtures', 'valid');
 const RELEASE_JS = path.join(HERE, '..', 'skills', 'roadmap-release', 'workflow', 'roadmap-release.js');
 const GATES = path.join(ROOT, 'docs', 'plans', 'pos-2-8-0-pre-merge-gates.json');
 const RESERVE = path.join(ROOT, 'docs', 'plans', 'pos-2-8-0-pre-merge-gates-reserva.json');
@@ -649,28 +651,105 @@ test('P1.4: pre-merge --help --json returns schema and exits 0', () => {
   assert.deepEqual(r.out.commands.map((c) => c.name), ['gates', 'check', 'reuse', 'verify-and-integrate']);
 });
 
-test('P2.2: verify-and-integrate fails closed when check is incomplete and passes when verified', (t) => {
+test('P2.2: verify-and-integrate validates flags strictly, executes real merge + tracker update on --dry-run false, and rolls back on reuse failure', (t) => {
   const f = fixture(t);
-  const headBefore = git(f.repo, 'rev-parse', 'HEAD');
-  const failRes = preMerge('verify-and-integrate', '--repo', f.repo, '--base', f.base, '--card', 'E1', '--gates', f.gates,
+  const intDir = tempDir(t);
+  const intRepo = path.join(intDir, 'integrate');
+  execFileSync('git', ['clone', '-q', '--branch', 'alvo', f.repo, intRepo], { env: ENV });
+  git(intRepo, 'config', 'user.name', 'pre-merge');
+  git(intRepo, 'config', 'user.email', 'pre-merge@example.invalid');
+  git(intRepo, 'config', 'core.autocrlf', 'false');
+
+  // Strict --dry-run validation -> exit 2
+  const badDry = preMerge('verify-and-integrate', '--repo', f.repo, '--base', f.base, '--card', 'E1', '--gates', f.gates,
+    '--spec', f.spec, '--plan', f.plan, '--release-js', f.releaseJs, '--dry-run', 'maybe');
+  assert.equal(badDry.code, 2);
+  assert.match(badDry.out.error, /--dry-run/);
+
+  // --dry-run false without --integrate-repo -> exit 2
+  const noInt = preMerge('verify-and-integrate', '--repo', f.repo, '--base', f.base, '--card', 'E1', '--gates', f.gates,
     '--spec', f.spec, '--plan', f.plan, '--release-js', f.releaseJs, '--dry-run', 'false');
+  assert.equal(noInt.code, 2);
+  assert.match(noInt.out.error, /--integrate-repo/);
+
+  // Incomplete check fails closed before touching integrate-repo
+  const headBefore = git(intRepo, 'rev-parse', 'HEAD');
+  const failRes = preMerge('verify-and-integrate', '--repo', f.repo, '--base', f.base, '--card', 'E1', '--gates', f.gates,
+    '--spec', f.spec, '--plan', f.plan, '--release-js', f.releaseJs, '--integrate-repo', intRepo, '--dry-run', 'false');
   assert.equal(failRes.code, 1);
   assert.equal(failRes.out.ok, false);
   assert.equal(failRes.out.stage, 'check');
   assert.equal(failRes.out.integrated, false);
-  assert.equal(git(f.repo, 'rev-parse', 'HEAD'), headBefore, 'zero mutations on failed check');
+  assert.equal(git(intRepo, 'rev-parse', 'HEAD'), headBefore, 'zero mutations on failed check');
 
   f.evidence();
+  // --dry-run true never mutates integrate-repo and returns integrated: false
   const dryRes = preMerge('verify-and-integrate', '--repo', f.repo, '--base', f.base, '--card', 'E1', '--gates', f.gates,
-    '--spec', f.spec, '--plan', f.plan, '--release-js', f.releaseJs, '--dry-run', 'true');
+    '--spec', f.spec, '--plan', f.plan, '--release-js', f.releaseJs, '--integrate-repo', intRepo, '--dry-run', 'true');
   assert.equal(dryRes.code, 0, JSON.stringify(dryRes.out));
   assert.equal(dryRes.out.ok, true);
   assert.equal(dryRes.out.stage, 'verified');
   assert.equal(dryRes.out.integrated, false);
+  assert.equal(git(intRepo, 'rev-parse', 'HEAD'), headBefore);
 
-  const liveRes = preMerge('verify-and-integrate', '--repo', f.repo, '--base', f.base, '--card', 'E1', '--gates', f.gates,
-    '--spec', f.spec, '--plan', f.plan, '--release-js', f.releaseJs, '--dry-run', 'false');
+  // Add a real roadmap inside integrate-repo matching integrationBranch: 'alvo'
+  const rmDir = path.join(intRepo, 'docs', 'plans', 'roadmap-sample');
+  fs.cpSync(VALID_ROADMAP, rmDir, { recursive: true });
+  const rmCfg = JSON.parse(fs.readFileSync(path.join(rmDir, 'roadmap.config.json'), 'utf8'));
+  rmCfg.integrationBranch = 'alvo';
+  rmCfg.releaseBranch = 'alvo';
+  fs.writeFileSync(path.join(rmDir, 'roadmap.config.json'), JSON.stringify(rmCfg, null, 2));
+  commit(intRepo, 'add roadmap');
+  const targetBeforeRm = git(intRepo, 'rev-parse', 'HEAD');
+
+  // Rebase/align f.repo's entrega on top of targetBeforeRm? No, test divergent integrateRepo FIRST so reuse === false triggers rollback!
+  const divRes = preMerge('verify-and-integrate', '--repo', f.repo, '--base', f.base, '--card', 'E1', '--gates', f.gates,
+    '--spec', f.spec, '--plan', f.plan, '--release-js', f.releaseJs, '--integrate-repo', intRepo, '--dry-run', 'false');
+  assert.equal(divRes.code, 1, JSON.stringify(divRes.out));
+  assert.equal(divRes.out.ok, false);
+  assert.equal(divRes.out.stage, 'reuse');
+  assert.equal(divRes.out.reuse.reuse, false);
+  assert.equal(divRes.out.integrated, false);
+  assert.equal(git(intRepo, 'rev-parse', 'HEAD'), targetBeforeRm, 'integrate-repo HEAD rolled back on reuse failure');
+
+  // Now test real live integration where intRepo has the exact base commit of f.repo + roadmap added BEFORE branching entrega.
+  const f2 = fixture(t, {
+    branch: () => {},
+  });
+  // Put roadmap on base ('alvo') of f2.repo BEFORE creating entrega so trees match after merge!
+  git(f2.repo, 'checkout', '-q', 'alvo');
+  const rm2 = path.join(f2.repo, 'docs', 'plans', 'roadmap-sample');
+  fs.cpSync(VALID_ROADMAP, rm2, { recursive: true });
+  const rmCfg2 = JSON.parse(fs.readFileSync(path.join(rm2, 'roadmap.config.json'), 'utf8'));
+  rmCfg2.integrationBranch = 'alvo';
+  rmCfg2.releaseBranch = 'alvo';
+  fs.writeFileSync(path.join(rm2, 'roadmap.config.json'), JSON.stringify(rmCfg2, null, 2));
+  commit(f2.repo, 'add roadmap on base');
+  git(f2.repo, 'checkout', '-q', '-b', 'entrega2', 'alvo');
+  write(f2.repo, 'src/feature2.mjs', 'export const feature2 = 2;\n');
+  commit(f2.repo, 'entrega2');
+  f2.pair(1);
+  for (const g of SYNTH_GATES) assert.equal(f2.gate(g.name).code, 0);
+
+  const intDir2 = tempDir(t);
+  const intRepo2 = path.join(intDir2, 'integrate2');
+  execFileSync('git', ['clone', '-q', '--branch', 'alvo', f2.repo, intRepo2], { env: ENV });
+  git(intRepo2, 'config', 'user.name', 'pre-merge');
+  git(intRepo2, 'config', 'user.email', 'pre-merge@example.invalid');
+  git(intRepo2, 'config', 'core.autocrlf', 'false');
+
+  const liveRes = preMerge('verify-and-integrate', '--repo', f2.repo, '--base', f2.base, '--card', 'E1', '--gates', f2.gates,
+    '--spec', f2.spec, '--plan', f2.plan, '--release-js', f2.releaseJs,
+    '--integrate-repo', intRepo2, '--roadmap-dir', path.join(intRepo2, 'docs', 'plans', 'roadmap-sample'), '--roadmap-cli', ROADMAP_CLI,
+    '--dry-run', 'false');
   assert.equal(liveRes.code, 0, JSON.stringify(liveRes.out));
   assert.equal(liveRes.out.ok, true);
+  assert.equal(liveRes.out.stage, 'integrated');
   assert.equal(liveRes.out.integrated, true);
+  assert.equal(liveRes.out.reuse.reuse, true);
+  assert.match(liveRes.out.mergeCommit, /^[0-9a-f]{40}$/);
+  assert.equal(liveRes.out.tracker.word, 'integrated');
+  assert.equal(git(intRepo2, 'status', '--porcelain'), '', 'integrate-repo clean after tracker commit');
+  const stateMd = fs.readFileSync(path.join(intRepo2, 'docs', 'plans', 'roadmap-sample', 'state.md'), 'utf8');
+  assert.match(stateMd, /\|\s*E1\s*\|\s*integrated\s*\|/);
 });

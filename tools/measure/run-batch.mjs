@@ -9,6 +9,7 @@
 //          [--fault merge-after-review] (parada-retomada only, E131: three sessions; the first resume runs with the merge into
 //          release/sandbox refused, the harness disarms it and resumes again without ratification; --max-budget-usd is then
 //          required with one value per session, e.g. 2.00,3.00,2.00)
+//          [--with-claude-md] [--seed-defect <code-points|quality-restricted>]
 // With --stage the batch runs only that review stage on a seeded artifact (review-only.js harness).
 // Exit codes: 0 all attempts ran, 1 a denied or failed attempt, 2 usage error.
 // aggregate.json never holds session ids, personal paths or agent descriptions; those stay in private/.
@@ -19,7 +20,7 @@ import { join, dirname, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { makeScenario, artifactOf, manifestEntries, seedSourceOf, excludeFromGit, armFault, disarmFault, faultRefusals, MERGE_FAULT, E5_PATHS, NATIVE_PATHS } from './make-scenario.mjs';
+import { makeScenario, artifactOf, manifestEntries, seedSourceOf, excludeFromGit, armFault, disarmFault, faultRefusals, MERGE_FAULT, E5_PATHS, NATIVE_PATHS, SEED_DEFECTS } from './make-scenario.mjs';
 import { piece3Of, readJsonl, family, dedupeMessages } from './session-metrics.mjs';
 import { loadPure } from '../../plugins/productivity-tools/skills/roadmap-release/workflow/load-pure.mjs';
 import { STOP_RESUME } from '../../plugins/productivity-tools/skills/roadmap-release/scripts/make-sandbox.mjs';
@@ -2522,6 +2523,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
   if (opts.fromRun && !seeded) throw new UsageError(`--from-run only applies to seeded variants (got "${variant}")`);
   requireTargetVariant(opts);
   requireFault(opts);
+  requireSeedDefect(opts);
   const budgets = opts.fault ? faultBudgets(opts.maxBudgetUsd) : null; // one per session of the faulted run
   const h = prepareHarness(opts);
   const pluginDir = opts.pluginDir ? resolve(opts.pluginDir) : null; // claude -p runs in the sandbox: it needs the absolute path
@@ -2595,7 +2597,14 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       stoppedBy = 'preflight-processo-matador';
       break;
     }
-    const scenario = await scenarioFn(join(resolve(opts.work), `${variant}-${k}`), variant, { fromRun: opts.fromRun, coordinatorFixture: opts.coordinatorFixture, targetBranch: opts.targetBranch, fault: opts.fault });
+    const scenario = await scenarioFn(join(resolve(opts.work), `${variant}-${k}`), variant, {
+      fromRun: opts.fromRun,
+      coordinatorFixture: opts.coordinatorFixture,
+      targetBranch: opts.targetBranch,
+      fault: opts.fault,
+      withClaudeMd: opts.withClaudeMd === true,
+      seedDefect: opts.seedDefect,
+    });
     const fault = opts.fault ? scenario.fault : null; // E131: three sessions, the merge refused during the second
     if (opts.fault && (fault?.kind !== opts.fault || scenario.prompts.length !== 3)) throw new Error(`run-batch: the scenario did not arm the fault ${opts.fault}: no claude -p was run`);
     if (fault) disarmFault(fault); // the scenario comes armed: the fault is only for the first resume
@@ -3002,7 +3011,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
 }
 
 const USAGE =
-  'usage: node tools/measure/run-batch.mjs --variant <v> --runs <n> --work <dir> --out <dir> --config-dir <dir> --permission-mode <modo> --model <m> [--allow <regra>]... [--add-dir <dir>]... [--max-budget-usd <x>] [--stage <spec-review|plan-review|task-review|final-review> [--arm <nome|atual|restrita|unica|adversarial>] [--arms-dir <dir>] [--review-model <haiku|sonnet|opus>: required with task-review] [--rounds loop|single]] [--plugin-dir <dir>] [--from-run <pasta>] [--ratify between|off] [--coordinator-fixture native|legacy] [--target-branch <branch> (parada-retomada only)] [--fault merge-after-review (parada-retomada only)] [--stop-on-denial] (with --fault, --max-budget-usd takes three values, one per session: <parada>,<retomada>,<retomada2>)';
+  `usage: node tools/measure/run-batch.mjs --variant <v> --runs <n> --work <dir> --out <dir> --config-dir <dir> --permission-mode <modo> --model <m> [--allow <regra>]... [--add-dir <dir>]... [--max-budget-usd <x>] [--stage <spec-review|plan-review|task-review|final-review> [--arm <nome|atual|restrita|unica|adversarial>] [--arms-dir <dir>] [--review-model <haiku|sonnet|opus>: required with task-review] [--rounds loop|single]] [--plugin-dir <dir>] [--from-run <pasta>] [--ratify between|off] [--coordinator-fixture native|legacy] [--target-branch <branch> (parada-retomada only)] [--fault merge-after-review (parada-retomada only)] [--with-claude-md] [--seed-defect <${SEED_DEFECTS.join('|')}>] [--stop-on-denial] (with --fault, --max-budget-usd takes three values, one per session: <parada>,<retomada>,<retomada2>)`;
 
 function requireTargetVariant({ targetBranch, variant }) {
   if (targetBranch === '') throw new UsageError('--target-branch needs a branch name (got an empty value)');
@@ -3028,6 +3037,11 @@ function requireFault({ fault, variant, targetBranch, maxBudgetUsd }) {
   faultBudgets(maxBudgetUsd);
 }
 
+function requireSeedDefect({ seedDefect }) {
+  if (seedDefect === undefined) return;
+  if (!SEED_DEFECTS.includes(seedDefect)) throw new UsageError(`--seed-defect must be one of ${SEED_DEFECTS.join(', ')} (got "${seedDefect}")`);
+}
+
 export function parseCli(argv) {
   const o = { allow: [], addDir: [] };
   const names = {
@@ -3036,10 +3050,16 @@ export function parseCli(argv) {
     '--max-budget-usd': 'maxBudgetUsd', '--stage': 'stage', '--arm': 'arm', '--arms-dir': 'armsDir', '--from-run': 'fromRun',
     '--review-model': 'reviewModel', '--plugin-dir': 'pluginDir', '--rounds': 'rounds',
     '--ratify': 'ratify', '--coordinator-fixture': 'coordinatorFixture', '--target-branch': 'targetBranch', '--fault': 'fault',
+    '--seed-defect': 'seedDefect',
   };
   for (let i = 0; i < argv.length; i += 2) {
     if (argv[i] === '--stop-on-denial') {
       o.stopOnDenial = true;
+      i -= 1;
+      continue;
+    }
+    if (argv[i] === '--with-claude-md') {
+      o.withClaudeMd = true;
       i -= 1;
       continue;
     }
@@ -3053,6 +3073,7 @@ export function parseCli(argv) {
   requireModel(o);
   requireTargetVariant(o);
   requireFault(o);
+  requireSeedDefect(o);
   o.ratify ??= 'between';
   o.coordinatorFixture ??= 'native';
   if (o.ratify !== 'between' && o.ratify !== 'off') throw new UsageError(`--ratify must be between or off (got "${o.ratify}")`);

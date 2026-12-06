@@ -328,38 +328,207 @@ function gatesCommand(opts) {
   return { code: 0, out: { tree, nonce, changed, gates } };
 }
 
+function isAncestor(repo, a, b) {
+  try {
+    git(repo, 'merge-base', '--is-ancestor', a, b);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function gitCommonDir(dir) {
+  try {
+    const p = git(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim();
+    try { return fs.realpathSync(p); } catch { return path.resolve(p); }
+  } catch {
+    return null;
+  }
+}
+
+function runTrackerBrief(roadmapDir, roadmapCli) {
+  const b = spawnSync(process.execPath, [roadmapCli, 'brief', roadmapDir, '--json'], { encoding: 'utf8', windowsHide: true });
+  let parsed = null;
+  try { parsed = JSON.parse(b.stdout || '{}'); } catch { parsed = null; }
+  return { exit: b.status ?? 1, errors: parsed?.result?.checker?.errors ?? null };
+}
+
 function verifyAndIntegrate(opts) {
-  const dryRun = opts['dry-run'] === undefined || opts['dry-run'] === 'true' || opts['dry-run'] === '1';
+  const rawDry = opts['dry-run'];
+  if (rawDry !== undefined && !['true', 'false', '1', '0'].includes(rawDry)) {
+    throw new UsageError(`--dry-run deve ser true, false, 1 ou 0 (recebido: ${rawDry})`);
+  }
+  const dryRun = rawDry === undefined || rawDry === 'true' || rawDry === '1';
+  if (!dryRun && !opts['integrate-repo']) {
+    throw new UsageError('--integrate-repo é obrigatório quando --dry-run é false');
+  }
+
   const chk = check(opts);
   if (chk.code !== 0) {
     return { code: 1, out: { ok: false, stage: 'check', dryRun, ...chk.out, integrated: false } };
   }
-  let reuseOut = null;
-  if (opts['integrate-repo']) {
-    const merge = resolveRef(opts.repo, 'HEAD', 'commit');
-    const validated = resolveRef(opts['integrate-repo'], 'HEAD', 'commit');
-    reuseOut = reuse({ repo: opts.repo, merge, validated, ...(opts['record-dir'] ? { 'record-dir': opts['record-dir'] } : {}) }).out;
+
+  if (dryRun) {
+    let reuseOut = null;
+    if (opts['integrate-repo']) {
+      const integrateHead = resolveRef(opts['integrate-repo'], 'HEAD', 'commit');
+      const dirty = git(opts['integrate-repo'], 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none').trim();
+      if (dirty) {
+        return { code: 1, out: { ok: false, stage: 'integrate', dryRun: true, check: chk.out, integrated: false, error: 'integrate-repo com mudanças não commitadas' } };
+      }
+      const featureHead = resolveRef(opts.repo, 'HEAD', 'commit');
+      if (opts['record-dir'] && isAncestor(opts['integrate-repo'], featureHead, integrateHead)) {
+        reuseOut = reuse({ repo: opts['integrate-repo'], merge: integrateHead, validated: featureHead, 'record-dir': opts['record-dir'] }).out;
+      }
+    }
+    let briefOut = null;
+    if (opts['roadmap-dir'] && opts['roadmap-cli']) {
+      briefOut = runTrackerBrief(opts['roadmap-dir'], opts['roadmap-cli']);
+      if (briefOut.exit !== 0) {
+        return { code: 1, out: { ok: false, stage: 'tracker-brief', dryRun: true, check: chk.out, ...(reuseOut ? { reuse: reuseOut } : {}), brief: briefOut, integrated: false } };
+      }
+    }
+    return {
+      code: 0,
+      out: {
+        ok: true,
+        stage: 'verified',
+        dryRun: true,
+        check: chk.out,
+        ...(reuseOut ? { reuse: reuseOut } : {}),
+        ...(briefOut ? { brief: briefOut } : {}),
+        integrated: false,
+      },
+    };
   }
-  let briefOut = null;
-  if (opts['roadmap-dir'] && opts['roadmap-cli']) {
-    const b = spawnSync(process.execPath, [opts['roadmap-cli'], 'brief', opts['roadmap-dir'], '--json'], { encoding: 'utf8', windowsHide: true });
-    let parsed = null;
-    try { parsed = JSON.parse(b.stdout || '{}'); } catch { parsed = null; }
-    briefOut = { exit: b.status ?? 1, errors: parsed?.result?.checker?.errors ?? null };
-    if (briefOut.exit !== 0) {
-      return { code: 1, out: { ok: false, stage: 'tracker-brief', dryRun, check: chk.out, reuse: reuseOut, brief: briefOut, integrated: false } };
+
+  const integrateRepo = opts['integrate-repo'];
+  const dirty = git(integrateRepo, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none').trim();
+  if (dirty) {
+    return { code: 1, out: { ok: false, stage: 'integrate', dryRun: false, check: chk.out, integrated: false, error: 'integrate-repo com mudanças não commitadas' } };
+  }
+
+  const featureHead = resolveRef(opts.repo, 'HEAD', 'commit');
+  const targetBefore = resolveRef(integrateRepo, 'HEAD', 'commit');
+  let hasFeature = false;
+  try {
+    git(integrateRepo, 'rev-parse', '--verify', '--quiet', `${featureHead}^{commit}`);
+    hasFeature = true;
+  } catch { hasFeature = false; }
+  if (!hasFeature) {
+    try {
+      git(integrateRepo, 'fetch', '--no-tags', opts.repo, featureHead);
+    } catch (e) {
+      return { code: 1, out: { ok: false, stage: 'merge', dryRun: false, check: chk.out, integrated: false, error: `fetch falhou: ${String(e.stderr || e.message).trim()}` } };
     }
   }
+
+  try {
+    git(integrateRepo, 'merge', '--no-ff', featureHead, '-m', `merge: ${opts.card} in ${opts.base}`);
+  } catch (e) {
+    try { git(integrateRepo, 'merge', '--abort'); } catch { /* ignore */ }
+    return { code: 1, out: { ok: false, stage: 'merge', dryRun: false, check: chk.out, integrated: false, error: String(e.stderr || e.message).trim() } };
+  }
+
+  const mergeCommit = resolveRef(integrateRepo, 'HEAD', 'commit');
+  const reuseOut = reuse({
+    repo: integrateRepo,
+    merge: mergeCommit,
+    validated: featureHead,
+    ...(opts['record-dir'] ? { 'record-dir': opts['record-dir'] } : {}),
+  }).out;
+  if (reuseOut.reuse !== true) {
+    git(integrateRepo, 'reset', '--hard', targetBefore);
+    return { code: 1, out: { ok: false, stage: 'reuse', dryRun: false, check: chk.out, reuse: reuseOut, integrated: false } };
+  }
+
+  let briefOut = null;
+  let trackerOut = null;
+  if (opts['roadmap-dir'] && opts['roadmap-cli']) {
+    briefOut = runTrackerBrief(opts['roadmap-dir'], opts['roadmap-cli']);
+    if (briefOut.exit !== 0) {
+      git(integrateRepo, 'reset', '--hard', targetBefore);
+      return { code: 1, out: { ok: false, stage: 'tracker-brief', dryRun: false, check: chk.out, reuse: reuseOut, brief: briefOut, integrated: false } };
+    }
+
+    const rmCommon = gitCommonDir(opts['roadmap-dir']);
+    const intCommon = gitCommonDir(integrateRepo);
+    const sameRepo = Boolean(rmCommon && intCommon && rmCommon === intCommon);
+    if (!sameRepo) {
+      trackerOut = { skipped: true, reason: 'roadmap outside integrate-repo' };
+    } else {
+      let cfg;
+      try {
+        cfg = JSON.parse(fs.readFileSync(path.join(opts['roadmap-dir'], 'roadmap.config.json'), 'utf8'));
+      } catch (e) {
+        git(integrateRepo, 'reset', '--hard', targetBefore);
+        return { code: 1, out: { ok: false, stage: 'tracker-update', dryRun: false, check: chk.out, reuse: reuseOut, brief: briefOut, tracker: { error: e.message }, integrated: false } };
+      }
+      const intBranch = git(integrateRepo, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
+      const onIntegration = Boolean(cfg.integrationBranch && (
+        intBranch === cfg.integrationBranch
+        || isAncestor(integrateRepo, mergeCommit, cfg.integrationBranch)
+        || isAncestor(integrateRepo, mergeCommit, `origin/${cfg.integrationBranch}`)
+      ));
+      const onRelease = Boolean(cfg.releaseBranch && (
+        intBranch === cfg.releaseBranch
+        || isAncestor(integrateRepo, mergeCommit, cfg.releaseBranch)
+      ));
+      if (!onIntegration && !onRelease) {
+        trackerOut = { skipped: true, reason: 'integrate-repo branch is not integrationBranch or releaseBranch' };
+      } else {
+        const stRes = spawnSync(process.execPath, [opts['roadmap-cli'], 'status', opts['roadmap-dir'], '--deliverable', opts.card, '--json'], { encoding: 'utf8', windowsHide: true });
+        let stJson = null;
+        try { stJson = JSON.parse(stRes.stdout || '{}'); } catch { stJson = null; }
+        if ((stRes.status ?? 1) !== 0 || !stJson?.result?.panel?.[0]) {
+          git(integrateRepo, 'reset', '--hard', targetBefore);
+          return { code: 1, out: { ok: false, stage: 'tracker-update', dryRun: false, check: chk.out, reuse: reuseOut, brief: briefOut, tracker: { exit: stRes.status ?? 1, errors: stJson?.errors || stRes.stderr }, integrated: false } };
+        }
+        const segs = stJson.result.panel[0].segments || [];
+        let piece = null;
+        if (segs.length > 1) {
+          piece = segs.find((s) => /^(code|c[oó]digo)$/i.test(s.label))?.label || segs.find((s) => s.label)?.label || null;
+        } else if (segs.length === 1 && segs[0].label) {
+          piece = segs[0].label;
+        }
+        const word = onIntegration
+          ? (cfg.vocab?.integratedStatuses?.[0] || cfg.vocab?.deliverableStatuses?.[5] || 'integrated')
+          : (cfg.vocab?.deliverableStatuses?.[4] || 'on-branch');
+        const setArgs = [opts['roadmap-cli'], 'set-status', opts['roadmap-dir'], opts.card, word, ...(piece ? ['--piece', piece] : []), '--evidence', mergeCommit, '--json'];
+        const setRes = spawnSync(process.execPath, setArgs, { encoding: 'utf8', windowsHide: true });
+        let setJson = null;
+        try { setJson = JSON.parse(setRes.stdout || '{}'); } catch { setJson = null; }
+        if ((setRes.status ?? 1) !== 0) {
+          git(integrateRepo, 'reset', '--hard', targetBefore);
+          return { code: 1, out: { ok: false, stage: 'tracker-update', dryRun: false, check: chk.out, reuse: reuseOut, brief: briefOut, tracker: { exit: setRes.status ?? 1, word, piece, errors: setJson?.errors || setRes.stderr }, integrated: false } };
+        }
+        let recordedCommit = null;
+        const relRm = path.relative(fs.realpathSync(integrateRepo), fs.realpathSync(opts['roadmap-dir']));
+        if (!relRm.startsWith('..') && !path.isAbsolute(relRm)) {
+          const rmTarget = relRm || '.';
+          if (git(integrateRepo, 'status', '--porcelain', '--', rmTarget).trim()) {
+            git(integrateRepo, 'add', '--', rmTarget);
+            git(integrateRepo, 'commit', '-q', '-m', `docs: record ${opts.card}`);
+            recordedCommit = resolveRef(integrateRepo, 'HEAD', 'commit');
+          }
+        }
+        trackerOut = { exit: 0, word, ...(piece ? { piece } : {}), changed: setJson?.changed || [], ...(recordedCommit ? { recordedCommit } : {}) };
+      }
+    }
+  }
+
   return {
     code: 0,
     out: {
       ok: true,
-      stage: 'verified',
-      dryRun,
+      stage: 'integrated',
+      dryRun: false,
       check: chk.out,
-      ...(reuseOut ? { reuse: reuseOut } : {}),
+      mergeCommit,
+      reuse: reuseOut,
       ...(briefOut ? { brief: briefOut } : {}),
-      integrated: !dryRun,
+      ...(trackerOut ? { tracker: trackerOut } : {}),
+      integrated: true,
     },
   };
 }

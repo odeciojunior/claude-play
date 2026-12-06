@@ -288,8 +288,6 @@ function trailerRun({ user, project, local, releaseCfgOnRef = true, treeCfg } = 
   const r = runPreflight(dir, { home: mkdtempSync(join(tmpdir(), 'home-')), configDir: cfgDir, ref: releaseCfgOnRef ? 'rel' : null });
   return { ...r, trailerWarnings: r.warnings.filter((w) => w.startsWith('attribution.commit')) };
 }
-const EMPTY_TRAILER = 'attribution.commit is empty in the settings: the workflow still adds its default commit trailer';
-
 test('E88 AC3: trailer is attribution.commit with local over project over user', () => {
   assert.equal(trailerRun({ user: 'U: u' }).trailer, 'U: u');
   assert.equal(trailerRun({ user: 'U: u', project: 'P: p' }).trailer, 'P: p');
@@ -311,11 +309,11 @@ test('E88 AC3: without attribution.commit the trailer is null with no warning', 
   assert.deepEqual(r.trailerWarnings, []);
 });
 
-test('E88 AC3: an empty attribution.commit in the winning settings gives null and a warning', () => {
+test('P0.1/E88 AC3: an empty attribution.commit in the winning settings gives null, trailerDisabled=true and no warning', () => {
   const r = trailerRun({ user: 'U: u', local: '' });
   assert.strictEqual(r.trailer, null);
   assert.strictEqual(r.trailerDisabled, true);
-  assert.deepEqual(r.trailerWarnings, [EMPTY_TRAILER]);
+  assert.deepEqual(r.trailerWarnings, []);
   const r2 = trailerRun({ user: '', project: 'P: p' });
   assert.equal(r2.trailer, 'P: p');
   assert.strictEqual(r2.trailerDisabled, false);
@@ -3019,4 +3017,43 @@ test('P1.4: preflight --help --json returns schema and exits 0', () => {
   assert.equal(out.tool, 'release-preflight');
   assert.deepEqual(out.commands, ['preflight', 'discover', 'recheck']);
   assert.ok(out.flags.includes('--authorize-external'));
+});
+
+test('P0.2/PT-032: discoverRoadmap with --ref returns non-null checkerSummary without false unknown-id errors', () => {
+  const { root, dir } = discRepo();
+  // `main` has the roadmap without check-roadmap.mjs -> branch `no-checker`
+  git(root, 'branch', 'no-checker');
+  // `rel` adds check-roadmap.mjs
+  git(root, 'checkout', '-q', '-b', 'rel');
+  writeFileSync(join(dir, 'check-roadmap.mjs'), '// checker\n');
+  git(root, 'add', '.');
+  git(root, 'commit', '-q', '-m', 'add checker on rel');
+  // `rel-err` introduces duplicate REQ-001 in requirements.md
+  git(root, 'checkout', '-q', '-b', 'rel-err', 'rel');
+  const reqPath = join(dir, 'requirements.md');
+  writeFileSync(reqPath, readFileSync(reqPath, 'utf8').replace('<!-- /roadmap:requirements -->', '| REQ-001 | dup | Must | - | - | - |\n<!-- /roadmap:requirements -->'));
+  git(root, 'commit', '-q', '-am', 'dup req');
+  // Remove roadmap from working tree on `main` so --ref cannot lean on disk files
+  git(root, 'checkout', '-q', 'main');
+  git(root, 'rm', '-rq', 'docs/plans/roadmap-x');
+  git(root, 'commit', '-q', '-m', 'drop roadmap on main');
+
+  const clean = disc(root, { ref: 'rel' });
+  assert.equal(clean.readFrom, 'rel');
+  assert.ok(clean.checkerSummary !== null);
+  assert.equal(clean.checkerSummary.folder, 'docs/plans/roadmap-x/');
+  assert.equal(clean.checkerSummary.errors, 0, JSON.stringify(clean.checkerSummary));
+  assert.deepEqual(clean.checkerSummary.errorCodes, []);
+  assert.equal(clean.checkerSummary.stale, false);
+
+  const onNoChecker = disc(root, { ref: 'no-checker' });
+  assert.equal(onNoChecker.readFrom, 'no-checker');
+  assert.ok(onNoChecker.checkerSummary !== null);
+  assert.equal(onNoChecker.checkerSummary.errors, 0, JSON.stringify(onNoChecker.checkerSummary));
+  assert.equal(onNoChecker.checkerSummary.stale, true);
+
+  const broken = disc(root, { ref: 'rel-err' });
+  assert.ok(broken.checkerSummary !== null);
+  assert.ok(broken.checkerSummary.errors > 0);
+  assert.ok(broken.checkerSummary.errorCodes.includes('duplicate-id'), JSON.stringify(broken.checkerSummary));
 });

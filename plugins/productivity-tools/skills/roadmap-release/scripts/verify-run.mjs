@@ -49,8 +49,8 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, statSync, realpathSync, mkdirSync, writeFileSync, readFileSync, unlinkSync, renameSync } from 'node:fs';
-import { join, resolve, basename, dirname } from 'node:path';
+import { existsSync, lstatSync, readdirSync, statSync, realpathSync, mkdirSync, writeFileSync, readFileSync, unlinkSync, renameSync } from 'node:fs';
+import { join, resolve, relative, isAbsolute, basename, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { canon, fnv1a, sliceEnvelopes } from '../../../lib/plan-digest.mjs';
@@ -231,6 +231,26 @@ export function runRead(p) {
 
 const norm = (x) => resolve(String(x)).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 
+const safeGitRef = (r) => typeof r === 'string' && r !== '' && !r.startsWith('-')
+  && !/[\x00-\x1f\x7f\s~^:?*[\\]|\.\.|@\{|\/\//.test(r)
+  && !r.endsWith('/') && !r.endsWith('.') && !r.endsWith('.lock');
+
+function validateReviewPath(rawPath, intwt) {
+  if (typeof rawPath !== 'string' || !rawPath) return null;
+  if (rawPath.includes('\0') || /^[A-Za-z]:/.test(rawPath) || rawPath.startsWith('\\\\') || isAbsolute(rawPath)) return null;
+  const normalized = rawPath.replace(/\\/g, '/');
+  if (normalized.startsWith('/')) return null;
+  if (normalized.split('/').some((s) => s === '' || s === '.' || s === '..')) return null;
+  if (/^[A-Za-z]:/.test(normalized)) return null;
+  if (intwt) {
+    const base = resolve(intwt);
+    const resolved = resolve(base, normalized);
+    const relCheck = relative(base, resolved);
+    if (!relCheck || relCheck.startsWith('..') || isAbsolute(relCheck)) return null;
+  }
+  return normalized;
+}
+
 export function measureTruth(p) {
   const safeRef = (r) => typeof r === 'string' && r !== '' && !r.startsWith('-');
   const head = safeRef(p.target) ? git(p.repo, ['rev-parse', p.target]) : { exit: 1, stdout: '' };
@@ -276,18 +296,51 @@ export function runCheck(p) {
     for (const entry of p.reviewLogs) {
       if (!entry || typeof entry !== 'object') continue;
       const deliverable = entry.deliverable || entry.id || '?';
-      const relPath = String(entry.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
+      const rawPath = typeof entry.path === 'string' ? entry.path : '';
+      const relPath = validateReviewPath(entry.path, p.intwt);
+      if (!relPath) {
+        reviewLogChecks.push({ deliverable, path: rawPath, kind: 'review-log-invalid-path', ok: false, detail: 'unsafe review log path' });
+        continue;
+      }
       const ref = entry.ref || p.target;
       let bytes = null;
-      if (relPath && p.repo && ref && !String(ref).startsWith('-')) {
-        const blob = spawnSync('git', ['-C', p.repo, 'show', `${ref}:${relPath}`], { maxBuffer: 16 * 1024 * 1024, windowsHide: true });
-        if (blob.status === 0 && blob.stdout) bytes = blob.stdout;
-      }
-      if (!bytes && relPath && p.intwt && existsSync(join(p.intwt, relPath))) {
-        bytes = readFileSync(join(p.intwt, relPath));
+      if (p.repo && ref) {
+        if (safeGitRef(ref)) {
+          const blob = spawnSync('git', ['-C', p.repo, 'show', `${ref}:${relPath}`], { maxBuffer: 16 * 1024 * 1024, windowsHide: true });
+          if (blob.status === 0 && blob.stdout) bytes = blob.stdout;
+        }
+      } else if (!ref && !p.target && p.intwt) {
+        const candidate = join(p.intwt, relPath);
+        let cur = resolve(p.intwt);
+        let unsafeDisk = false;
+        let leafIsFile = false;
+        const segs = relPath.split('/');
+        for (let i = 0; i < segs.length; i++) {
+          cur = join(cur, segs[i]);
+          let lst;
+          try { lst = lstatSync(cur); } catch { lst = null; }
+          if (!lst) break;
+          if (lst.isSymbolicLink()) { unsafeDisk = true; break; }
+          if (i === segs.length - 1) leafIsFile = lst.isFile();
+        }
+        if (!unsafeDisk && leafIsFile) {
+          try {
+            const realBase = realpathSync(p.intwt);
+            const realTarget = realpathSync(candidate);
+            const relReal = relative(realBase, realTarget);
+            if (!relReal || relReal.startsWith('..') || isAbsolute(relReal)) unsafeDisk = true;
+          } catch {
+            unsafeDisk = true;
+          }
+        }
+        if (unsafeDisk) {
+          reviewLogChecks.push({ deliverable, path: rawPath, kind: 'review-log-invalid-path', ok: false, detail: 'unsafe review log path' });
+          continue;
+        }
+        if (leafIsFile) bytes = readFileSync(candidate);
       }
       if (!bytes) {
-        reviewLogChecks.push({ deliverable, path: relPath, kind: 'review-log-missing', ok: false, detail: `not found on ${ref || 'target'} or ${p.intwt}` });
+        reviewLogChecks.push({ deliverable, path: relPath, kind: 'review-log-missing', ok: false, detail: `not found on ${ref || p.intwt}` });
       } else if (entry.sha256) {
         const actual = createHash('sha256').update(bytes).digest('hex');
         if (actual !== entry.sha256) {
@@ -477,7 +530,8 @@ function openMarker(p) {
       const load = () => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
       let m = load();
       if (!m || m.nonce !== p.nonce || m.digest !== p.digest) return { error: 'a group with this nonce already ran with another payload, or its marker is unreadable: nothing was run' };
-      // Output missing: a live owner is waited for (bounded), a dead one is refused at once.
+      // Output missing: DEC-714 runs synchronously inside runGroup(), so wait boundedly (VERIFY_RUN_WAIT_MS, 500 ms step)
+      // only while a live PID holds the lock; a dead owner is refused at once.
       const limit = Date.now() + (Number(process.env.VERIFY_RUN_WAIT_MS) || 60000);
       while ((typeof m.output !== 'string' || !m.output) && alive(m.pid) && Date.now() < limit) {
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);

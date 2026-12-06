@@ -24,7 +24,7 @@ export function bindAuthorizations(items, E, fp) {
 }
 export function dropStaleBoundCommitted(items, bound, committedFps = {}) {
   return (items || []).filter(i => {
-    const m = /^([^:]+):(T|AC)([1-9]\d*)@([0-9a-f]{8})$/.exec(i)
+    const m = /^([^:]+):(T|AC)([1-9]\d*)@([0-9a-f]{8})(?:#([0-9a-f]{7,40}))?$/.exec(i)
     if (!m) return true
     const [, E, kind, n, fp] = m
     if (kind === 'T' && committedFps[`${E}:T${n}`] === fp) return true

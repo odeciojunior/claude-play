@@ -354,6 +354,9 @@ export async function exec({ cards, over, deliverables, config = {}, args = {}, 
     if (/:resume-review-log$/.test(l)) return { found: true, acceptedRisks: [], humanInputs: [] };
     if (/:awaiting-person$/.test(l)) return { ok: true };
     if (/:launching$/.test(l)) return { ok: true, head: 'L1' };
+    if (/:w-setup$/.test(l)) return { ok: true, head: 'w0' };
+    if (/:w-merge$/.test(l)) return { ok: true, head: 'wm' };
+    if (/:w-clean$/.test(l)) return { ok: true };
     if (/:effect-completed$/.test(l)) return { ok: true };
     if (/:merge-effects$/.test(l)) return { head: 'e1', commit: 'e1' };
     if (/review-log/.test(l)) return 'ok';

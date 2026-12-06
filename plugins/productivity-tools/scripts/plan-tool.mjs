@@ -491,7 +491,10 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
         if (!row) err('acceptance-uncovered', a.id, `o critério ${a.id} do spec não tem linha de evidência`);
         const executable = !tag || EXECUTABLE_KINDS.includes(tag.kind);
         if (executable && coveredBy(a.id).length === 0) err('acceptance-uncovered', a.id, `nenhuma tarefa cobre o critério ${a.id}`);
-        if (executable && coveredBy(a.id).length > 0 && coveredBy(a.id).every((t) => (t.files?.test?.length ?? 0) === 0 && t.noCommit !== true && t.external !== true && !(t.testFirst && typeof t.testFirst === 'object' && t.testFirst.exempt))) {
+        const covA = coveredBy(a.id);
+        const hasAnyTestFile = covA.some((t) => (t.files?.test?.length ?? 0) > 0);
+        const hasNonExemptNoTest = covA.some((t) => (t.files?.test?.length ?? 0) === 0 && t.noCommit !== true && t.external !== true && !(t.testFirst && typeof t.testFirst === 'object' && t.testFirst.exempt));
+        if (executable && covA.length > 0 && !hasAnyTestFile && hasNonExemptNoTest) {
           warn('acceptance-no-test-file', a.id, `o critério executável ${a.id} só é coberto por tarefas sem arquivo em files.test`);
         }
         if (row && tag) {
@@ -512,8 +515,8 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
       for (const c of edges) {
         const cov = coveredBy(c.id);
         if (cov.length === 0) err('edge-case-uncovered', c.id, `nenhuma tarefa cobre o caso de borda ${c.id}`);
-        else if (!cov.some((t) => (t.files?.test?.length ?? 0) > 0 || (t.checks?.length ?? 0) > 0 || t.noCommit === true || (t.testFirst && typeof t.testFirst === 'object' && t.testFirst.exempt))) {
-          err('edge-case-untested', c.id, `nenhuma tarefa que cobre o caso de borda ${c.id} declara files.test ou checks`);
+        else if (!cov.some((t) => (t.files?.test?.length ?? 0) > 0 || ((t.noCommit === true || (t.testFirst && typeof t.testFirst === 'object' && t.testFirst.exempt)) && (t.checks?.length ?? 0) > 0))) {
+          err('edge-case-untested', c.id, `nenhuma tarefa que cobre o caso de borda ${c.id} declara files.test (ou checks em tarefa isenta/noCommit)`);
         }
       }
       for (const x of effects) {

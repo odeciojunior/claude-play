@@ -232,6 +232,7 @@ test('P1.3: validateArgs and waveGateCmd honor optional waveTest override cleanl
   const ok = { plan: 'a', state: 'b', runToken: TOKEN };
   assert.equal(P.validateArgs({ ...ok, waveTest: 'node --test {files}' }).error, null);
   assert.match(P.validateArgs({ ...ok, waveTest: 42 }).error ?? '', /args\.waveTest must be a string/);
+  assert.match(P.validateArgs({ ...ok, waveTest: 'node --test' }).error ?? '', /args\.waveTest must be a string containing \{files\}/);
   assert.equal(P.waveGateCmd(waveState({ run: { waveTest: null } }), 1, FULL, 'node --test {files}'), WAVE1);
   assert.equal(P.waveGateCmd(waveState({ run: { waveTest: null } }), 2, FULL, 'node --test {files}'), FULL);
   const gatedLater = waveState({ run: { waveTest: null }, steps: [{ n: 1, wave: 1, gated: false }, { n: 3, wave: 2, gated: true }] });

@@ -1935,9 +1935,38 @@ test('P3.1: --with-claude-md and --seed-defect add CLAUDE.md and seeded fixtures
     assert.deepEqual(s3.seeded, ['quality-restricted']);
     assert.equal(git(t3.dir, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
     assert.match(git(t3.dir, 'show', 'feat/E5:src/seed-restricted.mjs'), /countCodePoints/);
+    assert.match(git(t3.dir, 'show', 'feat/E5:tests/seed-restricted.test.mjs'), /counts ascii/);
+    assert.match(readFileSync(join(t3.dir, 'docs/plans/roadmap-sandbox/strategy.md'), 'utf8'), /code points/);
+    const qSubjects = git(t3.dir, 'log', 'main..feat/E5', '--format=%s').split(/\r?\n/).filter(Boolean);
+    assert.ok(qSubjects.length >= 1);
+    for (const subj of qSubjects) {
+      assert.doesNotMatch(subj, /^E5 T\d+:/, `quality-restricted commit must not trigger previous-version or STOP_RESUME: ${subj}`);
+    }
 
     await assert.rejects(makeScenario(join(t3.base, 'bad'), 'completo', { seedDefect: 'nope' }), /unknown seedDefect: nope/);
     assert.equal(existsSync(join(t3.base, 'bad')), false);
+
+    for (const seededVar of ['codigo-semeado-A', 'lentes-semeadas-A', 'plano-nativo-A']) {
+      const target = join(t3.base, `incompat-${seededVar}`);
+      await assert.rejects(
+        makeScenario(target, seededVar, { seedDefect: 'quality-restricted' }),
+        /quality-restricted.*incompatible/i,
+      );
+      assert.equal(existsSync(target), false);
+    }
+
+    const t4 = tmp('qres-pr');
+    try {
+      const s4 = await makeScenario(t4.dir, 'parada-retomada', { seedDefect: 'quality-restricted' });
+      assert.deepEqual(s4.seeded, ['quality-restricted']);
+      assert.match(readFileSync(join(t4.dir, 'docs/plans/roadmap-sandbox/strategy.md'), 'utf8'), /code points/);
+      const prSubjects = git(t4.dir, 'log', 'main..feat/E5', '--format=%s').split(/\r?\n/).filter(Boolean);
+      for (const subj of prSubjects) {
+        assert.ok(!subj.startsWith(s4.stopResume.stopWhen.subjectPrefix), `must not pre-match STOP_RESUME: ${subj}`);
+      }
+    } finally {
+      t4.done();
+    }
   } finally {
     t1.done(); t2.done(); t3.done();
   }
