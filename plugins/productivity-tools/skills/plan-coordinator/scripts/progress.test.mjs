@@ -618,22 +618,6 @@ test('review action names opus for a gated step whatever the routing reviewTier'
   assert.deepEqual(nextAction(c), { action: 'review', step: 1, steps: [1], reviewTier: 'opus' });
 });
 
-test('P1.1: nextAction with routedReview respects per-step reviewTier while keeping gate and external on opus', () => {
-  const c = withSteps(approved(stateFor()), {
-    1: { status: 'review-owed', gate: false, external: false, reviewTier: 'sonnet' },
-    2: { status: 'review-owed', gate: true, external: false, reviewTier: 'sonnet' },
-  });
-  assert.deepEqual(nextAction(c, { routedReview: true }), {
-    action: 'review', step: 1, steps: [1, 2], reviewTier: 'opus', stepReviewTiers: { 1: 'sonnet', 2: 'opus' },
-  });
-  const onlySonnet = withSteps(approved(stateFor()), {
-    1: { status: 'review-owed', gate: false, external: false, reviewTier: 'sonnet' },
-  });
-  assert.deepEqual(nextAction(onlySonnet, { routedReview: true }), {
-    action: 'review', step: 1, steps: [1], reviewTier: 'sonnet', stepReviewTiers: { 1: 'sonnet' },
-  });
-});
-
 // Percorre as ondas deixando T3 e T5 retidos e avança até a última onda.
 function pastHeld() {
   let s = run(

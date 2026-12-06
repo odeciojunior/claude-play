@@ -881,26 +881,6 @@ test('coordinator.js stays within the 2.13.0 budget of 95000 LF characters (R14,
   assert.ok(size <= 95000, `coordinator.js has ${size} LF characters`);
 });
 
-test('P1.1: routedReview routes non-gated review-owed task to sonnet while keeping gated tasks and final-reviewer on opus', () => withSandbox(async (sb) => {
-  const sim1 = makeSim(sb, { review: () => { throw new Error('killed in review'); } });
-  await assert.rejects(sim1.go(launchArgs(sb)), /killed/);
-  const st = readState(sb);
-  st.steps[0].status = 'review-owed';
-  st.steps[0].gate = false;
-  st.steps[0].external = false;
-  st.steps[0].reviewTier = 'sonnet';
-  writeFileSync(sb.stateFile, JSON.stringify(st, null, 2));
-  const sim = makeSim(sb);
-  const r = await sim.go(launchArgs(sb, { routedReview: true }));
-  assert.equal(r.status, 'done', JSON.stringify(r));
-  const reviews = byAgent(sim, REVIEWER);
-  assert.equal(reviews.find((rv) => rv.o.label === 'T1:review1').o.model, 'sonnet');
-  assert.equal(reviews.find((rv) => rv.o.label === 'T2:review1').o.model, 'opus');
-  const finals = byAgent(sim, FINAL);
-  assert.ok(finals.length > 0);
-  for (const fn of finals) assert.equal(fn.o.model, 'opus', fn.o.label);
-}));
-
 test('P2.2 PT-005: coordinator implementer prompt enforces single simple command per Bash call (no cd/&&)', () => {
   assert.match(SRC, /One simple command per Bash call \(no cd, &&, \|\| or ; outside quotes\)/);
 });

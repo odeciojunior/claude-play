@@ -775,8 +775,8 @@ test("AC3: by default each task gets the spec and quality reviews on today's mod
   const loop = body.slice(body.indexOf('reviewLoop(`T${t.n}:${kind}`'));
   const at = loop.slice(0, loop.indexOf('if (loop.halted)'));
   assert.match(at, /revAgent\(/);
-  assert.match(at, /model: rvModel \|\| reviewModelFor\(t, rOpts\)/);
-  assert.match(at, /effort: effortFor\(rvModel \|\| reviewModelFor\(t, rOpts\)\)/);
+  assert.match(at, /model: rvModel \|\| reviewModelFor\(t\)/);
+  assert.match(at, /effort: effortFor\(rvModel \|\| reviewModelFor\(t\)\)/);
 });
 
 test('E35 AC1: reviewModelFor returns opus by default for every task route', () => {

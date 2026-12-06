@@ -370,3 +370,43 @@ test('E112 AC3: operator.md recommends includeGitInstructions false in the launc
   assert.match(s, /83\.8% after a commit against 100% with the setting/);
   assert.match(s, /`\.claude\/settings\.local\.json`/);
 });
+
+// E9: the names of the arguments the workflow reads, taken from its source.
+function workflowOptions(dir = HERE) {
+  const names = new Set();
+  for (const file of ['roadmap-release.js', 'release-specplan.js']) {
+    const src = read(path.join(dir, file));
+    // A.x, A?.x, A["x"], A['x'] (and args.x in the main file, where A is built from args)
+    for (const m of src.matchAll(/\b(?:A|args)\??\.([A-Za-z]\w*)/g)) {
+      if (file === 'release-specplan.js' && m[0].startsWith('args')) continue;
+      names.add(m[1]);
+    }
+    for (const m of src.matchAll(/\bA\??\.?\[\s*(['"])([A-Za-z]\w*)\1\s*\]/g)) names.add(m[2]);
+    for (const m of src.matchAll(/\b(?:const|let)\s*\{([^}]*)\}\s*=\s*(?:A|args)\b/g)) {
+      if (file === 'release-specplan.js') continue;
+      for (const part of m[1].split(',')) {
+        const name = part.trim().split(':')[0].trim();
+        if (/^[A-Za-z]\w*$/.test(name)) names.add(name);
+      }
+    }
+    if (file === 'roadmap-release.js') {
+      const mp = /function maxPar\(c, a\) \{[^]*?\n\}/.exec(src);
+      assert.ok(mp, 'maxPar not found');
+      for (const m of mp[0].matchAll(/\ba\.([A-Za-z]\w*)/g)) names.add(m[1]);
+    }
+  }
+  return [...names].sort();
+}
+
+test('every workflow option has an entry in config.md', () => {
+  const configMd = read(path.join(SKILL, 'references', 'config.md'));
+  const options = workflowOptions();
+  for (const known of ['deliverables', 'mode', 'maxParallel', 'runToken', 'approveRulings', 'acceptIntegrityAlerts']) {
+    assert.ok(options.includes(known), `the option scan missed ${known}`);
+  }
+  for (const gone of ['parallelTasks', 'fastResync', 'routedReview', 'serializeReviewWithLocks', 'authorModel']) {
+    assert.ok(!options.includes(gone), `${gone} was removed and must not come back undocumented`);
+  }
+  const missing = options.filter((name) => !new RegExp(`\`${name}\``).test(configMd));
+  assert.deepEqual(missing, [], `options without an entry in references/config.md: ${missing.join(', ')}`);
+});

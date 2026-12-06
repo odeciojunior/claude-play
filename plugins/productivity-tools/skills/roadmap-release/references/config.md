@@ -6,6 +6,7 @@ Project-specific settings for `roadmap-release`, stored in the roadmap folder ne
 
 - Fields
 - Gates
+- Run arguments
 - Generated config
 - Merge and push decision
 - Permission preflight
@@ -45,6 +46,41 @@ Each gate is `{ name, cmd, kind, needsLock?, invariant?, ignoreFailuresWhenChang
 `authorizeExternal` is a run argument, never a config key. Its items are `gate:<id>`, `checkout:<target>`, `E<n>:T<m>` and `E<n>:AC<k>` (bare or with `@<fingerprint>`; operator.md). A task item may also name the new run of a task marked `E<n> T<m> awaiting person (effect unknown): ran and failed`: `{ "item": "E18:T4", "mark": "<sha>" }`, the same as the string `E18:T4#<sha>` (or `E18:T4@<fingerprint>#<sha>`). `mark` is the sha of that commit, 7 to 40 lowercase hex characters, and it matches only the 12 characters the `authorize-external` action asks for, so pass those. `mark` is accepted only on a task item, never on `AC`, `gate:` or `checkout:`; any other key in the object is refused. Such an item is good for one launch. The `plan-coordinator` refuses an item with `#`.
 
 A red baseline stops the preflight: an `exit` gate with a non-zero code, a `tests` gate with total zero, or a violated invariant, unless `acceptRedBaseline` is set. An explicit `acceptRedBaseline` is honoured, but a `tests` gate with total zero fails any deliverable that adds no tests, so fix the gate or set `kind: exit`. A gate is green when its failing names are a subset of the baseline and the counts do not drop.
+
+## Run arguments
+
+The arguments of the `Workflow` call, besides this file. All are optional unless marked; the ones that make a decision for the person (`overrideDonot`, `acceptRisks`, `acceptRedBaseline`, `allowIntegrationBranch`, `acceptIntegrityAlerts`, `approveRulings`, `authorizeExternal`) are added only when the person asked for them (operator.md). The workflow reads no other argument: there is no switch for parallel tasks inside a deliverable, a fast re-sync, a sonnet reviewer or a sonnet author. The reviewer of every task is opus.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `config` | required | The content of this file, as the preflight prints it. |
+| `trackerCli` | required | Path of `skills/roadmap-tracker/scripts/roadmap.mjs`, from the preflight. |
+| `runToken` | required | Token of the preflight; never reused across runs. The workflow returns an error without it. |
+| `wtRoot` | required | Folder of the worktrees (`<main checkout>-wt`). The workflow returns an error without it. |
+| `repo`, `roadmap` | the discovery's | Main checkout and roadmap folder. When missing, the workflow takes them from the discovery (`repo` also enables the early baseline measure when present). The skill passes both. |
+| `deliverables` | `"next"` | Ids (`["E18"]`) or `"next"`, `"all"`, `"ready"`. |
+| `mode` | `"run"` | `"run"`, `"dry-run"` or `"plan-only"`. |
+| `phase`, `priority`, `track` | none | Filters of the selection. |
+| `maxDeliverables` | `12` | Largest number of deliverables of one run (a positive integer; any other value gives 12). The rest is skipped. |
+| `autoDeps` | `false` | Adds the unfinished dependencies of a named deliverable. |
+| `force` | `false` | Redoes a deliverable already done on the target. An interrupted merge is still validated and documented first. |
+| `overrideDonot` | none | Lets a named deliverable run although a "do not" rule of the roadmap holds it. |
+| `today` | the discovery's date | Date (`YYYY-MM-DD`) used by the discovery. |
+| `targetBranch` | see `releaseBranch` above | Target of the run. |
+| `baseBranch` | the roadmap's `integrationBranch` | Base the target is created from. |
+| `allowIntegrationBranch` | `false` | Lets the target be the integration branch. |
+| `branchPrefix` | `feat/` | Prefix of the deliverable branches. |
+| `keepBranches` | `false` | Keeps the deliverable branch after its merge. |
+| `maxFixRounds` | `2` | Fix rounds of one review loop. |
+| `minBudgetPerDeliverable` | 700000 tokens (150000 in `plan-only`) | Budget a deliverable needs before it starts. Applies only when the run has a token budget. |
+| `maxParallel`, `parallelOk` | see `maxParallel` above | Parallel deliverables; `parallelOk` releases a generated config. |
+| `notes` | none | Owner instruction or answer per deliverable id. |
+| `acceptRisks` | none | Deliverable ids whose critical risk is accepted for a direct merge. |
+| `acceptRedBaseline` | `false` | See Gates. |
+| `acceptIntegrityAlerts` | none | `{ "E18": "<merge SHA>" }`: accepts the test-integrity alerts of exactly that merge. |
+| `approveRulings` | none | Rulings the person approved; never part of the resume args. |
+| `authorizeExternal` | `[]` | See Gates. |
+| `trailer`, `trailerDisabled` | `Co-Authored-By: Claude <noreply@anthropic.com>`; `trailerDisabled` `false` | Attribution lines of the commits, or none (`trailerDisabled: true` or `trailer: ""`). The skill passes the preflight's value; an invalid `trailer` is dropped and the default applies. |
 
 ## Generated config
 

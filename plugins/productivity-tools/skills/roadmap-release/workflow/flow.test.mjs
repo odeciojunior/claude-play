@@ -1015,79 +1015,6 @@ test('PT-032: an early stop before recordStatus still populates CHECKERS when di
   assert.deepEqual(sent, { E1: summary });
 });
 
-test('P0.2: serializeReviewWithLocks serializes spec1 and quality1 when task has locks, keeping default parallel', async () => {
-  const x = await e130Run(undefined, {
-    args: { serializeReviewWithLocks: true },
-    latency: true,
-    over: withPlan([{ ...tk(1, false), needsLock: ['db'] }]),
-  });
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  const tickOf = (label) => x.ticks.find((t) => t.label === label).tick;
-  assert.notEqual(tickOf('E1:t1:spec1'), tickOf('E1:t1:quality1'));
-});
-
-test('P1.1: routedReview routes non-critical/non-gate task reviews to sonnet and preserves opus on critical and final-reviewer', async () => {
-  const task = { ...tk(1, false), route: { tier: 'sonnet', effort: 'medium', reviewTier: 'sonnet' } };
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { routedReview: true }, over: withPlan([task]) });
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  assert.equal(callOf(x.calls, 'E1:t1:spec1').opts.model, 'sonnet');
-  assert.equal(callOf(x.calls, 'E1:t1:quality1').opts.model, 'sonnet');
-  assert.equal(callOf(x.calls, 'E1:final-1-r1').opts.model, 'opus');
-
-  const crit = await exec({ cards: [card('E1', { critical: true })], deliverables: ['E1'], args: { routedReview: true }, over: withPlan([task]) });
-  assert.equal(callOf(crit.calls, 'E1:t1:spec1').opts.model, 'opus');
-});
-
-test('P1.2: authorModel routes non-critical spec and plan authors with explicit effort and keeps critical on default', async () => {
-  const def = await exec({ cards: [card('E1')], deliverables: ['E1'] });
-  assert.equal(callOf(def.calls, 'E1:spec').opts.model, undefined);
-  assert.equal(callOf(def.calls, 'E1:plan').opts.model, undefined);
-
-  const son = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { authorModel: 'sonnet' } });
-  assert.equal(callOf(son.calls, 'E1:spec').opts.model, 'sonnet');
-  assert.equal(callOf(son.calls, 'E1:spec').opts.effort, 'medium');
-  assert.equal(callOf(son.calls, 'E1:plan').opts.model, 'sonnet');
-  assert.equal(callOf(son.calls, 'E1:plan').opts.effort, 'medium');
-
-  const crit = await exec({ cards: [card('E1', { critical: true })], deliverables: ['E1'], args: { authorModel: 'sonnet' } });
-  assert.equal(callOf(crit.calls, 'E1:spec').opts.model, undefined);
-  assert.equal(callOf(crit.calls, 'E1:plan').opts.model, undefined);
-});
-
-test('P1.3: fastResync skips slow gates on re-sync while keeping all gates on post-merge', async () => {
-  const cfg = { gates: [{ name: 'unit', cmd: 'npm test', kind: 'tests' }, { name: 'e2e', cmd: 'npm run e2e', kind: 'exit', slow: true }] };
-  const two = (h) => ({ headSha: FULL(h), clean: true, changedFiles: ['src/a.js'], log: '', gates: [{ name: 'unit', ran: true, exit: 0, total: 10, skipped: 0, failedNames: [] }, { name: 'e2e', ran: true, exit: 0 }] });
-  const unitOnly = { headSha: FULL('a3'), clean: true, changedFiles: ['src/x.js'], log: '', gates: [{ name: 'unit', ran: true, exit: 0, total: 10, skipped: 0, failedNames: [] }] };
-  const x = await exec({
-    cards: [card('E1')],
-    deliverables: ['E1'],
-    config: cfg,
-    args: { fastResync: true },
-    over: (l) => {
-      if (l === 'preflight') return { ok: true, integrationWorktree: '/wt/_integracao', targetHead: FULL('abc1234'), clean: true, envFacts: 'x', baseline: two('abc1234') };
-      if (/^E1:gates1/.test(l)) return two('a2');
-      if (/^E1:merge-gates1/.test(l)) return two('e1');
-      if (/^E1:regates1/.test(l)) return unitOnly;
-      return undefined;
-    },
-  });
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  const resync = x.calls.find((c) => /^E1:regates1/.test(c.label));
-  assert.ok(resync && !resync.prompt.includes('npm run e2e'), 'fastResync omits slow gate during re-sync');
-  const postMerge = x.calls.find((c) => /^E1:merge-gates1/.test(c.label));
-  assert.ok(postMerge && postMerge.prompt.includes('npm run e2e'), 'post-merge keeps slow gate');
-});
-
-test('P1.3: parallelTasks runs independent non-external tasks cleanly', async () => {
-  const tasks = [
-    { ...tk(1, false), files: ['src/a.js'] },
-    { ...tk(2, false), files: ['src/b.js'] },
-  ];
-  const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { parallelTasks: true, maxParallel: 2 }, over: withPlan(tasks) });
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  assert.equal(x.r.results[0].tasks, 2);
-});
-
 test('PT-037: plan-only or task:N note reuses nativeSpec without re-running E:spec', async () => {
   for (const note of ['plan-only: split task 2', 'task:2: add edge case test']) {
     const x = await exec({
@@ -8360,12 +8287,12 @@ test('E87: com blob válido o fingerprint do plano de partida não depende das t
   assert.equal(PU.planFingerprint(0, B1), fpOf([tk(1, true), tk(2, false)]));
 });
 
-test('E87 C1: o item de tarefa não commitada continua sem casar e sai no dropStaleBound', () => {
+test('E87 C1: o item de tarefa não commitada continua sem casar e sai no dropStaleBoundCommitted', () => {
   const old = [`E87:T3@${FP_A}`, `E87:T10@${FP_A}`];
   const items = PU.rebindCommitted(old, 'E87', FP_B, [1], FP_A);
   assert.deepEqual(items, old);
   assert.equal(PU.externalHold({ n: 3, external: true }, 'E87', items, FP_B), `E87:T3@${FP_B}`);
-  assert.deepEqual(PU.dropStaleBound(items, { E87: FP_B }), []);
+  assert.deepEqual(PU.dropStaleBoundCommitted(items, { E87: FP_B }, { 'E87:T1': FP_B }), []);
   assert.deepEqual(PU.rebindCommitted(old, 'E87', FP_B, [], FP_A), old, 'sem tarefa commitada nada muda');
 });
 
@@ -9361,7 +9288,7 @@ test('E126 T3 C4: a tarefa externa em duvida para depois do progress, sem rotulo
   assert.ok(!x.labels.some((l) => l.startsWith('E1:t1:')), x.labels.join(' '));
 });
 
-// ---- M3 remediation tests (PT-014, P1.3 parallelTasks/removedFloor, PT-030/PT-032, PT-027)
+// ---- M3 remediation tests (PT-014, PT-030/PT-032, PT-027)
 test('PT-014: dropStaleBoundCommitted handles #<mark> suffixes in unit and settleAuth paths', async () => {
   const mark = 'abcdef123456';
   const items = [`E1:T1@11111111#${mark}`, `E1:T2@11111111#${mark}`, `E1:T3@22222222#${mark}`, 'E1:AC1@11111111'];
@@ -9378,95 +9305,6 @@ test('PT-014: dropStaleBoundCommitted handles #<mark> suffixes in unit and settl
   });
   assert.equal(x.r.results[0].failKind, 'externo');
   assert.ok(!x.r.resumeArgs.authorizeExternal.includes(stale), `stale #<mark> pruned: ${JSON.stringify(x.r.resumeArgs.authorizeExternal)}`);
-});
-
-test('P1.3: parallelTasks isolates per-task worktrees, keeps deterministic w-merge head, and preserves partial wave results on failure/conflict', async () => {
-  const twoWavePlan = (tasks) => (l) => {
-    if (l === 'E1:plan') return { planPath: 'docs/p.md', planBlob: B1, ac: [{ ac: 'AC1', kind: 'test', command: 'npm test -- a', external: false }], tasks };
-    if (l === 'E1:plan-load1') {
-      const emit = planEmitOf({ id: 'E1', roadmap: 'docs/plans/roadmap-x/', tasks: tasks.map((t) => ({ ...t, files: { create: [], modify: t.files, test: [] }, score: scoreFor(t) })), evidence: [{ ac: 'AC1', kind: 'test', command: 'npm test -- a', external: false }] });
-      return { checkExit: 0, checkStdout: '{}', emitExit: 0, emitStdout: JSON.stringify(emit), blob: B1, head: 'a1', clean: true };
-    }
-    return undefined;
-  };
-  const tasks3 = [
-    { n: 1, title: 't1', tier: 'sonnet', external: false, files: ['src/a.js'], deps: [] },
-    { n: 2, title: 't2', tier: 'sonnet', external: false, files: ['src/b.js'], deps: [] },
-    { n: 3, title: 't3', tier: 'sonnet', external: false, files: ['src/c.js'], deps: [1, 2] },
-  ];
-  const ok = await exec({
-    cards: [card('E1')],
-    deliverables: ['E1'],
-    args: { parallelTasks: true, maxParallel: 2 },
-    over: both(twoWavePlan(tasks3), (l) => {
-      if (l === 'E1:t1:w-merge') return { ok: true, head: 'wm1' };
-      if (l === 'E1:t2:w-merge') return { ok: true, head: 'wm2' };
-      if (l === 'E1:t2:quality1') return { issues: [], headSha: 't2rev', clean: true, commitsInRange: 2 };
-      return undefined;
-    }),
-  });
-  assert.equal(ok.r.results[0].merged, true, ok.r.results[0].error);
-  assert.equal(ok.r.results[0].tasks, 3);
-  assert.ok(callOf(ok.calls, 'E1:t1:impl').prompt.includes('/wt/_tmp/E1-w-t1'));
-  assert.ok(!callOf(ok.calls, 'E1:t1:impl').prompt.includes('/wt/E1'));
-  assert.ok(callOf(ok.calls, 'E1:t2:impl').prompt.includes('/wt/_tmp/E1-w-t2'));
-  assert.ok(callOf(ok.calls, 'E1:t1:spec1').prompt.includes('/wt/_tmp/E1-w-t1'));
-  assert.ok(callOf(ok.calls, 'E1:t2:spec1').prompt.includes('/wt/_tmp/E1-w-t2'));
-  assert.ok(callOf(ok.calls, 'E1:w-clean').prompt.includes('branch -d feat/E1-t1'));
-  assert.ok(callOf(ok.calls, 'E1:w-clean').prompt.includes('branch -d feat/E1-t2'));
-  assert.ok(callOf(ok.calls, 'E1:t3:spec1').prompt.includes(' wm2 '), 'wave 2 uses final w-merge head wm2, not task review head');
-
-  // Partial wave failure: t1 succeeds, t2 BLOCKED -> t1 is merged and recorded, feat/E1-t2 is NOT deleted
-  const partial = await exec({
-    cards: [card('E1')],
-    deliverables: ['E1'],
-    args: { parallelTasks: true, maxParallel: 2 },
-    over: both(twoWavePlan(tasks3), (l) => (l === 'E1:t2:impl' ? { status: 'BLOCKED', summary: 'stop', checks: [] } : undefined)),
-  });
-  assert.equal(partial.r.results[0].merged, false);
-  assert.equal(partial.r.results[0].failKind, 'conteudo');
-  assert.equal(partial.r.results[0].tasks, 1);
-  assert.ok(partial.labels.includes('E1:t1:w-merge'));
-  assert.ok(!partial.labels.includes('E1:t2:w-merge'));
-  assert.ok(callOf(partial.calls, 'E1:w-clean').prompt.includes('branch -d feat/E1-t1'));
-  assert.ok(!callOf(partial.calls, 'E1:w-clean').prompt.includes('branch -d feat/E1-t2'));
-
-  // w-merge conflict on t2: aborts cleanly, preserves unmerged feat/E1-t2 in w-clean, records t1
-  const conflict = await exec({
-    cards: [card('E1')],
-    deliverables: ['E1'],
-    args: { parallelTasks: true, maxParallel: 2 },
-    over: both(twoWavePlan(tasks3), (l) => (l === 'E1:t2:w-merge' ? { ok: false, head: 'wm1' } : undefined)),
-  });
-  assert.equal(conflict.r.results[0].merged, false);
-  assert.equal(conflict.r.results[0].failKind, 'conteudo');
-  assert.equal(conflict.r.results[0].tasks, 1);
-  assert.match(callOf(conflict.calls, 'E1:t2:w-merge').prompt, /git -C "[^"]+" merge --abort/);
-  assert.ok(callOf(conflict.calls, 'E1:w-clean').prompt.includes('branch -d feat/E1-t1'));
-  assert.ok(!callOf(conflict.calls, 'E1:w-clean').prompt.includes('branch -d feat/E1-t2'));
-});
-
-test('P1.3: fastResync passes activeGates to removedFloor and omits slow gate', async () => {
-  const cfg = { gates: [{ name: 'unit', cmd: 'npm test', kind: 'tests' }, { name: 'e2e', cmd: 'npm run e2e', kind: 'tests', slow: true }] };
-  const two = (h) => ({ headSha: FULL(h), clean: true, changedFiles: ['src/a.js'], log: '', gates: [{ name: 'unit', ran: true, exit: 0, total: 10, skipped: 0, failedNames: [] }, { name: 'e2e', ran: true, exit: 0, total: 4, skipped: 0, failedNames: [] }] });
-  const unitDrop = { headSha: FULL('a3'), clean: true, changedFiles: ['src/x.js'], log: '', gates: [{ name: 'unit', ran: true, exit: 0, total: 8, skipped: 0, failedNames: [] }] };
-  const x = await exec({
-    cards: [card('E1')],
-    deliverables: ['E1'],
-    config: cfg,
-    args: { fastResync: true },
-    over: withSpecRemoved((l, p) => {
-      if (l === 'preflight') return { ok: true, integrationWorktree: '/wt/_integracao', targetHead: FULL('abc1234'), clean: true, envFacts: 'x', baseline: two('abc1234') };
-      if (/^E1:gates1/.test(l)) return two('a2');
-      if (/^E1:merge-gates1/.test(l)) return two('e1');
-      if (/^E1:regates1/.test(l)) return unitDrop;
-      if (l === 'E1:reremoved-unit') return { exit: 0, stdout: removedLine(p) };
-      return undefined;
-    }),
-  });
-  assert.equal(x.r.results[0].merged, true, x.r.results[0].error);
-  const rm = callOf(x.calls, 'E1:reremoved-unit');
-  assert.ok(rm.prompt.includes('--single-tests-gate'), 'activeGates has 1 tests gate during fastResync');
 });
 
 test('PT-030 & PT-032: red-baseline uses b.log fallback and preflight stops return populated checkers', async () => {
