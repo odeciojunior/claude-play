@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-05 | - | correcao publicada na 2.14.2 | `2b57e820` |
+| 2026-12-05 | - | Windows na candidata: 1a execucao 3737 de 3769 com 2 falhas de teste (porta 48731 ocupada; grafts do E131 C3 com ciclo, resultado depende das datas); 2a execucao 3739/0/30; volta 3738/0/30 | `2b57e820` |
+| 2026-12-05 | - | 2.14.2 publicada: main, tag, release branch e volta 2.14.3 (b47e84a2) no remoto; cache igual a tag, so .in_use a mais; Linux 3769/3762 e 3768/3761, 0 falhas; revisao final opus: publicar | `2b57e820` |
+| 2026-12-05 | E131 | pacote productivity-tools 2.14.2 (tag productivity-tools--v2.14.2) publicado em marketplace claude-play | `docs/releases/2026-12-05-productivity-tools-2.14.2.md` |
 | 2026-12-05 | - | DEC-066: dono aprovou envio, correcao 2.14.x e publicacao | `decisions.md` |
 | 2026-12-05 | - | medida da 2.14.0 feita | `docs/reports/2026-12-05-lote-2-14-0.md` |
 | 2026-12-05 | E131 | medida da 2.14.0 relatada e revisada: E131 reaproveitou 3 de 3 (economia estimada US$ 0,23 e 50 s por retomada); E130 em paralelo 18 de 18, par de 40 s para 21 s; important 0; sem indicacao de volta; E130 AC2 e E131 AC2 so em teste | `docs/reports/2026-12-05-lote-2-14-0.md` |

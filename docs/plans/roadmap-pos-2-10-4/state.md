@@ -1,8 +1,7 @@
 Estratégia v1.5 -- 2026-12-05
 
 <!-- roadmap:now -->
-1. 2.14.0 publicada e medida; nenhum card pendente. Roda: -. Aprova: -. Depende de: -.
-2. Propor a correcao 2.14.x ao dono. Roda: executor. Aprova: dono. Depende de: -.
+1. 2.14.2 publicada; nenhum card pendente. Roda: -. Aprova: -. Depende de: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -60,7 +59,7 @@ Estratégia v1.5 -- 2026-12-05
 - (executor) Anterior ao E131: o caminho sem transporte ainda lê objetos substituídos (git replace) e uma mudança entre o key e o merge de entrega não é vista; pede card próprio
 - (executor) Residuos E123/E124/E126/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md e ponteiro do CLAUDE.md; medir o '23 agentes, 250 mil tokens' dos docs
 - (dono) DEC-018, tabela de roteamento: N24, adoção do N19 e esforço do revisor no Leve; esforço da revisão do card no Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent
-- (executor) Correção 2.14.x: comando do key no prompt do sync em linha própria, com teste (o agente passou 'run' como argumento em 4 de 6) e linha Co-Authored-By no merge de sincronização e de entrega; publicar pede o dono
+- (executor) Dois testes instáveis no Windows: grafts do E131 C3 (run-record.test.mjs) cria ciclo e depende das datas dos commits; porta fixa 48731 disputada por make-sandbox.test e make-scenario.test em paralelo
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
@@ -70,6 +69,7 @@ Estratégia v1.5 -- 2026-12-05
 | volta/productivity-tools-2.12.1 | viva | volta da 2.12.0, local |
 | volta/productivity-tools-2.13.1 | viva | volta da 2.13.0, no remoto |
 | volta/productivity-tools-2.14.1 | viva | volta da 2.14.0, no remoto |
+| volta/productivity-tools-2.14.3 | viva | volta da 2.14.2, no remoto |
 <!-- /roadmap:inflight -->
 <!-- roadmap:releases -->
 | Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
@@ -80,6 +80,7 @@ Estratégia v1.5 -- 2026-12-05
 | publicacao 2.12.0 (E121) | E121 | publicada e medida no cenario fixo; a trava de gasto do E121 fica so na release | `4dd5e51a` | 2026-12-04 | marketplace claude-play |
 | productivity-tools 2.13.0 (tag productivity-tools--v2.13.0) | E122 E123 E124 E125 E126 E127 E129 E128 | publicada; medida no cenario fixo antes de publicar; E125 sem AC4 e AC5; volta fc990c1f (2.13.1) | `cff3d716` | 2026-12-05 | marketplace claude-play |
 | productivity-tools 2.14.0 (tag productivity-tools--v2.14.0) | E130 E131 | publicada sem lote pago (DEC-062); sem execucao real ainda; volta 788df4a6 (2.14.1) | `bc26712d` | 2026-12-05 | marketplace claude-play |
+| productivity-tools 2.14.2 (tag productivity-tools--v2.14.2) | E131 | publicada (DEC-066); correcao sem lote pago; volta b47e84a2 (2.14.3) | `2b57e820` | 2026-12-05 | marketplace claude-play |
 <!-- /roadmap:releases -->
 <!-- roadmap:donot -->
 - Não mudar roadmap-release.js, coordinator.js nem lib embutida antes de E119 (DEC-020)
