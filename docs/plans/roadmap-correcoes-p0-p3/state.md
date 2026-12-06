@@ -10,7 +10,7 @@ Estratégia v1.0 -- 2026-12-06
 |---|---|---|---|
 | E1 | na-branch | `73492351cbff3e48ea06033ce937cc741f96d082` | E2 a E8 e E10 podem começar (E2 antes do E3) |
 | E2 | na-branch | `37b38a318f9f11d9f08fe5ac8594064551204e6d` | aguarda E11 |
-| E3 | nao-iniciado | - | - |
+| E3 | na-branch | `a032348f7359d86dd018db3c050f5a7eead371ad` | aguarda E11 |
 | E4 | na-branch | `5f4bc4b4dd1e0fbbf5cb9e23a73c3a8ad962aca6` | aguarda E11 |
 | E5 | na-branch | `bb19c21c3af24970cdeafa634006842248b030d2` | aguarda E11 |
 | E6 | na-branch | `36700a8f64347d1a9c5a7b37a13f2938501a9fcc` | aguarda E11 |

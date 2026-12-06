@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-06 | E3 | E3 integrado na release (merge --no-ff); closedIds revertido, o lib fica igual ao de c2a856f8; a revisão opus simulou 17 sequências e nenhum achado duro que volta passa pela regra antiga; o teste novo falha com o módulo de 7f320ceb; G7 verde com 3824 testes | `a032348f7359d86dd018db3c050f5a7eead371ad` |
 | 2026-12-06 | E10 | E10 integrado na release (merge --no-ff); a revisão opus achou que recusar reviewLogs sem sha256 derrubaria o workflow (crítico, DEC-014); duas rodadas de correção; G7 verde com 3823 testes; D8 (plan-tool) segue com o dono | `58fa084705bcf5786d83b8bde44e364368227f53` |
 | 2026-12-06 | E10 | DEC-014 ratificada por delegação ao opus (regra do dono de 2026-12-03): o revisor opus do E10 recomendou manter a entrada sem sha256 na checagem de existência; a recusa do card derrubaria toda execução com entregável integrado | `decisions.md` |
 | 2026-12-06 | E8 | E8 integrado na release (merge --no-ff); --seed-defect grava em scenario.seedDefects e não mais em scenario.seeded; os dois testes novos falham no make-scenario.mjs de 7f320ceb; revisão opus sem defeito, só o achado menor sobre aggregate.json que virou pendência; G7 verde com 3816 testes | `41dae3e12fceffea2cc4acc8c121a1d4d399c7c1` |
