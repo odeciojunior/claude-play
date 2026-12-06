@@ -162,7 +162,7 @@ test('a pause needs a gap strictly above the TTL; its loss is null without a pri
   });
 });
 
-test('P3.1: collect uses prices.json over usage lines and ignores conflicting cost-state records', async () => {
+test('collect uses prices.json and ignores conflicting cost-state records (characterization)', async () => {
   await inTemp((dir) => {
     const usage = { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 5 };
     jsonl(join(dir, 'p', `${sid(1)}.jsonl`), [
