@@ -798,7 +798,7 @@ async function stage() {
     return agent(`${Cs()}
 
 COMMIT of the ${kind} of deliverable ${E} (mechanical). Only the file ${file} may enter the commit. One command per call, in this order:
-1. Write the commit message with the Write tool (not with a shell command) to "${msgFile}": the subject line "${E}: ${kind}", an empty line, then the line ${TRAILER}
+1. Write the commit message with the Write tool (not with a shell command) to "${msgFile}": ${TRAILER ? `the subject line "${E}: ${kind}", an empty line, then the line ${TRAILER}` : `the subject line "${E}: ${kind}"`}
 2. git -C "${wt}" add -- ${file}
 3. git -C "${wt}" diff --cached --name-only -- ${file}   (empty output means nothing changed: do not commit, delete the message file and return ok true with an empty commit)
 4. Only when step 3 printed the path: git -C "${wt}" commit -F "${msgFile}"
@@ -1099,7 +1099,7 @@ ${NO_ASK}`,
     r => [...reviewTruth(r, plan.reused ? 0 : spec.reused ? 1 : 2, `${TARGET}..HEAD (spec + plan)`), ...planBlobGaps(r), ...planGaps()],
     { tier: 'sonnet', reviewModel: 'opus' })
   if (fixDiffs) return stopFrozen(fixDiffs, 'the plan fix', '',
-    hd(planLoad.head) && `Run: git -C "${wt}" checkout ${hd(planLoad.head)} -- ${AP.plan} and then: git -C "${wt}" commit -m "${E}: plan restore" -m "${TRAILER}" -- ${AP.plan}`,
+    hd(planLoad.head) && `Run: git -C "${wt}" checkout ${hd(planLoad.head)} -- ${AP.plan} and then: git -C "${wt}" commit -m "${E}: plan restore"${TRAILER ? ` -m "${TRAILER}"` : ''} -- ${AP.plan}`,
     'Answer the plan review in notes')
   if (planLoadErr) return planLoadFail(planLoadErr)
   if (!planLoop.ok) return fail(planLoop.kind, planLoop.msg)

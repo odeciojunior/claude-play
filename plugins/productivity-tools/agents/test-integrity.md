@@ -2,6 +2,7 @@
 name: test-integrity
 description: "Measures the integrity of the tests of a branch by running a given Node program and returning the fields it prints (deleted tests, removed asserts, skips added, production files changed, asserts added). Use when a workflow stage dispatches the test-integrity measurement. Never asks the person anything and changes no branch: it only writes and deletes its own temporary program."
 tools: Read, Write, Bash
+omitClaudeMd: true
 ---
 
 # Test integrity

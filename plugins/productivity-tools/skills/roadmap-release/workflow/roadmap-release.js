@@ -1434,8 +1434,9 @@ if (MODE === 'run' && !RUN_TOKEN && AUTH.items.some(i => /^(?!gate:|checkout:)[^
 const MAXFIX = intArg(A.maxFixRounds, 2, 0)
 const MAXPAR = maxPar(CFG, A)
 const PREFIX = A.branchPrefix || 'feat/'
+const trailerDisabled = A.trailerDisabled === true || A.trailer === ''
 if (A.trailer?.length > 500 || !/^([\w-]+: [^"$\x60\\\x00-\x1f“-„]+(\r?\n|$))+$/.test(A.trailer)) delete A.trailer
-const TRAILER = A.trailer || 'Co-Authored-By: Claude <noreply@anthropic.com>'
+const TRAILER = trailerDisabled && !A.trailer ? '' : (A.trailer || 'Co-Authored-By: Claude <noreply@anthropic.com>')
 const PROJECT = CFG.projectContext || ''
 const GATES = CFG.gates.filter(g => !g.restricted || authorized('gate:' + g.name))
 const GATES_KEY = fnv1a(JSON.stringify(canon(GATES)))
@@ -1810,7 +1811,7 @@ const donotTxt = (disc.donot || []).map(d => `  * ${d}`).join('\n') || '  (none)
 const blockersTxt = (disc.blockers || []).map(b => `${b.id}: ${b.text}`).join('\n') || '(none)'
 const gatesTxt = GATES.map(gateDesc).join('; ')
 // Rule lines shared by the full briefing (COMMON_BASE) and the slim one (COMMON_SLIM_BASE).
-const RULE_GIT = `- Git: commits only on your deliverable branch (or on the target ${TARGET}, only in the record, merge and docs stages). NEVER push, except the effect of a task you were told is external and AUTHORIZED. NEVER touch the branch ${INTEG}${TARGET === INTEG ? ' outside the merge/docs stages' : ''} or the worktree ${REPO}, except the integration worktree of the target when the operator authorized checkout:${TARGET}. NEVER use git stash or git add -A: add only your task's files. Commit messages end with the line "${TRAILER}".`
+const RULE_GIT = `- Git: commits only on your deliverable branch (or on the target ${TARGET}, only in the record, merge and docs stages). NEVER push, except the effect of a task you were told is external and AUTHORIZED. NEVER touch the branch ${INTEG}${TARGET === INTEG ? ' outside the merge/docs stages' : ''} or the worktree ${REPO}, except the integration worktree of the target when the operator authorized checkout:${TARGET}. NEVER use git stash or git add -A: add only your task's files.${TRAILER ? ` Commit messages end with the line "${TRAILER}".` : ''}`
 const RULE_RM = `- Delivery branches do NOT edit the roadmap folder ${RM} (that is done only in the record and docs stages, on the target).`
 const RULE_CLEAN = `- When done, the working tree must be clean (git status --porcelain empty). Line-ending-only differences: git checkout -- <file>.`
 const RULE_TMP = `- Temporary files only in ${WT}/_tmp/<your label>/ (create and delete when done). Nothing loose in ${WT}/. Scripts: write them to a file and run it; one simple command per call: no heredoc, no loop, no chaining with '&&' or ';'. Write files with the Write tool and commit with git commit -F <file>.`
@@ -2005,7 +2006,7 @@ const recordStatus = (E, status, refs, extra) => mergeLock(async () => {
     inflight: x.inflight, skipStatus: cur === status, lang: LANG, cellChars: CELL_CHARS, source: x.source || RM + 'state.md', blockedStatus: STATUSES.blocked })
   if (rc.error) { holdUnconfirmed(E, x, []); return { ok: false, failures: [rc.error], head: null, cuts: [] } }
   const msg = phrases(LANG).commit(E, status)
-  const grp = (k, steps) => ({ nonce: `${RUN_TAG}:${E}:${status}:${k}`, cwd: INTWT, steps, finally: { commit: { add: [RM], message: [msg, TRAILER] } } })
+  const grp = (k, steps) => ({ nonce: `${RUN_TAG}:${E}:${status}:${k}`, cwd: INTWT, steps, finally: { commit: { add: [RM], message: TRAILER ? [msg, TRAILER] : [msg] } } })
   const grpCmd = g => `node "${VERIFY_RUN}" group ${encArg(g)}`
   const chunks = []
   for (const s of rc.commands) {
@@ -2256,7 +2257,7 @@ ${docsMaybe.length ? `A human item marked "[${RAN_MARK}: ...]" names an external
 ${docsMaybe.map(c => '- ' + c).join('\n')}
 ` : ''}Never record a human act (acceptance, go/no-go, credentials) as done.
 3. ${NO_REVISION}
-4. Return in runs, for each command you ran: command (the exact text), exit and stdout (the whole output). Then commit the files of item 1 and of ${RM}, adding only them (never git add -A), with "docs: ${E} on ${TARGET}" and the trailer "${TRAILER}", and return the commit hash in commit.${k ? `\nFIX ROUND. The independent measurement found: ${JSON.stringify(docsMeasure)}. Fix what it lists${DOCS.measure ? ' (measureOk must be true)' : ''}; the commands above are only those that still lack a good result.` : ''}`,
+4. Return in runs, for each command you ran: command (the exact text), exit and stdout (the whole output). Then commit the files of item 1 and of ${RM}, adding only them (never git add -A), with "docs: ${E} on ${TARGET}"${TRAILER ? ` and the trailer "${TRAILER}"` : ''}, and return the commit hash in commit.${k ? `\nFIX ROUND. The independent measurement found: ${JSON.stringify(docsMeasure)}. Fix what it lists${DOCS.measure ? ' (measureOk must be true)' : ''}; the commands above are only those that still lack a good result.` : ''}`,
         { agentType: STEP, label: `${E}:docs${k + 1}`, phase: 'Docs', schema: S_DOCS, model: 'sonnet', effort: 'medium' })
       // The roadmap read-back is code (verify-run read) and runs after the measurement program, so a dirtying measurement shows; only DOCS.measure still needs a model.
       const mm = !DOCS.measure ? {} : await agent(`MEASUREMENT (read-only) in the worktree "${INTWT}": write this Node program to "${WT}/_tmp/${E}-docs-measure.cjs", run exactly: cd "${INTWT}" && node "${WT}/_tmp/${E}-docs-measure.cjs", delete the file and return its JSON as measureOk (ok) and measureDetails (details):
@@ -2708,7 +2709,7 @@ ${fmt(iss)}`, { label: `${E}:t${t.n}:${kind}-fix${k}`, phase: 'Implementation', 
   const planLocks = [...new Set(plan.tasks.flatMap(t => asList(t.needsLock)))].filter(n => TASK_LOCKS.includes(n))
   const syncBranch = (label, ref, from) => agent(`${Cs()}
 
-Bring the target state into the branch: headBefore = git -C "${wt}" rev-parse HEAD; git -C "${wt}" merge --no-ff ${ref} -m "${E}: sync with ${TARGET}" -m "${TRAILER}". Conflicts: keep both parts.${conflictTxt} Do not use any shared resource. Nothing to merge: ok=true without a commit.
+Bring the target state into the branch: headBefore = git -C "${wt}" rev-parse HEAD; git -C "${wt}" merge --no-ff ${ref} -m "${E}: sync with ${TARGET}"${TRAILER ? ` -m "${TRAILER}"` : ''}. Conflicts: keep both parts.${conflictTxt} Do not use any shared resource. Nothing to merge: ok=true without a commit.
 Return ok (false if a conflict stayed unresolved; then git merge --abort), head, conflictsResolved, details, targetTip = git -C "${wt}" rev-parse ${ref}, deltaFiles = git -C "${wt}" diff --name-only ${from}..${ref} (empty when nothing came in), record = the raw stdout (empty when it fails) of this command, run after the merge, with nothing added:
 node "${RR}" key "${wt}" ${AP.dir} ${ref}`,
     { agentType: STEP, label, phase: 'Final review', schema: S_SYNC, model: 'sonnet', effort: 'medium' })
@@ -2944,7 +2945,7 @@ ${fmt(iss)}`, { label: `${E}:delta-fix${k}`, phase: 'Merge', model: tier, effort
     }
     const mg = await agent(`${Cs()}
 
-MERGE STAGE of deliverable ${E} in the integration worktree ${INTWT} (branch ${TARGET}).${FOREIGN ? ` The operator authorized ${FOREIGN_ITEM}: this merge may be done in that checkout.` : ''} Run: git merge --no-ff ${br} -m "merge: ${E} in ${TARGET}" -m "${TRAILER}". Conflicts: keep both parts.${conflictTxt} Do not use any shared resource.
+MERGE STAGE of deliverable ${E} in the integration worktree ${INTWT} (branch ${TARGET}).${FOREIGN ? ` The operator authorized ${FOREIGN_ITEM}: this merge may be done in that checkout.` : ''} Run: git merge --no-ff ${br} -m "merge: ${E} in ${TARGET}"${TRAILER ? ` -m "${TRAILER}"` : ''}. Conflicts: keep both parts.${conflictTxt} Do not use any shared resource.
 Return mergeCommit (git rev-parse HEAD after the commit), firstParent (git rev-parse HEAD^1), secondParent (git rev-parse HEAD^2), conflicts (how many files), clean (status --porcelain empty at the end), details. If you cannot finish, git merge --abort.`,
       { agentType: STEP, label: `${E}:merge`, phase: 'Merge', schema: S_MERGE, model: 'sonnet', effort: 'medium' })
     const rawMc = mg && typeof mg.mergeCommit === 'string' ? mg.mergeCommit.trim() : ''

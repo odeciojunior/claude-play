@@ -11,6 +11,7 @@ import {
   RELEASE_WORKFLOW, releaseWorkflowRule, workflowRuleCovered, discoverRoadmap,
   MAX_WORKFLOW_LAUNCH_BYTES, workflowFilePath,
   probeEnvironment, environmentFindings, listAuthorizations, compactCard,
+  includeGitInstructionsOf,
 } from './preflight.mjs';
 import { loadPure, loadReleasePure } from '../workflow/load-pure.mjs';
 import { readBlocks, parseTable, parseRoadmap, loadRoadmap } from '../../roadmap-tracker/scripts/check-roadmap.mjs';
@@ -306,20 +307,57 @@ test('E88 C4: a two-line attribution.commit comes out whole', () => {
 test('E88 AC3: without attribution.commit the trailer is null with no warning', () => {
   const r = trailerRun();
   assert.strictEqual(r.trailer, null);
+  assert.strictEqual(r.trailerDisabled, false);
   assert.deepEqual(r.trailerWarnings, []);
 });
 
 test('E88 AC3: an empty attribution.commit in the winning settings gives null and a warning', () => {
   const r = trailerRun({ user: 'U: u', local: '' });
   assert.strictEqual(r.trailer, null);
+  assert.strictEqual(r.trailerDisabled, true);
   assert.deepEqual(r.trailerWarnings, [EMPTY_TRAILER]);
-  assert.equal(trailerRun({ user: '', project: 'P: p' }).trailer, 'P: p');
+  const r2 = trailerRun({ user: '', project: 'P: p' });
+  assert.equal(r2.trailer, 'P: p');
+  assert.strictEqual(r2.trailerDisabled, false);
 });
 
 test('E88 AC3: the trailer is given even when the preflight has errors', () => {
   const r = trailerRun({ user: 'U: u', releaseCfgOnRef: false, treeCfg: '{ not json' });
   assert.ok(r.errors.length > 0);
   assert.equal(r.trailer, 'U: u');
+});
+
+test('P0.4: includeGitInstructionsOf reads boolean precedence and warns unless false', () => {
+  const w1 = [];
+  assert.strictEqual(includeGitInstructionsOf([{}], w1), null);
+  assert.equal(w1.length, 1);
+  assert.match(w1[0], /includeGitInstructions/);
+
+  const w2 = [];
+  assert.strictEqual(includeGitInstructionsOf([{ includeGitInstructions: true }], w2), true);
+  assert.equal(w2.length, 1);
+
+  const w3 = [];
+  assert.strictEqual(includeGitInstructionsOf([{ includeGitInstructions: false }], w3), false);
+  assert.deepEqual(w3, []);
+
+  const w4 = [];
+  assert.strictEqual(includeGitInstructionsOf([{ includeGitInstructions: true }, { includeGitInstructions: false }], w4), false);
+  assert.deepEqual(w4, []);
+
+  const { dir, root } = repoWithRoadmap(true);
+  const cfgDir = mkdtempSync(join(tmpdir(), 'cc-'));
+  mkdirSync(join(root, '.claude'), { recursive: true });
+  writeFileSync(join(cfgDir, 'settings.json'), JSON.stringify({ includeGitInstructions: true }));
+  writeFileSync(join(root, '.claude', 'settings.local.json'), JSON.stringify({ includeGitInstructions: false }));
+  const r = runPreflight(dir, { home: mkdtempSync(join(tmpdir(), 'home-')), configDir: cfgDir, ref: 'rel', probe: fakeProbe() });
+  assert.strictEqual(r.includeGitInstructions, false);
+  assert.deepEqual(r.warnings.filter((w) => w.includes('includeGitInstructions')), []);
+
+  const { dir: dir2 } = repoWithRoadmap(true);
+  const rWarn = runPreflight(dir2, { home: mkdtempSync(join(tmpdir(), 'home-')), configDir: mkdtempSync(join(tmpdir(), 'cc-unset-')), ref: 'rel', probe: fakeProbe() });
+  assert.strictEqual(rWarn.includeGitInstructions, null);
+  assert.equal(rWarn.warnings.filter((w) => w.includes('includeGitInstructions')).length, 1);
 });
 
 test('E88: a generated config whose declared locks no gate cites warns that gates run unlocked', () => {
@@ -360,9 +398,9 @@ test('I5: a derived config detects the lockfile for install, or warns about the 
   assert.ok(none.warnings.some((w) => /install/.test(w)));
   const locked = repoWithRoadmap(false);
   writeFileSync(join(locked.root, 'package-lock.json'), '{}');
-  // E25: the workflow-rule warning is not what this test is about, so the rule is granted here.
+  // E25: the workflow-rule warning is not what this test is about, so the rule is granted here (P0.4: includeGitInstructions: false too).
   mkdirSync(join(home, '.claude'), { recursive: true });
-  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Workflow(productivity-tools:release-workflow)'] } }));
+  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Workflow(productivity-tools:release-workflow)'] }, includeGitInstructions: false }));
   const npm = runPreflight(locked.dir, { home, probe: fakeProbe() });
   assert.equal(npm.config.install, 'npm ci');
   assert.deepEqual(npm.warnings, ['roadmap cards read from the working tree (no --ref given)']);

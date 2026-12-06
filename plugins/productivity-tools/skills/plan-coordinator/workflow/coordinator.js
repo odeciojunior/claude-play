@@ -11,23 +11,8 @@ export const meta = {
   ],
 }
 
-// plan-coordinator workflow script. Self-contained: no imports, no filesystem or Node API.
-// Runtime API: agent(prompt, {label, phase, model, schema}), phase(), log(), args, budget, parallel().
-//
-// ARGS
-//   plan (required): absolute path of the plan.md
-//   state (required): absolute path of the progress.json written by progress.mjs init
-//   runToken (required): fresh token from `progress.mjs token`, new for each call
-//   progress (required): absolute path of the skill's scripts/progress.mjs; all state reads and writes go through it
-//   authorizeExternal: ["plan:T3@<8 hex>"]: external steps the owner authorizes; the digest is part of the item
-//   answers: [{ event|type: answer|unblock|release|hold|refuse, step, value, text }]: events the person answered, applied first (key `event` or `type`)
-//   test: the test command of the wave gate ("none" or absent: no baseline and no wave gate run)
+// Long comments moved to maintainer-notes.md.
 //   commitBody: body of every step commit (at most 1000 characters, 3000 once URI-encoded as JSON)
-//
-// RETURN: { status: 'done', run, wave, map, steps, finalGate, open }
-//       | { status: 'stopped', stop: { kind: ask|plan-changed|state-divergence, ... }, resumeArgs }
-//       | { status: 'error', error }
-// Every transition is written to the progress state before the call returns.
 
 // <pure>
 // <embed src="../../../lib/progress-state.mjs" exports="strip">
@@ -1107,8 +1092,6 @@ function bindAuthorizations(items, E, fp) {
 }
 // </embed>
 
-// gate and baseline: { exit, failedNames }. Passes on exit 0; on a failure only when every failed name
-// is already red in a red baseline. A failure without recognizable names never passes.
 function waveGatePasses(gate, baseline) {
   if (!gate || !Number.isInteger(gate.exit)) return false
   if (gate.exit === 0) return true
@@ -1125,7 +1108,6 @@ function validateArgs(args) {
   for (const k of ['plan', 'state', 'runToken']) {
     if (typeof args[k] !== 'string' || args[k].trim() === '') return fail(`args.${k} must be a non-empty string`)
   }
-  // A shorter token makes slice nonces of varying length, and the slice size depends on it.
   if (args.runToken.length < 16) return fail('args.runToken must have at least 16 characters: use the token of progress.mjs token')
   const auth = parseAuthorizeExternal(args.authorizeExternal)
   if (auth.error) return fail(auth.error)
@@ -1150,7 +1132,6 @@ function validateArgs(args) {
   return { error: null, authorizeExternal: auth.items }
 }
 
-// An answer names its event with `event` (the documented key) or `type`.
 function answerKind(a) { return a.event !== undefined ? a.event : a.type }
 function normalizeAnswer(a) { const { event, ...rest } = a; return event !== undefined ? { ...rest, type: event } : rest }
 
@@ -1159,7 +1140,6 @@ function slash(p) { return String(p).replace(/\\/g, '/') }
 // One word for a POSIX shell.
 function shq(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'" }
 
-// The JSON of a signed or script output; tolerates text around the object. null when there is none.
 function parseJson(text) {
   const t = String(text == null ? '' : text).trim()
   try { return JSON.parse(t) } catch (e) { /* look for the object inside the text */ }
@@ -1177,7 +1157,6 @@ const GATE_Q_CAP = 600
 const NAMES_CAP = 50
 const CMD_CAP = 6000
 
-// At most NAMES_CAP names; cut counts the rest. The "+N" marker is never part of a name.
 function capNames(list) {
   const all = Array.isArray(list) ? list : []
   return { names: all.slice(0, NAMES_CAP), cut: Math.max(0, all.length - NAMES_CAP) }
@@ -1202,7 +1181,6 @@ function waveGateOf(cap) {
   return { exit: cap.exit, failedNames: ok ? ex.failedNames : [] }
 }
 
-// The baseline event of a test run: tail of the capture, failed names capped, the excess of names counted.
 function baselineEvent(test, cap) {
   const ex = cap.extract || {}
   const { names, cut } = capNames(ex.failedNames)
@@ -1212,7 +1190,6 @@ function baselineEvent(test, cap) {
   return ev
 }
 
-// Why a baseline run cannot be trusted (exit not 0, 0 tests run, 0 passed), or null.
 function baselineProblem(cap) {
   if (cap.exit !== 0) return `the baseline test run exited ${cap.exit}`
   const ex = cap.extract || {}
@@ -1227,7 +1204,6 @@ function cmdOverCap(cmd) {
   return size > CMD_CAP ? { refuse: true, size } : { refuse: false }
 }
 
-// What progress.mjs read, apply --events and the local copy compare: the state without its history.
 function stateDigest(state) { return fnv1a(JSON.stringify(canon({ ...state, history: [] }))) }
 
 function samePlan(statePath, planArg) {
@@ -1236,8 +1212,6 @@ function samePlan(statePath, planArg) {
   return a !== '' && (b === a || b.endsWith('/' + a))
 }
 
-// The command of a wave gate: the suite of the wave (run.waveTest), or the whole command when there is no suite or no
-// test file, on the last wave, on rework (a step of a later wave is already gated) and when the suite is too long to launch.
 function waveGateCmd(state, wave, full) {
   const w = state.waves.find((x) => x.n === wave)
   const suite = state.run.waveTest
@@ -1246,21 +1220,17 @@ function waveGateCmd(state, wave, full) {
   return cmd.length > CMD_CAP - 1500 ? full : cmd
 }
 
-// A JSON argument of a script: URI-encoded, with no single quote; signed, with the digest of the rest.
 function uriArg(value) { return encodeURIComponent(JSON.stringify(value)).replace(/'/g, '%27') }
 function signedArg(rest) { return uriArg({ ...rest, digest: fnv1a(JSON.stringify(canon(rest))) }) }
 
-// The --events argument of progress.mjs apply: { expect, events, digest }.
 function eventsPayload(expect, events) { return signedArg({ expect, events }) }
 
-// The briefs sit in the folder of the plan; the state keeps the plan path relative to the git root.
 function briefPath(root, planPath, brief) {
   return slash(root).replace(/\/+$/, '') + '/' + slash(planPath).replace(/[^/]*$/, '') + brief
 }
 
 function commitSubject(planId, step) { return `${planId} T${step.n}: ${step.title}` }
 
-// git log --grep reads a basic regular expression: the characters that mean something in it are escaped.
 function commitGrep(planId, n) { return '^' + `${planId} T${n}:`.replace(/[.*[\\^$]/g, '\\$&') }
 
 function stepsToCommit(state, again) {
@@ -1290,7 +1260,6 @@ function blockingIssues(review) {
   return out
 }
 
-// pass, defects with the text for the fix round, or lost when the reviewer returned nothing.
 function reviewVerdict(out) {
   if (!out || typeof out !== 'object') return { verdict: 'lost', text: '' }
   const blocking = blockingIssues(out)
@@ -1339,15 +1308,10 @@ const S_RUN = { type: 'object', properties: { exit: INT, stdout: STR }, required
 
 // ---------------------------------------------------------------- script-runner calls
 const BASH_ONLY = 'SHELL: run each command exactly as written, one per call, in the Bash tool (Git Bash on Windows), never in the PowerShell tool or in cmd, without rewriting quotes or escapes. Without the Bash tool, run nothing and return exit=-1 with an empty stdout.'
-// Script-runner prompt: one command, exit and stdout literal.
 const runPrompt = (cmd, writes, json) => `Run this command once and return its exit code and ${json ? `the one JSON line it prints, literal (a line above ${MAX_COPY_BYTES} bytes is an error of the command: return it as it is)` : 'its full stdout, literal'}${writes ? '' : ' (change no file)'}:\n${cmd}\n${BASH_ONLY}`
-// A copied output must fit the limit, or it was cut.
 const copyFits = (stdout) => utf8Length(String(stdout == null ? '' : stdout).replace(/\s+$/, '')) <= MAX_COPY_BYTES
-// Runner stdout, or null if not a string.
 const stdoutOf = (out) => (out && typeof out.stdout === 'string' ? out.stdout : null)
-// The JSON of a stdout copied whole, or null.
 const copiedJson = (so) => (so !== null && copyFits(so) ? parseJson(so) : null)
-// Proofs prefix: sanitized id (55 chars) + fnv1a(id|path), unique per plan.
 const pfx = (re) => String(S.plan.id).replace(re, '_').slice(0, 55) + '_' + fnv1a(String(S.plan.id) + '|' + S.plan.path)
 const taskId = () => pfx(/[^A-Za-z0-9._-]/g)
 const nonceId = () => pfx(/[^A-Za-z0-9:._@-]/g)
@@ -1363,7 +1327,6 @@ const runCmd = (cmd, label, o = {}) => {
 
 // ---------------------------------------------------------------- returns
 const resumeArgs = () => {
-  // What only the person gives (authorizations, answers) and the run token never come back.
   const { runToken, authorizeExternal, answers, ...rest } = A
   return rest
 }
@@ -1417,7 +1380,6 @@ const readSigned = async (label, first) => {
   for (let round = 0; round < 2; round++) {
     const head = await readSlice(0, first ? A.runToken : sliceNonce())
     if (!head.env) return head
-    // The nonces are taken here, in order of k: the jobs may start in any order.
     const jobs = []
     for (let k = 1; k < head.env.slices; k++) { const n1 = sliceNonce(); jobs.push(() => readSlice(k, n1)) }
     const rest = jobs.length ? await parallel(jobs) : []
@@ -1440,8 +1402,6 @@ const applyCmd = (expect, events, nonce) => `node ${shq(PROGRESS)} apply ${shq(S
 
 const unknownDisk = () => divergence('the state on disk is neither the one before nor the one after this write')
 
-// Checks the signed apply of `events` (head of the queue; they take DISK to `after`). { result }: the caller returns it
-// (null: written). { unwritten }: a reread found the state of before.
 const checkWrite = async (data, nonce, why, events, after) => {
   const want = stateDigest(after)
   const written = (now) => { DISK = after; queued.splice(0, events.length); if (now) NOW = now; return { result: null } }
@@ -1462,7 +1422,6 @@ const checkWrite = async (data, nonce, why, events, after) => {
   return { unwritten: true }
 }
 
-// One signed apply of consecutive events; a chunk is resent only if the state still has its starting digest.
 const flushChunk = async (why, events) => {
   const expect = stateDigest(DISK)
   const after = applyEvents(DISK, events, NOW)
@@ -1497,7 +1456,6 @@ const flush = async (why) => {
   }
   return null
 }
-// Writes what is queued, then returns the result, unless the write itself fails.
 const finish = async (result) => (await flush('return')) || result
 
 // ---------------------------------------------------------------- prompts
@@ -1513,9 +1471,7 @@ const RULES = [
 const filesOf = (s) => (Array.isArray(s.files) ? s.files : [])
 const briefOf = (s) => briefPath(ROOT, S.plan.path, s.brief)
 const gitC = () => `git -C ${shq(ROOT)}`
-// Review evidence lives in <root>/.pt-review/, inside the worktree and ignored by its own .gitignore.
 const pkgCmd = (base, tip, name) => `node "${REVIEW_PKG}" ${shq(ROOT)} ${base} ${tip} ${shq(`${ROOT}/.pt-review/${taskId()}-${name}.txt`)}`
-// A signed capture line goes whole (cut, it proves nothing); the free output keeps its tail.
 const checkOutput = (text) => {
   const lines = String(text == null ? '' : text).split('\n')
   const isCapture = (l) => l.startsWith('{"tool":"capture"')
@@ -1588,7 +1544,6 @@ const implStep = async (s, defects) => {
   return { n: s.n, out }
 }
 const takeCarry = (n) => { const t = carry.get(n); carry.delete(n); return t || null }
-// Every return becomes a report event; a step with no return in 3 attempts is held for the person.
 const recordReports = (results) => {
   for (const r of results.slice().sort((a, b) => a.n - b.n)) {
     const ev = reportEvent(r.n, r.out, NOW)
@@ -1632,7 +1587,6 @@ const ensureBaseline = async () => {
   return stopWith('ask', { question, excerpt: out.tail })
 }
 
-// Consecutive parts that fit; a step that fits none goes alone (runCmd refuses a command above the cap).
 const partsOf = (steps, fits) => {
   const out = []
   for (const s of steps) {
@@ -1644,7 +1598,6 @@ const partsOf = (steps, fits) => {
 }
 const sweepCmd = (steps) => `node ${shq(COMMIT_STEP)} --root ${shq(ROOT)} --dirty ${shq(uriArg(steps.map((s) => ({ n: s.n, files: filesOf(s) }))))}`
 
-// Once per run, before any launch: a committed step whose files changed after a fix goes back to the list.
 const sweepCommitted = async () => {
   if (S.run.commits !== 'per-step' || swept) return
   swept = true
@@ -1658,22 +1611,17 @@ const sweepCommitted = async () => {
   for (let k = 0; k < parts.length; k++) {
     const d = await runCmd(sweepCmd(parts[k]), `sweep:git-status${parts.length > 1 ? `-${k + 1}` : ''}`, { phase: 'Commit', json: true })
     const data = d?.exit === 0 ? copiedJson(stdoutOf(d)) : null
-    // Without a clean answer the whole part goes back: the commit pass finds a committed step by its subject.
     const dirty = data?.ok === true && Array.isArray(data.dirty) && data.dirty.every(Number.isInteger) ? data.dirty : null
     for (const s of parts[k]) if (!dirty || dirty.includes(s.n)) again.add(s.n)
   }
 }
 
 const ownPrefix = (s) => `${S.plan.id} T${s.n}:`
-// One commit-step.mjs call: commits the steps, then applies one commit event per step.
 const batchCmd = (steps, nonce) => {
   const load = { expect: stateDigest(DISK), events: [], at: NOW, body: A.commitBody || '', steps: steps.map((s) => ({ n: s.n, subject: commitSubject(S.plan.id, s), grep: commitGrep(S.plan.id, s.n), files: filesOf(s) })) }
   return `node ${shq(COMMIT_STEP)} --root ${shq(ROOT)} --batch ${shq(signedArg(load))} --progress ${shq(PROGRESS)} --state ${shq(STATE_FILE)} --nonce ${shq(nonce)}`
 }
-// The command, and the estimated line: 1200 bytes of frame and apply object, then 100 and the prefix per commit.
 const batchFits = (steps) => !cmdOverCap(batchCmd(steps, SIZING)).refuse && steps.reduce((sum, s) => sum + 100 + utf8Length(ownPrefix(s)), 1200) <= MAX_COPY_BYTES
-// Sends a batch, queues the commits its line confirms in order and checks the state it wrote; only then a failed or
-// unconfirmed step ends the run. Returns what the run must return, or null.
 const commitBatch = async (steps, name) => {
   const nonce = nonceOf()
   const out = await runCmd(batchCmd(steps, nonce), `commit:${name}`, { phase: 'Commit', writes: true, json: true })
@@ -1681,7 +1629,6 @@ const commitBatch = async (steps, name) => {
   const data = copiedJson(so)
   const line = Array.isArray(data?.commits) && out.exit === (data.ok === true ? 0 : 1) ? data : null
   let done = 0
-  // The script is the only point of the commits: each one is checked before its sha reaches the state.
   for (; line && done < steps.length; done++) {
     const s = steps[done]
     const c = line.commits[done]
@@ -1710,7 +1657,6 @@ const commitSteps = async () => {
   const bare = todo.find((s) => filesOf(s).length === 0)
   if (bare) return { result: failWith(`step T${bare.n} passed but the state has no files to commit for it (a state made before E12?): run progress.mjs init --restart to rebuild the state; nothing was committed`, { step: bare.n }) }
   const name = `w${S.run.wave}`
-  // Queued verdicts are written before any commit: a run that dies in a batch never leaves a committed step review-owed.
   const w = await flush(`commit-${name}`)
   if (w) return { result: w }
   const parts = partsOf(todo, batchFits)
@@ -1752,7 +1698,6 @@ try {
 
   for (let turn = 0; turn < 500; turn++) {
     const act = nextAction(S)
-    // Every other action means the wave is settled: its passed steps are committed first.
     if (!['launch', 'review', 'await', 'approve-map'].includes(act.action)) {
       const c = await commitSteps()
       if (c.result) return await finish(c.result)

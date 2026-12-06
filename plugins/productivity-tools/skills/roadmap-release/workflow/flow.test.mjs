@@ -7620,6 +7620,25 @@ test('E131 AC1: the sync and the delivery merge commands carry the commit traile
   }
 });
 
+test('P0.1: trailerDisabled or empty trailer omits -m trailer from sync, merge, group commits and keeps key isolated', async () => {
+  for (const [name, args] of [['trailerDisabled', { trailerDisabled: true }], ['empty trailer', { trailer: '' }]]) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args });
+    const sync = callOf(x.calls, 'E1:sync').prompt;
+    const target = /-m "E1: sync with ([^"]+)"/.exec(sync)[1];
+    assert.ok(sync.includes(`merge --no-ff ${mergedRef(sync)} -m "E1: sync with ${target}". Conflicts: keep both parts.`), `${name}: ${sync}`);
+    assert.ok(!sync.includes(FIXED_TRAILER), `${name}: sync should omit default trailer`);
+    assert.equal(SYNC_KEY.exec(sync)?.[1], mergedRef(sync), `${name}: key isolated on last line`);
+    const merge = callOf(x.calls, 'E1:merge').prompt;
+    const br = /Run: git merge --no-ff (\S+) -m/.exec(merge)[1];
+    assert.ok(merge.includes(`Run: git merge --no-ff ${br} -m "merge: E1 in ${target}". Conflicts: keep both parts.`), `${name}: ${merge}`);
+    assert.ok(!merge.includes(FIXED_TRAILER), `${name}: merge should omit default trailer`);
+    const groups = x.calls.map((c) => verifyArg(c.prompt, 'group')).filter((g) => g && g.finally && g.finally.commit);
+    assert.ok(groups.length > 0, name);
+    for (const g of groups) assert.equal(g.finally.commit.message.length, 1, `${name}: ${g.nonce}`);
+    assert.equal(payloadOf(callOf(x.calls, 'E1:progress').prompt).trailer, '', name);
+  }
+});
+
 // The stop of the real chain: final review approved, then gates red and the fix blocked, so the failure log records the approval.
 const STOP_TIP = FULL('abc1234') // the target tip the sync of the stop merged
 const stopAfterApproval = () => earlyRun({ also: both(reviewedAt(REVIEWED), lintRedNoFix, fullHeadReread(), withSync(null, STOP_TIP)) });

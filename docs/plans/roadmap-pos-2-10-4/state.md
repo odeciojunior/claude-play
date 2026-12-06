@@ -43,9 +43,7 @@ Estratégia v1.5 -- 2026-12-05
 <!-- roadmap:pending -->
 - (dono) I3 e I6 mudam o gate canônico: só com o dono (DEC-015)
 - (executor) Pendências do pós-2.8.0 sem card continuam em docs/plans/roadmap-pos-2-8-0/state.md
-- (executor) Não rodar G8 no Windows com testes do WSL em paralelo: rede espelhada divide a porta 48731 do sandbox
 - (executor) Teste instável: tools/gate/linux-run.test.mjs, /999/ casa com tempo de execução; corrigir em card próprio
-- (executor) implementer.md diz 'full suite once' sem nomear o comando nem a trava; neste repositório a suíte inclui testes que usam a porta fixa do sandbox
 - (dono) E111: sonda no Git Bash de uma sessão do Claude Code no Windows (wait-max destacado sobrevive?); até lá o win32 bloqueia como hoje
 - (dono) Habilitar measurements.md neste roadmap (files.measurements e null)? O lote do E104 ficou so no log
 - (executor) E119: o conselho de reverter commits (roadmap-release.js, doNow de tarefa commitada e plan-frozen-tasks, operator.md) nao faz a tarefa voltar a rodar; corrigir com o texto do workflow
@@ -55,9 +53,7 @@ Estratégia v1.5 -- 2026-12-05
 - (dono) E119: incluir release-specplan.js no embed --check do G5 (gate canonico, revisao de estrategia)
 - (executor) Defeito anterior ao E127: correção do portão final em passo já commitado pode não ser commitada se a execução morrer antes do veredito (a varredura pula review-owed e roda uma vez); pede card próprio
 - (executor) Residuos E110/E111: duas corridas raras no capture.mjs (job.json do reapJob; orfao no prune); medir na primeira execucao real se o redirecionamento de stdin ainda casa com as regras em acceptEdits
-- (executor) E128: pôr o trailer nos commits de sync e merge do workflow; medir a revisão de spec e plano no agente enxuto com CLAUDE.md ou defeito semeado (gasto novo); preflight-recheck sem execução real
 - (executor) Anterior ao E131: o caminho sem transporte ainda lê objetos substituídos (git replace) e uma mudança entre o key e o merge de entrega não é vista; pede card próprio
-- (executor) Residuos E123/E124/E126/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md e ponteiro do CLAUDE.md; medir o '23 agentes, 250 mil tokens' dos docs
 - (dono) DEC-018, tabela de roteamento: N24, adoção do N19 e esforço do revisor no Leve; esforço da revisão do card no Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->

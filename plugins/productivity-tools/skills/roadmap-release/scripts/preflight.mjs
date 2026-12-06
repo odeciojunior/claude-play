@@ -812,6 +812,20 @@ export function commitTrailerOf(settings, warnings) {
   return null;
 }
 
+export function trailerDisabledOf(settings) {
+  const commit = (Array.isArray(settings) ? settings : []).map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
+  return commit !== undefined && commit.trim() === '';
+}
+
+export function includeGitInstructionsOf(settings, warnings) {
+  const vals = (Array.isArray(settings) ? settings : []).map((s) => s?.includeGitInstructions).filter((v) => typeof v === 'boolean');
+  const val = vals.length ? vals[vals.length - 1] : null;
+  if (val !== false && Array.isArray(warnings)) {
+    warnings.push('includeGitInstructions is not set to false in settings.json: git instructions in system prompts break prompt cache prefixes after git commit (~16% cache hit drop); set "includeGitInstructions": false in settings.json');
+  }
+  return val;
+}
+
 // ---- environment and health probes: only git, jq and flock, with a fixed input and no effect ----
 const PROBE_TIMEOUT_MS = 10000;
 const SPAWN_SAMPLES = 10;
@@ -950,6 +964,8 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   // User, project and local settings, lowest precedence first.
   const settings = [join(userBase, 'settings.json'), join(root, '.claude', 'settings.json'), join(root, '.claude', 'settings.local.json')].map(readJson);
   const trailer = commitTrailerOf(settings, warnings);
+  const trailerDisabled = trailerDisabledOf(settings);
+  const includeGitInstructions = includeGitInstructionsOf(settings, warnings);
   // Whether missingRules below is the whole list: only then can a stored permission declaration be compared with it.
   let rulesComputed = false;
   // What the environment probes measured; null when the config is not valid and they did not run.
@@ -1015,7 +1031,7 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   const declaration = resolveDeclaration({ declarePermissions, forgetPermissions, place: declarationPlace(dir, { platform, userBase }), computed: rulesComputed, missing, missingFolders: missingD, now, warnings });
   // New on every call, never inside config: the workflow puts it in its first agent call (the early measure when it runs, otherwise the discovery read), so a resume reads git again instead of a cached answer.
   const runToken = `${new Date().toISOString()}-${randomBytes(6).toString('hex')}`;
-  return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, environment, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, ...declaration, trailer };
+  return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, environment, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, ...declaration, trailer, trailerDisabled, includeGitInstructions };
 }
 
 // ---- the list of authorizations of a written plan: it reads and prints; it never authorizes and never writes ----
