@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-06 | - | Esclarecimento: a linha do E6 que retirou a pendência sobre o G8 tratava de uma duplicata com erro de digitação; o item segue pendente com a redação corrigida | `f95f7459` |
 | 2026-12-06 | - | pendência retirada: (executor) Não rodar G8 no Windows com testes do WSL em paralelo: o trava da porta 48731 do sandbox fica em os.tmpdir(), pasta diferente no WSL e no Windows, e não serializa os dois; rede espelhada divide a porta | `3b59a950` |
 | 2026-12-06 | - | pendência retirada: (executor) Residuos E123/E124/E126/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; config.md e ponteiro do CLAUDE.md; medir o '23 agentes, 250 mil tokens' dos docs | `3b59a950` |
 | 2026-12-06 | - | drena pendências resolvidas ou consolidadas no plano P0-P3 (P0.1, P0.3, P1.4, P3.1) | `docs/plans/2026-12-06-plano-evolucao-productivity-tools-p0-p3.md`, `c2a856f8` |
