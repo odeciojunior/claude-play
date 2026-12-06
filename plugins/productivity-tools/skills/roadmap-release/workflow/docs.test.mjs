@@ -372,19 +372,29 @@ test('E112 AC3: operator.md recommends includeGitInstructions false in the launc
 });
 
 // E9: the names of the arguments the workflow reads, taken from its source.
-function workflowOptions() {
-  const src = read(path.join(HERE, 'roadmap-release.js'));
+function workflowOptions(dir = HERE) {
   const names = new Set();
-  for (const m of src.matchAll(/\b(?:A|args)\.([A-Za-z]\w*)/g)) names.add(m[1]);
-  for (const m of src.matchAll(/\b(?:const|let)\s*\{([^}]*)\}\s*=\s*(?:A|args)\b/g)) {
-    for (const part of m[1].split(',')) {
-      const name = part.trim().split(':')[0].trim();
-      if (/^[A-Za-z]\w*$/.test(name)) names.add(name);
+  for (const file of ['roadmap-release.js', 'release-specplan.js']) {
+    const src = read(path.join(dir, file));
+    // A.x, A?.x, A["x"], A['x'] (and args.x in the main file, where A is built from args)
+    for (const m of src.matchAll(/\b(?:A|args)\??\.([A-Za-z]\w*)/g)) {
+      if (file === 'release-specplan.js' && m[0].startsWith('args')) continue;
+      names.add(m[1]);
+    }
+    for (const m of src.matchAll(/\bA\??\.?\[\s*(['"])([A-Za-z]\w*)\1\s*\]/g)) names.add(m[2]);
+    for (const m of src.matchAll(/\b(?:const|let)\s*\{([^}]*)\}\s*=\s*(?:A|args)\b/g)) {
+      if (file === 'release-specplan.js') continue;
+      for (const part of m[1].split(',')) {
+        const name = part.trim().split(':')[0].trim();
+        if (/^[A-Za-z]\w*$/.test(name)) names.add(name);
+      }
+    }
+    if (file === 'roadmap-release.js') {
+      const mp = /function maxPar\(c, a\) \{[^]*?\n\}/.exec(src);
+      assert.ok(mp, 'maxPar not found');
+      for (const m of mp[0].matchAll(/\ba\.([A-Za-z]\w*)/g)) names.add(m[1]);
     }
   }
-  const mp = /function maxPar\(c, a\) \{[^]*?\n\}/.exec(src);
-  assert.ok(mp, 'maxPar not found');
-  for (const m of mp[0].matchAll(/\ba\.([A-Za-z]\w*)/g)) names.add(m[1]);
   return [...names].sort();
 }
 

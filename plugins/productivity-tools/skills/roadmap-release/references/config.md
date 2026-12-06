@@ -55,22 +55,24 @@ The arguments of the `Workflow` call, besides this file. All are optional unless
 |---|---|---|
 | `config` | required | The content of this file, as the preflight prints it. |
 | `trackerCli` | required | Path of `skills/roadmap-tracker/scripts/roadmap.mjs`, from the preflight. |
-| `runToken` | required with an authorized task | Token of the preflight; never reused across runs. |
-| `repo`, `roadmap`, `wtRoot` | required | Main checkout, roadmap folder and the folder of the worktrees (`<main checkout>-wt`). |
+| `runToken` | required | Token of the preflight; never reused across runs. The workflow returns an error without it. |
+| `wtRoot` | required | Folder of the worktrees (`<main checkout>-wt`). The workflow returns an error without it. |
+| `repo`, `roadmap` | the discovery's | Main checkout and roadmap folder. When missing, the workflow takes them from the discovery (`repo` also enables the early baseline measure when present). The skill passes both. |
 | `deliverables` | `"next"` | Ids (`["E18"]`) or `"next"`, `"all"`, `"ready"`. |
 | `mode` | `"run"` | `"run"`, `"dry-run"` or `"plan-only"`. |
 | `phase`, `priority`, `track` | none | Filters of the selection. |
-| `maxDeliverables` | no cap | Largest number of deliverables of one run. |
+| `maxDeliverables` | `12` | Largest number of deliverables of one run (a positive integer; any other value gives 12). The rest is skipped. |
 | `autoDeps` | `false` | Adds the unfinished dependencies of a named deliverable. |
 | `force` | `false` | Redoes a deliverable already done on the target. An interrupted merge is still validated and documented first. |
 | `overrideDonot` | none | Lets a named deliverable run although a "do not" rule of the roadmap holds it. |
 | `today` | the discovery's date | Date (`YYYY-MM-DD`) used by the discovery. |
-| `targetBranch`, `baseBranch` | see `releaseBranch` above | Target of the run and the base it is created from. |
+| `targetBranch` | see `releaseBranch` above | Target of the run. |
+| `baseBranch` | the roadmap's `integrationBranch` | Base the target is created from. |
 | `allowIntegrationBranch` | `false` | Lets the target be the integration branch. |
 | `branchPrefix` | `feat/` | Prefix of the deliverable branches. |
 | `keepBranches` | `false` | Keeps the deliverable branch after its merge. |
 | `maxFixRounds` | `2` | Fix rounds of one review loop. |
-| `minBudgetPerDeliverable` | 700000 tokens (150000 in `plan-only`) | Budget a deliverable needs before it starts. |
+| `minBudgetPerDeliverable` | 700000 tokens (150000 in `plan-only`) | Budget a deliverable needs before it starts. Applies only when the run has a token budget. |
 | `maxParallel`, `parallelOk` | see `maxParallel` above | Parallel deliverables; `parallelOk` releases a generated config. |
 | `notes` | none | Owner instruction or answer per deliverable id. |
 | `acceptRisks` | none | Deliverable ids whose critical risk is accepted for a direct merge. |
@@ -78,7 +80,7 @@ The arguments of the `Workflow` call, besides this file. All are optional unless
 | `acceptIntegrityAlerts` | none | `{ "E18": "<merge SHA>" }`: accepts the test-integrity alerts of exactly that merge. |
 | `approveRulings` | none | Rulings the person approved; never part of the resume args. |
 | `authorizeExternal` | `[]` | See Gates. |
-| `trailer`, `trailerDisabled` | the preflight's value | Attribution lines of the commits, or none. |
+| `trailer`, `trailerDisabled` | `Co-Authored-By: Claude <noreply@anthropic.com>`; `trailerDisabled` `false` | Attribution lines of the commits, or none (`trailerDisabled: true` or `trailer: ""`). The skill passes the preflight's value; an invalid `trailer` is dropped and the default applies. |
 
 ## Generated config
 

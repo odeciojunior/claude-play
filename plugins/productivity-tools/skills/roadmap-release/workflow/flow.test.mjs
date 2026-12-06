@@ -8292,7 +8292,7 @@ test('E87 C1: o item de tarefa não commitada continua sem casar e sai no dropSt
   const items = PU.rebindCommitted(old, 'E87', FP_B, [1], FP_A);
   assert.deepEqual(items, old);
   assert.equal(PU.externalHold({ n: 3, external: true }, 'E87', items, FP_B), `E87:T3@${FP_B}`);
-  assert.deepEqual(PU.dropStaleBoundCommitted(items, { E87: FP_B }), []);
+  assert.deepEqual(PU.dropStaleBoundCommitted(items, { E87: FP_B }, { 'E87:T1': FP_B }), []);
   assert.deepEqual(PU.rebindCommitted(old, 'E87', FP_B, [], FP_A), old, 'sem tarefa commitada nada muda');
 });
 
