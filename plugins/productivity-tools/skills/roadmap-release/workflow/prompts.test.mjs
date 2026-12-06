@@ -228,19 +228,30 @@ test('reviewLoop with maxFix 0 never fixes', async () => {
   assert.equal(res.ok, false);
 });
 
-test('PT-007: runReviewLoop tracks closedIds across rounds and halts on reintroduced ID', async () => {
+const closedRoundTrip = (back) => {
   const f1 = { id: 'ISS-1', severity: 'critical', category: 'defeito', description: 'first wording', file: 'a.js' };
   const f2 = { id: 'ISS-2', severity: 'critical', category: 'defeito', description: 'other bug', file: 'b.js' };
-  const f1Back = { id: 'ISS-1', severity: 'critical', category: 'defeito', description: 'reworded wording', file: 'c.js' };
   let r = 0;
-  const res = await P.runReviewLoop(
+  return P.runReviewLoop(
     mkEnv({ maxFix: 3 }),
     'T1:spec',
-    async () => (++r === 1 ? rev([f1]) : r === 2 ? rev([f2]) : rev([f1Back])),
+    async () => (++r === 1 ? rev([f1]) : r === 2 ? rev([f2]) : rev([back(f1)])),
     async () => ({ status: 'DONE' }),
     (x) => x.issues,
     { tier: 'sonnet', byId: true }
   );
+};
+
+test('review loop does not halt when a closed finding returns as non-hard', async () => {
+  for (const category of ['ambiente', 'fora-do-escopo', 'pelo-plano']) {
+    const res = await closedRoundTrip(f => ({ ...f, severity: 'important', category, description: 'reworded wording', file: 'c.js' }));
+    assert.equal(res.ok, true, category);
+    assert.doesNotMatch(res.msg || '', /regression/, category);
+  }
+});
+
+test('review loop still halts when a closed hard finding returns', async () => {
+  const res = await closedRoundTrip(f => ({ ...f, description: 'reworded wording', file: 'c.js' }));
   assert.equal(res.ok, false);
   assert.match(res.msg, /regression after fix 2/);
 });
