@@ -9,6 +9,10 @@ import { createHash } from 'node:crypto';
 import { makeScenario, SANDBOX_RELEASE_RULES, seedSourceOf, prepareE5Branch, runSandboxSuite, VARIANTS, E5_PATHS, artifactOf, readText, copyTree, NATIVE_PATHS, NATIVE_SEEDS, readNativeSeeds, prepareNativeBranch, manifestEntries, taskTitles, RELEASE_RUN_VARIANTS } from './make-scenario.mjs';
 import { loadPure, loadReleasePure } from '../../plugins/productivity-tools/skills/roadmap-release/workflow/load-pure.mjs';
 import { STOP_RESUME } from '../../plugins/productivity-tools/skills/roadmap-release/scripts/make-sandbox.mjs';
+import { serializeSandboxSuites } from '../test-support/sandbox-port-lock.mjs';
+
+// the sandbox suite binds a shared port: take the cross-process lock around every whole-suite run
+serializeSandboxSuites();
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = join(here, 'make-scenario.mjs');
