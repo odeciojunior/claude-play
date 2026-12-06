@@ -9,12 +9,12 @@ Estratégia v1.0 -- 2026-12-06
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
 | E1 | na-branch | `73492351cbff3e48ea06033ce937cc741f96d082` | E2 a E8 e E10 podem começar (E2 antes do E3) |
-| E2 | nao-iniciado | - | - |
+| E2 | na-branch | `37b38a318f9f11d9f08fe5ac8594064551204e6d` | aguarda E11 |
 | E3 | nao-iniciado | - | - |
-| E4 | nao-iniciado | - | - |
-| E5 | nao-iniciado | - | - |
-| E6 | nao-iniciado | - | - |
-| E7 | nao-iniciado | - | - |
+| E4 | na-branch | `5f4bc4b4dd1e0fbbf5cb9e23a73c3a8ad962aca6` | aguarda E11 |
+| E5 | na-branch | `bb19c21c3af24970cdeafa634006842248b030d2` | aguarda E11 |
+| E6 | na-branch | `36700a8f64347d1a9c5a7b37a13f2938501a9fcc` | aguarda E11 |
+| E7 | na-branch | `fd4c5d90365f1acb00f548657e4dbdf5020a47fb` | aguarda E11 |
 | E8 | nao-iniciado | - | - |
 | E9 | nao-iniciado | - | - |
 | E10 | nao-iniciado | - | - |
@@ -38,6 +38,7 @@ Estratégia v1.0 -- 2026-12-06
 - (dono) Destino de release/pos-2.10.4 e de feat/evolucao-productivity-tools-p0-p3 depois da publicação
 - (executor) Anotar no próximo relatório de lote a mudança de classifyRole (D12, REQ-030)
 - (executor) Depois da publicação, tirar o literal antigo de STAGE_CALL em run-batch.mjs (D10)
+- (executor) aggregate.json de run-batch não registra seedDefect nem withClaudeMd: lote com --seed-defect ou --with-claude-md não se distingue de lote simples; registrar antes de qualquer lote pago com essas opções (E8, achado menor)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |

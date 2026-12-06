@@ -3,9 +3,10 @@ export function parseAuthorizeExternal(v) {
   if (v == null || v === '') return { items: [], error: null }
   if (!Array.isArray(v)) return { items: [], error: 'authorizeExternal must be a list of items such as "gate:G3", "E18:T4", "E18:AC1" or "checkout:<target>"' }
   const re = /^(gate:\S+|[A-Za-z][A-Za-z0-9-]*:(?!AC.*#)(T|AC)[1-9]\d*(@[0-9a-f]{8})?(#[0-9a-f]{7,40})?|checkout:\S+)$/
-  const okStr = s => s === undefined || (typeof s === 'string' && s.trim() !== '')
-  const w = v.map(o => { const { item: i, mark: m, scope: sc, reason: rs, ...x } = o || 0
-    return !i?.trim || Object.keys(x).length || !okStr(sc) || !okStr(rs) ? o : m === undefined ? i : m?.trim && /^(?!gate:|checkout:)[^#]*:T[^#]*$/.test(i) ? `${i}#${m}` : o })
+  const wide = v.find(o => o && typeof o === 'object' && ('scope' in o || 'reason' in o))
+  if (wide) return { items: [], error: `authorizeExternal item ${JSON.stringify(typeof wide.item === 'string' ? wide.item : wide)} carries scope or reason, which is not accepted: nothing is authorized for it. The plain item authorizes the step in every scope, so only the person may give it: ask the person for the plain item${/^[A-Za-z][A-Za-z0-9-]*:T[1-9]\d*(@[0-9a-f]{8})?$/.test(wide.item) ? ' or { item, mark }' : ''}; do not rewrite it yourself` }
+  const w = v.map(o => { const { item: i, mark: m, ...x } = o || 0
+    return !i?.trim || Object.keys(x).length ? o : m === undefined ? i : m?.trim && /^(?!gate:|checkout:)[^#]*:T[^#]*$/.test(i) ? `${i}#${m}` : o })
   const bad = w.findIndex(i => typeof i !== 'string' || !re.test(i))
   if (bad !== -1) return { items: [], error: `authorizeExternal item not recognized: ${JSON.stringify(v[bad])}` }
   return { items: [...new Set(w)], error: null }
