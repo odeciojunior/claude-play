@@ -59,7 +59,6 @@ Estratégia v1.5 -- 2026-12-05
 - (executor) Anterior ao E131: o caminho sem transporte ainda lê objetos substituídos (git replace) e uma mudança entre o key e o merge de entrega não é vista; pede card próprio
 - (executor) Residuos E123/E124/E126/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; coordinator.js folga 449; config.md e ponteiro do CLAUDE.md; medir o '23 agentes, 250 mil tokens' dos docs
 - (dono) DEC-018, tabela de roteamento: N24, adoção do N19 e esforço do revisor no Leve; esforço da revisão do card no Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent
-- (executor) Dois testes instáveis no Windows: grafts do E131 C3 (run-record.test.mjs) cria ciclo e depende das datas dos commits; porta fixa 48731 disputada por make-sandbox.test e make-scenario.test em paralelo
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |

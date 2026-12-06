@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-06 | - | corrigidos | `6d17c29f` |
+| 2026-12-06 | - | dois testes instaveis no Windows corrigidos (grafts do E131 C3 sem ciclo; bloqueio entre processos para a porta 48731, endurecido apos revisao opus); Linux 3778/3770 e Windows 3778/3748, 0 falhas; so testes, sem versao nova nem publicacao | `6d17c29f` |
 | 2026-12-05 | - | correcao publicada na 2.14.2 | `2b57e820` |
 | 2026-12-05 | - | Windows na candidata: 1a execucao 3737 de 3769 com 2 falhas de teste (porta 48731 ocupada; grafts do E131 C3 com ciclo, resultado depende das datas); 2a execucao 3739/0/30; volta 3738/0/30 | `2b57e820` |
 | 2026-12-05 | - | 2.14.2 publicada: main, tag, release branch e volta 2.14.3 (b47e84a2) no remoto; cache igual a tag, so .in_use a mais; Linux 3769/3762 e 3768/3761, 0 falhas; revisao final opus: publicar | `2b57e820` |
