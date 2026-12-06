@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Read-only live status telemetry (PT-012): summarizes progress.json, run.json, journal.jsonl and orchestrate state
+// Read-only live status telemetry (PT-012): summarizes progress.json, run.json, journal.jsonl
 // into a single JSON snapshot or concise text block without mutating any state file.
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const SCHEMA = {
   tool: 'workflow-status',
   commands: ['status'],
-  flags: ['--progress', '--run', '--journal', '--state', '--json', '--help'],
+  flags: ['--progress', '--run', '--journal', '--json', '--help'],
 };
 
 function readJsonSafe(file, label, warnings, sources) {
@@ -51,7 +51,6 @@ export function collectWorkflowStatus(opts = {}) {
   const sources = [];
   const prog = readJsonSafe(opts.progress, 'progress', warnings, sources);
   const runJson = readJsonSafe(opts.run, 'run', warnings, sources);
-  const orch = readJsonSafe(opts.state, 'state', warnings, sources);
   const journal = readJournalSafe(opts.journal, warnings, sources);
 
   const steps = Array.isArray(prog?.steps) ? prog.steps : [];
@@ -86,16 +85,13 @@ export function collectWorkflowStatus(opts = {}) {
     }
   }
   for (const b of blocked) blockers.push(`T${b.n}: ${b.status}${b.note ? ` (${b.note})` : ''}`);
-  if (orch?.latest?.aborts?.length) {
-    for (const a of orch.latest.aborts) blockers.push(`${a.stage}: ${a.reason}`);
-  }
   if (runJson?.stale?.why) blockers.push(`stale: ${runJson.stale.why}`);
 
-  const deliverable = prog?.plan?.id || prog?.piece || orch?.latest?.selected?.[0] || runJson?.stale?.E || null;
+  const deliverable = prog?.plan?.id || prog?.piece || runJson?.stale?.E || null;
   const currentTask = running[0]?.n ?? (blocked[0]?.n ?? null);
-  const status = orch?.latest?.status || prog?.run?.status || (sources.length ? 'unknown' : 'no-sources');
-  const phase = lastPhase || (running[0]?.status === 'review-owed' ? 'Review' : running[0] ? 'Wave' : orch?.latest?.status || null);
-  const updatedAt = orch?.latest?.startedAt || prog?.run?.updated || lastAt || null;
+  const status = prog?.run?.status || (sources.length ? 'unknown' : 'no-sources');
+  const phase = lastPhase || (running[0]?.status === 'review-owed' ? 'Review' : running[0] ? 'Wave' : null);
+  const updatedAt = prog?.run?.updated || lastAt || null;
 
   return {
     tool: 'workflow-status',
@@ -118,7 +114,7 @@ export function collectWorkflowStatus(opts = {}) {
   };
 }
 
-const VALUE_FLAGS = new Set(['--progress', '--run', '--journal', '--state']);
+const VALUE_FLAGS = new Set(['--progress', '--run', '--journal']);
 
 function parseCli(argv) {
   const opts = {};
@@ -137,7 +133,7 @@ function parseCli(argv) {
 
 export function main(argv = process.argv.slice(2)) {
   if (argv.includes('--help') || argv.includes('-h')) {
-    const out = argv.includes('--json') ? JSON.stringify(SCHEMA) : 'usage: node workflow-status.mjs [--progress <progress.json>] [--run <run.json>] [--journal <journal.jsonl>] [--state <state.json>] [--json]';
+    const out = argv.includes('--json') ? JSON.stringify(SCHEMA) : 'usage: node workflow-status.mjs [--progress <progress.json>] [--run <run.json>] [--journal <journal.jsonl>] [--json]';
     process.stdout.write(`${out}\n`);
     return 0;
   }
