@@ -7582,7 +7582,7 @@ test('E129 C1: plan-only and an unauthorized foreign checkout write no prep and 
 });
 
 // E131: the resume reuses the green measure and the approved final review when the target only gained the commits of the run.
-const SYNC_KEY = /run-record\.mjs" key "\/wt\/E1" docs\/plans\/x-E1\/(?: (\S+))? run after the merge/;
+const SYNC_KEY = /run-record\.mjs" key "\/wt\/E1" docs\/plans\/x-E1\/(?: (\S+))?$/m;
 const mergedRef = (prompt) => /merge --no-ff (\S+) -m/.exec(prompt)[1];
 const finalLabels = (labels) => labels.filter((l) => /^E1:final-|^E1:test-integrity/.test(l));
 const rereadLabels = (labels) => labels.filter((l) => l.startsWith('preflight:reread-g') || l === 'preflight-recheck');
@@ -7598,10 +7598,26 @@ test('E131 AC1: the resume asks the key of the sync with the tip it merged, and 
   const sync = callOf(x.calls, 'E1:sync').prompt;
   assert.equal(mergedRef(sync), T2);
   assert.equal(SYNC_KEY.exec(sync)?.[1], T2, sync);
+  const line = sync.split('\n').find((l) => l.includes('run-record.mjs" key'));
+  assert.equal(line.split('key ')[1].trim().split(/\s+/).length, 3, line);
+  assert.doesNotMatch(sync, /key "[^"]+" \S+ \S+ run after/);
   assert.ok(callOf(x.calls, 'E1:setup').prompt.includes(`${KEY_CMD} (empty when it fails)`), callOf(x.calls, 'E1:setup').prompt);
   assert.deepEqual(finalLabels(x.labels), []);
   assert.deepEqual(rereadLabels(x.labels), []);
   assert.ok(skippedFinal(x), JSON.stringify(x.r.results[0].concerns));
+});
+
+test('E131 AC1: the sync and the delivery merge commands carry the commit trailer of the run', async () => {
+  const cases = [['default', undefined, FIXED_TRAILER], ...ACCEPTED_TRAILERS.map(([name, t]) => [name, t, t]), ['refused', REFUSED_TRAILERS[0][1], FIXED_TRAILER]];
+  for (const [name, given, trailer] of cases) {
+    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], ...(given && { args: { trailer: given } }) });
+    const sync = callOf(x.calls, 'E1:sync').prompt;
+    const target = /-m "E1: sync with ([^"]+)"/.exec(sync)[1];
+    assert.ok(sync.includes(`merge --no-ff ${mergedRef(sync)} -m "E1: sync with ${target}" -m "${trailer}". Conflicts: keep both parts.`), `${name}: ${sync}`);
+    const merge = callOf(x.calls, 'E1:merge').prompt;
+    const br = /Run: git merge --no-ff (\S+) -m/.exec(merge)[1];
+    assert.ok(merge.includes(`Run: git merge --no-ff ${br} -m "merge: E1 in ${target}" -m "${trailer}". Conflicts: keep both parts.`), `${name}: ${merge}`);
+  }
 });
 
 // The stop of the real chain: final review approved, then gates red and the fix blocked, so the failure log records the approval.
