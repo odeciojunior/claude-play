@@ -1926,13 +1926,15 @@ test('P3.1: --with-claude-md and --seed-defect add CLAUDE.md and seeded fixtures
     assert.equal(r.status, 0, r.stderr);
     const s2 = JSON.parse(r.stdout);
     assert.equal(s2.withClaudeMd, true);
-    assert.deepEqual(s2.seeded, ['code-points']);
+    assert.deepEqual(s2.seedDefects, ['code-points']);
+    assert.deepEqual(s2.seeded, []);
     assert.ok(existsSync(join(t2.dir, 'CLAUDE.md')));
     assert.match(readFileSync(join(t2.dir, 'docs/plans/roadmap-sandbox/strategy.md'), 'utf8'), /code points/);
     assert.equal(git(t2.dir, 'status', '--porcelain'), '');
 
     const s3 = await makeScenario(t3.dir, 'completo', { seedDefect: 'quality-restricted' });
-    assert.deepEqual(s3.seeded, ['quality-restricted']);
+    assert.deepEqual(s3.seedDefects, ['quality-restricted']);
+    assert.deepEqual(s3.seeded, []);
     assert.equal(git(t3.dir, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
     assert.match(git(t3.dir, 'show', 'feat/E5:src/seed-restricted.mjs'), /countCodePoints/);
     assert.match(git(t3.dir, 'show', 'feat/E5:tests/seed-restricted.test.mjs'), /counts ascii/);
@@ -1958,7 +1960,8 @@ test('P3.1: --with-claude-md and --seed-defect add CLAUDE.md and seeded fixtures
     const t4 = tmp('qres-pr');
     try {
       const s4 = await makeScenario(t4.dir, 'parada-retomada', { seedDefect: 'quality-restricted' });
-      assert.deepEqual(s4.seeded, ['quality-restricted']);
+      assert.deepEqual(s4.seedDefects, ['quality-restricted']);
+      assert.deepEqual(s4.seeded, []);
       assert.match(readFileSync(join(t4.dir, 'docs/plans/roadmap-sandbox/strategy.md'), 'utf8'), /code points/);
       const prSubjects = git(t4.dir, 'log', 'main..feat/E5', '--format=%s').split(/\r?\n/).filter(Boolean);
       for (const subj of prSubjects) {
@@ -1969,5 +1972,16 @@ test('P3.1: --with-claude-md and --seed-defect add CLAUDE.md and seeded fixtures
     }
   } finally {
     t1.done(); t2.done(); t3.done();
+  }
+});
+
+test('seed-defect does not write scenario.seeded', async () => {
+  for (const defect of ['code-points', 'quality-restricted']) {
+    const t = tmp('sd-' + defect);
+    try {
+      const s = await makeScenario(t.dir, 'completo', { seedDefect: defect });
+      assert.deepEqual(s.seeded, []);
+      assert.deepEqual(s.seedDefects, [defect]);
+    } finally { t.done(); }
   }
 });

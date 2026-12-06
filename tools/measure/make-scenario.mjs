@@ -471,7 +471,6 @@ Read this file before implementing or reviewing changes in this repository.
 
 ## Commands
 - Run all unit tests: \`node --test\`
-- Run lint: \`npm run lint\`
 
 ## Architecture & Conventions
 - All utilities under \`src/\` must be pure ESM modules with explicit input validation and no external runtime dependencies.
@@ -506,7 +505,7 @@ function applyOptionalExtras(sandbox, scenario, { withClaudeMd, seedDefect }) {
   };
   if (seedDefect === 'code-points') {
     applyCodePointsRule();
-    scenario.seeded.push('code-points');
+    (scenario.seedDefects ??= []).push('code-points');
   } else if (seedDefect === 'quality-restricted') {
     if (scenario.seededCommit) {
       throw new Error(`seedDefect "quality-restricted" is incompatible with variant "${scenario.variant}" (seededCommit already set)`);
@@ -520,7 +519,7 @@ function applyOptionalExtras(sandbox, scenario, { withClaudeMd, seedDefect }) {
     git(sandbox, 'add', 'src/seed-restricted.mjs', 'tests/seed-restricted.test.mjs');
     git(sandbox, 'commit', '-q', '-m', 'seed: quality-restricted fixture');
     git(sandbox, 'checkout', '-q', 'main');
-    scenario.seeded.push('quality-restricted');
+    (scenario.seedDefects ??= []).push('quality-restricted');
   }
 }
 
