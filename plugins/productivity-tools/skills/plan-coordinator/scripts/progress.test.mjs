@@ -15,7 +15,7 @@ import {
 } from '../../../lib/progress-state.mjs';
 import { emitPlan, checkPlan, buildMap } from '../../../scripts/plan-tool.mjs';
 import { checkPureSource } from '../../../scripts/embed.mjs';
-import { parseAuthorizeExternal, externalHold, bindAuthorizations } from '../../../lib/external-auth.mjs';
+import { parseAuthorizeExternal, externalHold, bindAuthorizations, dropStaleBoundCommitted } from '../../../lib/external-auth.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const libPath = path.join(here, '..', '..', '..', 'lib', 'progress-state.mjs');
@@ -1881,4 +1881,13 @@ test('PT-038: authorizeExternal objects accept optional non-empty scope and reas
   ]) {
     assert.ok(parseAuthorizeExternal(bad).error, JSON.stringify(bad));
   }
+});
+
+test('dropStaleBoundCommitted keeps committed task fingerprints and unbound deliverables across replans', () => {
+  const kept = dropStaleBoundCommitted(
+    ['E1:T1@11111111', 'E1:T2@11111111', 'E1:AC1@11111111', 'E2:T1@33333333', 'gate:unit'],
+    { E1: '22222222' },
+    { 'E1:T1': '11111111' }
+  );
+  assert.deepEqual(kept, ['E1:T1@11111111', 'E2:T1@33333333', 'gate:unit']);
 });

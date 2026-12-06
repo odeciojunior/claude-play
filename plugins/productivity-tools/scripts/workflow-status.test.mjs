@@ -15,16 +15,16 @@ test('P2.2 PT-012: workflow-status --help --json returns schema and exits 0', ()
   const schema = JSON.parse(r.stdout);
   assert.equal(schema.tool, 'workflow-status');
   assert.ok(schema.flags.includes('--journal'));
+  assert.ok(!schema.flags.includes('--state'));
 });
 
-test('P2.2 PT-012: reads progress.json, run.json, journal.jsonl (even with truncated tail) and orchestrate state read-only', (t) => {
+test('P2.2 PT-012: reads progress.json, run.json, journal.jsonl (even with truncated tail) read-only', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'wf-status-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
 
   const prog = join(dir, 'progress.json');
   const runF = join(dir, 'run.json');
   const journal = join(dir, 'journal.jsonl');
-  const state = join(dir, 'state.json');
 
   writeFileSync(prog, JSON.stringify({
     piece: 'E4',
@@ -43,9 +43,8 @@ test('P2.2 PT-012: reads progress.json, run.json, journal.jsonl (even with trunc
     JSON.stringify({ event: 'start', callId: 'c2', label: 'T2:impl', phase: 'Wave', at: '2026-12-06T12:00:11Z' }),
     '{"truncated":',
   ].join('\n'));
-  writeFileSync(state, JSON.stringify({ latest: { status: 'in-progress', selected: ['E4'], aborts: [] } }));
 
-  const r = spawnSync(process.execPath, [CLI, '--progress', prog, '--run', runF, '--journal', journal, '--state', state, '--json'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [CLI, '--progress', prog, '--run', runF, '--journal', journal, '--json'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.equal(out.tool, 'workflow-status');
@@ -108,6 +107,7 @@ test('P2.2 PT-012: supports real Claude Code journal.jsonl, prog.plan.id, open p
     ['--progress'],
     ['--journal', ''],
     ['--bogus', 'val'],
+    ['--state', 'x'],
   ]) {
     const bad = spawnSync(process.execPath, [CLI, ...badArgs], { encoding: 'utf8' });
     assert.equal(bad.status, 2, `${badArgs.join(' ')}: ${bad.stdout}`);
