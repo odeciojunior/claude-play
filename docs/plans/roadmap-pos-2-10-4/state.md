@@ -55,6 +55,10 @@ Estratégia v1.5 -- 2026-12-05
 - (executor) Residuos E110/E111: duas corridas raras no capture.mjs (job.json do reapJob; orfao no prune); medir na primeira execucao real se o redirecionamento de stdin ainda casa com as regras em acceptEdits
 - (executor) Anterior ao E131: o caminho sem transporte ainda lê objetos substituídos (git replace) e uma mudança entre o key e o merge de entrega não é vista; pede card próprio
 - (dono) DEC-018, tabela de roteamento: N24, adoção do N19 e esforço do revisor no Leve; esforço da revisão do card no Leve; Pesado herda o plan-author em sonnet; esforço do task-reviewer no modo Agent
+- (executor) implementer.md diz 'full suite once' sem nomear o comando nem a trava (serializeSandboxSuites); neste repositório a suíte inclui testes que usam a porta fixa 48731 do sandbox
+- (executor) E128: medir a revisão de spec e plano no agente enxuto com CLAUDE.md ou defeito semeado (gasto novo); preflight-recheck sem execução real
+- (executor) Residuos E123/E124/E126/E127: parada cedo absorveria estrategia na pasta do roadmap; doNow impreciso; commit sem assunto grava HEAD; medir o '23 agentes, 250 mil tokens' dos docs
+- (executor) Não rodar G8 no Windows com testes do WSL em paralelo: a trava da porta 48731 do sandbox fica em os.tmpdir(), pasta diferente no WSL e no Windows, e não serializa os dois; rede espelhada divide a porta
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |

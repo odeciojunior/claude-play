@@ -54,7 +54,7 @@ Commits: `type(scope): description` (`feat`, `fix`, `docs`, `chore`).
 
 ## Per-folder instructions
 
-- `plugins/productivity-tools/CLAUDE.md`: read before editing that plugin's workflows, `lib/`, scripts or tests (size caps, pinned prompt text, port lock, sandbox).
+- `.claude/rules/productivity-tools.md`: loads on reads and edits under `plugins/productivity-tools/`; read before editing that plugin's workflows, `lib/`, scripts or tests (size caps, pinned prompt text, port lock, sandbox).
 
 Human table: `README.md`. Adding/removing a plugin updates `marketplace.json`, `README.md`, and `docs/diagrams/repo-architecture.{md,excalidraw}` (validate `.excalidraw`).
 
