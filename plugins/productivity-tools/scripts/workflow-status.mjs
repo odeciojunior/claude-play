@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Read-only live status telemetry (PT-012): summarizes progress.json, run.json, journal.jsonl
 // into a single JSON snapshot or concise text block without mutating any state file.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,6 +9,14 @@ const SCHEMA = {
   tool: 'workflow-status',
   commands: ['status'],
   flags: ['--progress', '--run', '--journal', '--json', '--help'],
+};
+
+// Upper bound, in characters, of every free-text field the tool prints (blockers, labels, warnings).
+const MAX_FIELD_BYTES = 2000;
+const clipv = (v) => (typeof v === 'string' ? clip(v) : v);
+const clip = (v) => {
+  const t = String(v);
+  return t.length > MAX_FIELD_BYTES ? `${t.slice(0, MAX_FIELD_BYTES)}...[cut]` : t;
 };
 
 function readJsonSafe(file, label, warnings, sources) {
@@ -23,7 +31,8 @@ function readJsonSafe(file, label, warnings, sources) {
     sources.push(label);
     return data;
   } catch (e) {
-    warnings.push(`${label} invalid JSON: ${e.message}`);
+    // Never echo e.message: a JSON parse error quotes bytes of the file.
+    warnings.push(e instanceof SyntaxError ? `${label} invalid JSON` : `${label} unreadable (${e.code || 'error'})`);
     return null;
   }
 }
@@ -35,7 +44,12 @@ function readJournalSafe(file, warnings, sources) {
     warnings.push(`journal missing: ${p}`);
     return [];
   }
-  const lines = readFileSync(p, 'utf8').split(/\r?\n/).filter(Boolean);
+  let text;
+  try { text = readFileSync(p, 'utf8'); } catch (e) {
+    warnings.push(`journal unreadable (${e.code || 'error'})`);
+    return [];
+  }
+  const lines = text.split(/\r?\n/).filter(Boolean);
   const events = [];
   let bad = 0;
   for (const line of lines) {
@@ -72,9 +86,8 @@ export function collectWorkflowStatus(opts = {}) {
     else if (evType === 'result' || evType === 'end' || evType === 'done') activeStarts.delete(key);
   }
   const activeAgents = [...activeStarts.values()];
-  const activeAgent = activeAgents.length
-    ? (activeAgents[activeAgents.length - 1].label || activeAgents[activeAgents.length - 1].agentType || activeAgents[activeAgents.length - 1].agentId || null)
-    : null;
+  const lastAgent = activeAgents.length ? activeAgents[activeAgents.length - 1] : null;
+  const activeAgent = lastAgent ? (lastAgent.label || lastAgent.agentType || lastAgent.agentId || null) : null;
 
   const blockers = [];
   if (prog?.run?.question) blockers.push(prog.run.question);
@@ -95,11 +108,11 @@ export function collectWorkflowStatus(opts = {}) {
 
   return {
     tool: 'workflow-status',
-    status,
-    phase,
-    deliverable,
-    currentTask,
-    activeAgent,
+    status: clipv(status),
+    phase: clipv(phase),
+    deliverable: clipv(deliverable),
+    currentTask: clipv(currentTask),
+    activeAgent: clipv(activeAgent),
     progress: {
       total: steps.length,
       done,
@@ -107,10 +120,10 @@ export function collectWorkflowStatus(opts = {}) {
       blocked: blocked.length,
       pending,
     },
-    blockers,
-    updatedAt,
+    blockers: blockers.map(clip),
+    updatedAt: clipv(updatedAt),
     sources,
-    warnings,
+    warnings: warnings.map(clip),
   };
 }
 
@@ -122,7 +135,7 @@ function parseCli(argv) {
   for (; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json' || a === '--help' || a === '-h') { opts[a === '-h' ? 'help' : a.slice(2)] = true; continue; }
-    if (!VALUE_FLAGS.has(a)) return { error: `unknown argument: ${a}` };
+    if (!VALUE_FLAGS.has(a)) return { error: `unknown argument: ${clip(a)}` };
     if (i + 1 >= argv.length || argv[i + 1].startsWith('--') || argv[i + 1] === '' || argv[i + 1] === '-h') {
       return { error: `missing value for ${a}` };
     }
@@ -152,5 +165,5 @@ export function main(argv = process.argv.slice(2)) {
 }
 
 let isMain = false;
-try { isMain = !!process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url); } catch { /* */ }
+try { isMain = !!process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url)); } catch { /* not a script run */ }
 if (isMain) main();

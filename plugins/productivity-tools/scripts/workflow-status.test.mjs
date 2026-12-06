@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -114,4 +114,52 @@ test('P2.2 PT-012: supports real Claude Code journal.jsonl, prog.plan.id, open p
     const err = JSON.parse(bad.stdout);
     assert.ok(err.error);
   }
+});
+
+test('E10: runs main through a symlink', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wf-status-link-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const link = join(dir, 'ws-link.mjs');
+  try {
+    symlinkSync(CLI, link, 'file');
+  } catch (e) {
+    if (e.code === 'EPERM') return t.skip('symlinks not permitted');
+    throw e;
+  }
+  const r = spawnSync(process.execPath, [link, '--help', '--json'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).tool, 'workflow-status');
+});
+
+test('E10: errors do not echo file content', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wf-status-echo-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const SECRET = 'TOPSECRETBYTES';
+  const prog = join(dir, 'progress.json');
+  const journal = join(dir, 'journal.jsonl');
+  writeFileSync(prog, `{"token": "${SECRET}" oops`);
+  writeFileSync(journal, `${SECRET} not json\n`);
+  const r = spawnSync(process.execPath, [CLI, '--progress', prog, '--journal', journal, '--json'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!r.stdout.includes(SECRET), r.stdout);
+  assert.ok(!r.stderr.includes(SECRET), r.stderr);
+  assert.match(JSON.parse(r.stdout).warnings.join('\n'), /progress invalid JSON/);
+  // A directory given as a journal is reported without throwing.
+  const res = collectWorkflowStatus({ journal: dir });
+  assert.match(res.warnings.join('\n'), /journal unreadable/);
+});
+
+test('E10: bounds the free text it prints', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wf-status-bound-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const prog = join(dir, 'progress.json');
+  const big = 'x'.repeat(100000);
+  writeFileSync(prog, JSON.stringify({ run: { status: 'in-progress', question: big }, piece: big, steps: [{ n: 1, status: 'stopped', note: big }], manual: [{ text: big }] }));
+  const r = spawnSync(process.execPath, [CLI, '--progress', prog, '--json'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.length < 20000, `output has ${r.stdout.length} characters`);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.blockers.length, 3);
+  for (const b of out.blockers) assert.ok(b.length <= 2100, `${b.length}`);
+  assert.ok(out.deliverable.length <= 2100);
 });
