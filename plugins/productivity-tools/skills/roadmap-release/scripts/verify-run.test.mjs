@@ -1608,6 +1608,34 @@ test('P2.3/PT-027: verify-run supports --payload-file > 20 KB and checks reviewL
   }
 });
 
+test('E11fix: a payload file with secret-looking bytes is refused without echoing them', () => {
+  const r = repo();
+  const pf = join(dirname(r.dir), `${basename(r.dir)}-secret-payload.json`);
+  try {
+    writeFileSync(pf, 'TOPSECRET_abc123 not json');
+    const res = spawnSync(process.execPath, [SCRIPT, 'check', '--payload-file', pf], { encoding: 'utf8' });
+    assert.equal(res.status, 2, res.stdout + res.stderr);
+    assert.ok(!(res.stdout + res.stderr).includes('TOPSECRET'), res.stdout + res.stderr);
+    assert.match(res.stdout, /invalid payload/);
+  } finally {
+    rmSync(pf, { force: true });
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+test('E11fix: one missing review log of a merged deliverable yields exactly one finding', () => {
+  const r = repo();
+  try {
+    const revPath = 'docs/plans/x-E1/reviews.md';
+    const res = run('check', checkPayload(r, { slug: 'x', prefix: 'feat/', reviewLogs: [{ deliverable: 'E1', path: revPath, sha256: '0'.repeat(64) }] }));
+    assert.equal(res.exit, 0, res.stdout);
+    assert.equal(res.json.ok, false);
+    assert.equal(res.json.divergences.filter((d) => d.includes(revPath)).length, 1, res.json.divergences.join('\n'));
+  } finally {
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
 test('R2 security: verify-run rejects unsafe reviewLogs paths without reading disk or git', () => {
   const r = repo();
   const outsideSecret = join(dirname(r.dir), 'secret.txt');
