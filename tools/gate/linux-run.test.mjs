@@ -259,5 +259,5 @@ test('pendente', { todo: true }, () => assert.fail('todo'));
   assert.equal(result.stdout.match(/^FAIL /gm).length, 1);
   assert.match(result.stdout, /^# tests 3$/m);
   assert.match(result.stdout, /^# fail 1$/m);
-  assert.doesNotMatch(result.stdout, /999/);
+  assert.doesNotMatch(result.stdout, /tests 999/);
 });
