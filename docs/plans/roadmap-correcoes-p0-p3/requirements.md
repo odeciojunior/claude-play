@@ -57,8 +57,8 @@
 | REQ-052 | A varredura de privacidade das linhas adicionadas entrega ao dono a lista do que achou, sem reescrever nada (K2, SRC-04) | constraint | SRC-01, SRC-02, SRC-04 | E12 | coberto |
 | REQ-053 | Cada entrega entra na release/correcoes-p0-p3 por merge --no-ff depois dos seus portões pré-merge | constraint | SRC-04, DEC-002 | E11 | coberto |
 | REQ-054 | Merge no main, tag, push e publicação são só do dono e aparecem só como pendências (SRC-04, SRC-07) | constraint | SRC-04, SRC-07, DEC-013 | E12 | coberto |
-| REQ-055 | Redigir os dados privados do plano P0-P3 (linhas sinalizadas pelos revisores) antes de qualquer push (K2, que reúne A10 e D5) | constraint | SRC-01, SRC-02, SRC-03 | - | fora-de-escopo: decisão só do dono: redigir num commit novo deixa o dado no histórico; pendência do dono e BLQ-1 |
-| REQ-056 | Pôr Co-Authored-By nos 6 commits de c2a856f8..7f320ceb (A9) | constraint | SRC-01, SRC-02 | - | fora-de-escopo: decisão só do dono: exige reescrever histórico; pendência do dono e BLQ-1 |
+| REQ-055 | Redigir os dados privados do plano P0-P3 (linhas sinalizadas pelos revisores) antes de qualquer push (K2, que reúne A10 e D5) | constraint | SRC-01, SRC-02, SRC-03 | - | fora-de-escopo: o dono decidiu reescrever o histórico (DEC-016); feito como preparação do E12, sem card próprio |
+| REQ-056 | Pôr Co-Authored-By nos 6 commits de c2a856f8..7f320ceb (A9) | constraint | SRC-01, SRC-02 | - | fora-de-escopo: o dono decidiu reescrever o histórico (DEC-016); feito como preparação do E12, sem card próprio |
 | REQ-057 | Mudar um teto de tamanho dos workflows | constraint | SRC-04, SRC-05 | - | fora-de-escopo: só o dono muda teto; se uma entrega não couber, vira pendência do dono |
 | REQ-058 | pre-merge.mjs check continua com o comportamento de 7f320ceb depois da remoção de verify-and-integrate | constraint | SRC-02, DEC-001 | E1 | coberto |
 | REQ-059 | Os workflows ficam abaixo dos tetos em LF: roadmap-release.js 255.000, release-specplan.js 120.000, coordinator.js 95.000 (G10) | constraint | SRC-04, SRC-05 | E2, E3, E9 | coberto |

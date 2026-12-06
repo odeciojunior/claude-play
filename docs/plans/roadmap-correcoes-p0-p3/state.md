@@ -20,12 +20,11 @@ Estratégia v1.0 -- 2026-12-06
 | E9 | na-branch | `d1c72b1a3ba8d9015d9efcffad9c774847705e53` | aguarda E11 |
 | E10 | na-branch | `58fa084705bcf5786d83b8bde44e364368227f53` | aguarda E11 |
 | E11 | na-branch | `e09c342fdb5d4d401ec852e94dfd3ccc24e75e0a` | E12: reescrita do histórico e candidata |
-| E12 | bloqueado (BLQ-1) | - | BLQ-1 |
+| E12 | nao-iniciado | - | reescrever o histórico, reverificar, montar a candidata 2.15.0 |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
 |---|---|---|---|---|
-| BLQ-1 | Dono não decidiu o histórico da base: Co-Authored-By nos 6 commits (A9) e dados privados do plano P0-P3 (K2) | E12 | 2026-12-06 | o dono decide e a decisão é registrada pelo tracker; restaura E12 para nao-iniciado |
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
 - (dono) Confirmar a branch de release do DEC-002 ou trocar pela opção B antes do E1
@@ -49,6 +48,5 @@ Estratégia v1.0 -- 2026-12-06
 - Não carregar o plugin de um checkout em feat/evolucao-productivity-tools-p0-p3 ou na release antes do E1 integrar (DEC-001)
 - Não rodar G1 no WSL e G8 no Windows ao mesmo tempo (DEC-011)
 - Não fazer merge no main, tag, push nem publicação (DEC-013)
-- Não montar a candidata antes da decisão do dono sobre o histórico (BLQ-1)
 - Não mexer em release/pos-2.10.4 nem em feat/evolucao-productivity-tools-p0-p3 sem o dono (DEC-002)
 <!-- /roadmap:donot -->
