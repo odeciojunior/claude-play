@@ -93,27 +93,6 @@ test('reviewer model: opus by default for every task; implementer model comes fr
   // E8 T6: a transcribed tier/reviewTier without route is no longer read for implModel; reviewModelFor defaults to opus
   assert.equal(P.implModel({ tier: 'haiku' }), 'sonnet');
   assert.equal(P.reviewModelFor({ tier: 'sonnet', reviewTier: 'sonnet' }), 'opus');
-
-  // P1.1: opt-in routed review respects reviewTier for non-critical, non-gate, non-external, blast < 2 tasks
-  assert.equal(P.reviewModelFor(r('sonnet', 'medium', 'sonnet'), { routed: true }), 'sonnet');
-  assert.equal(P.reviewModelFor({ ...r('sonnet', 'medium', 'sonnet'), score: { blast: 1 } }, { routed: true }), 'sonnet');
-  assert.equal(P.reviewModelFor({ ...r('sonnet', 'medium', 'sonnet'), score: { blast: 2 } }, { routed: true }), 'opus');
-  assert.equal(P.reviewModelFor({ ...r('sonnet', 'medium', 'sonnet'), external: true }, { routed: true }), 'opus');
-  assert.equal(P.reviewModelFor({ ...r('sonnet', 'medium', 'sonnet'), gate: true }, { routed: true }), 'opus');
-  assert.equal(P.reviewModelFor({ route: { tier: 'sonnet', effort: 'medium', reviewTier: 'sonnet', gate: true } }, { routed: true }), 'opus');
-  assert.equal(P.reviewModelFor(r('sonnet', 'medium', 'sonnet'), { routed: true, critical: true }), 'opus');
-  assert.equal(P.reviewModelFor(r('sonnet', 'medium', 'opus'), { routed: true }), 'opus');
-
-  // P1.3: taskWaves respects deps, shared files, shared locks, external isolation and maxPar
-  const t = (n, extra = {}) => ({ n, deps: [], external: false, files: { create: [`s${n}.js`], modify: [], test: [`t${n}.test.js`] }, needsLock: [], ...extra });
-  assert.deepEqual(P.taskWaves([t(1), t(2), t(3, { deps: [1] })], 3).map(w => w.map(x => x.n)), [[1, 2], [3]]);
-  assert.deepEqual(P.taskWaves([t(1, { files: { modify: ['shared.js'] } }), t(2, { files: { create: ['shared.js'] } })], 3).map(w => w.map(x => x.n)), [[1], [2]]);
-  assert.deepEqual(P.taskWaves([t(1, { needsLock: ['db'] }), t(2, { needsLock: ['db'] })], 3).map(w => w.map(x => x.n)), [[1], [2]]);
-  assert.deepEqual(P.taskWaves([t(1), t(2, { external: true }), t(3)], 3).map(w => w.map(x => x.n)), [[1, 3], [2]]);
-  assert.deepEqual(P.taskWaves([t(1), t(2), t(3)], 2).map(w => w.map(x => x.n)), [[1, 2], [3]]);
-  assert.deepEqual(P.taskWaves([t(1, { writes: ['data'] }), t(2, { writes: ['data/x.json'] })], 3).map(w => w.map(x => x.n)), [[1], [2]]);
-  assert.deepEqual(P.taskWaves([t(1, { files: ['./src/a.js'] }), t(2, { files: ['src\\a.js'] })], 3).map(w => w.map(x => x.n)), [[1], [2]]);
-  assert.deepEqual(P.taskWaves([t(1, { writes: ['data'] }), t(2, { writes: ['data2/x.json'] })], 3).map(w => w.map(x => x.n)), [[1, 2]]);
 });
 
 test('issue helpers: blocking, fmt, compact, reviewTruth', () => {

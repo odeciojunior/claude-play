@@ -369,12 +369,6 @@ Comentários movidos de `roadmap-release.js`, com o texto original. Cada título
 // The mark added by annotateAuthorizedHuman is not part of an item's identity.
 ```
 
-## `dropStaleBound`
-
-```js
-// A bound item of a deliverable whose plan this run approved under another fingerprint can never match again.
-```
-
 ## `rebindCommitted`
 
 ```js

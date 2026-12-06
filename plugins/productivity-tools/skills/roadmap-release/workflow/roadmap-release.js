@@ -498,11 +498,8 @@ function implEffort(task) {
   const e = task && task.route && task.route.effort
   return ['low', 'medium', 'high'].includes(e) ? e : effortFor(implModel(task))
 }
-function reviewModelFor(task, opts) {
-  if (!opts || opts.routed !== true) return 'opus'
-  if (!task || opts.critical === true || task.external === true || task.gate === true || (task.route && task.route.gate === true) || (task.score && task.score.blast === 2)) return 'opus'
-  const rt = task.route && task.route.reviewTier
-  return rt === 'sonnet' || rt === 'opus' ? rt : 'opus'
+function reviewModelFor() {
+  return 'opus'
 }
 function criteriaOpen(cardAc, planAc) {
   const open = k => k === 'human' || k === 'blocked'
@@ -748,12 +745,6 @@ function humanKey(h) {
   const what = String(h.what || '')
   const at = what.indexOf(` [${RAN_MARK}`)
   return (at < 0 ? what : what.slice(0, at)).trim().replace(/\s+/g, ' ')
-}
-function dropStaleBound(items, bound) {
-  return (items || []).filter(i => {
-    const m = /^([^:]+):(?:T|AC)[1-9]\d*@([0-9a-f]{8})$/.exec(i)
-    return !m || bound[m[1]] === undefined || bound[m[1]] === m[2]
-  })
 }
 function rebindCommitted(items, E, fp, committed, oldFp) {
   const re = RegExp(`^(${E}:T(${committed.join('|')}))@${oldFp}$`)
@@ -1336,24 +1327,6 @@ const intArg = (v, d, min) => (Number.isInteger(v) && v >= min ? v : d)
 function maxPar(c, a) {
   return intArg(c.generated && !c.locks?.length ? (a.parallelOk === true ? a.maxParallel : 1) : a.maxParallel ?? c.maxParallel, 3, 1)
 }
-const taskFileList = t => [...(Array.isArray(t?.files) ? t.files : [...(t?.files?.create || []), ...(t?.files?.modify || []), ...(t?.files?.test || [])]), ...(Array.isArray(t?.writes) ? t.writes : [])]
-const normPath = p => String(p).replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
-const pathsOverlap = (a, b) => a === b || b.startsWith(a + '/') || a.startsWith(b + '/')
-function taskWaves(tasks, maxPar = 1) {
-  const cap = Math.max(1, Number.isInteger(maxPar) ? maxPar : 1), waves = [], done = new Set()
-  let rem = [...(tasks || [])]
-  while (rem.length) {
-    const ready = rem.filter(t => (t.deps || []).every(d => done.has(d))), pick = [], uf = new Set(), ul = new Set()
-    for (const t of ready.length ? ready : [rem[0]]) {
-      const fs = taskFileList(t).map(normPath).filter(Boolean), ls = lockList(t)
-      if (pick.length && (pick[0].external !== false || t.external !== false || fs.some(a => [...uf].some(b => pathsOverlap(a, b))) || ls.some(x => ul.has(x)))) continue
-      pick.push(t); fs.forEach(x => uf.add(x)); ls.forEach(x => ul.add(x))
-      if (pick.length >= cap || t.external !== false) break
-    }
-    const ps = new Set(pick.map(t => t.n)); waves.push(pick); pick.forEach(t => done.add(t.n)); rem = rem.filter(t => !ps.has(t.n))
-  }
-  return waves
-}
 // </pure>
 
 // ---------------------------------------------------------------- args and config
@@ -1905,16 +1878,16 @@ const measuredGroup = async (g, dir, label, ph, exp, range) => {
   }
   return null
 }
-const gates = async (dir, label, ph, B = null, exp = null, range = `${TARGET}...HEAD`, gateDefs = GATES) => {
-  const groups = gateGroups(gateDefs)
+const gates = async (dir, label, ph, B = null, exp = null, range = `${TARGET}...HEAD`) => {
+  const groups = gateGroups(GATES)
   const parts = await parallel(groups.map((g, i) => () => measuredGroup(g, dir, `${label}${groups.length > 1 ? '-' + (i + 1) : ''}`, ph, exp, range)))
   if (parts.some(p => !p) || parts.some(p => !gateShaMatch(p.headSha, parts[0].headSha))) {
     return { m: null, ok: false, nullAgent: true, failures: [], summary: 'measurement null or invalid (dirty tree, wrong commit, a missing gate or exit and failing names in disagreement)' }
   }
   const changedFiles = [...new Set(parts.flatMap(p => p.changedFiles || []))]
   const m = { headSha: parts[0].headSha, clean: true, gates: parts.flatMap(p => p.gates), changedFiles, log: parts.map(p => p.log || '').join('\n---\n') }
-  const r = allPass(gateDefs, m, B || BASE, changedFiles)
-  return { m, ok: r.ok, nullAgent: false, failures: r.failures, summary: gateSummary(gateDefs, m, B || BASE) }
+  const r = allPass(GATES, m, B || BASE, changedFiles)
+  return { m, ok: r.ok, nullAgent: false, failures: r.failures, summary: gateSummary(GATES, m, B || BASE) }
 }
 
 // ---------------------------------------------------------------- roadmap record (serialized on the target)
@@ -2006,10 +1979,10 @@ async function runDeliverable(E, idx) {
   let lost
   const out = { id: E, merged: false, ok: false, human, concerns: [], acceptedRisks: [], reviews: [], externalRun: [], recordCuts: [] }
   const annotateHuman = () => { const kept = annotateAuthorizedHuman(human, out.externalRun); human.length = 0; human.push(...kept) }
-  const baseOf = (withNotes = true, w = wt, b = br) => `${COMMON_BASE}
-DELIVERABLE ${E}: worktree ${w}, branch ${b}, port range ${port}-${port + 9}.${(withNotes && A.notes && A.notes[E]) ? `\nOWNER INSTRUCTION OR ANSWER FOR ${E}: ${A.notes[E]}
+  const baseOf = (withNotes = true) => `${COMMON_BASE}
+DELIVERABLE ${E}: worktree ${wt}, branch ${br}, port range ${port}-${port + 9}.${(withNotes && A.notes && A.notes[E]) ? `\nOWNER INSTRUCTION OR ANSWER FOR ${E}: ${A.notes[E]}
 Never write or quote a credential, token or key from the owner instruction in any file, commit message, review finding or report; write 'provided through environment variable <NAME>' instead.` : ''}`
-  const ctxFor = extra => { const w = (extra && extra.wt) || wt, b = (extra && extra.br) || br; return { base: baseOf(true, w, b), envFacts: pre.envFacts, baseline: baseTxt(), E, target: TARGET, wt: w, planPath: plan && plan.planPath, specPath: spec && spec.specPath, locks: [], ...extra } }
+  const ctxFor = extra => ({ base: baseOf(), envFacts: pre.envFacts, baseline: baseTxt(), E, target: TARGET, wt, planPath: plan && plan.planPath, specPath: spec && spec.specPath, locks: [], ...extra })
   const C = () => briefing(ctxFor())
   const Cn = () => briefing({ ...ctxFor(), base: baseOf(false) })
   const Cs = () => `${COMMON_SLIM()}\nDELIVERABLE ${E}: worktree ${wt}, branch ${br}, port range ${port}-${port + 9}.`
@@ -2494,15 +2467,12 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
   let head = prog.head
   const taskLog = []
   out.tasks = taskLog  // a stop inside the loop still reports the tasks already done
-  const runWt = wt, runBr = br, failOuter = fail
-  const runTask = async (t, baseHead, wt = runWt, br = runBr) => {
-    const C = () => briefing(ctxFor({ wt, br }))
-    const capOf = (n, task) => `\nCAPTURE: ${CAP} run --nonce ${RUN_TAG}:${E}:${n}:<k> --task ${task} --cwd ${shq(wt)} --brief -- <command>`
-    const fail = (kind, msg) => (wt !== runWt ? { _taskOk: false, failKind: kind, failMsg: msg } : failOuter(kind, msg))
+  for (const t of plan.tasks) {
     const resumed = doneMap[t.n]
-    if (resumed && (t.n < lastDone || awaitingPerson.some(n => n > t.n))) { const seen = out.externalRun.find(e => e.item === `${E}:T${t.n}`); if (seen) seen.reviewed = true; return { _taskOk: true, log: { n: t.n, title: t.title, status: 'RESUMED (already reviewed)' }, head: baseHead } }
+    // A later task stopped for a person ran after this one passed its reviews, and its commits are not this task's scope.
+    if (resumed && (t.n < lastDone || awaitingPerson.some(n => n > t.n))) { taskLog.push({ n: t.n, title: t.title, status: 'RESUMED (already reviewed)' }); const seen = out.externalRun.find(e => e.item === `${E}:T${t.n}`); if (seen) seen.reviewed = true; continue }
     const earlier = awaitingPerson.includes(t.n) ? (prog.done || []).find(d => d.n === t.n) : null
-    let start = resumed ? resumed.firstParent : earlier ? earlier.firstParent : baseHead  // a re-run may add nothing to the commits of the run that stopped
+    let start = resumed ? resumed.firstParent : earlier ? earlier.firstParent : head  // a re-run may add nothing to the commits of the run that stopped
     const runRecNote = ` A commit "${E}: run record (...)" is bookkeeping, not extra scope.`
     const bookkeepingNote = ` The range may hold this task's commits from a run that stopped for a person: commits with the subject "${E} T${t.n} awaiting person:", "${mayHaveRunMark(t.n)}:", "${E} T${t.n} awaiting person (effect unknown):", "${launchSubject(t.n)}", "${startedSubject(t.n)}", "${effectDone(t.n)}", "${effectDone(t.n, true)}", "${E} T${t.n}: resumed after awaiting person" or "${E}: review log" are bookkeeping and not extra scope. The spec ${spec.specPath} and the plan ${plan.planPath}, committed by this resume, may be in the range too and are not extra scope.${runRecNote}`
     let rangeNote = earlier || (resumed && t.external !== false) ? bookkeepingNote : resumed ? runRecNote : ''
@@ -2520,7 +2490,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
         return fail('externo', `external task ${t.n} awaits authorization (${held[0].item})`)
       }
     }
-    const runImpl = label => withLocks(locks, () => implAgent(buildImplPrompt(ctxFor({ wt, br, locks, authorizedExternal: authorizedExt, capture: { path: `${pluginRoot}/scripts/capture.mjs`, noncePrefix: `${RUN_TAG}:${E}:T${t.n}:`, task: `${E}-T${t.n}` } }), t), { label, phase: 'Implementation', model: implModel(t), effort: implEffort(t) }))
+    const runImpl = label => withLocks(locks, () => implAgent(buildImplPrompt(ctxFor({ locks, authorizedExternal: authorizedExt, capture: { path: `${pluginRoot}/scripts/capture.mjs`, noncePrefix: `${RUN_TAG}:${E}:T${t.n}:`, task: `${E}-T${t.n}` } }), t), { label, phase: 'Implementation', model: implModel(t), effort: implEffort(t) }))
     let impl = { status: 'DONE', summary: 'resumed: task already committed by a previous run; no checks reported, run the task verifications yourself', checks: [] }
     if (!resumed) {
       if (authorizedExt) {
@@ -2567,12 +2537,9 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     let lastR = null
     const tr = CFG.taskReview || {}, TR = { restricted: tr.restricted === true }
     const ctx1 = {}
-    const rOpts = { routed: A.routedReview === true, critical: !!card.critical }
-    const dispatchL1 = kind => () => revAgent(buildTaskReviewPrompt(ctx1[kind] = ctxFor({ wt, br, locks, start, round: 1, rangeNote, taskReview: TR, pluginRoot, diffPath: `${WT}/_tmp/${E}-t${t.n}-${kind}1.diff` }), t, kind, cur),
-      { label: `${E}:t${t.n}:${kind}1`, phase: 'Implementation', model: reviewModelFor(t, rOpts), effort: effortFor(reviewModelFor(t, rOpts)) })
-    const [spec1, quality1] = locks.length > 0 && A.serializeReviewWithLocks === true
-      ? [await withLocks(locks, dispatchL1('spec')), await withLocks(locks, dispatchL1('quality'))]
-      : await parallel(['spec', 'quality'].map(dispatchL1))
+    const dispatchL1 = kind => () => revAgent(buildTaskReviewPrompt(ctx1[kind] = ctxFor({ locks, start, round: 1, rangeNote, taskReview: TR, pluginRoot, diffPath: `${WT}/_tmp/${E}-t${t.n}-${kind}1.diff` }), t, kind, cur),
+      { label: `${E}:t${t.n}:${kind}1`, phase: 'Implementation', model: reviewModelFor(t), effort: effortFor(reviewModelFor(t)) })
+    const [spec1, quality1] = await parallel(['spec', 'quality'].map(dispatchL1))
     let specFixes = 0
     for (const kind of ['spec', 'quality']) {
       let cx = ctx1[kind]
@@ -2582,9 +2549,9 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
           const redo = again && (round === 1 || round === '1b')
           if (round === 1 && !redo) return kind === 'spec' ? spec1 : quality1
           const tag = redo ? `${kind}-restricted` : kind
-          return revAgent(buildTaskReviewPrompt(cx = ctxFor({ wt, br, locks, start, round, prev, rangeNote, taskReview: TR, pluginRoot, was, diffPath: `${WT}/_tmp/${E}-t${t.n}-${tag}${round}.diff`,
+          return revAgent(buildTaskReviewPrompt(cx = ctxFor({ locks, start, round, prev, rangeNote, taskReview: TR, pluginRoot, was, diffPath: `${WT}/_tmp/${E}-t${t.n}-${tag}${round}.diff`,
             ...(redo && { prev: fmt(quality1.issues), taskReview: { restricted: true }, afterSpec: true, was: { iss: quality1.issues, head: quality1.headSha } }) }), t, kind, cur),
-          { label: `${E}:t${t.n}:${tag}${round}`, phase: 'Implementation', model: rvModel || reviewModelFor(t, rOpts), effort: effortFor(rvModel || reviewModelFor(t, rOpts)) })
+          { label: `${E}:t${t.n}:${tag}${round}`, phase: 'Implementation', model: rvModel || reviewModelFor(t), effort: effortFor(rvModel || reviewModelFor(t)) })
         },
         (iss, k, tier) => withLocks(locks, async () => {
           if (kind === 'spec') specFixes++
@@ -2596,75 +2563,15 @@ ${fmt(iss)}`, { label: `${E}:t${t.n}:${kind}-fix${k}`, phase: 'Implementation', 
           return fx
         }),
         r => reviewTruth({ ...r, issues: taskIssues(r, cx) }, impl.status === 'NEEDS_HUMAN' ? 0 : (noFiles(t) ? 0 : 1) + completionInRange + startedInRange, `${start}..HEAD`, impl.status === 'NEEDS_HUMAN' ? 0 : completionInRange + startedInRange),
-        { tier: implModel(t), reviewModel: reviewModelFor(t, rOpts), haltOn: fx => authorizedExt && !resumed && fx.status === 'NEEDS_HUMAN', byId: true })
+        { tier: implModel(t), reviewModel: reviewModelFor(t), haltOn: fx => authorizedExt && !resumed && fx.status === 'NEEDS_HUMAN', byId: true })
       if (loop.halted) return stopForPerson(t, loop.halted, true)
       if (!loop.ok) return fail(loop.kind, `task ${t.n}: ${loop.msg}`)
       lastR = loop.r
     }
+    head = lastR.headSha
+    taskLog.push({ n: t.n, title: t.title, status: impl.status, commits: lastR.commitsInRange })
     const ranEntry = out.externalRun.find(e => e.item === `${E}:T${t.n}`)
     if (ranEntry) ranEntry.reviewed = true
-    return { _taskOk: true, head: lastR.headSha, log: { n: t.n, title: t.title, status: impl.status, commits: lastR.commitsInRange } }
-  }
-  const waves = A.parallelTasks === true && MAXPAR > 1 ? taskWaves(plan.tasks, MAXPAR) : plan.tasks.map(t => [t])
-  for (const w of waves) {
-    if (w.length > 1 && w.every(t => !doneMap[t.n] && !awaitingPerson.includes(t.n))) {
-      const waveBaseHead = head, created = []
-      let setupErr = null
-      for (const t of w) {
-        const tWt = `${WT}/_tmp/${E}-w-t${t.n}`, tBr = `${br}-t${t.n}`
-        const ws = await setupLock(() => agent(`${Cs()}
-
-WAVE SETUP for ${E} task ${t.n}: create isolated worktree ${tWt} on branch ${tBr} from ${waveBaseHead}.
-1. git -C "${REPO}" worktree remove --force "${tWt}" (ignore error); git -C "${REPO}" branch -D ${tBr} (ignore error); git -C "${REPO}" worktree add "${tWt}" -b ${tBr} ${waveBaseHead}.
-2. ${INSTALL ? `Install in ${tWt}: ${INSTALL}` : 'Nothing to install.'}
-3. head = git -C "${tWt}" rev-parse HEAD.
-Return ok (true only if worktree created and head is not empty) and head.`,
-          { agentType: STEP, label: `${E}:t${t.n}:w-setup`, phase: 'Implementation', schema: S_LAUNCH, model: 'haiku', effort: 'low' }))
-        if (!ws || !ws.ok || !ws.head) { setupErr = `task ${t.n}: wave worktree setup failed`; break }
-        created.push({ t, tWt, tBr, startHead: ws.head })
-      }
-      const cleanWave = async (mergedSet) => {
-        if (!created.length) return
-        const cmds = created.flatMap(({ tWt, tBr }) => [
-          `git -C "${REPO}" worktree remove --force "${tWt}"`,
-          ...(mergedSet.has(tBr) ? [`git -C "${REPO}" branch -d ${tBr}`] : []),
-        ])
-        await safe(() => agent(`${Cs()}
-
-WAVE CLEANUP for ${E}: run each command in order (ignore errors on already-removed items):
-${cmds.map((c, i) => `${i + 1}. ${c}`).join('\n')}
-Return ok = true.`,
-          { agentType: STEP, label: `${E}:w-clean`, phase: 'Implementation', schema: S_MARK, model: 'haiku', effort: 'low' }))
-      }
-      if (setupErr) { await cleanWave(new Set()); return fail('infra', setupErr) }
-      const rs = await parallel(created.map(s => () => runTask(s.t, s.startHead, s.tWt, s.tBr)))
-      const mergedBrs = new Set()
-      let waveErr = null
-      for (let i = 0; i < created.length; i++) {
-        const { t, tBr } = created[i], r = rs[i]
-        if (!r || !r._taskOk) { waveErr = { kind: r?.failKind || 'infra', msg: r?.failMsg || `task ${t.n}: parallel task failed` }; break }
-        const m = await agent(`${Cs()}
-
-WAVE MERGE of ${E} task ${t.n} into ${wt} (branch ${br}).
-Run: git -C "${wt}" merge --no-ff ${tBr} -m "${E} T${t.n}: merge isolated task"${TRAILER ? ` -m "${TRAILER}"` : ''}.
-If the merge conflicts or fails: run git -C "${wt}" merge --abort and return ok = false, head = git -C "${wt}" rev-parse HEAD.
-Otherwise return ok = true and head = git -C "${wt}" rev-parse HEAD.`,
-          { agentType: STEP, label: `${E}:t${t.n}:w-merge`, phase: 'Implementation', schema: S_LAUNCH, model: 'haiku', effort: 'low' })
-        if (!m || !m.ok || !m.head) { waveErr = { kind: m ? 'conteudo' : 'infra', msg: `task ${t.n}: wave merge of ${tBr} into ${br} failed` }; break }
-        head = m.head
-        mergedBrs.add(tBr)
-        taskLog.push(r.log)
-      }
-      await cleanWave(mergedBrs)
-      if (waveErr) return fail(waveErr.kind, waveErr.msg)
-    } else {
-      for (const t of w) {
-        const r = await runTask(t, head)
-        if (!r || !r._taskOk) return r
-        taskLog.push(r.log)
-        head = r.head
-      }
-    }
   }
   out.tasks = taskLog
   annotateHuman()
@@ -2769,8 +2676,8 @@ ${rows.map(p => `${p.ac}: ${p.command}`).join('\n') || '(none)'}${rows.some(p =>
     return { ok: !problems.length, summary: problems.join('\n'), stale: red.length > 0 && red.length === problems.length && { headSha: normSha(ev.headSha), rows: red } }
   }
 
-  const removedFloor = async (g, tag, k, gateDefs = GATES) => {
-    const one = gateDefs.filter(d => d.kind === 'tests' && !d.invariant && !d.ignoreFailuresWhenChanged).length === 1
+  const removedFloor = async (g, tag, k) => {
+    const one = GATES.filter(d => d.kind === 'tests' && !d.invariant && !d.ignoreFailuresWhenChanged).length === 1
     const n = {}, notes = []
     for (const name of g.failures) {
       const r = gateResult(g.m, name), can = declared().some(e => e.gate === undefined || e.gate === name)
@@ -2782,18 +2689,17 @@ ${rows.map(p => `${p.ac}: ${p.command}`).join('\n') || '(none)'}${rows.some(p =>
       notes.push(`${name}: baseline ${myBase[name].total}, branch ${r.total}, verified ${n[name]}${why ? ` (${why})` : unvTxt(d)}`)
     }
     const msg = `only the total fell: ${notes.join(' | ')}`
-    return allPass(gateDefs, g.m, myBase, g.m.changedFiles, n).ok ? { ok: true, n, msg } : { ok: false, msg: `${msg}. Declare them in removedTests and resume, or restore them` }
+    return allPass(GATES, g.m, myBase, g.m.changedFiles, n).ok ? { ok: true, n, msg } : { ok: false, msg: `${msg}. Declare them in removedTests and resume, or restore them` }
   }
   const branchGates = async (tag, firstExp) => {
-    const activeGates = tag === 're' && A.fastResync === true && GATES.some(d => d.slow !== true) ? GATES.filter(d => d.slow !== true) : GATES
     let exp = firstExp
     for (let k = 0; ; k++) {
-      let g = await gates(wt, `${E}:${tag}gates${k + 1}`, 'Gates', myBase, exp, `${TARGET}...HEAD`, activeGates)
+      let g = await gates(wt, `${E}:${tag}gates${k + 1}`, 'Gates', myBase, exp)
       out.gates = g.summary
       out.removedN = {}
       if (g.nullAgent) return { ok: false, kind: 'infra', msg: `gates: ${g.summary}` }
-      if (!g.ok && g.failures.every(n => totalOnlyGates(activeGates, g.m, myBase, g.m.changedFiles).includes(n))) {
-        const rf = await removedFloor(g, tag, k, activeGates)
+      if (!g.ok && g.failures.every(n => totalOnlyGates(GATES, g.m, myBase, g.m.changedFiles).includes(n))) {
+        const rf = await removedFloor(g, tag, k)
         if (!rf.ok) return { ok: false, kind: 'conteudo', msg: rf.msg }
         out.removedN = rf.n
         out.concerns.push(`${tag}removed tests: ${rf.msg}`)

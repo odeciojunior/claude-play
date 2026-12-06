@@ -161,7 +161,7 @@ function initState(emitted, opts = {}) {
 }
 
 // Próxima ação, lida só do estado. Não muta nada.
-function nextAction(state, opts = {}) {
+function nextAction(state) {
   const { run, steps } = state;
   if (run.status === 'completed') return { action: 'done' };
   if (run.status === 'map-ready') return { action: 'approve-map' };
@@ -173,17 +173,8 @@ function nextAction(state, opts = {}) {
   }
 
   const owed = steps.filter((s) => s.status === 'review-owed').sort(psByN);
-  if (owed.length) {
-    if (opts.routedReview === true || run.routedReview === true) {
-      const stepReviewTiers = {};
-      for (const s of owed) {
-        stepReviewTiers[s.n] = s.gate || s.external || s.reviewTier === 'opus' ? 'opus' : (s.reviewTier === 'sonnet' ? 'sonnet' : 'opus');
-      }
-      const reviewTier = Object.values(stepReviewTiers).includes('opus') ? 'opus' : 'sonnet';
-      return { action: 'review', step: owed[0].n, steps: owed.map((s) => s.n), reviewTier, stepReviewTiers };
-    }
-    return { action: 'review', step: owed[0].n, steps: owed.map((s) => s.n), reviewTier: 'opus' };
-  }
+  if (owed.length) // DEC-206: passo com portão tem revisor opus, qualquer que seja o reviewTier do roteamento.
+  return { action: 'review', step: owed[0].n, steps: owed.map((s) => s.n), reviewTier: 'opus' };
 
   if (run.waveGateOwed !== null && run.waveGateOwed !== undefined) {
     return { action: 'wave-gate', wave: run.waveGateOwed };
@@ -1145,8 +1136,6 @@ function validateArgs(args) {
     }
   }
   if (args.test !== undefined && args.test !== null && typeof args.test !== 'string') return fail('args.test must be a string')
-  if (args.waveTest !== undefined && args.waveTest !== null && (typeof args.waveTest !== 'string' || !args.waveTest.includes('{files}'))) return fail('args.waveTest must be a string containing {files}')
-  if (args.routedReview !== undefined && args.routedReview !== null && typeof args.routedReview !== 'boolean') return fail('args.routedReview must be a boolean')
   const body = args.commitBody
   if (body != null && (typeof body !== 'string' || body.length > 1000 || /[^\P{Cc}\n]/u.test(body) || encodeURIComponent(JSON.stringify(body)).length > 3000)) {
     return fail('args.commitBody: a string of at most 1000 characters (3000 URI-encoded as JSON), no control character but newlines')
@@ -1234,9 +1223,9 @@ function samePlan(statePath, planArg) {
   return a !== '' && (b === a || b.endsWith('/' + a))
 }
 
-function waveGateCmd(state, wave, full, overrideWaveTest) {
+function waveGateCmd(state, wave, full) {
   const w = state.waves.find((x) => x.n === wave)
-  const suite = overrideWaveTest || state.run.waveTest
+  const suite = state.run.waveTest
   if (full === 'none' || !suite || !w || !w.tests || w.tests.length === 0 || state.waves.every((x) => x.n <= wave) || state.steps.some((s) => s.wave > wave && s.gated)) return full
   const cmd = suite.split('{files}').join(w.tests.map(shq).join(' '))
   return cmd.length > CMD_CAP - 1500 ? full : cmd
@@ -1720,7 +1709,7 @@ try {
   await sweepCommitted()
 
   for (let turn = 0; turn < 500; turn++) {
-    const act = nextAction(S, { routedReview: A.routedReview === true })
+    const act = nextAction(S)
     if (!['launch', 'review', 'await', 'approve-map'].includes(act.action)) {
       const c = await commitSteps()
       if (c.result) return await finish(c.result)
@@ -1750,7 +1739,7 @@ try {
       case 'review': { // all the reviews owed run at once; no verdict is queued before all of them return
         phase('Review')
         const outs = await parallel(act.steps.map((n) => () => agent(reviewPrompt(stepOf(n), reports.get(n)),
-          { agentType: 'productivity-tools:task-reviewer', label: `T${n}:review${stepOf(n).rounds + 1}`, phase: 'Review', schema: S_TASKREVIEW, model: A.routedReview === true ? (act.stepReviewTiers?.[n] || 'opus') : 'opus', effort: 'medium' })))
+          { agentType: 'productivity-tools:task-reviewer', label: `T${n}:review${stepOf(n).rounds + 1}`, phase: 'Review', schema: S_TASKREVIEW, model: 'opus', effort: 'medium' })))
         const fixes = []
         let dead = null
         act.steps.forEach((n, k) => {
@@ -1781,7 +1770,7 @@ try {
         phase('Gate')
         let gate = { exit: 0, failedNames: [] }
         let excerpt = ''
-        const cmd = waveGateCmd(S, act.wave, testCmd(), A.waveTest)
+        const cmd = waveGateCmd(S, act.wave, testCmd())
         if (cmd !== 'none') {
           const out = await runTest(`wave-gate-${act.wave}`, cmd)
           gate = waveGateOf(out)
@@ -1837,9 +1826,8 @@ try {
         phase('Review')
         const outs = await parallel(act.steps.map((n) => async () => {
           const s = stepOf(n)
-          const rm = A.routedReview === true ? (s.gate || s.external || s.reviewTier === 'opus' ? 'opus' : (s.reviewTier === 'sonnet' ? 'sonnet' : 'opus')) : 'opus'
           return { n, out: await agent(preLaunchPrompt(s),
-            { agentType: 'productivity-tools:task-reviewer', label: `T${n}:prelaunch${s.rounds + 1}`, phase: 'Review', schema: S_TASKREVIEW, model: rm, effort: 'medium' }) }
+            { agentType: 'productivity-tools:task-reviewer', label: `T${n}:prelaunch${s.rounds + 1}`, phase: 'Review', schema: S_TASKREVIEW, model: 'opus', effort: 'medium' }) }
         }))
         for (const { n, out } of outs.slice().sort((a, b) => a.n - b.n)) {
           const v = reviewVerdict(out)

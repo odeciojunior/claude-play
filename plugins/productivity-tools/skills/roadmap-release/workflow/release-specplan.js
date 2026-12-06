@@ -715,7 +715,6 @@ if (!args || args.childOf !== 'release-workflow') return { status: 'error', erro
 
 const { A, E, card, cardAc, cardRef, noteE, execNote, blqIds, wt, br, WT, RM, AP, pluginRoot, TARGET, NO_ASK, ONE_CMD, BASH_RUN, OWNER_DEC, DECIDE, TRAILER, RUN_TAG, LANG, TASK_LOCKS, MAXFIX, K0, keyWhy } = args
 const setup = { nativeSpec: args.nativeSpec, nativePlan: args.nativePlan, committedTasks: args.committedTasks }
-const authorOpt = !card?.critical && (A.authorModel === 'sonnet' || A.authorModel === 'opus') ? { model: A.authorModel, effort: effortFor(A.authorModel) } : {}
 const C = () => args.briefC, Cn = () => args.briefCn, Cs = () => args.briefCs  // the briefings as the parent built them at the call
 const STEP = 'productivity-tools:workflow-step', REVIEWER = 'productivity-tools:workflow-reviewer'
 
@@ -872,7 +871,7 @@ card: ${E}
 ownerNote:
 ${R_NOTE}${setup.nativeSpec === true ? `The file ${AP.spec} already exists on this branch: edit it to take the instruction into account. A ruling the instruction does not change keeps its id and its text.\n` : ''}${specRules}
 ${Cn()}`,
-      { agentType: 'productivity-tools:spec-author', label: `${E}:spec`, phase: 'Spec', ...authorOpt })
+      { agentType: 'productivity-tools:spec-author', label: `${E}:spec`, phase: 'Spec' })
     if (authored == null) return fail('infra', 'spec: null agent')
   }
   let specLoad = await loadSpec()
@@ -1003,7 +1002,7 @@ card: ${E}
 ownerNote:
 ${R_NOTE}${hasPlanFile ? `The file ${AP.plan} already exists on this branch: edit it to take the instruction into account; if the instruction changes nothing, leave the file untouched.\n` : ''}${frozen ? frozenRule : ''}${diffs.length ? `The previous attempt changed frozen tasks: ${diffs.join('; ')}. Undo those changes.\n` : ''}${planRules}
 ${Cn()}`,
-    { agentType: 'productivity-tools:plan-author', label: `${E}:plan`, phase: 'Plan', ...authorOpt })
+    { agentType: 'productivity-tools:plan-author', label: `${E}:plan`, phase: 'Plan' })
   let planLoad = null
   let planCommitted = false
   let planBlobNow = '', blob0
