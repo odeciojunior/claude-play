@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-06 | E12 | Histórico reescrito (DEC-016): 65 commits de c2a856f8 refeitos com os dados privados do plano retirados, Co-Authored-By do Gemini nos 6 commits do agy e os shas dos documentos remapeados; só docs/ difere da release anterior; revisão opus de privacidade: limpo | `a0e1e9ec496c257b74b5e8497b0539e7c6f3172f` |
 | 2026-12-06 | E12 | BLQ-1 resolvido: O dono decidiu em pessoa reescrever o histórico (DEC-016); a reescrita e a reverificação são o próximo passo | `state.md` |
 | 2026-12-06 | - | 2 pendências retiradas: (dono) Histórico da base: reescrever para pôr Co-Authored-By nos 6 commits de c2a856f8..7f320ceb ou publicar como está (A9, BLQ-1); (dono) Dados privados nas linhas do plano P0-P3 sinalizadas pelos revisores: redigir num commit novo (fica no histórico) ou reescrever… | `DEC-016` |
 | 2026-12-06 | E11 | Revisão opus final da branch inteira em 1b24088a: mergeable, sem bloqueio; achados menores corrigidos e integrados; dados privados do plano P0-P3 e Co-Authored-By dos 6 commits seguem como decisão do dono (BLQ-1) | `1b24088a` |
