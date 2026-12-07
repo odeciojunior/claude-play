@@ -1645,6 +1645,7 @@ for (const f of ['integrationBranch', 'integratedStatuses', 'deliverableStatuses
   if (!v || (Array.isArray(v) && !v.length)) return { status: 'error', error: `discovery failed: ${f} not reported` }
 }
 if (!Array.isArray(disc.pendingDecisions)) return { status: 'error', error: 'discovery failed: pendingDecisions is not a list' }
+const KNOWN_DECS = Array.isArray(disc.decisionIds) ? disc.decisionIds : []  // none known: the final decision stop stays on
 if (typeof disc.language !== 'string') return { status: 'error', error: 'discovery failed: language not reported' }
 if ((disc.deliverableStatuses || []).length < 5) return { status: 'error', error: 'discovery failed: deliverableStatuses not reported (needs at least 5 items)' }
 if (!(A.today || disc.today)) return { status: 'error', error: 'discovery failed: today not reported' }
@@ -2637,7 +2638,7 @@ ${fmt(bl)}`, { label: `${E}:final-verify-r${round}`, schema: S_VERIFY, ...FRA })
 Fix the final review problems below and commit "${E} final-fix: ...". ${lockNote(planLocks)} ${noSpecEdit()}${capOf(`final${k}`, `${E}-final`)}
 ${fmt(iss)}`, { label: `${E}:final-fix${k}`, phase: 'Final review', model: tier, effort: effortFor(tier) })),
     r => reviewTruth(r, 1, `${TARGET}..HEAD`),
-    { tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/\bDEC-\d+\b/.test(String(noteE || '')) })
+    { tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !(String(noteE || '').match(/\bDEC-\d+\b/g) || []).some(d => KNOWN_DECS.includes(d)) })
   if (!finalLoop.ok) return fail(finalLoop.kind, finalLoop.msg)
   const reviewed = !skipFin && fullRef(finalLoop.r?.headSha)
   if (reviewed?.length === 40) finalOk = { at: reviewed, tip: sync.targetTip }

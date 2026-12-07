@@ -1054,9 +1054,45 @@ test('PT-026: final decide respects word boundary \\bDEC-\\d+\\b (ADEC-1 does no
     cards: [card('E1')],
     deliverables: ['E1'],
     args: { notes: { E1: 'follow DEC-12 on retry' } },
+    discOver: { decisionIds: ['DEC-12'] },
     over: (l) => (l === 'E1:final-1-r1' ? decFinding : l === 'E1:final-1-r2' ? { issues: [], headSha: 'a2', clean: true, commitsInRange: 1 } : l === 'E1:final-fix1' ? { status: 'DONE', summary: 'fixed', checks: [] } : undefined),
   });
   assert.equal(realDec.r.results[0].merged, true, realDec.r.results[0].error);
+});
+
+test('pos-2.15.0 T3.2: only a DEC listed by the discovery turns off the final decision stop', async () => {
+  const decFinding = { issues: [{ id: 'F1', severity: 'critical', category: 'decisao', description: 'needs owner decision', file: 'a.js' }], headSha: 'a2', clean: true, commitsInRange: 1 };
+  const run = (note, discOver) => exec({
+    cards: [card('E1')],
+    deliverables: ['E1'],
+    args: { notes: { E1: note } },
+    discOver,
+    over: (l) => (l === 'E1:final-1-r1' ? decFinding : l === 'E1:final-1-r2' ? { issues: [], headSha: 'a2', clean: true, commitsInRange: 1 } : l === 'E1:final-fix1' ? { status: 'DONE', summary: 'fixed', checks: [] } : undefined),
+  });
+  const stops = async (note, discOver) => {
+    const x = await run(note, discOver);
+    const why = `${note} ${JSON.stringify(discOver)}: ${x.labels.join(' ')}`;
+    assert.notEqual(x.r.status, 'error', x.r.error);
+    assert.ok(x.labels.includes('E1:final-1-r1'), why);
+    assert.ok(!x.labels.includes('E1:final-fix1'), why);
+    assert.equal(x.r.results[0].failKind, 'decisao', why);
+    assert.match(x.r.results[0].error, /decide before a fix/);
+  };
+  await stops('follow DEC-999 on retry', { decisionIds: ['DEC-12'] }); // C1
+  await stops('ADEC-1 DEC-1a', { decisionIds: ['DEC-1'] }); // C2
+  await stops('follow DEC-12 on retry', {}); // C4: no key
+  await stops('follow DEC-12 on retry', { decisionIds: 'DEC-12' }); // C4: not a list
+
+  const mixed = await run('DEC-999 DEC-12', { decisionIds: ['DEC-12'] }); // C3
+  assert.ok(mixed.labels.includes('E1:final-fix1'), `${mixed.r.results[0].error} ${mixed.labels.join(' ')}`);
+  assert.equal(mixed.r.results[0].merged, true, mixed.r.results[0].error);
+
+  // C5: the ids the discovery reports, any status, without repeats or malformed ids.
+  const { decisionIdsOf } = await import('../scripts/preflight.mjs');
+  const rows = [['DEC-1', 'a', 'in force'], ['DEC-2', 'b', 'superseded by DEC-3'], ['DEC-1', 'a', 'in force'], ['DEC-1a'], ['ADEC-4'], ['']];
+  assert.deepEqual(decisionIdsOf({ blocks: { decisions: { decisions: { rows } } } }), ['DEC-1', 'DEC-2']);
+  assert.deepEqual(decisionIdsOf({ blocks: {} }), []);
+  assert.deepEqual(decisionIdsOf({ blocks: { decisions: {} } }), []);
 });
 
 test('m2: the docs are not ok when the panel does not show the status after the merge', async () => {
@@ -4654,7 +4690,7 @@ test('E58 AC1: the first run stops with the registration step and the blocked re
 
 test('E58 AC1: a resume citing the recorded DEC records no decision and asks no ratification', async () => {
   const note = 'DEC-20, registered by the roadmap-tracker, replaces DEC-12';
-  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: note } } });
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: note } }, discOver: { decisionIds: ['DEC-20', 'DEC-12'] } });
   assert.equal(r.results[0].merged, true);
   const cmds = recordRuns(calls);
   assert.ok(cmds.length > 0);
@@ -4732,7 +4768,7 @@ const assertOwnerStep = (doNow) => {
   assert.match(doNow, /citing that DEC in notes/);
 };
 const e78NoDecision = async (over) => {
-  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: 'DEC-21, registered by the roadmap-tracker, is the owner decision' } }, over });
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: 'DEC-21, registered by the roadmap-tracker, is the owner decision' } }, discOver: { decisionIds: ['DEC-21'] }, over });
   const cmds = recordRuns(calls);
   assert.ok(cmds.length > 0, JSON.stringify(r.operatorActions));
   assert.ok(cmds.every((c) => !/ add-decision /.test(c)), cmds.join('\n'));
@@ -4988,7 +5024,7 @@ test('E90 AC2: a final decision finding stops before the fix until the owner not
   const run = async (note) => {
     seenDecisions.clear();
     let fixed = false;
-    return exec({ cards: [card('E1')], deliverables: ['E1'], args: note ? { notes: { E1: note } } : {}, over: (l) => {
+    return exec({ cards: [card('E1')], deliverables: ['E1'], args: note ? { notes: { E1: note } } : {}, discOver: { decisionIds: ['DEC-21'] }, over: (l) => {
       if (l === 'E1:final-fix1') { fixed = true; return { status: 'DONE', summary: 'f', checks: [] }; }
       if (/^E1:final-\d+-r\d+$/.test(l)) return { issues: fixed ? [] : [{ severity: 'critical', category: 'decisao', description: 'ruling R1: spec and code diverge' }], headSha: 'a1', clean: true, commitsInRange: 2 };
       return undefined;

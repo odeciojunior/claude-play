@@ -614,6 +614,12 @@ function readPendingDecisions(texts, warnings) {
   }
 }
 
+// Ids of the decisions table of the roadmap, whatever their status: only a DEC listed here turns off the final decision stop.
+export function decisionIdsOf(parsed) {
+  const rows = parsed?.blocks?.decisions?.decisions?.rows || [];
+  return [...new Set(rows.map((r) => r[0] || '').filter((id) => /^DEC-\d+$/.test(id)))];
+}
+
 // The decision named by mergePushDecision of roadmap.config.json, following "superseded by" up to the one in force, as
 // "<id>: <text>"; else ''. A key with no decision in force is a warning. It only feeds a sentence of the final report.
 export function mergePushOf(texts, warnings) {
@@ -856,6 +862,7 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compa
     blockers: parsed.blocks.state.blockers.rows.map((r) => ({ id: r[0] || '', text: r[1] || '', affects: idsIn(r[2], /\bE\d+\b/g) })),
     donot: parsed.blocks.state.donot.items,
     pendingDecisions: readPendingDecisions(texts, warnings),
+    decisionIds: decisionIdsOf(parsed),
     mergePush: mergePushOf(texts, warnings),
   };
   if (compact) data.cards = data.cards.map((c) => compactCard(c, data));
