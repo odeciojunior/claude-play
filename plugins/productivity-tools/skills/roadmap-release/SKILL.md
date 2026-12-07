@@ -8,7 +8,7 @@ allowed-tools: Workflow(productivity-tools:release-workflow)
 
 # Roadmap Release
 
-Runs one or more deliverables of a tracked roadmap through `productivity-tools:release-workflow` (`workflow/roadmap-release.js`), then verifies with `git`. Action kinds, resuming and alerts: [references/operator.md](references/operator.md); config schema: [references/config.md](references/config.md). To run from the development tree, start with `claude --plugin-dir <repo>/plugins/productivity-tools`, which loads it instead of the cached one. Agent mode follows "Agent mode and the integration queue" in operator.md. Read operator.md one section at a time (Grep its ``## `` heading, then Read with offset and limit), never whole: for example "Resuming a run" or "Diagnosing a stop".
+Runs one or more deliverables of a tracked roadmap through `productivity-tools:release-workflow` (`workflow/roadmap-release.js`), then verifies with `git`. Action kinds, resuming and alerts: [references/operator.md](references/operator.md); config schema: [references/config.md](references/config.md). To run from the development tree, start with `claude --plugin-dir <repo>/plugins/productivity-tools`, which loads it instead of the cached one. Agent mode follows "Agent mode and the integration queue" in operator.md.
 
 ## Rules
 

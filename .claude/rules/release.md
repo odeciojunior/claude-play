@@ -9,12 +9,12 @@ paths:
 # Releasing a plugin (as practiced for 2.13.0, 2.14.0 and 2.14.2)
 
 - **Who decides:** push, tag and publication need the owner in person (DEC-015 of `docs/plans/roadmap-pos-2-10-4/decisions.md`); delegated agents never do them. Record the approval as a decision row with the tracker CLI, not by hand.
-- **Branches:** work lives on a long-lived release branch (now `release/pos-2.15.0`; 2.15.0 is published); cards go on `feat/...` or `fix/...` branches merged `--no-ff` after their pre-merge gates. Remote `release/...` may sit ahead of `main`.
+- **Branches:** work lives on a long-lived release branch (now `release/pos-2.10.4`); cards go on `feat/...` or `fix/...` branches merged `--no-ff` after their pre-merge gates. Remote `release/...` may sit ahead of `main`.
 - **Candidate:** the commit `chore(<plugin>): versão <X>` (both version places, plus the version assertion test of `productivity-tools`) and the note `docs/releases/<date>-<plugin>-<X>.md` (sections "Como voltar", "Medição", "Compatibilidade"). Bump only when publishing: a delivery in progress that resumes on a new plugin version repeats its final review.
 - **Rollback branch** `volta/<plugin>-<n>`: a child of the candidate holding the content of the previously published version, numbered with the next free patch above the candidate (2.13.0 got `2.13.1`, 2.14.0 got `2.14.1`, 2.14.2 got `2.14.3` because `2.14.1` was taken). Check that `git diff <published tag> <volta> -- plugins README.md` shows only the version number (`plugin.json`, the `README.md` row and, for `productivity-tools`, `flow.test.mjs`), and run the same gates on it. Rolling back means a fast-forward of `main` to it (owner), or a fix in a new patch.
 - **Gates** on the candidate and on the rollback branch:
   - G2 to G7 of `docs/plans/pos-2-10-4-pre-merge-gates.json` through `plugins/productivity-tools/scripts/capture.mjs` (G7 is `tools/gate/linux-run.mjs`, in Docker).
-  - `embed.mjs --check` on all 5 targets (G5 of the gates file runs it on the 5; see `.claude/rules/workflows-and-lib.md`).
+  - `embed.mjs --check` on all 5 targets (the gates file lists 4; see `.claude/rules/workflows-and-lib.md`).
   - G8, the whole suite on Windows (Git Bash, about 5 to 7 minutes), never at the same time as tests in WSL (port 48731).
   - An opus review of the whole candidate that says publish.
 - **Privacy scan** before pushing: read the added lines of every commit (`git log -p origin/main..<candidate>`) for personal paths, private project names, session ids and secrets. If it finds anything, stop and ask the owner; history is not rewritten by default (DEC-055 published one such commit of 2.13.0 as is, by the owner's choice).

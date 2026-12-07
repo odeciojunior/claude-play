@@ -704,9 +704,7 @@ test('BATCHES is frozen; E53 and E104 keep the limits, E121, E128 and E131 have 
     E121: { capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2 },
     E128: { capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2 },
     E131: { capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 } },
-    E12: { capUsd: 22, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 }, origins: ['dono', 'dono (delegado, opus)', 'user'] },
   });
-  assert.ok(Object.isFrozen(lotGate.BATCHES.E12.origins));
   assert.ok([lotGate.BATCHES, ...Object.values(lotGate.BATCHES)].every((o) => Object.isFrozen(o)));
   assert.ok(Object.isFrozen(lotGate.BATCHES.E131.phases));
   assert.ok(Object.isFrozen(lotGate.BATCHES.E131.phaseBudgetUsd));
@@ -924,64 +922,6 @@ test('E131: the DEC-064 row (verbatim copy) authorizes the candidate commit', ()
   assert.deepEqual(ask(), { ok: true, why: 'ok' });
   assert.deepEqual(ask({ commit: 'bc26712e' + '0'.repeat(32) }), { ok: false, why: 'DEC-064: a decisão não cita o SHA do candidato' });
   assert.deepEqual(ask({ entregavel: 'E128' }), { ok: false, why: 'DEC-064: entregável diferente de E128' });
-});
-
-// ---- E12: batch of the 2.15.0 measurement, the only one that accepts origin user ----
-
-const SHA_E12 = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
-const e12Row = (over = {}) => row({ id: 'DEC-200', entregavel: 'E12', decision: `Gasto do lote da 2.15.0, commit ${SHA_E12}, aprovado pelo dono em pessoa: até US$ 22`, origin: 'user', ...over });
-const askE12 = (r, { commit = SHA_E12, entregavel = 'E12' } = {}) => checkAuthorization({ decisionsText: decisionsText(r), id: 'DEC-200', commit, entregavel });
-
-test('E12 accepts an authorization row with origin user', () => {
-  assert.deepEqual(askE12(e12Row()), { ok: true, why: 'ok' });
-  assert.deepEqual(askE12(e12Row({ origin: 'dono' })), { ok: true, why: 'ok' });
-  assert.deepEqual(askE12(e12Row({ origin: 'dono (delegado, opus)' })), { ok: true, why: 'ok' });
-});
-
-test('E12 refuses an executor row and a pendente row', () => {
-  assert.deepEqual(askE12(e12Row({ origin: 'executor' })), { ok: false, why: 'DEC-200: origem diferente de dono ou dono (delegado, opus) ou user' });
-  assert.deepEqual(askE12(e12Row({ status: 'pendente' })), { ok: false, why: 'DEC-200: status diferente de vigente' });
-});
-
-test('E12 refuses a row that does not cite US$ 22 or the candidate sha', () => {
-  assert.deepEqual(askE12(e12Row({ decision: `Lote no commit ${SHA_E12}: até US$ 21` })), { ok: false, why: 'DEC-200: a decisão não cita o teto US$ 22' });
-  assert.deepEqual(askE12(e12Row(), { commit: 'b' + SHA_E12.slice(1) }), { ok: false, why: 'DEC-200: a decisão não cita o SHA do candidato' });
-});
-
-test('user is still refused for E128 and E131', () => {
-  for (const [entregavel, decision] of [['E128', `Lote no commit ${SHA_E12}: até US$ 18`], ['E131', `Lote no commit ${SHA_E12}: até US$ 21`]]) {
-    const r = checkAuthorization({ decisionsText: decisionsText(row({ id: 'DEC-200', entregavel, decision, origin: 'user' })), id: 'DEC-200', commit: SHA_E12, entregavel });
-    assert.deepEqual(r, { ok: false, why: 'DEC-200: origem diferente de dono ou dono (delegado, opus)' }, entregavel);
-  }
-});
-
-test('E12: gate on an empty batch with a user row is pode-seguir and offers the budgets 2/3/2', (t) => {
-  const l = lot(t, decisionsText(e12Row()));
-  const r = gate({ ...l.opts, commit: SHA_E12, autorizacao: 'DEC-200', entregavel: 'E12' });
-  assert.equal(r.verdict, 'pode-seguir');
-  assert.deepEqual(r.nextPhaseBudgetsUsd, { parada: '2.00', retomada: '3.00', retomada2: '2.00' });
-});
-
-test('E12 with two valid runs of about US$ 5,6 each: closed at cap 21 and pode-seguir at cap 22', (t) => {
-  // E131 has the same limits as E12 except the cap, so the same fixture judged as E131 shows the old cap 21 result
-  assert.equal(lotGate.BATCHES.E12.capUsd, 22);
-  const { origins, ...e12Limits } = lotGate.BATCHES.E12;
-  assert.ok(origins.includes('user'));
-  assert.deepEqual({ ...lotGate.BATCHES.E131, capUsd: 22 }, e12Limits, 'same limits as E131 but the cap and origins');
-  const l = lot(t, decisionsText(e12Row({ decision: `Lote da 2.15.0, commit ${COMMIT}, aprovado pelo dono em pessoa: até US$ 22` })));
-  run131(l.out, { costUsd: 5.607453 });
-  run131(l.out, { costUsd: 5.641891 });
-  const r12 = gate({ ...l.opts, autorizacao: 'DEC-200', entregavel: 'E12' });
-  assert.equal(r12.accumulatedUsd, 11.249344);
-  assert.equal(r12.verdict, 'pode-seguir', r12.reason);
-  assert.deepEqual(r12.nextPhaseBudgetsUsd, OFFERED_TEXT);
-  const l2 = lot(t, decisionsText(row({ entregavel: 'E131', decision: `Lote no commit ${COMMIT.slice(0, 7)}, teto US$ 21.` })));
-  run131(l2.out, { costUsd: 5.607453 });
-  run131(l2.out, { costUsd: 5.641891 });
-  const r131 = gate({ ...l2.opts, entregavel: 'E131' });
-  assert.equal(r131.accumulatedUsd, 11.249344);
-  assert.equal(r131.verdict, 'fechar', r131.reason);
-  assert.match(r131.reason, /reserva de US\$ 10\.50 passa de US\$ 21\.00/);
 });
 
 test('E131: three valid runs close the batch; two invalid runs close it', (t) => {
@@ -1270,67 +1210,6 @@ test('the file as entry point returns the exit code of main', () => {
   assert.equal(r.stdout, '');
 });
 
-// ---- instructions attachments in the measured sessions (instructionsContexts) ----
-
-const NOT_A_COUNT = /instructionsContexts não é uma contagem/;
-
-// A batch that would be pode-seguir, with the given fields in the aggregate.json of its only run.
-function lotWithAggregate(t, aggregate) {
-  const l = lot(t);
-  valid(l.out, 1, { aggregate });
-  return l;
-}
-
-test('pos-2.15.0 T1.3 instructionsContexts above zero without withClaudeMd is parar with exit 4', (t) => {
-  for (const aggregate of [{ instructionsContexts: 2 }, { instructionsContexts: 2, withClaudeMd: false }, { instructionsContexts: 2, withClaudeMd: 'true' }]) {
-    const l = lotWithAggregate(t, aggregate);
-    const r = runMain(t, argvOf(l.opts));
-    assert.equal(r.code, 4, r.out[0]);
-    const j = JSON.parse(r.out[0]);
-    assert.equal(j.verdict, 'parar');
-    assert.match(j.reason, /^parada-retomada-\S+: instructionsContexts 2 > 0 sem withClaudeMd$/, JSON.stringify(aggregate));
-    assert.equal(j.nextMaxBudgetUsd, null);
-  }
-});
-
-test('pos-2.15.0 T1.3 the stop holds for a denied run and for a deliverable with its own limits', (t) => {
-  const l = lot(t);
-  denied(l.out, 0.5, { aggregate: { instructionsContexts: 1 } });
-  const r = l.run();
-  assert.equal(r.verdict, 'parar', r.reason);
-  assert.match(r.reason, /instructionsContexts 1 > 0 sem withClaudeMd/);
-  const other = lot131(t);
-  run131(other.out, { aggregate: { instructionsContexts: 3 } });
-  const o = other.run();
-  assert.equal(o.verdict, 'parar', o.reason);
-  assert.match(o.reason, /instructionsContexts 3 > 0 sem withClaudeMd/);
-  assert.equal(o.nextPhaseBudgetsUsd, null);
-});
-
-test('pos-2.15.0 T1.3 zero, an absent field and withClaudeMd true add no reason', (t) => {
-  for (const aggregate of [{ instructionsContexts: 0 }, {}, { instructionsContexts: 2, withClaudeMd: true }]) {
-    const l = lotWithAggregate(t, aggregate);
-    const r = runMain(t, argvOf(l.opts));
-    assert.equal(r.code, 0, r.out[0]);
-    const j = JSON.parse(r.out[0]);
-    assert.equal(j.verdict, 'pode-seguir', JSON.stringify(aggregate));
-    assert.equal(j.reason, 'ok');
-  }
-});
-
-test('pos-2.15.0 T1.3 a value that is not a count is parar, even with withClaudeMd true', (t) => {
-  for (const instructionsContexts of ['x', '0', -1, 1.5, null]) {
-    for (const withClaudeMd of [undefined, true]) {
-      const l = lotWithAggregate(t, { instructionsContexts, withClaudeMd });
-      const r = l.run();
-      const label = `${JSON.stringify(instructionsContexts)} ${withClaudeMd}`;
-      assert.equal(r.verdict, 'parar', label);
-      assert.match(r.reason, NOT_A_COUNT, label);
-      assert.doesNotMatch(r.reason, /sem withClaudeMd/, label);
-    }
-  }
-});
-
 // ---- real format: folders written by runBatch itself ----
 
 const FIX = join(here, 'fixtures', 'transcripts', 'fab-project');
@@ -1421,8 +1300,6 @@ function makeFake(configDir, { deny = false, fault = false } = {}) {
       const permission_denials = deny ? [{ tool_name: 'Workflow' }] : [];
       return { code: 0, stdout: JSON.stringify({ session_id: id, is_error: false, total_cost_usd: 0.01, permission_denials }) };
     }
-    // the stop branch "exists" from the start, as the simulated git log below assumes
-    if (cmd === 'git' && args[0] === 'rev-parse' && args.at(-1) === 'refs/heads/feat/E5') return { code: 0, stdout: '' };
     if (cmd === 'git' && args[0] === 'log') {
       logQueries += 1;
       return { code: 0, stdout: logQueries >= 2 ? 'E5 T1: slugify\nE5 spec\n' : 'docs(spec): E5\n' };

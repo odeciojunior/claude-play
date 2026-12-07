@@ -185,8 +185,6 @@ function skipReview(stage, k, tip) {
   const ok = (a, b) => typeof a === 'string' && a !== '' && a === b
   return !!r && ok(r.spec, k.spec) && (stage === 'spec' || ok(r.plan, k.plan)) && (stage !== 'final' || (ok(r.tree, k.tree) && ok(r.target, tip) && ok(r.version, k.version)))
 }
-function isPrematureRun(out) { return !!out && out.exit === -1 && out.stdout === '' }
-const PREMATURE_FIX = 'Your previous answer came in the same message as the Bash call. Call Bash alone, wait for its result, then answer.'
 // </embed>
 // <embed src="../../../lib/routing.mjs" exports="strip">
 // Gerado de ../../../lib/routing.mjs por plugins/productivity-tools/scripts/embed.mjs; não editar aqui.

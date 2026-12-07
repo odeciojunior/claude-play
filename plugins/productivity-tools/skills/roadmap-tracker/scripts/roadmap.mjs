@@ -286,21 +286,6 @@ const rawText = (ctx, role) => rawBuffer(ctx, role).toString('utf8');
 const problemKey = (p) => `${p.code}\u0000${p.file}\u0000${p.message}`;
 const problemText = (p) => `${p.code} (${p.file}): ${p.message}`;
 
-// On Windows an antivirus or indexer can hold a file for an instant: retry only those codes, 3 calls in total.
-const TRANSIENT_CODES = ['EPERM', 'EBUSY', 'EACCES'];
-const RETRY_WAITS_MS = [50, 100];
-
-function retryTransient(fn) {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return fn();
-    } catch (e) {
-      if (!TRANSIENT_CODES.includes(e.code) || attempt >= RETRY_WAITS_MS.length) throw e;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RETRY_WAITS_MS[attempt]);
-    }
-  }
-}
-
 // changes: Map<role | 'checkerCopy', new raw text>. Applies the five guarantees of the spec, in order.
 function commitWrites(ctx, changes) {
   const { roadmap, git } = ctx;
@@ -344,8 +329,8 @@ function commitWrites(ctx, changes) {
   for (const p of pending) {
     const tmp = `${p.file}.tmp-${process.pid}`;
     try {
-      retryTransient(() => fs.writeFileSync(tmp, p.next));
-      retryTransient(() => fs.renameSync(tmp, p.file));
+      fs.writeFileSync(tmp, p.next);
+      fs.renameSync(tmp, p.file);
       written.push(p.name);
     } catch (e) {
       try {

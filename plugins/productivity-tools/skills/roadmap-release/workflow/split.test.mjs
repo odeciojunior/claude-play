@@ -16,18 +16,8 @@ const lf = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const CHILD_NAME = 'productivity-tools:release-specplan';
 const SHARED = [
   'hasBlq', 'isHard', 'nextTier', 'sameFinding', 'VERIFY_EXEC', 'parseVerifyTag', 'matchesCriterion', 'normalizePlanAc', 'SEV', 'blocking', 'fmt', 'compact', 'reviewTruth',
-  'MODEL_RANK', 'maxModel', 'effortFor', 'runReviewLoop', 'repeatRule', 'commandKey', 'oneLine', 'shq', 'collapseWs', 'asList', 'skipReview', 'isPrematureRun', 'PREMATURE_FIX',
+  'MODEL_RANK', 'maxModel', 'effortFor', 'runReviewLoop', 'repeatRule', 'commandKey', 'oneLine', 'shq', 'collapseWs', 'asList', 'skipReview',
 ];
-
-test('pos-2.15.0 T2.1: isPrematureRun is strictly boolean and PREMATURE_FIX is a non-empty string', () => {
-  assert.equal(shared.isPrematureRun({ exit: -1, stdout: '' }), true);
-  assert.equal(shared.isPrematureRun(null), false);
-  assert.equal(shared.isPrematureRun({ exit: 0, stdout: '' }), false);
-  assert.equal(shared.isPrematureRun({ exit: -1, stdout: 'x' }), false);
-  assert.equal(typeof shared.PREMATURE_FIX, 'string');
-  assert.ok(shared.PREMATURE_FIX.length > 0);
-  assert.ok(!shared.PREMATURE_FIX.includes('no-bash'));
-});
 
 test('E119 T2: lib/release-shared.mjs exports exactly the declarations shared by the two workflows', () => {
   assert.deepEqual(Object.keys(shared).sort(), [...SHARED].sort());

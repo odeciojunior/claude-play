@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { extract, readJsonl, loadPrices, family, classifyRole, countInstructionContexts } from './session-metrics.mjs';
+import { extract, readJsonl, loadPrices, family, classifyRole } from './session-metrics.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, 'fixtures', 'transcripts');
@@ -12,30 +12,6 @@ const prices = loadPrices(join(here, 'fixtures', 'prices.json'));
 const close = (a, b) => Math.abs(a - b) < 1e-9;
 const SID1 = '00000000-0000-4000-8000-000000000001';
 const SID2 = '00000000-0000-4000-8000-000000000002';
-
-test('pos-2.15.0 T1.2 countInstructionContexts counts transcripts with an instructions attachment', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'e134-t1-'));
-  try {
-    const sid = '00000000-0000-4000-8000-0000000000aa';
-    const plain = '{"type":"user","message":{"role":"user","content":"go"}}';
-    const instr = '{"type":"attachment","attachment":{"type":"instructions"}}';
-    writeFileSync(join(dir, `${sid}.jsonl`), `${plain}\n`);
-    mkdirSync(join(dir, sid, 'subagents', 'workflows', 'wf_x'), { recursive: true });
-    writeFileSync(join(dir, sid, 'subagents', 'agent-d1.jsonl'), `${plain}\n`);
-    const wf = join(dir, sid, 'subagents', 'workflows', 'wf_x');
-    writeFileSync(join(wf, 'agent-b2.jsonl'), `${plain}\n${instr}\n`);
-    writeFileSync(join(wf, 'agent-b2.meta.json'), '{"agentType":"x"}');
-    writeFileSync(join(wf, 'journal.jsonl'), `${instr}\n`);
-    assert.deepEqual(countInstructionContexts(dir), { contexts: 3, withInstructions: 1 });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('pos-2.15.0 T1.2 countInstructionContexts returns zeros for a missing folder', () => {
-  const missing = join(tmpdir(), 'e134-t1-missing-does-not-exist');
-  assert.deepEqual(countInstructionContexts(missing), { contexts: 0, withInstructions: 0 });
-});
 
 function run() {
   const { runs, unpriced } = extract({ root, prices, sessions: [SID1] });
