@@ -325,6 +325,28 @@ test('E88 AC3: the trailer is given even when the preflight has errors', () => {
   assert.equal(r.trailer, 'U: u');
 });
 
+// E136: like trailerRun, but each of user, project and local is a whole settings object (omitted when undefined).
+function settingsRun({ user, project, local } = {}) {
+  const { root, dir } = repoWithRoadmap(true);
+  const cfgDir = mkdtempSync(join(tmpdir(), 'cc-'));
+  mkdirSync(join(root, '.claude'), { recursive: true });
+  for (const [file, settings] of [[join(cfgDir, 'settings.json'), user], [join(root, '.claude', 'settings.json'), project], [join(root, '.claude', 'settings.local.json'), local]]) {
+    if (settings !== undefined) writeFileSync(file, JSON.stringify(settings));
+  }
+  return runPreflight(dir, { home: mkdtempSync(join(tmpdir(), 'home-')), configDir: cfgDir, ref: 'rel' });
+}
+
+test('pos-2.15.0 T3.8: includeCoAuthoredBy false disables the trailer only without attribution.commit', () => {
+  const off = settingsRun({ user: { includeCoAuthoredBy: false } });
+  assert.strictEqual(off.trailerDisabled, true);
+  assert.strictEqual(off.trailer, null);
+  assert.strictEqual(settingsRun({ user: { includeCoAuthoredBy: true } }).trailerDisabled, false);
+  const both = settingsRun({ project: { attribution: { commit: 'P: p' } }, local: { includeCoAuthoredBy: false } });
+  assert.strictEqual(both.trailerDisabled, false);
+  assert.equal(both.trailer, 'P: p');
+  assert.strictEqual(settingsRun({ user: { includeCoAuthoredBy: 'false' } }).trailerDisabled, false);
+});
+
 test('P0.4: includeGitInstructionsOf reads boolean precedence and warns unless false', () => {
   const w1 = [];
   assert.strictEqual(includeGitInstructionsOf([{}], w1), null);

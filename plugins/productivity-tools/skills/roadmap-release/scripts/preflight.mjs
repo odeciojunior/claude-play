@@ -885,7 +885,8 @@ const TRAILER_MAX_CHARS = 500;
 const TRAILER_SHAPE = /^([\w-]+: [^"$\x60\\\x00-\x1f“-„]+(\r?\n|$))+$/;
 
 // Commit trailer of the settings: attribution.commit of the last one that defines it as text; null when none does.
-// An empty text (attribution off) returns null without warning (trailerDisabledOf returns true);
+// An empty text (attribution off) returns null without warning (trailerDisabledOf returns true; when no settings define
+// attribution.commit as text, it also returns true if the last boolean includeCoAuthoredBy, a deprecated key, is false);
 // a non-empty text outside the rule above returns null with a warning, because the workflow then adds its default trailer.
 export function commitTrailerOf(settings, warnings) {
   const commit = settings.map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
@@ -896,8 +897,10 @@ export function commitTrailerOf(settings, warnings) {
 }
 
 export function trailerDisabledOf(settings) {
-  const commit = (Array.isArray(settings) ? settings : []).map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
-  return commit !== undefined && commit.trim() === '';
+  const list = Array.isArray(settings) ? settings : [];
+  const commit = list.map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
+  if (commit !== undefined) return commit.trim() === '';
+  return list.map((s) => s?.includeCoAuthoredBy).filter((v) => typeof v === 'boolean').pop() === false;
 }
 
 export function includeGitInstructionsOf(settings, warnings) {
