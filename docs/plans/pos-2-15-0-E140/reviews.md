@@ -102,6 +102,13 @@ external task 10 awaits authorization (E140:T10@7a289b4d)
 
 > A volta é artefato desta entrega: só as tarefas da volta do plano podem criá-la e commitar nela, na worktree do E140, só localmente; nunca push, tag nem merge dela (são da peça 5, H2); cada uma dessas tarefas termina com a worktree de volta em feat/E140 e git status --porcelain vazio; nenhuma outra branch além de feat/E140 e da volta recebe commit; os revisores dessas tarefas leem git diff productivity-tools--v2.15.0 volta/productivity-tools-2.15.3 e git log feat/E140..volta/productivity-tools-2.15.3 em vez do diff da feat/E140.
 
+### 2. Origem: docs/plans/pos-2-15-0-E140/reviews.md
+
+- Onde entrou: block-open --what
+- Texto completo (os dois caminhos absolutos foram trocados: o da spec ficou relativo à raiz do repositório e o da worktree aparece como `<worktree do E140>`):
+
+> E140 bloqueado: automatic execution stopped (conteudo): spec has open issues after 2 fixes: 1. [important/defeito] docs/plans/pos-2-15-0-E140/spec.md [I2] Commit 02926b88 fixes I1b. R5 now follows DEC-056 with 'contradicts': null, and X1 to X4 are back in externalEffects (spec.md:179-200). But the spec's design does not work with the current code. AC8 (spec.md:44) and R5 say 'nenhuma tarefa do plano os executa'; branch feat/E140 kept at <worktree do E140>
+
 ## Execução seguinte: falha na revisão da spec
 
 Registro acrescentado depois do anterior, que fica como estava. Os caminhos absolutos recebidos nos dados aparecem aqui relativos à raiz do repositório; o restante dos textos está transcrito como veio, em inglês.
@@ -146,3 +153,7 @@ Nenhuma nos dados desta execução.
 
 spec has open issues after 2 fixes:
 1. [important/defeito] `docs/plans/pos-2-15-0-E140/spec.md` [I2], com o texto integral transcrito acima em "Issues críticos e importantes (spec)".
+
+## Registro do bloqueio (blocked-record)
+
+Os dados deste registro (revisões da spec, I2 não resolvido, riscos aceitos, ressalvas, entradas humanas e falha) são os mesmos já transcritos em "Execução seguinte: falha na revisão da spec", acima; não trazem resultados de portões. O texto cortado novo é a entrada 2 de "Textos cortados no registro".
