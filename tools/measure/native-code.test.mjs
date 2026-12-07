@@ -6,10 +6,6 @@ import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { makeSandbox } from '../../plugins/productivity-tools/skills/roadmap-release/scripts/make-sandbox.mjs';
 import { runSandboxSuite, readText } from './make-scenario.mjs';
-import { serializeSandboxSuites } from '../test-support/sandbox-port-lock.mjs';
-
-// the sandbox suite binds a shared port: take the cross-process lock around every whole-suite run
-serializeSandboxSuites();
 
 const here = dirname(fileURLToPath(import.meta.url));
 const NATIVE = join(here, 'scenario', 'e5-native');

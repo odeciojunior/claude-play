@@ -206,22 +206,18 @@ export function normalizeLabel(label) {
 }
 
 const ROLE_RULES = [
-  [/^discovery-slice/, 'discovery-slice'],
   [/^discovery$/, 'discovery'],
   [/^(preflight|preparar)/, 'preflight'],
   [/^setup$/, 'setup'],
-  [/^spec-load/, 'spec-load'],
   [/^spec-review\d+$/, 'spec-review'],
   [/^spec-fix\d+$/, 'spec-fix'],
   [/^spec$/, 'spec'],
-  [/^plan-load/, 'plan-load'],
   [/^plan-review\d+$/, 'plan-review'],
   [/^plan-fix\d+$/, 'plan-fix'],
   [/^plan$/, 'plan'],
   [/^status-/, 'status-record'],
-  [/^t\d+:(launching|effect-completed|awaiting-person|clear-awaiting)/, 'status-record'],
   [/^progress/, 'progress'],
-  [/^(resume-)?review-log/, 'review-log'],
+  [/^review-log/, 'review-log'],
   [/^report$/, 'report'],
   [/^(t\d+:impl$|exec:)/, 'implementer'],
   [/^t\d+:spec\d+$/, 'task-spec-review'],
@@ -231,20 +227,13 @@ const ROLE_RULES = [
   [/^(gates|evidence|suite)/, 'gates'],
   [/^(merge|pre-merge|cleanup)/, 'merge'],
   [/^docs/, 'docs'],
-  [/^(guarda|conferir|commit|git-truth|prune-evidence)/, 'guards'],
+  [/^(guarda|conferir|commit|git-truth)/, 'guards'],
 ];
 
 export function classifyRole(label, { workflow, agentType } = {}) {
   const l = normalizeLabel(label);
-  const isWorkflowRole =
-    workflow === true ||
-    agentType === 'productivity-tools:script-runner' ||
-    agentType === 'workflow-subagent' ||
-    (workflow === undefined && agentType === undefined);
-  if (isWorkflowRole) {
-    for (const [re, role] of ROLE_RULES) if (re.test(l)) return role;
-    if (workflow) return `other:${l.replace(/\d+/g, '')}`;
-  }
+  for (const [re, role] of ROLE_RULES) if (re.test(l)) return role;
+  if (workflow) return `other:${l.replace(/\d+/g, '')}`;
   return `agent:${agentType ?? 'general'}`;
 }
 

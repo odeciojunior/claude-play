@@ -1391,9 +1391,6 @@ test('AC4: add-pending e inflight-add são idempotentes; inflight-remove tira a 
   const p2 = cli(f.dir, 'add-pending', '--owner', 'owner', '--text', 'Ratify  DEC-002');
   assert.equal(p2.exitCode, 0);
   assert.deepEqual(p2.output.changed, []);
-  const p3 = cli(f.dir, 'add-pending', '--owner', 'owner', '--text', '  ratify   dec-002 ');
-  assert.equal(p3.exitCode, 0);
-  assert.deepEqual(p3.output.changed, []);
   refused(cli(f.dir, 'add-pending', '--owner', '', '--text', 'x'), 'owner-missing');
   const a = cli(f.dir, 'inflight-add', 'feat/e1', '--note', 'E1 work');
   assert.equal(a.exitCode, 0, JSON.stringify(a.output.errors));

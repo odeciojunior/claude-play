@@ -9,10 +9,6 @@ import { createHash } from 'node:crypto';
 import { makeScenario, SANDBOX_RELEASE_RULES, seedSourceOf, prepareE5Branch, runSandboxSuite, VARIANTS, E5_PATHS, artifactOf, readText, copyTree, NATIVE_PATHS, NATIVE_SEEDS, readNativeSeeds, prepareNativeBranch, manifestEntries, taskTitles, RELEASE_RUN_VARIANTS } from './make-scenario.mjs';
 import { loadPure, loadReleasePure } from '../../plugins/productivity-tools/skills/roadmap-release/workflow/load-pure.mjs';
 import { STOP_RESUME } from '../../plugins/productivity-tools/skills/roadmap-release/scripts/make-sandbox.mjs';
-import { serializeSandboxSuites } from '../test-support/sandbox-port-lock.mjs';
-
-// the sandbox suite binds a shared port: take the cross-process lock around every whole-suite run
-serializeSandboxSuites();
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = join(here, 'make-scenario.mjs');
@@ -1910,78 +1906,5 @@ test('E131 fault: the CLI takes --fault and refuses it without a value', () => {
     assert.equal(existsSync(join(t.base, 'b')), false);
   } finally {
     t.done();
-  }
-});
-
-test('P3.1: --with-claude-md and --seed-defect add CLAUDE.md and seeded fixtures without altering defaults', async () => {
-  const t1 = tmp('def');
-  const t2 = tmp('cmd');
-  const t3 = tmp('qres');
-  try {
-    const base = await makeScenario(t1.dir, 'completo');
-    assert.equal(existsSync(join(t1.dir, 'CLAUDE.md')), false);
-    assert.deepEqual(base.seeded, []);
-
-    const r = spawnSync(process.execPath, [script, t2.dir, '--variant', 'completo', '--with-claude-md', '--seed-defect', 'code-points'], { encoding: 'utf8' });
-    assert.equal(r.status, 0, r.stderr);
-    const s2 = JSON.parse(r.stdout);
-    assert.equal(s2.withClaudeMd, true);
-    assert.deepEqual(s2.seedDefects, ['code-points']);
-    assert.deepEqual(s2.seeded, []);
-    assert.ok(existsSync(join(t2.dir, 'CLAUDE.md')));
-    assert.match(readFileSync(join(t2.dir, 'docs/plans/roadmap-sandbox/strategy.md'), 'utf8'), /code points/);
-    assert.equal(git(t2.dir, 'status', '--porcelain'), '');
-
-    const s3 = await makeScenario(t3.dir, 'completo', { seedDefect: 'quality-restricted' });
-    assert.deepEqual(s3.seedDefects, ['quality-restricted']);
-    assert.deepEqual(s3.seeded, []);
-    assert.equal(git(t3.dir, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
-    assert.match(git(t3.dir, 'show', 'feat/E5:src/seed-restricted.mjs'), /countCodePoints/);
-    assert.match(git(t3.dir, 'show', 'feat/E5:tests/seed-restricted.test.mjs'), /counts ascii/);
-    assert.match(readFileSync(join(t3.dir, 'docs/plans/roadmap-sandbox/strategy.md'), 'utf8'), /code points/);
-    const qSubjects = git(t3.dir, 'log', 'main..feat/E5', '--format=%s').split(/\r?\n/).filter(Boolean);
-    assert.ok(qSubjects.length >= 1);
-    for (const subj of qSubjects) {
-      assert.doesNotMatch(subj, /^E5 T\d+:/, `quality-restricted commit must not trigger previous-version or STOP_RESUME: ${subj}`);
-    }
-
-    await assert.rejects(makeScenario(join(t3.base, 'bad'), 'completo', { seedDefect: 'nope' }), /unknown seedDefect: nope/);
-    assert.equal(existsSync(join(t3.base, 'bad')), false);
-
-    for (const seededVar of ['codigo-semeado-A', 'lentes-semeadas-A', 'plano-nativo-A']) {
-      const target = join(t3.base, `incompat-${seededVar}`);
-      await assert.rejects(
-        makeScenario(target, seededVar, { seedDefect: 'quality-restricted' }),
-        /quality-restricted.*incompatible/i,
-      );
-      assert.equal(existsSync(target), false);
-    }
-
-    const t4 = tmp('qres-pr');
-    try {
-      const s4 = await makeScenario(t4.dir, 'parada-retomada', { seedDefect: 'quality-restricted' });
-      assert.deepEqual(s4.seedDefects, ['quality-restricted']);
-      assert.deepEqual(s4.seeded, []);
-      assert.match(readFileSync(join(t4.dir, 'docs/plans/roadmap-sandbox/strategy.md'), 'utf8'), /code points/);
-      const prSubjects = git(t4.dir, 'log', 'main..feat/E5', '--format=%s').split(/\r?\n/).filter(Boolean);
-      for (const subj of prSubjects) {
-        assert.ok(!subj.startsWith(s4.stopResume.stopWhen.subjectPrefix), `must not pre-match STOP_RESUME: ${subj}`);
-      }
-    } finally {
-      t4.done();
-    }
-  } finally {
-    t1.done(); t2.done(); t3.done();
-  }
-});
-
-test('seed-defect does not write scenario.seeded', async () => {
-  for (const defect of ['code-points', 'quality-restricted']) {
-    const t = tmp('sd-' + defect);
-    try {
-      const s = await makeScenario(t.dir, 'completo', { seedDefect: defect });
-      assert.deepEqual(s.seeded, []);
-      assert.deepEqual(s.seedDefects, [defect]);
-    } finally { t.done(); }
   }
 });

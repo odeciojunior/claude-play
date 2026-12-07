@@ -8,10 +8,6 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { redactPaths, runBatch, parseCli, pendingE5, buildQuestionsScript, toAttemptCounters, sumCliCost, rolesByLabel, readJournal, checkValidity, releaseRunValidity, coordinatorGateVazio, resumeRunValidity, ratifyE5Contract, execEnv, defaultExec, e5Integrated, readPlugin, readPanel, panelMatches, PANEL_VARIANTS, EXPECTED_PANEL, detectExternalKiller, checkProcessPreflight, createProcessSentinel } from './run-batch.mjs';
 import { E5_PATHS, NATIVE_PATHS, seedSourceOf, makeScenario } from './make-scenario.mjs';
-import { serializeSandboxSuites } from '../test-support/sandbox-port-lock.mjs';
-
-// the sandbox suite binds a shared port: take the cross-process lock around every whole-suite run
-serializeSandboxSuites();
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = join(here, 'run-batch.mjs');
@@ -3188,7 +3184,7 @@ test('B3: startup refusals on the final slice', async () => {
     const cases = [
       [FRA, noFra],
       ...[
-        "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/\\bDEC-\\d+\\b/.test(String(noteE || '')) })",
+        "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/DEC-\\d/.test(noteE) })",
         'FR.adversarial === true && bl.length',
         "card.critical ? ['correctness', 'security'] : ['all']",
         'reviewTruth(r, 1,',
@@ -5620,102 +5616,6 @@ test('E131 a scenario that did not arm the fault stops the batch before any clau
     const scenarioFn = (dir, variant) => makeScenario(dir, variant);
     await assert.rejects(runBatch(baseOpts(s, { variant: 'parada-retomada', runs: 1, pollMs: 1, fault: FAULT, maxBudgetUsd: BUDGETS }), { exec: fake.exec, now: NOW, ratify: okRatify, scenarioFn }), /did not arm/);
     assert.equal(fake.calls.filter((c) => c.cmd === 'claude' && c.args[0] === '-p').length, 0);
-  } finally {
-    s.done();
-  }
-});
-
-test('completo with seed-defect code-points is a valid attempt', async () => {
-  const s = setup();
-  try {
-    const fake = makeFake(s.configDir);
-    const r = await runBatch(baseOpts(s, { variant: 'completo', runs: 1, withClaudeMd: true, seedDefect: 'code-points' }), { exec: fake.exec, now: NOW });
-    const agg = JSON.parse(readFileSync(join(r.dir, 'aggregate.json'), 'utf8'));
-    assert.equal(agg.attempts.length, 1);
-    assert.equal(agg.attempts[0].status, 'valid', JSON.stringify(agg.attempts[0]));
-    assert.equal(agg.valid, 1);
-  } finally { s.done(); }
-});
-
-test('P3.1: parseCli parses --with-claude-md and --seed-defect, rejects invalid --seed-defect with exit 2, and runBatch forwards both to scenarioFn', async () => {
-  assert.equal(parseCli(CLI_BASE).withClaudeMd, undefined);
-  assert.equal(parseCli(CLI_BASE).seedDefect, undefined);
-
-  const withCmd = parseCli([...CLI_BASE, '--with-claude-md']);
-  assert.equal(withCmd.withClaudeMd, true);
-  assert.equal(withCmd.seedDefect, undefined);
-
-  for (const defect of ['code-points', 'quality-restricted']) {
-    const parsed = parseCli([...CLI_BASE, '--with-claude-md', '--seed-defect', defect]);
-    assert.equal(parsed.withClaudeMd, true);
-    assert.equal(parsed.seedDefect, defect);
-  }
-
-  for (const bad of ['nope', '']) {
-    assert.throws(() => parseCli([...CLI_BASE, '--seed-defect', bad]), (e) => e instanceof UsageError && /--seed-defect/.test(e.message));
-  }
-  assert.equal(parseCli([...CLI_BASE, '--seed-defect']), null);
-
-  const s = setup();
-  try {
-    const cliBad = spawnSync(
-      process.execPath,
-      [script, '--variant', 'completo', '--runs', '1', '--work', s.work, '--out', s.out, '--config-dir', s.configDir, '--permission-mode', 'acceptEdits', '--model', 'opus', '--seed-defect', 'nope'],
-      { encoding: 'utf8' },
-    );
-    assert.equal(cliBad.status, 2);
-    assert.match(cliBad.stderr, /--seed-defect/);
-
-    const cliMissing = spawnSync(
-      process.execPath,
-      [script, '--variant', 'completo', '--runs', '1', '--work', s.work, '--out', s.out, '--config-dir', s.configDir, '--permission-mode', 'acceptEdits', '--model', 'opus', '--seed-defect'],
-      { encoding: 'utf8' },
-    );
-    assert.equal(cliMissing.status, 2);
-    assert.match(cliMissing.stderr, /\[--with-claude-md\] \[--seed-defect/);
-
-    const seen = [];
-    const scenarioFn = (dir, variant, o) => {
-      seen.push(o);
-      return makeScenario(dir, variant, o);
-    };
-    const fake = makeFake(s.configDir);
-    await runBatch(baseOpts(s, { variant: 'completo', runs: 1, withClaudeMd: true, seedDefect: 'code-points' }), { exec: fake.exec, now: NOW, scenarioFn });
-    assert.equal(seen.length, 1);
-    assert.equal(seen[0].withClaudeMd, true);
-    assert.equal(seen[0].seedDefect, 'code-points');
-
-    const seenDefault = [];
-    const s2 = setup();
-    try {
-      const f2 = makeFake(s2.configDir);
-      await runBatch(baseOpts(s2, { variant: 'completo', runs: 1 }), {
-        exec: f2.exec,
-        now: NOW,
-        scenarioFn: (dir, variant, o) => {
-          seenDefault.push(o);
-          return makeScenario(dir, variant, o);
-        },
-      });
-      assert.equal(seenDefault.length, 1);
-      assert.equal(seenDefault[0].withClaudeMd, false);
-      assert.equal(seenDefault[0].seedDefect, undefined);
-    } finally {
-      s2.done();
-    }
-
-    const s3 = setup();
-    try {
-      const f3 = makeFake(s3.configDir);
-      await assert.rejects(
-        runBatch(baseOpts(s3, { variant: 'completo', runs: 1, seedDefect: 'invalid' }), { exec: f3.exec, now: NOW }),
-        (e) => e instanceof UsageError && /--seed-defect/.test(e.message),
-      );
-      assert.equal(f3.calls.length, 0);
-      assert.equal(existsSync(s3.out), false);
-    } finally {
-      s3.done();
-    }
   } finally {
     s.done();
   }

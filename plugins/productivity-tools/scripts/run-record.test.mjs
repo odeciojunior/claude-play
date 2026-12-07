@@ -1192,16 +1192,9 @@ const writeGrafts = (repo, text) => {
   writeFileSync(join(repo, '.git', 'info', 'grafts'), text);
 };
 
-// os enxertos movem a base do merge de entrega para o commit revisado, e o alvo passa a "apagar" o codigo.
-// O alvo precisa ter andado (drift): sem isso T0 e o pai do commit revisado e o enxerto `T0 -> at` fecha um
-// ciclo no grafo, e a base do merge passa a depender das datas dos commits (mesmo segundo, segundos diferentes)
-test('E131 C3: grafts on the recorded tip and on the sync merge: nothing is carried', () => carried({
-  drift: (repo) => commitWith(repo, 'chore: target moved on'),
-}, (c) => {
+// os enxertos movem a base do merge de entrega para o commit revisado, e o alvo passa a "apagar" o codigo
+test('E131 C3: grafts on the recorded tip and on the sync merge: nothing is carried', () => carried({}, (c) => {
   const sync = git(c.repo, 'rev-parse', 'HEAD~1');
-  // sem ciclo: T0 nao e ancestral do commit revisado, entao o enxerto nao o liga a si mesmo
-  assert.equal(spawnSync('git', ['-C', c.repo, 'merge-base', '--is-ancestor', c.T0, c.at]).status, 1);
-  carries(c, 'control without a grafts file');
   writeGrafts(c.repo, `${c.T0} ${c.at}\n${sync} ${git(c.repo, 'rev-parse', `${sync}^1`)}\n`);
   const delivered = git(c.repo, 'merge-tree', '--write-tree', 'alvo', 'HEAD');
   assert.notEqual(git(c.repo, 'ls-tree', 'HEAD', 'code.txt'), '');
@@ -1308,51 +1301,3 @@ test('E131 C5: a tip that does not resolve: key exits 0 and prints the record un
   for (const tip of ['nowhere', '0123456789'.repeat(4), '--all', '']) noCarry(c, `tip ${tip}`, tip);
   assert.equal(run('key', c.repo, DIR, c.T1, 'extra').status, 2);
 }));
-
-test('P2.3: run-record prep and stale accept --payload-file > 20 KB', () => {
-  const repo = makeRepo();
-  const pf = join(repo, 'big-payload.json');
-  try {
-    const bigPrep = { targetHead: head(repo), gatesKey: 'kbig', baseline: { G1: 'ok', pad: 'p'.repeat(21000) } };
-    assert.ok(JSON.stringify(bigPrep).length > 20000);
-    writeFileSync(pf, JSON.stringify(bigPrep));
-    rr('prep', repo, '--payload-file', pf);
-
-    const tip = head(repo);
-    const bigStale = {
-      headSha: tip, br: 'main', target: 'main', targetTip: tip, roadmapDir: DIR,
-      beforeKey: 'bk1', fp: 'fp1', rows: [{ ac: 'AC1', command: 'echo ok', exit: 1 }],
-      why: 'stale '.repeat(4000), trailer: TRAILER,
-    };
-    assert.ok(JSON.stringify(bigStale).length > 20000);
-    writeFileSync(pf, JSON.stringify(bigStale));
-    rr('stale', repo, DIR, 'E9', '--payload-file', pf);
-    const runRec = readRun(repo);
-    assert.equal(runRec.stale.E, 'E9');
-    assert.ok(runRec.stale.why.length >= 20000);
-
-    const bigApprove = {
-      prep: bigPrep,
-      roadmapDir: DIR,
-      trailer: TRAILER,
-    };
-    assert.ok(JSON.stringify(bigApprove).length > 20000);
-    writeFileSync(pf, JSON.stringify(bigApprove));
-    rr('approve', repo, DIR, 'E9', 'spec,plan,final', '-', '--payload-file', pf);
-    const afterApprove = readRun(repo);
-    assert.ok(afterApprove.spec && afterApprove.plan && afterApprove.final);
-    assert.equal(afterApprove.prep.baseline.pad.length, 21000);
-
-    for (const args of [
-      ['prep', repo, '--payload-file', ''],
-      ['stale', repo, DIR, 'E9', '--payload-file', ''],
-      ['approve', repo, DIR, 'E9', 'spec', '-', '--payload-file', ''],
-    ]) {
-      const r = run(...args);
-      assert.equal(r.status, 2, args.join(' '));
-      assert.match(r.stderr, /cannot read payload file/);
-    }
-  } finally {
-    rmSync(repo, { recursive: true, force: true });
-  }
-});

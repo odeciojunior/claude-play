@@ -2303,29 +2303,3 @@ test('E115 C10: vitest vermelho da null com a secao Failed Tests em stderr ou em
     }
   });
 });
-
-test('capture entry runs the synchronous path', async () => {
-  const mod = await import('./capture.mjs');
-  const src = fs.readFileSync(CAPTURE, 'utf8');
-  for (const name of ['reapJobAsync', 'awaitJobAsync', 'runCaptureAsync']) {
-    assert.equal(name in mod, false, `${name} must not be exported`);
-    assert.equal(src.includes(name), false, `${name} must not appear in capture.mjs`);
-  }
-  assert.equal(typeof mod.runCapture, 'function');
-  assert.match(src, /const \{ code, line \} = runCapture\(argv\);/);
-  await withJobs(async ({ repo }) => {
-    const run = runCli(['run', '--nonce', 'E7-SYNC', '--task', 'E7-T1', '--cwd', fwd(repo), '--', 'node', '-e', 'console.log("sync")']);
-    assert.equal(run.code, 0, run.stderr);
-    assert.equal(run.stdout.split('\n').filter(Boolean).length, 1);
-    assert.equal(checkCapture(run.stdout.trim(), { nonce: 'E7-SYNC' }).ok, true);
-    if (NO_DETACH) return;
-    const det = jobCli(['run', '--nonce', 'E7-SYNC', '--task', 'E7-T2', '--cwd', fwd(repo), '--wait-max', '10', '--total-max', '30', '--', 'node', '-e', 'console.log("det")']);
-    assert.equal(det.code, 0, det.stderr);
-    assert.equal(checkCapture(det.stdout.trim(), { nonce: 'E7-SYNC' }).ok, true);
-    const id = path.basename(jobDirs(repo)[0]).replace(/^job-/, '');
-    const w = jobCli(['wait', '--nonce', 'E7-SYNC', '--task', 'E7-T2', '--id', id, '--cwd', fwd(repo), '--wait-max', '5']);
-    assert.equal(w.code, 0, w.stderr);
-    assert.equal(w.stdout.split('\n').filter(Boolean).length, 1);
-    assert.equal(checkCapture(w.stdout.trim(), { nonce: 'E7-SYNC' }).ok, true);
-  });
-});

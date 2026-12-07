@@ -162,19 +162,6 @@ test('a pause needs a gap strictly above the TTL; its loss is null without a pri
   });
 });
 
-test('collect uses prices.json and ignores conflicting cost-state records (characterization)', async () => {
-  await inTemp((dir) => {
-    const usage = { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 5 };
-    jsonl(join(dir, 'p', `${sid(1)}.jsonl`), [
-      { type: 'cost-state', totalCostUsd: 999.99, costUsd: 999.99 },
-      reply('msg_cs1', {}, usage),
-    ]);
-    const expected = (10 * 2 + 5 * 10) / 1e6;
-    const r = collect({ root: dir, prices }).runs[0];
-    same(r.totals.main.cost, expected);
-  });
-});
-
 test('free agent types, free workflow labels and a non-semver version never appear as text', async () => {
   await inTemp(async (dir) => {
     const session = join(dir, 'root', 'p', sid(1));
@@ -228,55 +215,6 @@ test('a ruled label stays literal only when every segment is an index or a plugi
       'final-verify-r1': 'final-review',
       'gates1:reread-g1': 'gates',
       'status-spec-part2': 'status-record',
-    });
-  });
-});
-
-test('P3.1: all ROLE_RULES workflow labels stay literal instead of hashing to free:<hex>', async () => {
-  await inTemp(async (dir) => {
-    const session = join(dir, 'root', 'p', sid(1));
-    jsonl(`${session}.jsonl`, [reply('msg_fab1')]);
-    const descriptions = [
-      'discovery-slice2',
-      'E5:spec-load1',
-      'E5:plan-load3',
-      'E5:resume-review-log',
-      'E5:t1:launching',
-      'E5:t2:effect-completed',
-      'E5:t3:awaiting-person',
-      'E5:t4:clear-awaiting',
-      'E5:prune-evidence',
-      'preflight-early',
-      'preflight-workflow',
-      'gates-recheck',
-      'gates-removed',
-    ];
-    descriptions.forEach((description, i) => {
-      const base = join(session, 'subagents', 'workflows', 'wf_fab01', `agent-afab1${i}`);
-      jsonl(`${base}.jsonl`, [reply(`msg_fab2${i}`)]);
-      put(`${base}.meta.json`, JSON.stringify({ description }));
-    });
-    const out = join(dir, 'out');
-    assert.equal(await main(['--root', join(dir, 'root'), '--out', out, '--prices', pricesFile]), 0);
-    const parsed = JSON.parse(readFileSync(join(out, 'collect.json'), 'utf8'));
-    const roles = Object.fromEntries(Object.entries(parsed.runs[0].labels).map(([label, g]) => [label, g.role]));
-    for (const label of Object.keys(roles)) {
-      assert.ok(!label.startsWith('free:'), `expected literal label, got ${label}`);
-    }
-    assert.deepEqual(roles, {
-      'discovery-slice2': 'discovery-slice',
-      'spec-load1': 'spec-load',
-      'plan-load3': 'plan-load',
-      'resume-review-log': 'review-log',
-      't1:launching': 'status-record',
-      't2:effect-completed': 'status-record',
-      't3:awaiting-person': 'status-record',
-      't4:clear-awaiting': 'status-record',
-      'prune-evidence': 'guards',
-      'preflight-early': 'preflight',
-      'preflight-workflow': 'preflight',
-      'gates-recheck': 'gates',
-      'gates-removed': 'gates',
     });
   });
 });

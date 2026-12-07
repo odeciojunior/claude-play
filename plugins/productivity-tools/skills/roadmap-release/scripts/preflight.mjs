@@ -10,8 +10,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { pendingDecisions } from '../../roadmap-tracker/scripts/roadmap.mjs';
-import { loadRoadmap, checkRoadmap, createGitAdapter } from '../../roadmap-tracker/scripts/check-roadmap.mjs';
-import { norm, parseRoadmapTexts, parseStatusSegments, EXECUTABLE_KINDS, idsIn, shasIn } from '../../../lib/roadmap-format.mjs';
+import { parseRoadmapTexts, parseStatusSegments, EXECUTABLE_KINDS, idsIn, shasIn } from '../../../lib/roadmap-format.mjs';
 import { canon, fnv1a, sliceEnvelopes } from '../../../lib/plan-digest.mjs';
 import { parseAuthorizeExternal } from '../../../lib/external-auth.mjs';
 import { readDataBlock } from '../../../lib/data-block.mjs';
@@ -477,26 +476,6 @@ function isDirectory(p) {
   try { return statSync(p).isDirectory(); } catch { return false; }
 }
 
-const TEST_DIR_NAMES = new Set(['tests', 'test', '__tests__']);
-const TEST_FILE_RE = /(\.test\.|\.spec\.|_test\.|^test_[^/]*\.py$)/i;
-export function hasRecognizableTests(root, maxDepth = 3) {
-  const walk = (dir, depth) => {
-    let entries;
-    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return false; }
-    for (const e of entries) {
-      if (e.name === '.git' || e.name === 'node_modules') continue;
-      if (e.isDirectory()) {
-        if (TEST_DIR_NAMES.has(e.name)) return true;
-        if (depth < maxDepth && walk(join(dir, e.name), depth + 1)) return true;
-      } else if (e.isFile() && TEST_FILE_RE.test(e.name)) {
-        return true;
-      }
-    }
-    return false;
-  };
-  return walk(root, 0);
-}
-
 function repoRoot(from) {
   try {
     return execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: from, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -779,72 +758,10 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compa
       acceptanceOmitted: omitted,
     };
   });
-  const CHECKER_ROLES = ['readme', 'state', 'decisions', 'log', 'criticalPath', 'measurements', 'sources', 'requirements'];
-  let checkerSummary = null;
-  try {
-    let roadmapObj = null;
-    let stale = true;
-    if (texts.from === 'working tree') {
-      if (existsSync(join(dir, 'roadmap.config.json'))) {
-        roadmapObj = loadRoadmap(dir);
-        stale = !existsSync(join(dir, 'check-roadmap.mjs'));
-      }
-    } else if (texts.config) {
-      const at = (name) => posix.normalize(rel ? `${rel}/${name}` : name);
-      const loadedFiles = {};
-      const paths = {};
-      let missingRequired = false;
-      for (const role of CHECKER_ROLES) {
-        const name = texts.config.files?.[role];
-        if (role === 'measurements' && name === null) {
-          paths[role] = null;
-          loadedFiles[role] = null;
-          continue;
-        }
-        if (typeof name !== 'string' || !name) {
-          missingRequired = true;
-          break;
-        }
-        paths[role] = name;
-        const txt = Object.hasOwn(texts.files, role) ? texts.files[role] : readRef(root, texts.from, at(name));
-        if (txt === null) {
-          missingRequired = true;
-          break;
-        }
-        loadedFiles[role] = norm(txt);
-      }
-      if (!missingRequired) {
-        roadmapObj = {
-          folder: dir,
-          config: texts.config,
-          strategyPath: at(texts.config.strategy),
-          strategy: norm(texts.strategy),
-          files: loadedFiles,
-          paths,
-          invalidUtf8: [],
-        };
-        stale = readRef(root, texts.from, at('check-roadmap.mjs')) === null;
-      }
-    }
-    if (roadmapObj) {
-      const problems = checkRoadmap(roadmapObj, createGitAdapter(root));
-      const errs = problems.filter((p) => p.severity === 'error');
-      const warns = problems.filter((p) => p.severity !== 'error');
-      checkerSummary = {
-        folder: dirPath,
-        errors: errs.length,
-        warnings: warns.length,
-        errorCodes: [...new Set(errs.map((p) => p.code))],
-        warningCodes: [...new Set(warns.map((p) => p.code))],
-        stale,
-      };
-    }
-  } catch { checkerSummary = null; }
   const data = {
     repo: root, today: today || localDate(), roadmapDir: dirPath, roadmapSlug: slug,
     strategy: posix.normalize(`${rel}/${cfg.strategy}`), checker: `${dirPath}check-roadmap.mjs`,
     checkerExists: existsSync(join(dir, 'check-roadmap.mjs')) || (refExists(root, gitRef) && readRef(root, gitRef, `${dirPath}check-roadmap.mjs`) !== null),
-    checkerSummary,
     integrationBranch, releaseBranch: cfg.releaseBranch || '', target, targetExists, readFrom: texts.from,
     deliverableStatuses: vocab.deliverableStatuses || [], integratedStatuses: integrated, discardedStatus: discarded, blockedStatus: vocab.blockedStatus || 'blocked',
     language: cfg.language || '',
@@ -885,28 +802,14 @@ const TRAILER_MAX_CHARS = 500;
 const TRAILER_SHAPE = /^([\w-]+: [^"$\x60\\\x00-\x1f“-„]+(\r?\n|$))+$/;
 
 // Commit trailer of the settings: attribution.commit of the last one that defines it as text; null when none does.
-// An empty text (attribution off) returns null without warning (trailerDisabledOf returns true);
-// a non-empty text outside the rule above returns null with a warning, because the workflow then adds its default trailer.
+// An empty text (attribution off) or a text outside the rule above is also null, with a warning, because the workflow then adds its default trailer.
 export function commitTrailerOf(settings, warnings) {
   const commit = settings.map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
-  if (commit === undefined || commit.trim() === '') return null;
-  if (commit.length > TRAILER_MAX_CHARS || !TRAILER_SHAPE.test(commit)) warnings.push(`attribution.commit is not a safe commit trailer (every line "Token: value", at most ${TRAILER_MAX_CHARS} characters, no double quote, dollar, backtick, backslash or control character): the workflow adds its default commit trailer`);
+  if (commit === undefined) return null;
+  if (commit.trim() === '') warnings.push('attribution.commit is empty in the settings: the workflow still adds its default commit trailer');
+  else if (commit.length > TRAILER_MAX_CHARS || !TRAILER_SHAPE.test(commit)) warnings.push(`attribution.commit is not a safe commit trailer (every line "Token: value", at most ${TRAILER_MAX_CHARS} characters, no double quote, dollar, backtick, backslash or control character): the workflow adds its default commit trailer`);
   else return commit;
   return null;
-}
-
-export function trailerDisabledOf(settings) {
-  const commit = (Array.isArray(settings) ? settings : []).map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
-  return commit !== undefined && commit.trim() === '';
-}
-
-export function includeGitInstructionsOf(settings, warnings) {
-  const vals = (Array.isArray(settings) ? settings : []).map((s) => s?.includeGitInstructions).filter((v) => typeof v === 'boolean');
-  const val = vals.length ? vals[vals.length - 1] : null;
-  if (val !== false && Array.isArray(warnings)) {
-    warnings.push('includeGitInstructions is not set to false in settings.json: git instructions in system prompts break prompt cache prefixes after git commit (cache hit rate drops); set "includeGitInstructions": false in settings.json');
-  }
-  return val;
 }
 
 // ---- environment and health probes: only git, jq and flock, with a fixed input and no effect ----
@@ -1047,8 +950,6 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   // User, project and local settings, lowest precedence first.
   const settings = [join(userBase, 'settings.json'), join(root, '.claude', 'settings.json'), join(root, '.claude', 'settings.local.json')].map(readJson);
   const trailer = commitTrailerOf(settings, warnings);
-  const trailerDisabled = trailerDisabledOf(settings);
-  const includeGitInstructions = includeGitInstructionsOf(settings, warnings);
   // Whether missingRules below is the whole list: only then can a stored permission declaration be compared with it.
   let rulesComputed = false;
   // What the environment probes measured; null when the config is not valid and they did not run.
@@ -1060,15 +961,9 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
       warnings.push(`locks of the generated release.config.json (${config.locks.join(', ')}) are cited by no gate in needsLock, so gates run unlocked at the maxParallel in use: add needsLock to each gate that uses one`);
     }
     // The same gates the workflow's zeroTestGates measures: warned here, before a run is spent on the baseline.
-    let anyTests = null;
     for (const g of config.gates.filter((x) => x.kind === 'tests' && !x.invariant)) {
-      const cited = citedTestDirs(g.cmd);
-      for (const seg of cited) {
+      for (const seg of citedTestDirs(g.cmd)) {
         if (!isDirectory(join(root, seg))) warnings.push(`gate ${g.name}: its command cites ${seg}/, but ${root.split(sep).join('/')}/${seg} does not exist, so the gate would measure 0 tests and fail any deliverable that adds none`);
-      }
-      if (cited.length === 0) {
-        if (anyTests === null) anyTests = hasRecognizableTests(root);
-        if (!anyTests) warnings.push(`gate ${g.name}: no test directory or test file was found under ${root.split(sep).join('/')}, so this tests gate would measure 0 tests and fail any deliverable that adds none`);
       }
     }
     let texts = null;
@@ -1120,7 +1015,7 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
   const declaration = resolveDeclaration({ declarePermissions, forgetPermissions, place: declarationPlace(dir, { platform, userBase }), computed: rulesComputed, missing, missingFolders: missingD, now, warnings });
   // New on every call, never inside config: the workflow puts it in its first agent call (the early measure when it runs, otherwise the discovery read), so a resume reads git again instead of a cached answer.
   const runToken = `${new Date().toISOString()}-${randomBytes(6).toString('hex')}`;
-  return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, environment, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, ...declaration, trailer, trailerDisabled, includeGitInstructions };
+  return { configPath, generated, errors, missingRules: missing, missingDirs: missingD, missingDirsHint, warnings, environment, config, runToken, trackerCli: tracker.path, pendingDecisions: pending, ...declaration, trailer };
 }
 
 // ---- the list of authorizations of a written plan: it reads and prints; it never authorizes and never writes ----
@@ -1373,16 +1268,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv[2] === 'recheck') recheckCli(process.argv.slice(3));
 else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
-  if (argv.includes('--help') || argv.includes('-h')) {
-    if (argv.includes('--json')) {
-      console.log(JSON.stringify({
-        tool: 'release-preflight',
-        commands: ['preflight', 'discover', 'recheck'],
-        flags: ['--ref', '--base', '--wt-root', '--declare-permissions', '--forget-permissions', '--authorize-external', '--deliverable', '--plan-ref', '--branch-prefix', '--worktree', '--branch', '--expect', '--help', '--json'],
-      }));
-    } else console.log(USAGE);
-    process.exit(0);
-  }
   // Read before anything is taken out: a flag swallowed as the value of another one still asked for the list.
   const listing = argv.includes('--authorize-external');
   const ri = argv.indexOf('--ref');

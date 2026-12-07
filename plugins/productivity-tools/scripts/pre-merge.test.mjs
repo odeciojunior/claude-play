@@ -641,25 +641,3 @@ test('uso errado sai com 2', (t) => {
   bad('reuse', '--repo', f.repo, '--merge', 'HEAD', '--validated', 'nao-existe');
   bad('check', '--repo', f.repo, '--base', 'alvo', '--card', 'E1', '--gates', f.gates);
 });
-
-test('P1.4: pre-merge --help --json returns schema and exits 0', () => {
-  const r = preMerge('--help', '--json');
-  assert.equal(r.code, 0);
-  assert.equal(r.out.tool, 'pre-merge');
-  assert.deepEqual(r.out.commands.map((c) => c.name), ['gates', 'check', 'reuse']);
-});
-
-test('verify-and-integrate is a usage error', (t) => {
-  const f = fixture(t);
-  const target = path.join(f.dir, 'integrate');
-  git(f.dir, 'clone', '-q', f.repo, target);
-  const before = [git(f.repo, 'rev-parse', 'HEAD'), git(target, 'rev-parse', 'HEAD')];
-  const r = preMerge('verify-and-integrate', '--repo', f.repo, '--base', f.base, '--card', 'E1', '--gates', f.gates,
-    '--spec', f.spec, '--plan', f.plan, '--release-js', f.releaseJs, '--dry-run', 'false', '--integrate-repo', target);
-  assert.equal(r.code, 2);
-  assert.match(r.out.error, /^uso: node pre-merge\.mjs/);
-  assert.doesNotMatch(r.out.error, /^falta /);
-  assert.match(r.out.error, /gates\b.*\| check\b.*\| reuse\b/);
-  assert.doesNotMatch(r.out.error, /verify-and-integrate/);
-  assert.deepEqual([git(f.repo, 'rev-parse', 'HEAD'), git(target, 'rev-parse', 'HEAD')], before);
-});

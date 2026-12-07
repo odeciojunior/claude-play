@@ -881,10 +881,6 @@ test('coordinator.js stays within the 2.13.0 budget of 95000 LF characters (R14,
   assert.ok(size <= 95000, `coordinator.js has ${size} LF characters`);
 });
 
-test('P2.2 PT-005: coordinator implementer prompt enforces single simple command per Bash call (no cd/&&)', () => {
-  assert.match(SRC, /One simple command per Bash call \(no cd, &&, \|\| or ; outside quotes\)/);
-});
-
 // ---- E72: one script commits a step and prints one JSON line
 const COMMIT_STEP = join(PLUGIN, 'skills', 'plan-coordinator', 'scripts', 'commit-step.mjs');
 const commitStep = (sb, files, subject = 'FX T1: passo', grep = '^FX T1:') => {

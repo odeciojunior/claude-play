@@ -39,11 +39,10 @@ const KNOWN_TYPES = /^(general|general-purpose|Explore|Plan|claude|fork|workflow
 // Words of the plugin's workflow labels (ROLE_RULES of session-metrics.mjs, roadmap-release.js, coordinator.js),
 // each with optional trailing digits; indexes t<n>, e<n>, r<n>, g<n> and bare numbers.
 const LABEL_WORDS = new Set([
-  'discovery', 'slice', 'preflight', 'early', 'preparar', 'setup', 'spec', 'plan', 'load', 'review', 'fix', 'status',
-  'part', 'read', 'progress', 'resume', 'log', 'report', 'impl', 'exec', 'quality', 'final', 'verify', 'revisao',
-  'sync', 'test', 'integrity', 'gates', 'evidence', 'suite', 'merge', 'pre', 'effect', 'effects', 'locate', 'reuse',
-  'risks', 'probe', 'cleanup', 'docs', 'measure', 'guarda', 'conferir', 'commit', 'git', 'truth', 'retry', 'reread',
-  'launching', 'completed', 'awaiting', 'person', 'clear', 'prune', 'workflow', 'recheck', 'removed',
+  'discovery', 'preflight', 'early', 'preparar', 'setup', 'spec', 'plan', 'review', 'fix', 'status', 'part', 'read',
+  'progress', 'log', 'report', 'impl', 'exec', 'quality', 'final', 'verify', 'revisao', 'sync', 'test', 'integrity',
+  'gates', 'evidence', 'suite', 'merge', 'pre', 'effects', 'locate', 'reuse', 'risks', 'probe', 'cleanup', 'docs',
+  'measure', 'guarda', 'conferir', 'commit', 'git', 'truth', 'retry', 'reread',
 ]);
 const knownSegment = (s) => /^[tegr]?\d+$/.test(s) || LABEL_WORDS.has(s.replace(/\d+$/, ''));
 const plainLabel = (l) => PLAIN_LABEL.test(l) && l.split(/[:_-]/).every(knownSegment);

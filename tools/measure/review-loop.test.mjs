@@ -177,14 +177,6 @@ test('E119: the spec and plan loops are read from the child workflow, and its ab
   assert.equal(checkLoopWorkflow(WF, 'task-review'), PURE);
 });
 
-test('E11fix: the task-review call site is the live reviewModelFor(t) literal, and the dead rOpts form is drift', () => {
-  const live = '{ tier: implModel(t), reviewModel: reviewModelFor(t), haltOn:';
-  assert.ok(WF.includes(live));
-  assert.equal(checkLoopWorkflow(WF, 'task-review'), PURE);
-  const dead = WF.replace(live, '{ tier: implModel(t), reviewModel: reviewModelFor(t, rOpts), haltOn:');
-  assert.throws(() => checkLoopWorkflow(dead, 'task-review'), (e) => e instanceof UsageError && /options drift/.test(e.message) && e.message.includes('reviewModelFor(t), haltOn:') && !e.message.includes('rOpts'));
-});
-
 test('A1 review: a reviewer or fixer model/effort change inside the stage slice is drift too', () => {
   const inSlice = (stage, from, to) => {
     const call = stage === 'spec-review' ? "reviewLoop('spec'," : "reviewLoop('plan',";

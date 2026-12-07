@@ -992,16 +992,6 @@ function planCommand(opts, platform, env, childEnv) {
     : spawnPlan(opts.program, { platform, env: childEnv });
 }
 
-function execBlockingRun({ opts, cmd, cwd, file, args, windowsVerbatimArguments, env, childEnv, evidence, platform, now }) {
-  const treeBefore = treeHashOf(cwd, env);
-  const startedAt = now();
-  const r = spawnSync(file, args, { cwd, env: childEnv, shell: false, windowsVerbatimArguments, maxBuffer: MAX_BUFFER, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-  const durationMs = Math.max(0, Math.round(now() - startedAt));
-  const treeHash = treeBefore !== null && treeHashOf(cwd, env) === treeBefore ? treeBefore : null;
-  const requested = opts.bash !== null ? file : opts.program[0];
-  return finishRun({ opts, cmd, requested, result: r, treeHash, durationMs, evidence, platform });
-}
-
 export function runCapture(argv, { platform = process.platform, env = process.env, now = Date.now, procRoot = '/proc' } = {}) {
   try {
     if (argv[0] === 'wait') return runWait(argv, platform, { now, procRoot });
@@ -1027,7 +1017,13 @@ export function runCapture(argv, { platform = process.platform, env = process.en
       const { jobDir, job } = startJob({ opts, cmd, cwd, evidence, env, now });
       return awaitJob(jobDir, { waitMs: opts.waitMax * 1000, command: 'run', job, now, procRoot });
     }
-    return execBlockingRun({ opts, cmd, cwd, file, args, windowsVerbatimArguments, env, childEnv, evidence, platform, now });
+    const treeBefore = treeHashOf(cwd, env);
+    const startedAt = now();
+    const r = spawnSync(file, args, { cwd, env: childEnv, shell: false, windowsVerbatimArguments, maxBuffer: MAX_BUFFER, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const durationMs = Math.max(0, Math.round(now() - startedAt));
+    const treeHash = treeBefore !== null && treeHashOf(cwd, env) === treeBefore ? treeBefore : null;
+    const requested = opts.bash !== null ? file : opts.program[0];
+    return finishRun({ opts, cmd, requested, result: r, treeHash, durationMs, evidence, platform });
   } catch (e) {
     if (!(e instanceof UsageError)) throw e;
     return usageResult(e);

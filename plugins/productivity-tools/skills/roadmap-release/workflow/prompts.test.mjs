@@ -207,34 +207,6 @@ test('reviewLoop with maxFix 0 never fixes', async () => {
   assert.equal(res.ok, false);
 });
 
-const closedRoundTrip = (back) => {
-  const f1 = { id: 'ISS-1', severity: 'critical', category: 'defeito', description: 'first wording', file: 'a.js' };
-  const f2 = { id: 'ISS-2', severity: 'critical', category: 'defeito', description: 'other bug', file: 'b.js' };
-  let r = 0;
-  return P.runReviewLoop(
-    mkEnv({ maxFix: 3 }),
-    'T1:spec',
-    async () => (++r === 1 ? rev([f1]) : r === 2 ? rev([f2]) : rev([back(f1)])),
-    async () => ({ status: 'DONE' }),
-    (x) => x.issues,
-    { tier: 'sonnet', byId: true }
-  );
-};
-
-test('review loop does not halt when a closed finding returns as non-hard', async () => {
-  for (const category of ['ambiente', 'fora-do-escopo', 'pelo-plano']) {
-    const res = await closedRoundTrip(f => ({ ...f, severity: 'important', category, description: 'reworded wording', file: 'c.js' }));
-    assert.equal(res.ok, true, category);
-    assert.doesNotMatch(res.msg || '', /regression/, category);
-  }
-});
-
-test('review loop still halts when a closed hard finding returns', async () => {
-  const res = await closedRoundTrip(f => ({ ...f, description: 'reworded wording', file: 'c.js' }));
-  assert.equal(res.ok, false);
-  assert.match(res.msg, /regression after fix 2/);
-});
-
 test('buildImplPrompt forbids external effects outside an authorized task and, for an authorized one, carries the dedupe note', () => {
   assert.match(P.buildImplPrompt(ctx, task), /Do NOT perform any external effect/);
   const p = P.buildImplPrompt({ ...ctx, authorizedExternal: true }, { ...task, external: true, externalDedupe: 'checks outbox.log first' });

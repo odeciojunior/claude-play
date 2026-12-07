@@ -15,7 +15,7 @@ import {
 } from '../../../lib/progress-state.mjs';
 import { emitPlan, checkPlan, buildMap } from '../../../scripts/plan-tool.mjs';
 import { checkPureSource } from '../../../scripts/embed.mjs';
-import { parseAuthorizeExternal, externalHold, bindAuthorizations, dropStaleBoundCommitted } from '../../../lib/external-auth.mjs';
+import { parseAuthorizeExternal, externalHold, bindAuthorizations } from '../../../lib/external-auth.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const libPath = path.join(here, '..', '..', '..', 'lib', 'progress-state.mjs');
@@ -1845,41 +1845,4 @@ test('E92 AC1: a bare item with a mark binds to the plan, and one bound to an ol
   assert.deepEqual(bindAuthorizations(['E18:T4', 'E18:AC1', 'E19:T4#ab12cd3', 'gate:G3', 'E18:T4@ffffffff#ab12cd3'], 'E18', fp),
     [`E18:T4@${fp}`, `E18:AC1@${fp}`, 'E19:T4#ab12cd3', 'gate:G3', 'E18:T4@ffffffff#ab12cd3']);
   assert.equal(externalHold({ n: 4, external: true }, 'E18', ['E18:T4@ffffffff#ab12cd3'], fp, 'ab12cd3'), `E18:T4@${fp}#ab12cd3`);
-});
-
-test('authorizeExternal rejects scope and reason', () => {
-  for (const bad of [
-    [{ item: 'E18:T4@0123abcd', scope: 'staging', reason: 'smoke check' }],
-    [{ item: 'E18:T4', mark: 'ab12cd3', scope: 'prod', reason: 'retry deploy' }],
-    [{ item: 'E18:T4', scope: '' }],
-    [{ item: 'E18:T4', reason: 123 }],
-    ['gate:G3', { item: 'E18:T4', reason: 'why' }],
-  ]) {
-    const r = parseAuthorizeExternal(bad);
-    assert.deepEqual(r.items, [], JSON.stringify(bad));
-    assert.match(r.error, /E18:T4/, 'the error names the item');
-    assert.match(r.error, /only the person may give it/, 'only the person may give the plain item');
-    assert.match(r.error, /do not rewrite it yourself/);
-    assert.doesNotMatch(r.error, /Rewrite it as/);
-    assert.match(r.error, /\{ item, mark \}/, 'a task item may offer { item, mark }');
-  }
-  for (const item of ['gate:G3', 'checkout:main', 'E18:AC1', 'E18:AC1@0123abcd']) {
-    const r = parseAuthorizeExternal([{ item, scope: 'prod' }]);
-    assert.deepEqual(r.items, [], item);
-    assert.ok(r.error.includes(JSON.stringify(item)), 'the error names the item');
-    assert.match(r.error, /only the person may give it/);
-    assert.doesNotMatch(r.error, /\{ item, mark \}/, 'mark is refused for this item');
-  }
-  assert.ok(parseAuthorizeExternal([{ scope: 'x' }]).error.includes('"scope":"x"'), 'names the whole object when item is not a string');
-  assert.ok(parseAuthorizeExternal([{ item: 'E18:T4', scope: 'ok', extra: 'nope' }]).error);
-  assert.deepEqual(parseAuthorizeExternal([{ item: 'E18:T4', mark: 'ab12cd3' }]), { items: ['E18:T4#ab12cd3'], error: null });
-});
-
-test('dropStaleBoundCommitted keeps committed task fingerprints and unbound deliverables across replans', () => {
-  const kept = dropStaleBoundCommitted(
-    ['E1:T1@11111111', 'E1:T2@11111111', 'E1:AC1@11111111', 'E2:T1@33333333', 'gate:unit'],
-    { E1: '22222222' },
-    { 'E1:T1': '11111111' }
-  );
-  assert.deepEqual(kept, ['E1:T1@11111111', 'E2:T1@33333333', 'gate:unit']);
 });

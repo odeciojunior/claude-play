@@ -24,15 +24,6 @@ test('test-integrity answers removedAsserts=-1 when the printed JSON does not ar
   assert.match(t, /does not arrive whole[^\n]*`removedAsserts=-1`[^\n]*never a partial copy/);
 });
 
-test('P0.1: test-integrity omits CLAUDE.md and keeps tools without model or effort', () => {
-  const { front, body } = parts('test-integrity.md');
-  assert.ok(front.includes('name: test-integrity'), 'name');
-  assert.ok(front.includes('omitClaudeMd: true'), 'omitClaudeMd');
-  assert.ok(front.includes('tools: Read, Write, Bash'), 'tools');
-  assert.deepEqual(front.filter((l) => /^(model|effort):/.test(l)), []);
-  assert.equal(body.split(STDIN_RULE).length - 1, 1, 'stdin');
-});
-
 test('implementer has a CAPTURE section with the capture.mjs contract', () => {
   const t = read('implementer.md');
   const at = t.indexOf('## CAPTURE');

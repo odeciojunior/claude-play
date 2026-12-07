@@ -491,12 +491,6 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
         if (!row) err('acceptance-uncovered', a.id, `o critério ${a.id} do spec não tem linha de evidência`);
         const executable = !tag || EXECUTABLE_KINDS.includes(tag.kind);
         if (executable && coveredBy(a.id).length === 0) err('acceptance-uncovered', a.id, `nenhuma tarefa cobre o critério ${a.id}`);
-        const covA = coveredBy(a.id);
-        const hasAnyTestFile = covA.some((t) => (t.files?.test?.length ?? 0) > 0);
-        const hasNonExemptNoTest = covA.some((t) => (t.files?.test?.length ?? 0) === 0 && t.noCommit !== true && t.external !== true && !(t.testFirst && typeof t.testFirst === 'object' && t.testFirst.exempt));
-        if (executable && covA.length > 0 && !hasAnyTestFile && hasNonExemptNoTest) {
-          warn('acceptance-no-test-file', a.id, `o critério executável ${a.id} só é coberto por tarefas sem arquivo em files.test`);
-        }
         if (row && tag) {
           if (row.kind !== tag.kind) err('evidence-kind-differs', a.id, `a linha de evidência é "${row.kind}" e a marca do spec é "${tag.kind}"`);
           if (EXECUTABLE_KINDS.includes(tag.kind) && collapse(row.command ?? '') !== collapse(tag.evidence)) {
@@ -513,11 +507,7 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
         }
       });
       for (const c of edges) {
-        const cov = coveredBy(c.id);
-        if (cov.length === 0) err('edge-case-uncovered', c.id, `nenhuma tarefa cobre o caso de borda ${c.id}`);
-        else if (!cov.some((t) => (t.files?.test?.length ?? 0) > 0 || ((t.noCommit === true || (t.testFirst && typeof t.testFirst === 'object' && t.testFirst.exempt)) && (t.checks?.length ?? 0) > 0))) {
-          warn('edge-case-untested', c.id, `nenhuma tarefa que cobre o caso de borda ${c.id} declara files.test (ou checks em tarefa isenta/noCommit)`);
-        }
+        if (coveredBy(c.id).length === 0) err('edge-case-uncovered', c.id, `nenhuma tarefa cobre o caso de borda ${c.id}`);
       }
       for (const x of effects) {
         if (!coveredBy(x.id).some((t) => t.external === true)) err('external-effect-unperformed', x.id, `nenhuma tarefa externa cobre o efeito ${x.id}`);

@@ -48,9 +48,8 @@
 // Exit codes: 0 the command ran (a failing step is reported in the output, not in the exit code), 2 refused payload or explain arguments.
 
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, statSync, realpathSync, mkdirSync, writeFileSync, readFileSync, unlinkSync, renameSync } from 'node:fs';
-import { join, resolve, relative, isAbsolute, basename, dirname } from 'node:path';
+import { join, resolve, basename, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { canon, fnv1a, sliceEnvelopes } from '../../../lib/plan-digest.mjs';
@@ -78,11 +77,6 @@ export function truthDivergences(truth, slim, claims, target, lastGood, integBro
     if (!t || t.reachable !== true) out.push(c.id + ': the claimed merge commit ' + c.commit + ' is not on ' + target);
   }
   for (const m of truth.reviewsMissing || []) out.push(m.id + ': the review log ' + m.path + ' cited by the report is not on ' + m.ref);
-  for (const rl of truth.reviewLogChecks || []) {
-    // a missing log of a merged deliverable is already reported through reviewsMissing: do not say it twice
-    if (!rl.ok && rl.kind === 'review-log-missing' && (truth.reviewsMissing || []).some((m) => m.id === rl.deliverable && m.path === rl.path)) continue;
-    if (!rl.ok) out.push(`${rl.deliverable}: review log ${rl.path} (${rl.kind}): ${rl.detail}`);
-  }
   return out;
 }
 
@@ -233,26 +227,6 @@ export function runRead(p) {
 
 const norm = (x) => resolve(String(x)).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 
-const safeGitRef = (r) => typeof r === 'string' && r !== '' && !r.startsWith('-')
-  && !/[\x00-\x1f\x7f\s~^:?*[\\]|\.\.|@\{|\/\//.test(r)
-  && !r.endsWith('/') && !r.endsWith('.') && !r.endsWith('.lock');
-
-function validateReviewPath(rawPath, intwt) {
-  if (typeof rawPath !== 'string' || !rawPath) return null;
-  if (rawPath.includes('\0') || /^[A-Za-z]:/.test(rawPath) || rawPath.startsWith('\\\\') || isAbsolute(rawPath)) return null;
-  const normalized = rawPath.replace(/\\/g, '/');
-  if (normalized.startsWith('/')) return null;
-  if (normalized.split('/').some((s) => s === '' || s === '.' || s === '..')) return null;
-  if (/^[A-Za-z]:/.test(normalized)) return null;
-  if (intwt) {
-    const base = resolve(intwt);
-    const resolved = resolve(base, normalized);
-    const relCheck = relative(base, resolved);
-    if (!relCheck || relCheck.startsWith('..') || isAbsolute(relCheck)) return null;
-  }
-  return normalized;
-}
-
 export function measureTruth(p) {
   const safeRef = (r) => typeof r === 'string' && r !== '' && !r.startsWith('-');
   const head = safeRef(p.target) ? git(p.repo, ['rev-parse', p.target]) : { exit: 1, stdout: '' };
@@ -293,44 +267,6 @@ export function measureTruth(p) {
 
 export function runCheck(p) {
   const truth = measureTruth(p);
-  if (p.reviewLogs !== undefined) {
-    const reviewLogChecks = [];
-    const malformed = (detail) => reviewLogChecks.push({ deliverable: '?', path: '', kind: 'review-log-malformed', ok: false, detail });
-    if (!Array.isArray(p.reviewLogs)) malformed('reviewLogs is not a list');
-    for (const entry of Array.isArray(p.reviewLogs) ? p.reviewLogs : []) {
-      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) { malformed('review log entry is not an object'); continue; }
-      // sha256 is optional (the workflow sends { deliverable, path, ref }); when present it must be a non-empty string.
-      const hasSha = entry.sha256 !== undefined;
-      if (hasSha && (typeof entry.sha256 !== 'string' || !entry.sha256)) {
-        reviewLogChecks.push({ deliverable: entry.deliverable || entry.id || '?', path: typeof entry.path === 'string' ? entry.path : '', kind: 'review-log-malformed', ok: false, detail: 'review log entry sha256 is not a non-empty string' });
-        continue;
-      }
-      const deliverable = entry.deliverable || entry.id || '?';
-      const rawPath = typeof entry.path === 'string' ? entry.path : '';
-      const relPath = validateReviewPath(entry.path, p.intwt);
-      if (!relPath) {
-        reviewLogChecks.push({ deliverable, path: rawPath, kind: 'review-log-invalid-path', ok: false, detail: 'unsafe review log path' });
-        continue;
-      }
-      const ref = entry.ref || p.target;
-      let bytes = null;
-      if (p.repo && ref) {
-        if (safeGitRef(ref)) {
-          const blob = spawnSync('git', ['-C', p.repo, 'show', `${ref}:${relPath}`], { maxBuffer: 16 * 1024 * 1024, windowsHide: true });
-          if (blob.status === 0 && blob.stdout) bytes = blob.stdout;
-        }
-      }
-      if (!bytes) {
-        reviewLogChecks.push({ deliverable, path: relPath, kind: 'review-log-missing', ok: false, detail: `not found on ${ref || p.intwt}` });
-      } else {
-        const actual = createHash('sha256').update(bytes).digest('hex');
-        if (hasSha && actual !== entry.sha256) {
-          reviewLogChecks.push({ deliverable, path: relPath, kind: 'review-log-mismatch', ok: false, detail: `sha256 mismatch (${actual} !== ${entry.sha256})` });
-        } else reviewLogChecks.push({ deliverable, path: relPath, kind: 'ok', ok: true });
-      }
-    }
-    truth.reviewLogChecks = reviewLogChecks;
-  }
   const divergences = truthDivergences(truth, p.reported || [], p.claims || [], p.target, p.lastGood, !!p.integBroken);
   return { tool: TOOL, mode: 'check', nonce: p.nonce, ok: divergences.length === 0, divergences, truth };
 }
@@ -511,8 +447,7 @@ function openMarker(p) {
       const load = () => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
       let m = load();
       if (!m || m.nonce !== p.nonce || m.digest !== p.digest) return { error: 'a group with this nonce already ran with another payload, or its marker is unreadable: nothing was run' };
-      // Output missing: DEC-714 runs synchronously inside runGroup(), so wait boundedly (VERIFY_RUN_WAIT_MS, 500 ms step)
-      // only while a live PID holds the lock; a dead owner is refused at once.
+      // Output missing: a live owner is waited for (bounded), a dead one is refused at once.
       const limit = Date.now() + (Number(process.env.VERIFY_RUN_WAIT_MS) || 60000);
       while ((typeof m.output !== 'string' || !m.output) && alive(m.pid) && Date.now() < limit) {
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
@@ -729,32 +664,15 @@ function cli(argv) {
     const o = obj.error === undefined ? { ...obj, digest: signDigest(obj) } : obj;
     process.stdout.write(`${JSON.stringify(o)}\n`);
   };
-  if (argv.includes('--help') || argv.includes('-h')) {
-    const schema = {
-      tool: TOOL,
-      commands: ['group', 'read', 'check', 'procs', 'explain'],
-      flags: ['--payload-file', '--root', '--cwd', '--session', '--run', '--help', '--json'],
-    };
-    process.exitCode = 0;
-    process.stdout.write(argv.includes('--json') ? `${JSON.stringify(schema)}\n` : 'usage: node verify-run.mjs group|read|check|procs (<payload: encodeURIComponent(JSON)> | --payload-file <path>) | explain [--root <dir>] [--cwd <dir>] [--session <sid>] [--run <wf_id>]\n');
-    return;
-  }
-  const [mode, arg, arg2] = argv;
+  const [mode, arg] = argv;
   const refuse = (error, nonce) => out({ tool: TOOL, mode, ...(nonce === undefined ? {} : { nonce }), error }, 2);
   if (mode === 'explain') {
     const e = explain(argv.slice(1));
     return e.error ? refuse(e.error) : out(e.result, 0);
   }
-  const byFile = argv.length === 3 && arg === '--payload-file' && typeof arg2 === 'string' && arg2 !== '';
-  if (!REQUIRED[mode] || (!byFile && argv.length !== 2)) return refuse('usage: node verify-run.mjs group|read|check|procs (<payload: encodeURIComponent(JSON)> | --payload-file <path>) | explain [--root <dir>] [--cwd <dir>] [--session <sid>] [--run <wf_id>]');
+  if (!REQUIRED[mode] || argv.length !== 2) return refuse('usage: node verify-run.mjs group|read|check|procs <payload: encodeURIComponent(JSON)> | explain [--root <dir>] [--cwd <dir>] [--session <sid>] [--run <wf_id>]');
   let p;
-  if (byFile) {
-    let raw;
-    try { raw = readFileSync(arg2, 'utf8').trim(); } catch (e) { return refuse(`cannot read payload file ${arg2}: ${e.message}`); }
-    try { p = raw.startsWith('{') ? JSON.parse(raw) : JSON.parse(decodeURIComponent(raw)); } catch { return refuse('invalid payload'); }
-  } else {
-    try { p = JSON.parse(decodeURIComponent(arg)); } catch (e) { return refuse(`the payload is not encodeURIComponent(JSON): ${e.message}`); }
-  }
+  try { p = JSON.parse(decodeURIComponent(arg)); } catch (e) { return refuse(`the payload is not encodeURIComponent(JSON): ${e.message}`); }
   if (!p || typeof p !== 'object' || Array.isArray(p) || typeof p.nonce !== 'string' || !p.nonce || typeof p.digest !== 'string') return refuse('the payload needs nonce and digest');
   const { digest, ...rest } = p;
   if (signDigest(rest) !== digest) return refuse('the payload digest does not match: nothing was run');

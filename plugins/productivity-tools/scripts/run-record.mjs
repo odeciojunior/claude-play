@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // E23: registro da execucao (run.json) na branch do entregavel.
-//   approve <wt> <dir> <E> <stages> <tip|-> (<payload> | --payload-file <file>)  grava e commita so run.json (fusao); final
+//   approve <wt> <dir> <E> <stages> <tip|-> <payload>  grava e commita so run.json (fusao); final
 //                                                      leva a versao do plugin e, com payload.at (SHA
 //                                                      completo, ancestral de HEAD), a arvore desse
 //                                                      commit em vez da de HEAD; at invalido sai 2
@@ -51,7 +51,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { canon, fnv1a } from '../lib/plan-digest.mjs';
 
-const USAGE = 'usage: run-record.mjs approve <wt> <dir> <E> <stages> <tip|-> (<payload> | --payload-file <file>) | stale <wt> <dir> <E> (<payload> | --payload-file <file>) | key <wt> <dir> [<tip>] | prep <repo> (<payload> | --payload-file <file>) | baseline <repo> <target> <gatesKey> [<branch:dir>...]';
+const USAGE = 'usage: run-record.mjs approve <wt> <dir> <E> <stages> <tip|-> <payload> | stale <wt> <dir> <E> <payload> | key <wt> <dir> [<tip>] | prep <repo> <payload> | baseline <repo> <target> <gatesKey> [<branch:dir>...]';
 const STAGES = ['spec', 'plan', 'final'];
 
 // maxBuffer: a listagem da arvore de um repositorio grande passa do padrao de 1 MiB (ENOBUFS).
@@ -134,18 +134,6 @@ function decodePayload(rawPayload) {
   try { payload = JSON.parse(decodeURIComponent(rawPayload)); } catch { fail(2, 'invalid payload'); }
   if (!payload || typeof payload !== 'object') fail(2, 'invalid payload');
   return payload;
-}
-
-function readPayloadFile(filePath) {
-  let raw;
-  try { raw = readFileSync(filePath, 'utf8').trim(); } catch (e) { fail(2, `cannot read payload file: ${e.message}`); }
-  try {
-    const p = raw.startsWith('{') ? JSON.parse(raw) : JSON.parse(decodeURIComponent(raw));
-    if (!p || typeof p !== 'object' || Array.isArray(p)) fail(2, 'invalid payload');
-    return p;
-  } catch {
-    fail(2, 'invalid payload');
-  }
 }
 
 const text = (v) => typeof v === 'string' && v !== '';
@@ -335,8 +323,8 @@ function prepFile(repo, gatesKey) {
   return common && join(common, `run-record-prep-${gatesKey}.json`);
 }
 
-function prep(repo, rawPayload, payloadFile) {
-  const p = payloadFile !== undefined && payloadFile !== null ? readPayloadFile(payloadFile) : decodePayload(rawPayload);
+function prep(repo, rawPayload) {
+  const p = decodePayload(rawPayload);
   const object = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   if (!text(p.targetHead) || !text(p.gatesKey) || !object(p.baseline)) fail(2, 'invalid payload');
   const file = prepFile(repo, p.gatesKey);
@@ -351,10 +339,10 @@ function readPrep(repo, gatesKey) {
   try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
 }
 
-function approve(wt, dir, E, stages, tip, rawPayload, payloadFile) {
+function approve(wt, dir, E, stages, tip, rawPayload) {
   const list = stages.split(',').filter(Boolean);
   if (!list.length || list.some((s) => !STAGES.includes(s))) fail(2, USAGE);
-  const payload = payloadFile !== undefined && payloadFile !== null ? readPayloadFile(payloadFile) : decodePayload(rawPayload);
+  const payload = decodePayload(rawPayload);
   const k = key(wt, dir);
   const tree = payload.at === undefined ? k.tree : treeAt(wt, dir, payload.at);
   const run = k.recorded ?? { schema: 'run/1' };
@@ -387,8 +375,8 @@ function writeRun(wt, dir, run, subject, trailer) {
 }
 
 // So os campos nomeados entram no run.json commitado: nada de log de linha nem de comandos de preparo.
-function stale(wt, dir, E, rawPayload, payloadFile) {
-  const p = payloadFile !== undefined && payloadFile !== null ? readPayloadFile(payloadFile) : decodePayload(rawPayload);
+function stale(wt, dir, E, rawPayload) {
+  const p = decodePayload(rawPayload);
   if (!validStale(p)) fail(2, 'invalid payload');
   const { headSha, br, target, targetTip, roadmapDir, beforeKey, fp, why } = p;
   const rows = p.rows.map(({ ac, command, exit }) => ({ ac, command, exit }));
@@ -430,15 +418,9 @@ function baseline(repo, target, gatesKey, specs) {
 }
 
 const [cmd, ...a] = process.argv.slice(2);
-if (cmd === '--help' || cmd === '-h') {
-  const out = a.includes('--json') ? JSON.stringify({ tool: 'run-record', commands: ['approve', 'stale', 'key', 'prep', 'baseline'], flags: ['--payload-file', '--help', '--json'] }) : USAGE;
-  process.stdout.write(`${out}\n`);
-} else if (cmd === 'approve' && a.length === 6) approve(a[0], withSlash(a[1]), a[2], a[3], a[4], a[5]);
-else if (cmd === 'approve' && a.length === 7 && a[5] === '--payload-file') approve(a[0], withSlash(a[1]), a[2], a[3], a[4], null, a[6]);
+if (cmd === 'approve' && a.length === 6) approve(a[0], withSlash(a[1]), a[2], a[3], a[4], a[5]);
 else if (cmd === 'stale' && a.length === 4) stale(a[0], withSlash(a[1]), a[2], a[3]);
-else if (cmd === 'stale' && a.length === 5 && a[3] === '--payload-file') stale(a[0], withSlash(a[1]), a[2], null, a[4]);
 else if (cmd === 'key' && (a.length === 2 || a.length === 3)) process.stdout.write(`${JSON.stringify(signed(printedKey(a[0], withSlash(a[1]), a[2])))}\n`);
 else if (cmd === 'prep' && a.length === 2) prep(a[0], a[1]);
-else if (cmd === 'prep' && a.length === 3 && a[1] === '--payload-file') prep(a[0], null, a[2]);
 else if (cmd === 'baseline' && a.length >= 3) baseline(a[0], a[1], a[2], a.slice(3));
 else fail(2, USAGE);

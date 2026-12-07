@@ -995,60 +995,6 @@ test('I5: another red gate keeps the offer', async () => {
   assert.match(r.operatorActions.find((x) => x.kind === 'preflight:red-baseline').doNow, /acceptRedBaseline/);
 });
 
-test('PT-030: preflight:red-baseline includes failedNames and capture log path', async () => {
-  const b = gm('abc1234', { exit: 1, total: 0, failedNames: ['suite A', 'suite B'] });
-  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: redBase(b) });
-  const act = r.operatorActions.find((x) => x.kind === 'preflight:red-baseline');
-  assert.ok(act, JSON.stringify(r.operatorActions));
-  assert.match(act.what, /unit \(exit 1; failed: suite A, suite B; log: p\)/);
-});
-
-test('PT-032: an early stop before recordStatus still populates CHECKERS when discovery carries checkerSummary', async () => {
-  const summary = { folder: 'docs/plans/roadmap-x/', errors: 0, warnings: 1, stale: false };
-  const x = await exec({
-    cards: [card('E1')], deliverables: ['E1'],
-    discOver: { checkerSummary: summary },
-    over: (l) => (l === 'E1:setup' ? { ok: false, error: 'setup boom' } : undefined),
-  });
-  assert.equal(x.r.results[0].merged, false);
-  const sent = JSON.parse(/errors, warnings, folder, stale\): (\{.*\}); do not run/.exec(callOf(x.calls, 'report').prompt)[1]);
-  assert.deepEqual(sent, { E1: summary });
-});
-
-test('PT-037: plan-only or task:N note reuses nativeSpec without re-running E:spec', async () => {
-  for (const note of ['plan-only: split task 2', 'task:2: add edge case test']) {
-    const x = await exec({
-      cards: [card('E1')],
-      deliverables: ['E1'],
-      args: { notes: { E1: note } },
-      over: (l) => (l === 'E1:setup' ? { ok: true, worktree: '/wt/E1', baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 0, committedTasks: [], nativeSpec: true, nativePlan: true } : undefined),
-    });
-    assert.ok(!x.labels.includes('E1:spec'), `${note}: E1:spec skipped`);
-    assert.ok(x.labels.includes('E1:plan'), `${note}: E1:plan runs`);
-    assert.match(callOf(x.calls, 'E1:plan').prompt, new RegExp(note.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')));
-  }
-});
-
-test('PT-026: final decide respects word boundary \\bDEC-\\d+\\b (ADEC-1 does not suppress decide, DEC-12 does)', async () => {
-  const decFinding = { issues: [{ id: 'F1', severity: 'critical', category: 'decisao', description: 'needs owner decision', file: 'a.js' }], headSha: 'a2', clean: true, commitsInRange: 1 };
-  const fakeDec = await exec({
-    cards: [card('E1')],
-    deliverables: ['E1'],
-    args: { notes: { E1: 'ADEC-1 or DEC-1a mentioned in note' } },
-    over: (l) => (l === 'E1:final-1-r1' ? decFinding : undefined),
-  });
-  assert.equal(fakeDec.r.results[0].merged, false);
-  assert.match(fakeDec.r.results[0].error, /decide before a fix/);
-
-  const realDec = await exec({
-    cards: [card('E1')],
-    deliverables: ['E1'],
-    args: { notes: { E1: 'follow DEC-12 on retry' } },
-    over: (l) => (l === 'E1:final-1-r1' ? decFinding : l === 'E1:final-1-r2' ? { issues: [], headSha: 'a2', clean: true, commitsInRange: 1 } : l === 'E1:final-fix1' ? { status: 'DONE', summary: 'fixed', checks: [] } : undefined),
-  });
-  assert.equal(realDec.r.results[0].merged, true, realDec.r.results[0].error);
-});
-
 test('m2: the docs are not ok when the panel does not show the status after the merge', async () => {
   const good = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   assert.equal(good.r.results[0].merge.docsOk, true);
@@ -4147,7 +4093,7 @@ test('E25 AC3: plugin.json registers the release workflow file', () => {
   assert.ok(Array.isArray(p.workflows));
   assert.ok(p.workflows.includes('./skills/roadmap-release/workflow/roadmap-release.js'));
   assert.ok(existsSync(join(PLUGIN_ROOT3, 'skills/roadmap-release/workflow/roadmap-release.js')));
-  assert.equal(p.version, '2.15.0');
+  assert.equal(p.version, '2.15.1');
 });
 
 test('E119 T4: plugin.json registers the child of spec and plan, which says it is never called directly', () => {
@@ -7674,25 +7620,6 @@ test('E131 AC1: the sync and the delivery merge commands carry the commit traile
   }
 });
 
-test('P0.1: trailerDisabled or empty trailer omits -m trailer from sync, merge, group commits and keeps key isolated', async () => {
-  for (const [name, args] of [['trailerDisabled', { trailerDisabled: true }], ['empty trailer', { trailer: '' }]]) {
-    const x = await exec({ cards: [card('E1')], deliverables: ['E1'], args });
-    const sync = callOf(x.calls, 'E1:sync').prompt;
-    const target = /-m "E1: sync with ([^"]+)"/.exec(sync)[1];
-    assert.ok(sync.includes(`merge --no-ff ${mergedRef(sync)} -m "E1: sync with ${target}". Conflicts: keep both parts.`), `${name}: ${sync}`);
-    assert.ok(!sync.includes(FIXED_TRAILER), `${name}: sync should omit default trailer`);
-    assert.equal(SYNC_KEY.exec(sync)?.[1], mergedRef(sync), `${name}: key isolated on last line`);
-    const merge = callOf(x.calls, 'E1:merge').prompt;
-    const br = /Run: git merge --no-ff (\S+) -m/.exec(merge)[1];
-    assert.ok(merge.includes(`Run: git merge --no-ff ${br} -m "merge: E1 in ${target}". Conflicts: keep both parts.`), `${name}: ${merge}`);
-    assert.ok(!merge.includes(FIXED_TRAILER), `${name}: merge should omit default trailer`);
-    const groups = x.calls.map((c) => verifyArg(c.prompt, 'group')).filter((g) => g && g.finally && g.finally.commit);
-    assert.ok(groups.length > 0, name);
-    for (const g of groups) assert.equal(g.finally.commit.message.length, 1, `${name}: ${g.nonce}`);
-    assert.equal(payloadOf(callOf(x.calls, 'E1:progress').prompt).trailer, '', name);
-  }
-});
-
 // The stop of the real chain: final review approved, then gates red and the fix blocked, so the failure log records the approval.
 const STOP_TIP = FULL('abc1234') // the target tip the sync of the stop merged
 const stopAfterApproval = () => earlyRun({ also: both(reviewedAt(REVIEWED), lintRedNoFix, fullHeadReread(), withSync(null, STOP_TIP)) });
@@ -8287,12 +8214,12 @@ test('E87: com blob válido o fingerprint do plano de partida não depende das t
   assert.equal(PU.planFingerprint(0, B1), fpOf([tk(1, true), tk(2, false)]));
 });
 
-test('E87 C1: o item de tarefa não commitada continua sem casar e sai no dropStaleBoundCommitted', () => {
+test('E87 C1: o item de tarefa não commitada continua sem casar e sai no dropStaleBound', () => {
   const old = [`E87:T3@${FP_A}`, `E87:T10@${FP_A}`];
   const items = PU.rebindCommitted(old, 'E87', FP_B, [1], FP_A);
   assert.deepEqual(items, old);
   assert.equal(PU.externalHold({ n: 3, external: true }, 'E87', items, FP_B), `E87:T3@${FP_B}`);
-  assert.deepEqual(PU.dropStaleBoundCommitted(items, { E87: FP_B }, { 'E87:T1': FP_B }), []);
+  assert.deepEqual(PU.dropStaleBound(items, { E87: FP_B }), []);
   assert.deepEqual(PU.rebindCommitted(old, 'E87', FP_B, [], FP_A), old, 'sem tarefa commitada nada muda');
 });
 
@@ -9286,76 +9213,4 @@ test('E126 T3 C4: a tarefa externa em duvida para depois do progress, sem rotulo
   assert.deepEqual(x.labels, E126_LABELS.C4);
   assert.equal(x.r.results[0].failKind, 'humano', x.r.results[0].error);
   assert.ok(!x.labels.some((l) => l.startsWith('E1:t1:')), x.labels.join(' '));
-});
-
-// ---- M3 remediation tests (PT-014, PT-030/PT-032, PT-027)
-test('PT-014: dropStaleBoundCommitted handles #<mark> suffixes in unit and settleAuth paths', async () => {
-  const mark = 'abcdef123456';
-  const items = [`E1:T1@11111111#${mark}`, `E1:T2@11111111#${mark}`, `E1:T3@22222222#${mark}`, 'E1:AC1@11111111'];
-  const kept = PU.dropStaleBoundCommitted(items, { E1: '22222222' }, { 'E1:T1': '11111111' });
-  assert.deepEqual(kept, [`E1:T1@11111111#${mark}`, `E1:T3@22222222#${mark}`]);
-
-  const tasks = [tk(1, false), tk(2, true)];
-  const stale = `E1:T2@00000000#${mark}`;
-  const x = await exec({
-    cards: [card('E1')],
-    deliverables: ['E1'],
-    args: { authorizeExternal: [stale] },
-    over: withPlan(tasks),
-  });
-  assert.equal(x.r.results[0].failKind, 'externo');
-  assert.ok(!x.r.resumeArgs.authorizeExternal.includes(stale), `stale #<mark> pruned: ${JSON.stringify(x.r.resumeArgs.authorizeExternal)}`);
-});
-
-test('PT-030 & PT-032: red-baseline uses b.log fallback and preflight stops return populated checkers', async () => {
-  const summary = { folder: 'docs/plans/roadmap-x/', errors: 0, warnings: 1, stale: false };
-  const lintRed = gm('abc1234');
-  lintRed.gates[0].exit = 1;
-  const x = await exec({
-    cards: [card('E1')],
-    deliverables: ['E1'],
-    discOver: { checkerSummary: summary },
-    over: redBase(lintRed),
-  });
-  assert.equal(x.r.status, 'needs-operator');
-  assert.deepEqual(x.r.checkers, { E1: summary });
-  const act = x.r.operatorActions.find((a) => a.kind === 'preflight:red-baseline');
-  assert.match(act.what, /lint \(exit 1; log: p\)/);
-
-  const preNull = await exec({ cards: [card('E1')], deliverables: ['E1'], discOver: { checkerSummary: summary }, over: (l) => (l === 'preflight' ? null : undefined) });
-  assert.equal(preNull.r.status, 'needs-operator');
-  assert.deepEqual(preNull.r.checkers, { E1: summary });
-});
-
-test('PT-027: check payload passes reviewLogs for persisted logs only and omits reviewLogs cleanly when exceeding CMD_CAP', async () => {
-  const ok = await exec({ cards: [card('E1')], deliverables: ['E1'] });
-  const pOk = verifyArg(callOf(ok.calls, 'report').prompt, 'check');
-  assert.deepEqual(pOk.reviewLogs, [{ deliverable: 'E1', path: 'docs/plans/x-E1/reviews.md', ref: 'integracao/x' }]);
-
-  const preStop = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (l === 'E1:setup' ? { ok: false, error: 'boom' } : undefined) });
-  const pPre = verifyArg(callOf(preStop.calls, 'report').prompt, 'check');
-  assert.equal(pPre.reviewLogs, undefined, 'pre-review !setupOk stop omits reviewLogs');
-
-  const extStop = await exec({ cards: [card('E1')], deliverables: ['E1'], over: withPlan([tk(1, true)]) });
-  const pExt = verifyArg(callOf(extStop.calls, 'report').prompt, 'check');
-  assert.equal(pExt.reviewLogs, undefined, 'externo stop omits reviewLogs');
-
-  const revStop = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (/^E1:spec-review[12]$/.test(l) ? { issues: [defect], headSha: 'a1', clean: true, commitsInRange: 2 } : /^E1:spec-fix/.test(l) ? { specPath: 'x', slug: 'x', decisions: [], humanInputs: [] } : undefined) });
-  const pRev = verifyArg(callOf(revStop.calls, 'report').prompt, 'check');
-  assert.deepEqual(pRev.reviewLogs, [{ deliverable: 'E1', path: 'docs/plans/x-E1/reviews.md', ref: 'feat/E1' }]);
-
-  // CMD_CAP fallback: many deliverables where adding reviewLogs pushes > 6000 chars but base check fits <= 6000
-  const ids = Array.from({ length: 24 }, (_, i) => `E${i + 1}`);
-  const manyCards = ids.map((id) => card(id));
-  const slug = 'roadmap-with-long-slug-for-cmd-cap-boundary-check';
-  const many = await exec({
-    cards: manyCards,
-    deliverables: ids,
-    args: { maxDeliverables: 24 },
-    discOver: { roadmapSlug: slug },
-    over: (l) => (/^E\d+:spec-review[12]$/.test(l) ? { issues: [defect], headSha: 'a1', clean: true, commitsInRange: 2 } : /^E\d+:spec-fix/.test(l) ? { specPath: 'x', slug: 'x', decisions: [], humanInputs: [] } : undefined),
-  });
-  const pMany = verifyArg(callOf(many.calls, 'report').prompt, 'check');
-  assert.ok(pMany, 'check command still fits CMD_CAP without reviewLogs');
-  assert.equal(pMany.reviewLogs, undefined, 'reviewLogs omitted gracefully on CMD_CAP overflow');
 });

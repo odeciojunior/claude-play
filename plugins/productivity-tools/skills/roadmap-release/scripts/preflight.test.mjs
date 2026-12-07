@@ -11,7 +11,6 @@ import {
   RELEASE_WORKFLOW, releaseWorkflowRule, workflowRuleCovered, discoverRoadmap,
   MAX_WORKFLOW_LAUNCH_BYTES, workflowFilePath,
   probeEnvironment, environmentFindings, listAuthorizations, compactCard,
-  includeGitInstructionsOf,
 } from './preflight.mjs';
 import { loadPure, loadReleasePure } from '../workflow/load-pure.mjs';
 import { readBlocks, parseTable, parseRoadmap, loadRoadmap } from '../../roadmap-tracker/scripts/check-roadmap.mjs';
@@ -288,6 +287,8 @@ function trailerRun({ user, project, local, releaseCfgOnRef = true, treeCfg } = 
   const r = runPreflight(dir, { home: mkdtempSync(join(tmpdir(), 'home-')), configDir: cfgDir, ref: releaseCfgOnRef ? 'rel' : null });
   return { ...r, trailerWarnings: r.warnings.filter((w) => w.startsWith('attribution.commit')) };
 }
+const EMPTY_TRAILER = 'attribution.commit is empty in the settings: the workflow still adds its default commit trailer';
+
 test('E88 AC3: trailer is attribution.commit with local over project over user', () => {
   assert.equal(trailerRun({ user: 'U: u' }).trailer, 'U: u');
   assert.equal(trailerRun({ user: 'U: u', project: 'P: p' }).trailer, 'P: p');
@@ -305,59 +306,20 @@ test('E88 C4: a two-line attribution.commit comes out whole', () => {
 test('E88 AC3: without attribution.commit the trailer is null with no warning', () => {
   const r = trailerRun();
   assert.strictEqual(r.trailer, null);
-  assert.strictEqual(r.trailerDisabled, false);
   assert.deepEqual(r.trailerWarnings, []);
 });
 
-test('P0.1/E88 AC3: an empty attribution.commit in the winning settings gives null, trailerDisabled=true and no warning', () => {
+test('E88 AC3: an empty attribution.commit in the winning settings gives null and a warning', () => {
   const r = trailerRun({ user: 'U: u', local: '' });
   assert.strictEqual(r.trailer, null);
-  assert.strictEqual(r.trailerDisabled, true);
-  assert.deepEqual(r.trailerWarnings, []);
-  const r2 = trailerRun({ user: '', project: 'P: p' });
-  assert.equal(r2.trailer, 'P: p');
-  assert.strictEqual(r2.trailerDisabled, false);
+  assert.deepEqual(r.trailerWarnings, [EMPTY_TRAILER]);
+  assert.equal(trailerRun({ user: '', project: 'P: p' }).trailer, 'P: p');
 });
 
 test('E88 AC3: the trailer is given even when the preflight has errors', () => {
   const r = trailerRun({ user: 'U: u', releaseCfgOnRef: false, treeCfg: '{ not json' });
   assert.ok(r.errors.length > 0);
   assert.equal(r.trailer, 'U: u');
-});
-
-test('P0.4: includeGitInstructionsOf reads boolean precedence and warns unless false', () => {
-  const w1 = [];
-  assert.strictEqual(includeGitInstructionsOf([{}], w1), null);
-  assert.equal(w1.length, 1);
-  assert.match(w1[0], /includeGitInstructions/);
-  assert.doesNotMatch(w1[0], /\d\s*%/, 'E10: the warning must not quote an unmeasured percentage');
-  assert.match(w1[0], /prompt cache/);
-
-  const w2 = [];
-  assert.strictEqual(includeGitInstructionsOf([{ includeGitInstructions: true }], w2), true);
-  assert.equal(w2.length, 1);
-
-  const w3 = [];
-  assert.strictEqual(includeGitInstructionsOf([{ includeGitInstructions: false }], w3), false);
-  assert.deepEqual(w3, []);
-
-  const w4 = [];
-  assert.strictEqual(includeGitInstructionsOf([{ includeGitInstructions: true }, { includeGitInstructions: false }], w4), false);
-  assert.deepEqual(w4, []);
-
-  const { dir, root } = repoWithRoadmap(true);
-  const cfgDir = mkdtempSync(join(tmpdir(), 'cc-'));
-  mkdirSync(join(root, '.claude'), { recursive: true });
-  writeFileSync(join(cfgDir, 'settings.json'), JSON.stringify({ includeGitInstructions: true }));
-  writeFileSync(join(root, '.claude', 'settings.local.json'), JSON.stringify({ includeGitInstructions: false }));
-  const r = runPreflight(dir, { home: mkdtempSync(join(tmpdir(), 'home-')), configDir: cfgDir, ref: 'rel', probe: fakeProbe() });
-  assert.strictEqual(r.includeGitInstructions, false);
-  assert.deepEqual(r.warnings.filter((w) => w.includes('includeGitInstructions')), []);
-
-  const { dir: dir2 } = repoWithRoadmap(true);
-  const rWarn = runPreflight(dir2, { home: mkdtempSync(join(tmpdir(), 'home-')), configDir: mkdtempSync(join(tmpdir(), 'cc-unset-')), ref: 'rel', probe: fakeProbe() });
-  assert.strictEqual(rWarn.includeGitInstructions, null);
-  assert.equal(rWarn.warnings.filter((w) => w.includes('includeGitInstructions')).length, 1);
 });
 
 test('E88: a generated config whose declared locks no gate cites warns that gates run unlocked', () => {
@@ -398,27 +360,14 @@ test('I5: a derived config detects the lockfile for install, or warns about the 
   assert.ok(none.warnings.some((w) => /install/.test(w)));
   const locked = repoWithRoadmap(false);
   writeFileSync(join(locked.root, 'package-lock.json'), '{}');
-  // E25: the workflow-rule warning is not what this test is about, so the rule is granted here (P0.4: includeGitInstructions: false too).
+  // E25: the workflow-rule warning is not what this test is about, so the rule is granted here.
   mkdirSync(join(home, '.claude'), { recursive: true });
-  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Workflow(productivity-tools:release-workflow)'] }, includeGitInstructions: false }));
+  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Workflow(productivity-tools:release-workflow)'] } }));
   const npm = runPreflight(locked.dir, { home, probe: fakeProbe() });
   assert.equal(npm.config.install, 'npm ci');
   assert.deepEqual(npm.warnings, ['roadmap cards read from the working tree (no --ref given)']);
   const reviewed = repoWithRoadmap(true);
-  writeFileSync(join(reviewed.root, 'a.test.js'), '');
   assert.deepEqual(runPreflight(reviewed.dir, { home, ref: 'rel', probe: fakeProbe() }).warnings, []);
-});
-
-test('PT-004: warns when a tests gate has no cited test dirs and repo has no test dirs or test files', () => {
-  const home = mkdtempSync(join(tmpdir(), 'home-'));
-  mkdirSync(join(home, '.claude'), { recursive: true });
-  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Workflow(productivity-tools:release-workflow)'] }, includeGitInstructions: false }));
-  const bare = repoWithRoadmap(true);
-  const r0 = runPreflight(bare.dir, { home, ref: 'rel', probe: fakeProbe() });
-  assert.ok(r0.warnings.some((w) => w.includes('gate unit:') && w.includes('no test directory or test file')), r0.warnings.join('\n'));
-  mkdirSync(join(bare.root, 'tests'), { recursive: true });
-  const r1 = runPreflight(bare.dir, { home, ref: 'rel', probe: fakeProbe() });
-  assert.deepEqual(r1.warnings.filter((w) => w.includes('no test directory or test file')), []);
 });
 
 test('m4: the helpers unused by the workflow are gone', async () => {
@@ -1013,7 +962,6 @@ test('E10 AC1: discoverRoadmap over the valid fixture matches the checker', () =
   assert.equal(data.deliverableStatuses.length, 10);
   assert.equal(data.language, 'en');
   assert.equal(data.cellChars, 300);
-  assert.ok('checkerSummary' in data);
 });
 
 test('E10 AC1: today is --today when given and the local date otherwise (C5)', () => {
@@ -3009,53 +2957,4 @@ test('E126: sem compact o card terminado sai como hoje', () => {
   const r = discCli(...sliceArgs(root, 'n-p'));
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.deepEqual(JSON.parse(r.stdout).data, canon(disc(root)));
-});
-
-test('P1.4: preflight --help --json returns schema and exits 0', () => {
-  const cli = fileURLToPath(new URL('./preflight.mjs', import.meta.url));
-  const r = spawnSync(process.execPath, [cli, '--help', '--json'], { encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr);
-  const out = JSON.parse(r.stdout);
-  assert.equal(out.tool, 'release-preflight');
-  assert.deepEqual(out.commands, ['preflight', 'discover', 'recheck']);
-  assert.ok(out.flags.includes('--authorize-external'));
-});
-
-test('P0.2/PT-032: discoverRoadmap with --ref returns non-null checkerSummary without false unknown-id errors', () => {
-  const { root, dir } = discRepo();
-  // `main` has the roadmap without check-roadmap.mjs -> branch `no-checker`
-  git(root, 'branch', 'no-checker');
-  // `rel` adds check-roadmap.mjs
-  git(root, 'checkout', '-q', '-b', 'rel');
-  writeFileSync(join(dir, 'check-roadmap.mjs'), '// checker\n');
-  git(root, 'add', '.');
-  git(root, 'commit', '-q', '-m', 'add checker on rel');
-  // `rel-err` introduces duplicate REQ-001 in requirements.md
-  git(root, 'checkout', '-q', '-b', 'rel-err', 'rel');
-  const reqPath = join(dir, 'requirements.md');
-  writeFileSync(reqPath, readFileSync(reqPath, 'utf8').replace('<!-- /roadmap:requirements -->', '| REQ-001 | dup | Must | - | - | - |\n<!-- /roadmap:requirements -->'));
-  git(root, 'commit', '-q', '-am', 'dup req');
-  // Remove roadmap from working tree on `main` so --ref cannot lean on disk files
-  git(root, 'checkout', '-q', 'main');
-  git(root, 'rm', '-rq', 'docs/plans/roadmap-x');
-  git(root, 'commit', '-q', '-m', 'drop roadmap on main');
-
-  const clean = disc(root, { ref: 'rel' });
-  assert.equal(clean.readFrom, 'rel');
-  assert.ok(clean.checkerSummary !== null);
-  assert.equal(clean.checkerSummary.folder, 'docs/plans/roadmap-x/');
-  assert.equal(clean.checkerSummary.errors, 0, JSON.stringify(clean.checkerSummary));
-  assert.deepEqual(clean.checkerSummary.errorCodes, []);
-  assert.equal(clean.checkerSummary.stale, false);
-
-  const onNoChecker = disc(root, { ref: 'no-checker' });
-  assert.equal(onNoChecker.readFrom, 'no-checker');
-  assert.ok(onNoChecker.checkerSummary !== null);
-  assert.equal(onNoChecker.checkerSummary.errors, 0, JSON.stringify(onNoChecker.checkerSummary));
-  assert.equal(onNoChecker.checkerSummary.stale, true);
-
-  const broken = disc(root, { ref: 'rel-err' });
-  assert.ok(broken.checkerSummary !== null);
-  assert.ok(broken.checkerSummary.errors > 0);
-  assert.ok(broken.checkerSummary.errorCodes.includes('duplicate-id'), JSON.stringify(broken.checkerSummary));
 });
