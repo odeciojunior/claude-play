@@ -32,6 +32,7 @@ Estratégia v1.1 -- 2026-12-07
 - (dono) Merge no main, tag, push e publicação da 2.15.2, só em pessoa
 - (dono) omitClaudeMd nos 5 agentes: reabrir quando um cenário medir qualidade (DEC-003)
 - (dono) Depois do merge, registrar no log.md de docs/plans/roadmap-pos-2-15-0/, no alvo release/pos-2.15.0, a linha do resultado da pesquisa pela CLI do roadmap-tracker (roadmap.mjs log --deliverable E136 --what 'includeCoAuthoredBy [...] texto completo em docs/plans/pos-2-15-0-E136/reviews.md
+- (dono) Se a leitura de includeCoAuthoredBy entrar, escolher o número da candidata entre 2.15.2 e 2.16.0.
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
