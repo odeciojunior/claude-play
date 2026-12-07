@@ -2,9 +2,9 @@
 
 **Roadmap:** docs/plans/roadmap-pos-2-15-0/
 
-**Spec:** `spec.md` (nesta pasta). Entrega AC1 e AC4 a AC7; AC2 e AC3 ficam não cumpridos até a decisão do dono (R5, H1). Requisitos da spec: REQ-001 a REQ-009 e REQ-037.
+**Spec:** `spec.md` (nesta pasta). Entrega AC1 e AC4 a AC7 nesta branch; AC2 e AC3 já passam no alvo `release/pos-2.15.0`, onde as pendências foram gravadas pela DEC-045 (que substitui a DEC-017), e passam nesta árvore depois da sincronização com o alvo (R5). Requisitos da spec: REQ-001 a REQ-009 e REQ-037.
 
-Todas as tarefas rodam no worktree `/home/odecio/projects/claude-play-wt/E132`, branch `feat/E132`, antes do merge. Nenhuma tarefa precisa de navegador, de servidor, de porta, de trava (nenhuma configurada) nem de efeito externo: só a CLI `plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs` (uso `node roadmap.mjs <comando> <pasta> [argumentos] --json`, `roadmap.mjs:51`) e edição de dois documentos Markdown. Evidência aceitável é a saída 0 do comando `verify` de cada critério, rodado na raiz do worktree; AC2 e AC3 são a exceção: saem 1 até alguém aplicar as pendências na `release/pos-2.15.0` por decisão do dono (R5, H1); nenhuma etapa existente do workflow faz isso. Nenhuma tarefa roda `run-batch.mjs`, `run-baseline.mjs`, `run-trigger.mjs`, `sonda-*.mjs` nem `claude -p` (BLQ-1), e nenhuma toca `coordinator.js` (DEC-007).
+Todas as tarefas rodam no worktree `/home/odecio/projects/claude-play-wt/E132`, branch `feat/E132`, antes do merge. Nenhuma tarefa precisa de navegador, de servidor, de porta, de trava (nenhuma configurada) nem de efeito externo: só a CLI `plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs` (uso `node roadmap.mjs <comando> <pasta> [argumentos] --json`, `roadmap.mjs:51`) e edição de dois documentos Markdown. Evidência aceitável é a saída 0 do comando `verify` de cada critério, rodado na raiz do worktree; os de AC2 e AC3 valem depois da sincronização com o alvo (caso C2: antes dela saem 1 sem defeito da entrega, e a branch não grava os itens para fazê-los passar). Nenhuma tarefa roda `run-batch.mjs`, `run-baseline.mjs`, `run-trigger.mjs`, `sonda-*.mjs` nem `claude -p` (BLQ-1), e nenhuma toca `coordinator.js` (DEC-007).
 
 Regras comuns: cada comando da CLI roda com `--json`; saída 1 é recusa (corrigir o argumento, nunca o arquivo); nenhum bloco marcado é editado à mão; um comando simples por chamada (sem heredoc, laço, `&&` ou `;`); commits começam com `E132 T<n>:` e só adicionam os arquivos da tarefa; o chamador faz o commit. Nenhum teste é removido.
 
@@ -32,30 +32,16 @@ No fim de `docs/releases/2026-12-06-productivity-tools-2.15.0.md` (hoje 111 linh
 
 Em `docs/reports/2026-12-07-investigacao-custo-2-15-0.md`: só a célula `` `script-runner` (40) `` da linha 41 passa a (41); nenhum outro número da tabela muda (R1 da spec). No fim (hoje 115 linhas, `## Fontes` na 113) entra uma única seção `## Adendo (AAAA-MM-DD)`, mesma data da Tarefa 2, só com os números do inventário de SRC-01 T4.2 (`docs/plans/2026-12-07-plano-melhorias-pos-2-15-0.md:118`): (a) turnos de review-log na retomada 15,3 para 19,0 (+US$ 0,027; execução inteira 21,7 para 25,0, +US$ 0,031); (b) resposta prematura do script-runner, 3 de 541, sem efeito duplo, cerca de US$ 0,053 por ocorrência, marcada como recontagem [R] com o método em uma frase (censo dos subagentes script-runner de todos os lotes medidos; prematura é Bash e a resposta na mesma mensagem; custo pela tabela `tools/measure/prices.json`); (c) desconto da leitura parcial grande da 2.14.0, líquido de cerca de US$ 0,094 por execução; e uma frase dizendo que a contagem de script-runner da tabela passou de 40 para 41 pela mesma recontagem. Sem caminhos pessoais, ids de sessão nem dados de outros projetos; nenhuma transcrição é relida. Conferência: verify de AC6 e AC7. Commit `E132 T3: relatório da investigação com 41 e adendo`.
 
-### Tarefa 4: Nove pendências da pasta nova prontas para o dono, sem gravar
+### Tarefa 4: Pasta nova intocada; AC2 e AC3 chegam pela sincronização com o alvo (DEC-045)
 
-Não grava nem commita nada (`noCommit`). Ela não cumpre AC2 nem AC3: aparece em `covers` com AC2, AC3, C2 e C3 só por rastreabilidade, porque os critérios do card são executáveis e todo critério precisa de tarefa. Os verify de AC2 e AC3 saem 1 nesta branch e continuam saindo 1 na `release/pos-2.15.0` até a aplicação (H1); o relatório da tarefa declara os dois como não cumpridos. Conferência: a branch não alterou a pasta nova (`git diff --quiet release/pos-2.15.0...HEAD -- docs/plans/roadmap-pos-2-15-0` sai 0).
-
-## Pendências a aplicar na pasta nova (H1)
-
-Comando por item, na ordem, na `release/pos-2.15.0`, só depois da decisão do dono: `node plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs add-pending docs/plans/roadmap-pos-2-15-0 --owner <dono|executor> --text <texto> --json`. O dono vai entre parênteses e não faz parte do texto. Texto repetido é ignorado (caso C3); os textos só citam ids hifenizados definidos na pasta nova e nenhum cita BLQ-1 (caso C2). Depois das nove chamadas, rodar os verify de AC2 e AC3 e o checker da pasta nova.
-
-1. (dono) Qualquer mudança de teto de tamanho dos workflows (REQ 057 de roadmap-correcoes-p0-p3); esta versão não sobe teto.
-2. (executor) Anotar no próximo relatório de lote a mudança de classifyRole (D12, REQ 030 de roadmap-correcoes-p0-p3); cumpre-se no relatório do lote do E141; sem lote, continua pendente.
-3. (executor) Tirar o literal antigo de STAGE_CALL em run-batch.mjs (D10); fecha com a T1.5 (E133).
-4. (executor) aggregate.json de run-batch não registra seedDefect nem withClaudeMd; fecha com a T1.4 (E133).
-5. (dono) Revisor de tarefa em sonnet (REQ 035 de roadmap-correcoes-p0-p3): adiado até um lote pago com --seed-defect financiado (DEC-008).
-6. (executor) Testes instáveis no Windows (G8): EADDRINUSE: causa desconhecida (o teste do make-sandbox já usa a trava); EPERM: gravação do rastreador sem nova tentativa; T3.4 e T3.5 (E139).
-7. (dono) Confirmação limpa do custo da 2.15.0 com --work em /tmp: 3 execuções, cerca de US$ 15 a 17,5 (teto de cerca de US$ 22), com entrada no lote-gate, decisão do dono e token (DEC-004); trava do run-batch contra --work com CLAUDE.md em ancestral no E133.
-8. (dono) Risco do orçamento por fase do lote: até 91% / 89% da fase (medido com o bloco injetado); mantém 2,00 / 3,00 / 2,00 e revê se o lote novo passar de 85% numa fase (DEC-006).
-9. (executor) Seguimento da T2.2 (E135): adotar o mesmo auxiliar da correção nos outros laços de repetição (askRemoved, readSlices, rereadMeasure, recheck do preflight, readSlices do release-specplan) se um caso de resposta prematura aparecer.
+Não grava nem commita nada (`noCommit`) e não roda `add-pending`. Pela DEC-045 (dono, por delegação ao opus; substitui a DEC-017), as pendências da pasta nova já estão gravadas em `docs/plans/roadmap-pos-2-15-0/state.md` na `release/pos-2.15.0` (os sete textos do Design da spec, linhas 29-35) e AC2 e AC3 passam no alvo; as duas pendências antigas fechadas pelo E133 (STAGE_CALL e seedDefect/withClaudeMd) não migram e constam como encerradas no `log.md` da pasta nova. Esta tarefa cobre AC2, AC3, C2 e C3 conferindo que a branch não escreveu na pasta nova (C3: o que vier dela chega só pela sincronização). Conferência: `git diff --quiet release/pos-2.15.0...HEAD -- docs/plans/roadmap-pos-2-15-0` sai 0 (o diff de três pontos parte da base comum, então o que a sincronização trouxe do alvo não conta). Os verify de AC2 e AC3 são as linhas de evidência e rodam depois da sincronização com o alvo (caso C2: antes dela saem 1 sem defeito da entrega). Sem navegador; evidência aceitável é a saída 0 desses comandos na raiz do worktree.
 
 ## Decisões do plano
 
 R1 a R3 são da spec. As do plano (bloco de dados):
 
 - R4: três chamadas de `drop-pending` agrupadas por destino, não dez; o `--what` do log é o mesmo dentro de cada grupo, e cada `--match` segue único.
-- R5: os nove `add-pending` não rodam nesta branch (R2 revisada da spec); AC2 e AC3 ficam não cumpridos e a decisão vai ao dono (H1).
+- R5: nenhum `add-pending` roda nesta branch; pela DEC-045 as pendências já estão no alvo, e AC2 e AC3 são conferidos nesta árvore depois da sincronização com o alvo. A espera pelo dono (antiga H1) está resolvida pela DEC-045.
 - R6: tarefas de documentação e rastreamento sem teste vermelho antes (`testFirst` isento): não há código; o verify de cada critério é a conferência.
 - R7: data da Errata e do Adendo é a do dia da execução, igual nas duas seções.
 
@@ -70,7 +56,7 @@ R1 a R3 são da spec. As do plano (bloco de dados):
   "roadmap": "docs/plans/roadmap-pos-2-15-0/",
   "constraints": [
     "Blocos marcados de state.md, log.md e decisions.md só mudam pela CLI roadmap.mjs; saída 1 é recusa, nunca convite a editar à mão.",
-    "Nada em docs/plans/roadmap-pos-2-15-0/ é gravado nesta branch; os nove add-pending esperam a decisão do dono (H1), e nenhuma etapa do workflow os aplica.",
+    "Nada em docs/plans/roadmap-pos-2-15-0/ é gravado nesta branch nem roda add-pending; as pendências já estão no alvo (DEC-045) e chegam pela sincronização com o alvo.",
     "Não rodar run-batch.mjs, run-baseline.mjs, run-trigger.mjs, sonda-*.mjs nem claude -p (BLQ-1).",
     "Não editar coordinator.js (DEC-007); nenhum código de produto, teste, teto ou prompt muda.",
     "Nenhum caminho pessoal, id de sessão ou dado de outro projeto nos documentos; nenhuma transcrição é relida."
@@ -186,14 +172,14 @@ R1 a R3 são da spec. As do plano (bloco de dados):
         "C3"
       ],
       "testFirst": {
-        "exempt": "não grava nada: só entrega ao dono os textos já escritos; a conferência é a pasta nova intocada"
+        "exempt": "verificação: não grava nada; confere a pasta nova intocada nesta branch (DEC-045)"
       },
       "locks": [],
       "external": false,
       "externalDedupe": null,
       "noCommit": true,
       "n": 4,
-      "title": "Nove pendências da pasta nova prontas para o dono, sem gravar",
+      "title": "Pasta nova intocada; AC2 e AC3 chegam pela sincronização com o alvo (DEC-045)",
       "deps": [],
       "files": {
         "create": [],
@@ -286,11 +272,11 @@ R1 a R3 são da spec. As do plano (bloco de dados):
     },
     {
       "id": "R5",
-      "question": "Quem grava os nove add-pending da pasta nova (parte da Peça 1 do card)?",
-      "decision": "Ninguém nesta branch. Segue a R2 revisada da spec: os textos ficam prontos neste plano, o conflito vai ao dono (H1), nenhuma tarefa cumpre AC2 e AC3 e a Tarefa 4 os lista só por rastreabilidade.",
-      "basis": "A regra fixa da execução proíbe branch de entrega de editar a pasta do roadmap, e o registro do workflow só grava riscos e entradas humanas, com dono fixo.",
-      "alternative": "Gravar na própria branch, como o card pede.",
-      "costIfWrong": "medium",
+      "question": "Quem grava as pendências da pasta nova (parte da Peça 1 do card) e como AC2 e AC3 são conferidos?",
+      "decision": "Ninguém nesta branch: as pendências já foram gravadas no alvo release/pos-2.15.0 (DEC-045, que substitui a DEC-017); a branch recebe os itens pela sincronização com o alvo, a Tarefa 4 confere que a pasta nova não foi escrita aqui, e os verify de AC2 e AC3 rodam nesta árvore depois da sincronização.",
+      "basis": "DEC-045 (dono, por delegação ao opus) e a regra fixa da execução que proíbe branch de entrega de editar a pasta do roadmap; a spec (Design de AC2 e AC3, casos C2 e C3) segue a DEC-045.",
+      "alternative": "Gravar os add-pending na própria branch, como o card pedia antes da DEC-045.",
+      "costIfWrong": "low",
       "reversible": true,
       "scope": "local",
       "contradicts": null
@@ -318,15 +304,6 @@ R1 a R3 são da spec. As do plano (bloco de dados):
       "contradicts": null
     }
   ],
-  "needsPerson": [
-    {
-      "id": "H1",
-      "kind": "decision",
-      "what": "Decidir o conflito entre o card E132 (add-pending na pasta nova) e a regra da execução (branch de entrega não edita a pasta do roadmap) e aplicar, ou autorizar a aplicar, os nove add-pending em docs/plans/roadmap-pos-2-15-0 na release/pos-2.15.0, com os donos e textos da seção \"Pendências a aplicar na pasta nova\" do plan.md (os mesmos dos itens 1 a 9 do Design da spec, sem as notas de origem).",
-      "why": "É decisão de estratégia do dono. Nenhuma etapa existente do workflow aplica esses itens: o registro só grava riscos e entradas humanas, com dono fixo. Sem a aplicação, AC2 e AC3 não são cumpridos, embora o log antigo registre sete pendências como migradas.",
-      "blocking": false,
-      "workaround": "A branch entrega a pasta antiga e as peças 2 e 3 (AC1 e AC4 a AC7); AC2 e AC3 ficam declarados não cumpridos, com os nove textos e donos prontos para aplicar."
-    }
-  ]
+  "needsPerson": []
 }
 ```
