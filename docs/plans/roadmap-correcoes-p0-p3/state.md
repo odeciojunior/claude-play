@@ -1,10 +1,9 @@
 Estratégia v1.0 -- 2026-12-06
 
 <!-- roadmap:now -->
-1. Reescrever o histórico da release sem os dados privados e com Co-Authored-By nos 6 commits do agy (DEC-016). Runs: executor. Approves: dono. Depends on: -.
-2. Reverificar a release reescrita (G1 Linux, G8 Windows, revisão opus) e montar a candidata 2.15.0 com a volta 2.15.1 (E12). Runs: executor. Approves: revisão final opus. Depends on: item 1.
-3. Medição paga até US$ 600 com a candidata final, após decisão nova com o SHA (DEC-018). Runs: executor. Approves: dono. Depends on: item 2.
-4. Merge no main, tag, push e publicação só com o dono em pessoa (DEC-013). Runs: dono. Approves: dono. Depends on: item 3.
+1. Rodar G1 no Linux e G8 no Windows na candidata final e G8 na volta 2.15.1, nunca ao mesmo tempo (E12). Runs: executor. Approves: revisão opus. Depends on: -.
+2. Medição paga até US$ 600 com a candidata final, após decisão nova com o SHA (DEC-018). Runs: executor. Approves: dono. Depends on: item 1.
+3. Merge no main, tag, push e publicação só com o dono em pessoa (DEC-013). Runs: dono. Approves: dono. Depends on: item 2.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -28,7 +27,6 @@ Estratégia v1.0 -- 2026-12-06
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
 - (dono) Confirmar a branch de release do DEC-002 ou trocar pela opção B antes do E1
-- (dono) edge-case-untested: erro duro para planos da 2.14.2 ou aviso (D8, REQ-036); afeta a versão do DEC-008
 - (dono) Qualquer mudança de teto de tamanho dos workflows (REQ-057)
 - (dono) Integrar a candidata no main por fast-forward, tag productivity-tools--v2.15.0, push atômico com a volta, publicação e cache (DEC-013)
 - (dono) Medição paga da versão: decisão de gasto ou dispensa antes da publicação (.claude/rules/measure.md)
@@ -39,6 +37,7 @@ Estratégia v1.0 -- 2026-12-06
 - (dono) Revisor de tarefa em sonnet (antigo routedReview) foi removido no E9 por não ter chamador: decidir se a opção volta e como medi-la, ou encerrar a questão (REQ-035)
 - (executor) Testes instáveis no Windows (G8): o teste do make-sandbox sobe a porta 48731 sem o bloqueio de tools/test-support, e um teste do roadmap.test falhou com EPERM ao gravar; investigar antes de a suíte virar gate sem repetição
 - (dono) Branches locais antigos guardam os dados originais e não podem ser enviados: local-only/pre-reescrita-release-correcoes-p0-p3, fix/E1 a E10, fix/E11-achados-menores, fix/gate-teste-instavel e feat/evolucao-productivity-tools-p0-p3; apagar depois da publicação
+- (executor) Depois da publicação, trocar release/pos-2.10.4 por release/correcoes-p0-p3 nos passos de publicação do CLAUDE.md da raiz e em .claude/rules/release.md
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
