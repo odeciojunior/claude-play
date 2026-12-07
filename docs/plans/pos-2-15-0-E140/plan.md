@@ -2,9 +2,9 @@
 
 **Roadmap:** docs/plans/roadmap-pos-2-15-0/
 
-Spec: `docs/plans/pos-2-15-0-E140/spec.md`. Todas as tarefas rodam na worktree do entregável `/home/odecio/projects/claude-play-wt/E140`, em `feat/E140` (a T3 e a T7 trocam para a volta local e voltam a `feat/E140` com a árvore limpa, R6 da spec). Nenhuma tarefa precisa de navegador. Nenhuma tarefa roda `run-batch.mjs`, `run-baseline.mjs`, `run-trigger.mjs`, `sonda-*.mjs` nem `claude -p` (BLQ-1), nem edita `coordinator.js` (DEC-007) ou a pasta `docs/plans/roadmap-pos-2-15-0/`. As tarefas internas não fazem push, tag, merge nem `git fetch`; a peça 5 é a T10, externa, executada só pelo dono em pessoa (DEC-015, H2, AC8), e o G8 no Windows é da sessão H1. Um comando simples por chamada; mensagens de commit começam com `E140 T<n>:` e quem commita em `feat/E140` é o chamador.
+Spec: `docs/plans/pos-2-15-0-E140/spec.md`. Todas as tarefas rodam na worktree do entregável `/home/odecio/projects/claude-play-wt/E140`, em `feat/E140` (a T3 e a T7 trocam para a volta local e voltam a `feat/E140` com a árvore limpa, R6 da spec). Nenhuma tarefa precisa de navegador. Nenhuma tarefa roda `run-batch.mjs`, `run-baseline.mjs`, `run-trigger.mjs`, `sonda-*.mjs` nem `claude -p` (BLQ-1), nem edita `coordinator.js` (DEC-007) ou a pasta `docs/plans/roadmap-pos-2-15-0/`. As tarefas internas não fazem push, tag, merge nem `git fetch`; a peça 5 é do dono em pessoa, fora das tarefas do plano (DEC-015, H2, AC8; a T10 só declara X1 a X4 e não tem passo a executar, R11), e o G8 no Windows é da sessão H1. Um comando simples por chamada; mensagens de commit começam com `E140 T<n>:` e quem commita em `feat/E140` é o chamador.
 
-Ordem: versão e nota (T1), regra com tamanhos (T2), volta filha da candidata (T3), portões da candidata (T4, T5, T6), portões da volta (T7), revisão opus (T8; o effort high é da H3, R12), varredura de privacidade (T9) e publicação pelo dono (T10). Cada portão vai para `docs/plans/pos-2-15-0-E140/portoes.md` (SHA, comando, saída resumida, contagem de testes), uma linha por portão de G2 a G10 para cada ponta (REQ-043). G7 nunca roda junto com G1 nem com G8 (porta 48731, `.claude/rules/measure.md`).
+Ordem: versão e nota (T1), regra com tamanhos (T2), volta filha da candidata (T3), portões da candidata (T4, T5, T6), portões da volta (T7), revisão opus (T8; o effort high é da H3, R12), varredura de privacidade (T9) e declaração dos efeitos reservados ao dono (T10). Cada portão vai para `docs/plans/pos-2-15-0-E140/portoes.md` (SHA, comando, saída resumida, contagem de testes), uma linha por portão de G2 a G10 para cada ponta (REQ-043). G7 nunca roda junto com G1 nem com G8 (porta 48731, `.claude/rules/measure.md`).
 
 Quando um passo não pode ser exercido neste ambiente (G8 no Windows), a evidência aceitável é a linha `pendente (H1)` em `portoes.md` com o comando exato que a sessão do dono deve rodar; nunca um resultado inventado.
 
@@ -70,13 +70,13 @@ Tarefa de julgamento (opus; a rota do plano emite effort medium para toda tarefa
 
 Lê as linhas adicionadas de `git log -p origin/main..feat/E140` e `git log -p origin/main..volta/productivity-tools-2.15.3`, sem `git fetch` (usa a referência local `origin/main`), procurando caminhos pessoais, nomes de projetos privados, ids de sessão e segredos (`.claude/rules/release.md:20`). Grava em `portoes.md` o intervalo lido, o SHA de `origin/main` e o resultado. Achado: parar, gravar o achado e deixar a decisão para o dono, sem reescrever histórico (C2). Commit: `E140 T9: docs(plans): varredura de privacidade da candidata e da volta`.
 
-### Tarefa 10: Publicação pelo dono em pessoa (peça 5)
+### Tarefa 10: Efeitos X1 a X4 reservados ao dono (nenhum passo)
 
-Externa (X1 a X4). Quem executa é o dono em pessoa (DEC-015, REQ-046, H2), depois do merge desta entrega na `release/pos-2.15.0` e com o veredito `publicar` da T8 e a varredura limpa da T9; nenhum agente delegado roda push, tag ou merge no `main` (R11). Quando o workflow chega aqui, o pedido de autorização vai ao dono e, sem ele em pessoa, a tarefa fica pendente; esta tarefa não grava nada na `feat/E140` (`noCommit`). O workflow chega aqui antes do merge: nenhum agente executa passo algum desta tarefa, mesmo com a autorização dada; devolve NEEDS_HUMAN dizendo que nenhum efeito começou (R11). Ordem do dono, `.claude/rules/release.md:19-22` e o modelo `docs/plans/pos-2-10-4-E128/publicacao.md`: levar a volta a descender da ponta da release (merge só de documentação, como na volta 2.15.1); `git fetch`; conferir `origin/main` e a ausência da tag; `git merge --ff-only` da candidata no `main` (X1); tag anotada `productivity-tools--v2.15.2` e `git push --atomic origin main refs/tags/productivity-tools--v2.15.2 refs/heads/volta/productivity-tools-2.15.3` (X2); push da release (X3); `claude plugin marketplace update claude-play` e `claude plugin update productivity-tools@claude-play` (X4); comparar a pasta do cache com `git archive` da tag (só `.in_use` pode diferir); registrar com `release`, `log` e `set-status` na CLI do roadmap-tracker, no alvo.
+Marcada externa só porque o `plan-tool check --spec` exige uma tarefa externa para cada item de `externalEffects` (R11). Não há passo a executar, nem antes nem depois do merge: com ou sem autorização, o executor não roda merge, fetch, tag, push, atualização de cache nem a CLI do rastreador, e devolve NEEDS_HUMAN dizendo que nenhum efeito começou. A peça 5 é a pendência H2 e o ato humano AC8, do dono em pessoa (DEC-015, REQ-046). Nada é gravado (`noCommit`).
 
 ## Evidência
 
-AC1 a AC6 usam literalmente o comando `{verify: ...}` da spec. AC7 é ato humano: o dono confere em `portoes.md` G7, G8 (H1), veredito e varredura, e a linha do `log.md` entra depois do merge pela CLI no alvo (R1 da spec). AC8 é a peça 5, do dono em pessoa (H2, T10). A revisão opus com effort high que o card pede é a H3, e o AC7 não fecha sem ela (R12).
+AC1 a AC6 usam literalmente o comando `{verify: ...}` da spec. AC7 é ato humano: o dono confere em `portoes.md` G7, G8 (H1), veredito e varredura, e a linha do `log.md` entra depois do merge pela CLI no alvo (R1 da spec). AC8 é a peça 5, ato humano do dono em pessoa (H2; roteiro no AC8 da spec). A revisão opus com effort high que o card pede é a H3, e o AC7 não fecha sem ela (R12).
 
 ## Bloco de dados
 
@@ -91,7 +91,7 @@ AC1 a AC6 usam literalmente o comando `{verify: ...}` da spec. AC7 é ato humano
     "Não editar coordinator.js (DEC-007) nem subir teto algum (REQ-033).",
     "Não editar a pasta docs/plans/roadmap-pos-2-15-0/ nesta branch.",
     "Não rodar run-batch.mjs, run-baseline.mjs, run-trigger.mjs, sonda-*.mjs nem claude -p (BLQ-1).",
-    "Tarefas internas não fazem push, tag, merge nem git fetch, nem tocam o main ou a worktree principal; a volta fica só local até a T10, do dono em pessoa.",
+    "Tarefas internas não fazem push, tag, merge nem git fetch, nem tocam o main ou a worktree principal; a volta fica só local até a peça 5 (H2), do dono em pessoa.",
     "G7 nunca roda junto com G1 nem com G8 (porta 48731).",
     "Cada tarefa termina em feat/E140 com git status --porcelain vazio.",
     "Achado de privacidade: parar e deixar para o dono, sem reescrever histórico."
@@ -602,12 +602,7 @@ AC1 a AC6 usam literalmente o comando `{verify: ...}` da spec. AC7 é ato humano
     {
       "writes": [],
       "produces": [],
-      "consumes": [
-        {
-          "task": 3,
-          "sig": "branch local volta/productivity-tools-2.15.3"
-        }
-      ],
+      "consumes": [],
       "covers": [
         "AC8",
         "X1",
@@ -616,14 +611,14 @@ AC1 a AC6 usam literalmente o comando `{verify: ...}` da spec. AC7 é ato humano
         "X4"
       ],
       "testFirst": {
-        "exempt": "efeito externo roda uma vez, pelo dono em pessoa: não há execução vermelha antes da verde"
+        "exempt": "sem passo a executar: a tarefa só declara os efeitos reservados ao dono"
       },
       "locks": [],
       "external": true,
-      "externalDedupe": "Antes de cada ato o dono confere o estado: git ls-remote --tags origin refs/tags/productivity-tools--v2.15.2 vazio antes da tag e do push (se a tag já existe no remoto, não repete); git rev-parse origin/main igual ao SHA esperado antes do merge --ff-only (se main já está na candidata, não repete); versão 2.15.2 já na pasta do cache antes do update (se já está, só compara com git archive); a CLI do rastreador recusa registrar a mesma release duas vezes.",
+      "externalDedupe": "Nenhum agente executa efeito nesta tarefa, então não há o que repetir; antes de cada ato da peça 5 o dono confere se a tag, o main, o cache e o registro já estão feitos.",
       "noCommit": true,
       "n": 10,
-      "title": "Publicação pelo dono em pessoa (peça 5)",
+      "title": "Efeitos X1 a X4 reservados ao dono (nenhum passo)",
       "deps": [
         9
       ],
@@ -633,23 +628,19 @@ AC1 a AC6 usam literalmente o comando `{verify: ...}` da spec. AC7 é ato humano
         "test": []
       },
       "score": {
-        "ambiguity": 1,
-        "reasoning": 1,
+        "ambiguity": 0,
+        "reasoning": 0,
         "blast": 2,
         "verifiability": 1
       },
       "checks": [
         {
-          "cmd": "git ls-remote --tags origin refs/tags/productivity-tools--v2.15.2",
-          "expect": "antes: vazio; depois: uma linha com a tag"
+          "cmd": "git tag -l productivity-tools--v2.15.2",
+          "expect": "saída vazia"
         },
         {
-          "cmd": "git rev-parse productivity-tools--v2.15.2^{commit}",
-          "expect": "o SHA da candidata aprovada"
-        },
-        {
-          "cmd": "claude plugin list",
-          "expect": "productivity-tools@claude-play na versão 2.15.2"
+          "cmd": "git status --porcelain",
+          "expect": "saída vazia"
         }
       ]
     }
@@ -767,10 +758,10 @@ AC1 a AC6 usam literalmente o comando `{verify: ...}` da spec. AC7 é ato humano
     },
     {
       "id": "R11",
-      "question": "A revisão do plano pede tirar a T10 e deixar X1 a X4 só na H2, como na R5 da spec. Por que ela continua?",
-      "decision": "A T10 continua só como portadora de X1 a X4: nenhum agente executa passo dela, mesmo autorizado (devolve NEEDS_HUMAN sem efeito), e os atos são do dono em pessoa depois do merge (H2). Tirar a T10 e esta decisão pede antes uma correção da spec que esvazie externalEffects e deixe X1 a X4 na H2.",
+      "question": "A R5 da spec deixa a peça 5 fora do plano, mas lista X1 a X4 em externalEffects, e o plan-tool exige uma tarefa externa que os cubra. Como o plano concilia os dois?",
+      "decision": "A peça 5 fica fora do plano como H2 e AC8 humano; a T10 só declara X1 a X4, sem passo a executar e sem nada depois do merge. Removê-la pede antes uma correção da spec que esvazie externalEffects e deixe X1 a X4 na H2.",
       "basis": "plan-tool check --spec sem a T10 sai 1 com external-effect-unperformed em X1, X2, X3 e X4 (medido), e a correção do plano só escreve o plano, não a spec; DEC-015 e REQ-046 reservam push, tag e publicação ao dono.",
-      "alternative": "Corrigir a spec (externalEffects vazio, X1 a X4 na H2) e então remover a T10 e a R11.",
+      "alternative": "Corrigir a spec (externalEffects vazio) e então remover a T10 e esta decisão.",
       "costIfWrong": "medium",
       "reversible": true,
       "scope": "local",
@@ -800,7 +791,7 @@ AC1 a AC6 usam literalmente o comando `{verify: ...}` da spec. AC7 é ato humano
     {
       "id": "H2",
       "kind": "acceptance",
-      "what": "Peça 5 em pessoa (T10): levar a volta a descender da ponta da release, merge --ff-only no main, tag anotada productivity-tools--v2.15.2, push atômico de main, tag e volta, push da release, atualização do cache, comparação com git archive da tag e registro com release, log e set-status.",
+      "what": "Peça 5 em pessoa: levar a volta a descender da ponta da release, merge --ff-only no main, tag anotada productivity-tools--v2.15.2, push atômico de main, tag e volta, push da release, atualização do cache, comparação com git archive da tag e registro com release, log e set-status.",
       "why": "REQ-046 e DEC-015: merge, tag, push e publicação só com o dono em pessoa.",
       "blocking": false,
       "workaround": "A candidata fica pronta na release/pos-2.15.0 e o AC8 fica como pendência do dono."
