@@ -49,6 +49,7 @@ Estratégia v1.1 -- 2026-12-07
 - (dono) E139: critério AC3 sem evidência automática (human)
 - (dono) Sessão no Git Bash do Windows que roda G8 na candidata (ponta da feat/E140) e na volta, sozinha (sem G1, G7 nem lote pago), e confere os registros de G7, G8, veredito e varredura em portoes.md.
 - (dono) Peça 5 em pessoa: levar a volta a descender da ponta da release, merge --ff-only no main, tag anotada productivity-tools--v2.15.2, push atômico de main, tag e volta, push da release, atualização do cache, comparação com git archive da tag e registro com release, log e set-status.
+- (dono) Antes de publicar, sessão em opus com effort high que lê git diff productivity-tools--v2.15.0..feat/E140 inteiro e grava em portoes.md o veredito publicar ou não publicar, com o SHA revisado.
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
