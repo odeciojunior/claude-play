@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | E132 | E132 passou para na-branch | `2470f312ebeb7794d331b5df9745853f7ecf822b`, `gates G1, G2, G3, G4, G5, G6, G7, G9, G10, G11`, `docs/plans/pos-2-15-0-E132/spec.md`, `docs/plans/pos-2-15-0-E132/plan.md`, `docs/plans/pos-2-15-0-E132/reviews.md` |
 | 2026-12-07 | E132 | BLQ-2 resolvido: conflito decidido pela DEC-045; pendências aplicadas no alvo | `state.md` |
 | 2026-12-07 | E133 | Desvio da mensagem de recusa do run-batch (difere da R5 do plano) aceito, delegado ao opus pelo dono em pessoa ('pode seguir') | `docs/plans/pos-2-15-0-E133/reviews.md` |
 | 2026-12-07 | E136 | includeCoAuthoredBy vale: https://code.claude.com/docs/en/settings-reference | `docs/plans/pos-2-15-0-E136/coautoria.md` |
