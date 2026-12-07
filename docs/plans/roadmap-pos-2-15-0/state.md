@@ -10,7 +10,7 @@ Estratégia v1.1 -- 2026-12-07
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E132 | bloqueado (BLQ-2) | `docs/plans/pos-2-15-0-E132/spec.md`, `docs/plans/pos-2-15-0-E132/plan.md` | E132: seguir o fluxo do release após executando |
+| E132 | executando | `docs/plans/pos-2-15-0-E132/spec.md`, `docs/plans/pos-2-15-0-E132/plan.md` | E132: seguir o fluxo do release após executando |
 | E133 | na-branch | `docs/plans/pos-2-15-0-E133/spec.md`, `docs/plans/pos-2-15-0-E133/plan.md`, `5217aeeb78a7b7084784a1c245e7e1f072809043` | E133: seguir o fluxo do release após na-branch |
 | E134 | na-branch | `docs/plans/pos-2-15-0-E134/spec.md`, `docs/plans/pos-2-15-0-E134/plan.md`, `c15b3efc0ae723848796b796ec391c957d7dcf01` | E134: seguir o fluxo do release após na-branch |
 | E135 | na-branch | `docs/plans/pos-2-15-0-E135/spec.md`, `docs/plans/pos-2-15-0-E135/plan.md`, `4a307f09172793f0f8cd7a968ab88801f64dfdeb` | E135: seguir o fluxo do release após na-branch |
@@ -26,7 +26,6 @@ Estratégia v1.1 -- 2026-12-07
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
 |---|---|---|---|---|
 | BLQ-1 | Autorização do dono em pessoa para o gasto do lote de confirmação e a cópia do token (DEC-004) | E141 | 2026-12-07 | o dono registra decisão com o SHA da candidata e o teto; restaura E141 para nao-iniciado |
-| BLQ-2 | E132 bloqueado: automatic execution stopped (decisao): final: decide before a fix: 1. [critical/decisao] docs/plans/roadmap-pos-2-15-0/state.md [F1] The branch does not follow DEC-017, a pending E132 DEC on [...] texto completo em docs/plans/pos-2-15-0-E132/reviews.md | E132 | 2026-12-07 | quando o bloqueio de E132 for resolvido; restaura E132 para executando |
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
 - (dono) Merge no main, tag, push e publicação da 2.15.2, só em pessoa
@@ -36,11 +35,19 @@ Estratégia v1.1 -- 2026-12-07
 - (dono) H2: choose the candidate version, 2.15.2 or 2.16.0, because the preflight now reads includeCoAuthoredBy (new, compatible behavior).
 - (dono) H1: after the merge, record on release/pos-2.15.0, with the roadmap-tracker CLI, the log line 'includeCoAuthoredBy vale: https://code.claude.com/docs/en/settings-reference' for deliverable E136.
 - (dono) E138: critério AC3 sem evidência automática (human)
+- (dono) Qualquer mudança de teto de tamanho dos workflows (REQ 057 de roadmap-correcoes-p0-p3); esta versão não sobe teto.
+- (executor) Anotar no próximo relatório de lote a mudança de classifyRole (D12, REQ 030 de roadmap-correcoes-p0-p3); cumpre-se no relatório do lote do E141; sem lote, continua pendente.
+- (dono) Revisor de tarefa em sonnet (REQ 035 de roadmap-correcoes-p0-p3): adiado até um lote pago com --seed-defect financiado (DEC-008).
+- (executor) Testes instáveis no Windows (G8): EADDRINUSE: causa desconhecida (o teste do make-sandbox já usa a trava); EPERM: gravação do rastreador sem nova tentativa; T3.4 e T3.5 (E139).
+- (dono) Confirmação limpa do custo da 2.15.0 com --work em /tmp: 3 execuções, cerca de US$ 15 a 17,5 (teto de cerca de US$ 22), com entrada no lote-gate, decisão do dono e token (DEC-004); a trava do run-batch contra --work com CLAUDE.md em ancestral já está integrada pelo E133.
+- (dono) Risco do orçamento por fase do lote: até 91% / 89% da fase (medido com o bloco injetado); mantém 2,00 / 3,00 / 2,00 e revê se o lote novo passar de 85% numa fase (DEC-006).
+- (executor) Seguimento da T2.2 (E135): adotar o mesmo auxiliar da correção nos outros laços de repetição (askRemoved, readSlices, rereadMeasure, recheck do preflight, readSlices do release-specplan) se um caso de resposta prematura aparecer.
+- (executor) preflight não lê attribution: false (só attribution.commit e attribution.pr); ver docs/plans/pos-2-15-0-E136/coautoria.md.
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
-| feat/E132 | viva | bloqueado por BLQ-2; E132 em execução pelo release |
+| feat/E132 | viva | E132 em execução pelo release |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não rodar run-batch.mjs, run-baseline.mjs, run-trigger.mjs, sonda-*.mjs nem claude -p antes de BLQ-1 fechar (BLQ-1)

@@ -3,6 +3,14 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | E132 | BLQ-2 resolvido: conflito decidido pela DEC-045; pendências aplicadas no alvo | `state.md` |
+| 2026-12-07 | E133 | Desvio da mensagem de recusa do run-batch (difere da R5 do plano) aceito, delegado ao opus pelo dono em pessoa ('pode seguir') | `docs/plans/pos-2-15-0-E133/reviews.md` |
+| 2026-12-07 | E136 | includeCoAuthoredBy vale: https://code.claude.com/docs/en/settings-reference | `docs/plans/pos-2-15-0-E136/coautoria.md` |
+| 2026-12-07 | E132 | Pendências STAGE_CALL (D10) e seedDefect/withClaudeMd do aggregate.json da pasta roadmap-correcoes-p0-p3 encerradas pelo E133 (merge 5217aeeb), sem migrar como pendência | `5217aeeb` |
+| 2026-12-07 | E140 | número da versão, delegado ao opus pelo dono em pessoa ('pode seguir') | `decisions.md` |
+| 2026-12-07 | E132, E133, E135, E136, E134, E137, E142, E138 | 27 decisões do executor ratificadas, delegado ao opus pelo dono em pessoa ('pode seguir') | `decisions.md` |
+| 2026-12-07 | E136 | DEC-026 rejeitada, delegado ao opus pelo dono em pessoa ('pode seguir') | `decisions.md` |
+| 2026-12-07 | E132 | DEC-017 rejeitada, delegado ao opus pelo dono em pessoa ('pode seguir') | `decisions.md` |
 | 2026-12-07 | E138 | E138 passou para na-branch | `6f5f11263b1c059de620c1c0e050d31ee655d406`, `gates G1, G2, G3, G4, G5, G6, G9, G10, G11`, `docs/plans/pos-2-15-0-E138/spec.md`, `docs/plans/pos-2-15-0-E138/plan.md`, `docs/plans/pos-2-15-0-E138/reviews.md` |
 | 2026-12-07 | E138 | E138 passou para executando | `docs/plans/pos-2-15-0-E138/spec.md`, `docs/plans/pos-2-15-0-E138/plan.md` |
 | 2026-12-07 | E142 | E142 passou para na-branch | `be0c5f8733189296eea93d40179f1eb745cbd69b`, `gates G1, G2, G3, G4, G5, G6, G9, G10, G11`, `docs/plans/pos-2-15-0-E142/spec.md`, `docs/plans/pos-2-15-0-E142/plan.md`, `docs/plans/pos-2-15-0-E142/reviews.md` |
