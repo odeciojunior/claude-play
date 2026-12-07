@@ -1,9 +1,7 @@
 Estratégia v1.0 -- 2026-12-06
 
 <!-- roadmap:now -->
-1. Rodar G1 no Linux e G8 no Windows na candidata final e G8 na volta 2.15.1, nunca ao mesmo tempo (E12). Runs: executor. Approves: revisão opus. Depends on: -.
-2. Medição paga até US$ 600 com a candidata final, após decisão nova com o SHA (DEC-018). Runs: executor. Approves: dono. Depends on: item 1.
-3. Merge no main, tag, push e publicação só com o dono em pessoa (DEC-013). Runs: dono. Approves: dono. Depends on: item 2.
+1. 2.15.0 publicada (DEC-020); pendências seguem em roadmap-pos-2-15-0
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -26,16 +24,6 @@ Estratégia v1.0 -- 2026-12-06
 |---|---|---|---|---|
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
-- (dono) Qualquer mudança de teto de tamanho dos workflows (REQ-057)
-- (dono) Destino de release/pos-2.10.4 e de feat/evolucao-productivity-tools-p0-p3 depois da publicação
-- (executor) Anotar no próximo relatório de lote a mudança de classifyRole (D12, REQ-030)
-- (executor) Depois da publicação, tirar o literal antigo de STAGE_CALL em run-batch.mjs (D10)
-- (executor) aggregate.json de run-batch não registra seedDefect nem withClaudeMd: lote com --seed-defect ou --with-claude-md não se distingue de lote simples; registrar antes de qualquer lote pago com essas opções (E8, achado menor)
-- (dono) Revisor de tarefa em sonnet (antigo routedReview) foi removido no E9 por não ter chamador: decidir se a opção volta e como medi-la, ou encerrar a questão (REQ-035)
-- (executor) Testes instáveis no Windows (G8): o teste do make-sandbox sobe a porta 48731 sem o bloqueio de tools/test-support, e um teste do roadmap.test falhou com EPERM ao gravar; investigar antes de a suíte virar gate sem repetição
-- (dono) Varredura de privacidade das linhas adicionadas desde origin/main, após a reescrita: sem achados (caminhos, projetos privados, ids de sessão, segredos, gastos); só o teto US$ 600 e o teto US$ 21, que são decisões
-- (dono) feat/evolucao-productivity-tools-p0-p3 segue em checkout no diretório principal e guarda o plano com dados originais, só local; apagar quando a sessão do agy terminar
-- (dono) Confirmação limpa do custo da 2.15.0 com --work em /tmp (3 execuções, cerca de US$ 15 a 16, exige entrada no lote-gate, decisão do dono e token) e trava no run-batch contra --work com CLAUDE.md em ancestral
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
