@@ -2951,3 +2951,80 @@ test('E95 fix: as receitas citam now e drop-pending em vez de edição à mão',
     assert.doesNotMatch(text, /no command (covers|removes)|pending item by hand/, name);
   }
 });
+
+const fsError = (code) => Object.assign(new Error(`${code}: simulated`), { code });
+const tmpLeft = (dir) => fs.readdirSync(dir).filter((n) => n.includes('.tmp-'));
+
+test('pos-2.15.0 T3.4: EPERM uma vez e depois grava', (t) => {
+  const f = makeFolder(t);
+  const before = f.read('state.md');
+  const rename = fs.renameSync;
+  let calls = 0;
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    calls += 1;
+    if (calls === 1) throw fsError('EPERM');
+    return rename(from, to);
+  });
+  okRun(cli(f.dir, 'set-status', 'E1', 'plan'));
+  assert.notEqual(f.read('state.md'), before);
+  assert.match(e1Row(f.read('state.md')), /\| plan \|/);
+  assert.deepEqual(tmpLeft(f.dir), []);
+});
+
+test('pos-2.15.0 T3.4: EPERM em todas as tentativas dá write-failed', (t) => {
+  const f = makeFolder(t);
+  const before = fs.readFileSync(path.join(f.dir, 'state.md'));
+  const mock = t.mock.method(fs, 'renameSync', () => { throw fsError('EPERM'); });
+  refused(cli(f.dir, 'set-status', 'E1', 'plan'), 'write-failed', 2);
+  assert.deepEqual(fs.readFileSync(path.join(f.dir, 'state.md')), before);
+  assert.deepEqual(tmpLeft(f.dir), []);
+  assert.equal(mock.mock.callCount(), 3);
+});
+
+test('pos-2.15.0 T3.4: EBUSY na escrita do temporário repete e grava', (t) => {
+  const f = makeFolder(t);
+  const before = f.read('state.md');
+  const write = fs.writeFileSync;
+  let tmpCalls = 0;
+  t.mock.method(fs, 'writeFileSync', (file, ...rest) => {
+    if (String(file).includes('.tmp-')) {
+      tmpCalls += 1;
+      if (tmpCalls === 1) throw fsError('EBUSY');
+    }
+    return write(file, ...rest);
+  });
+  okRun(cli(f.dir, 'set-status', 'E1', 'plan'));
+  assert.notEqual(f.read('state.md'), before);
+  assert.match(e1Row(f.read('state.md')), /\| plan \|/);
+  assert.deepEqual(tmpLeft(f.dir), []);
+});
+
+test('pos-2.15.0 T3.4: ENOSPC não repete', (t) => {
+  const f = makeFolder(t);
+  const mock = t.mock.method(fs, 'renameSync', () => { throw fsError('ENOSPC'); });
+  refused(cli(f.dir, 'set-status', 'E1', 'plan'), 'write-failed', 2);
+  assert.equal(mock.mock.callCount(), 1);
+  assert.deepEqual(tmpLeft(f.dir), []);
+});
+
+test('pos-2.15.0 T3.4: EPERM sempre no segundo arquivo mantém already written', (t) => {
+  const f = makeFolder(t, { mutate: withDec2() });
+  const bytes = (name) => fs.readFileSync(path.join(f.dir, name));
+  const [decisions, state, log] = ['decisions.md', 'state.md', 'log.md'].map(bytes);
+  const rename = fs.renameSync;
+  const mock = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (path.basename(to) === 'state.md') throw fsError('EPERM');
+    return rename(from, to);
+  });
+  const r = cli(f.dir, 'ratify', 'DEC-002', '--date', '2026-01-07');
+  assert.equal(r.exitCode, 2, JSON.stringify(r.output.errors));
+  assert.equal(r.output.errors[0].code, 'write-failed');
+  assert.deepEqual(r.output.changed, ['decisions.md']); // refused() exige changed vazio
+  assert.match(r.output.errors[0].message, /already written: decisions\.md/);
+  assert.notDeepEqual(bytes('decisions.md'), decisions);
+  assert.match(decLines(f.read('decisions.md')).find((l) => l.startsWith('| DEC-002 |')), /\| in-force \|$/);
+  assert.deepEqual(bytes('state.md'), state);
+  assert.deepEqual(bytes('log.md'), log);
+  assert.deepEqual(tmpLeft(f.dir), []);
+  assert.equal(mock.mock.callCount(), 4);
+});
