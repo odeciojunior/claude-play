@@ -195,6 +195,8 @@ function skipReview(stage, k, tip) {
   const ok = (a, b) => typeof a === 'string' && a !== '' && a === b
   return !!r && ok(r.spec, k.spec) && (stage === 'spec' || ok(r.plan, k.plan)) && (stage !== 'final' || (ok(r.tree, k.tree) && ok(r.target, tip) && ok(r.version, k.version)))
 }
+function isPrematureRun(out) { return !!out && out.exit === -1 && out.stdout === '' }
+const PREMATURE_FIX = 'Your previous answer came in the same message as the Bash call. Call Bash alone, wait for its result, then answer.'
 // </embed>
 function cleanSlug(s, id) {
   return String(s || 'entrega').toLowerCase().replace(new RegExp('^' + String(id).toLowerCase() + '[-_]*'), '').replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'entrega'
@@ -1939,9 +1941,11 @@ const recordStatus = (E, status, refs, extra) => mergeLock(async () => {
     const g = grp(k, chunks[k])
     const base = `${E}:status-${status}${k ? `-part${k + 1}` : ''}`
     let v = { ok: false }
+    let prev = null
     for (let a = 1; a <= 5; a++) {
-      const out = await agent(runPrompt(grpCmd(g),`Do NOT propose, write or approve a strategy revision or a format migration: the owner's pre-approval never covers them.\n`),
+      const out = await agent(runPrompt(grpCmd(g),`Do NOT propose, write or approve a strategy revision or a format migration: the owner's pre-approval never covers them.\n` + (isPrematureRun(prev) ? PREMATURE_FIX + '\n' : '')),
         { agentType: 'productivity-tools:script-runner', label: a === 1 ? base : `${base}-retry${a}`, phase: 'Plan', schema: S_RUN, model: a < 3 ? 'haiku' : 'sonnet', effort: a < 3 ? 'low' : 'medium' })
+      prev = out
       v = checkRun(out && out.stdout, 'verify-run', g.nonce)
       if (v.ok && v.data.mode === 'group' && Array.isArray(v.data.steps)) break
       v = { ok: false }
