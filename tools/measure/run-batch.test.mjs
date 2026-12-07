@@ -5648,6 +5648,30 @@ test('completo with seed-defect code-points is a valid attempt', async () => {
   } finally { s.done(); }
 });
 
+test('pos-2.15.0 T1.4: aggregate.json records seedDefect and withClaudeMd, and omits seedDefect when not given', async () => {
+  const s = setup();
+  try {
+    const fake = makeFake(s.configDir);
+    const r = await runBatch(baseOpts(s, { variant: 'completo', runs: 1, seedDefect: 'code-points', withClaudeMd: true }), { exec: fake.exec, now: NOW });
+    assert.equal(r.aggregate.seedDefect, 'code-points');
+    assert.equal(r.aggregate.withClaudeMd, true);
+    const disk = JSON.parse(readFileSync(join(r.dir, 'aggregate.json'), 'utf8'));
+    assert.equal(disk.seedDefect, 'code-points');
+    assert.equal(disk.withClaudeMd, true);
+
+    const s2 = setup();
+    try {
+      const fake2 = makeFake(s2.configDir);
+      const r2 = await runBatch(baseOpts(s2, { variant: 'completo', runs: 1 }), { exec: fake2.exec, now: NOW });
+      assert.equal(r2.aggregate.withClaudeMd, false);
+      assert.equal(Object.hasOwn(r2.aggregate, 'seedDefect'), false);
+      const disk2 = JSON.parse(readFileSync(join(r2.dir, 'aggregate.json'), 'utf8'));
+      assert.equal(disk2.withClaudeMd, false);
+      assert.equal(Object.hasOwn(disk2, 'seedDefect'), false);
+    } finally { s2.done(); }
+  } finally { s.done(); }
+});
+
 test('P3.1: parseCli parses --with-claude-md and --seed-defect, rejects invalid --seed-defect with exit 2, and runBatch forwards both to scenarioFn', async () => {
   assert.equal(parseCli(CLI_BASE).withClaudeMd, undefined);
   assert.equal(parseCli(CLI_BASE).seedDefect, undefined);

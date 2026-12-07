@@ -2987,6 +2987,8 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
     modelDivergence: attempts.filter((a) => a.modelDivergence).map((a) => a.n),
     pricesDate: pricesDate(),
     permissionMode: opts.permissionMode,
+    withClaudeMd: opts.withClaudeMd === true,
+    ...(opts.seedDefect !== undefined ? { seedDefect: opts.seedDefect } : {}),
     attempts,
     roles: sumRoles(validRuns),
     rolesByLabel: sumRolesByLabel(attempts.filter((a) => a.status === 'valid').map((a) => a.rolesByLabel)),
