@@ -3,6 +3,8 @@
 Data: 2026-12-07. Base lida: `release/correcoes-p0-p3` em `3a2f1a07` (productivity-tools 2.15.0 publicado; `origin/main` um commit atrás, só documentação).
 Fonte: inventário consolidado e conferido no código (ids M1–M8, P1–P17, D1–D8). Os locais de código abaixo foram reconferidos nesta base; números de linha são aproximados e devem ser reconfirmados por quem executar.
 
+**Atualização (2026-12-07, depois de escrito o plano):** a T0.1 foi feita (`release/pos-2.15.0` criada, enviada e citada no `CLAUDE.md` e em `.claude/rules/release.md`), e a decisão 4i fica encerrada com os nomes propostos para a branch. A decisão 4g também está encerrada pelo dono: `release/correcoes-p0-p3` e `release/pos-2.10.4` apagadas (estavam contidas no `main`); as duas branches locais não integradas foram arquivadas fora do repositório e apagadas; as branches `volta/*` ficam no remoto. Com isso, as pendências 2 e 9 do roadmap antigo (tabela "Destino das pendências") encerram em vez de migrar, e o texto "`origin/main` um commit atrás" acima vale só para o momento em que o plano foi escrito.
+
 Convenções deste documento:
 
 - **[M]** medido em relatório público do repositório; **[R]** recalculado na consolidação do inventário a partir dos dados brutos dos lotes (não consta de relatório público; os dados ficam fora do repositório); **[E]** estimativa; **[S]** suposição não testada.
