@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | - | Falhas de sessão analisadas na 2.15.2; plano de correções para a próxima versão escrito (entregas E143 a E155), decisões do dono em aberto | `docs/plans/2026-12-07-plano-correcoes-falhas-de-sessao.md` |
 | 2026-12-07 | E140 | 2.15.2 publicada com autorização do dono em pessoa | `5742fd9a` |
 | 2026-12-07 | E140 | AC8: tag productivity-tools--v2.15.2, main, release e volta enviados; cache instalado igual à tag, só .in_use difere | `5742fd9a` |
 | 2026-12-07 | E132, E133, E134, E135, E136, E137, E138, E139, E140, E142 | pacote productivity-tools-2.15.2 publicado em marketplace claude-play (GitHub) | `docs/releases/2026-12-07-productivity-tools-2.15.2.md` |

@@ -3,7 +3,7 @@ Estratégia v1.1 -- 2026-12-07
 <!-- roadmap:now -->
 1. Investigar o EADDRINUSE no Windows pelo roteiro do E139 (AC3). Runs: dono. Approves: dono. Depends on: -.
 2. Decidir BLQ-1 (gasto do lote e cópia do token). Runs: dono. Approves: dono. Depends on: -.
-3. Abrir os cards da próxima versão a partir das pendências. Runs: dono. Approves: dono. Depends on: -.
+3. Decidir a seção de decisões de docs/plans/2026-12-07-plano-correcoes-falhas-de-sessao.md e abrir o roadmap da próxima versão. Runs: dono. Approves: dono. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
