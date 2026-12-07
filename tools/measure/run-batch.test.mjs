@@ -50,8 +50,9 @@ const gitIn = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=fab', '-c', 'use
 // (changes the sandbox like the run would), stopResume (the first claude -p waits for the abort and the
 // simulated git log answers with the stop commit on its second query), failOn (call number that fails),
 // failJson (the failOn call also prints the error JSON of the CLI, with its session_id),
-// modelOf(n) (model of the main transcript messages written by call n; undefined keeps the fabricated one).
-function makeFake(configDir, { denyOn, journal, afterRun, stopResume, failOn, failJson, noAgentsOn, extraOn1, modelOf } = {}) {
+// modelOf(n) (model of the main transcript messages written by call n; undefined keeps the fabricated one),
+// instructionsOn (call number, or true for every call: the main transcript ends with an `instructions` attachment line).
+function makeFake(configDir, { denyOn, journal, afterRun, stopResume, failOn, failJson, noAgentsOn, extraOn1, modelOf, instructionsOn } = {}) {
   const calls = [];
   const issued = [];
   let n = 0;
@@ -73,6 +74,7 @@ function makeFake(configDir, { denyOn, journal, afterRun, stopResume, failOn, fa
         })
         .join('\n');
     }
+    if (instructionsOn === true || instructionsOn === n) main = `${main.replace(/\n?$/, '\n')}${JSON.stringify({ type: 'attachment', attachment: { type: 'instructions' } })}\n`;
     writeFileSync(join(proj, `${id}.jsonl`), main);
     const wf = join(proj, id, 'subagents', 'workflows', 'wf_fab');
     mkdirSync(wf, { recursive: true });
@@ -3755,14 +3757,14 @@ test('E51 C2: a resume without session_id leaves retomada null and does not coun
 
 test('E51 a denied attempt records neither sessionModels nor modelDivergence', async () => {
   const { r, a, stderr } = await modelRun({ extra: { variant: 'completo' }, fake: { denyOn: 1, modelOf: () => SONNET } });
-  assert.deepEqual(a, { n: 1, status: 'denied', sessionCount: 1 });
+  assert.deepEqual(a, { n: 1, status: 'denied', sessionCount: 1, instructions: { contexts: 3, withInstructions: 0 } });
   assert.deepEqual(r.aggregate.modelDivergence, []);
   assert.doesNotMatch(stderr, DIVERGENCE);
 });
 
 test('a denied resume publishes the count of the sessions of both phases, without ids', async () => {
   const { r, a, priv } = await modelRun({ fake: { stopResume: true, denyOn: 2 } });
-  assert.deepEqual(a, { n: 1, status: 'denied', sessionCount: 2 });
+  assert.deepEqual(a, { n: 1, status: 'denied', sessionCount: 2, instructions: { contexts: 6, withInstructions: 0 } });
   assert.ok(!UUID.test(JSON.stringify(r.aggregate)), 'UUID pattern in aggregate');
   assert.deepEqual(priv, []); // private/attempts.json keeps its shape: a denied attempt is not listed
 });
@@ -3866,10 +3868,55 @@ test('sessão nova fora do resumo é copiada para private/transcripts/<k>/ e o a
     assert.ok(assertSums(r.dir).includes(`private/transcripts/1/${extraId}.jsonl`));
   });
   await transcriptRun({ fake: { extraOn1: true, denyOn: 1 } }, ({ s, r }) => {
-    assert.deepEqual(r.aggregate.attempts[0], { n: 1, status: 'denied', sessionCount: 1, extraSessions: 1 });
+    assert.deepEqual(r.aggregate.attempts[0], { n: 1, status: 'denied', sessionCount: 1, extraSessions: 1, instructions: { contexts: 6, withInstructions: 0 } });
     assertTranscript(s, r.dir, 1, extraId);
   });
   await transcriptRun({}, ({ r }) => assert.equal('extraSessions' in r.aggregate.attempts[0], false));
+});
+
+// ---- E134 T2: instructions attachments counted per attempt and per batch ----
+test('pos-2.15.0 T1.2 attempts registra a contagem', async () => {
+  await transcriptRun({ fake: { instructionsOn: 1 } }, ({ r }) => {
+    const copied = filesUnder(join(r.dir, 'private', 'transcripts'), '1').filter((f) => f.endsWith('.jsonl') && !f.endsWith('/journal.jsonl'));
+    assert.equal(copied.length, 3);
+    assert.deepEqual(r.aggregate.attempts[0].instructions, { contexts: copied.length, withInstructions: 1 });
+    const [priv] = JSON.parse(readFileSync(join(r.dir, 'private', 'attempts.json'), 'utf8')).attempts;
+    assert.equal('instructions' in priv, false);
+  });
+});
+
+test('pos-2.15.0 T1.2 aggregate.instructionsContexts', async () => {
+  const onDisk = (r) => JSON.parse(readFileSync(join(r.dir, 'aggregate.json'), 'utf8')).instructionsContexts;
+  await transcriptRun({ fake: { instructionsOn: 1 } }, ({ r }) => {
+    assert.equal(r.aggregate.instructionsContexts, 1);
+    assert.equal(onDisk(r), 1);
+  });
+  await transcriptRun({}, ({ r }) => {
+    assert.equal(r.aggregate.instructionsContexts, 0);
+    assert.equal(onDisk(r), 0);
+  });
+  // invalid and denied attempts count too
+  await transcriptRun({ extra: { runs: 2 }, fake: { instructionsOn: true, failOn: 1, failJson: true, denyOn: 2 } }, ({ r }) => {
+    assert.deepEqual(r.aggregate.attempts.map((a) => [a.status, a.instructions?.withInstructions]), [['invalid', 1], ['denied', 1]]);
+    assert.equal(r.aggregate.instructionsContexts, 2);
+  });
+  const s = setup();
+  try {
+    const fake = makeFake(s.configDir);
+    // C1: a session that left no transcript
+    const silent = (cmd, args, opts) => (cmd === 'claude' && args[0] === '-p' ? Promise.resolve({ code: 1, stdout: '' }) : fake.exec(cmd, args, opts));
+    const empty = await runBatch(baseOpts(s, { runs: 1 }), { exec: silent, now: NOW });
+    assert.deepEqual(empty.aggregate.attempts[0].instructions, { contexts: 0, withInstructions: 0 });
+    assert.equal(empty.aggregate.instructionsContexts, 0);
+    // C2: blocked by the preflight, no field
+    const listProcs = () => [{ pid: 31720, ppid: 4000, cmd: 'pwsh -Command Stop-Process -Name "node" -Force' }];
+    const blocked = await runBatch(baseOpts(s, { runs: 1, out: join(s.base, 'out-preflight') }), { exec: fake.exec, now: NOW, listProcs });
+    assert.equal(blocked.aggregate.attempts[0].reason, 'preflight-processo-matador');
+    assert.equal('instructions' in blocked.aggregate.attempts[0], false);
+    assert.equal(blocked.aggregate.instructionsContexts, 0);
+  } finally {
+    s.done();
+  }
 });
 
 test('E51 C3: a session without its .jsonl warns, keeps the status and SHA256SUMS covers what exists', async () => {

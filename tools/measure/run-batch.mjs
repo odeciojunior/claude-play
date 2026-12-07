@@ -21,7 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { makeScenario, artifactOf, manifestEntries, seedSourceOf, excludeFromGit, armFault, disarmFault, faultRefusals, MERGE_FAULT, E5_PATHS, NATIVE_PATHS, SEED_DEFECTS } from './make-scenario.mjs';
-import { piece3Of, readJsonl, family, dedupeMessages } from './session-metrics.mjs';
+import { piece3Of, readJsonl, family, dedupeMessages, countInstructionContexts } from './session-metrics.mjs';
 import { loadPure } from '../../plugins/productivity-tools/skills/roadmap-release/workflow/load-pure.mjs';
 import { STOP_RESUME } from '../../plugins/productivity-tools/skills/roadmap-release/scripts/make-sandbox.mjs';
 import { parseCimProcs, parsePs } from '../../plugins/productivity-tools/skills/roadmap-release/scripts/verify-run.mjs';
@@ -2653,7 +2653,8 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
       ...(reuse ? { e131: reuse } : {}),
     });
     const extraCount = () => (extraSessions > 0 ? { extraSessions } : {});
-    const published = () => ({ ...extra(), ...extraCount() }); // aggregate.json only: private/attempts.json keeps its shape
+    let instructions; // contexts of the copied transcripts and how many carry an instructions attachment
+    const published = () => ({ ...extra(), ...extraCount(), instructions }); // aggregate.json only: private/attempts.json keeps its shape
     let launchOpts = opts;
     if (h) {
       gitOut(scenario.dir, 'checkout', '-q', 'feat/E5'); // makeScenario leaves the root on main; the harness reviews and fixes on feat/E5
@@ -2782,9 +2783,10 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
     const extras = [...newIds].filter((id) => !sessions.includes(id));
     extraSessions = extras.length;
     copyTranscripts(opts.configDir, [...sessions, ...extras], join(priv, 'transcripts', String(k)), k);
+    instructions = countInstructionContexts(join(priv, 'transcripts', String(k)));
     if (denied) {
       // private/attempts.json does not list a denied attempt: the count (no ids) tells the gate how many transcripts to expect
-      attempts.push({ n: k, status: 'denied', sessionCount: new Set(sessions).size, ...extraCount() });
+      attempts.push({ n: k, status: 'denied', sessionCount: new Set(sessions).size, ...extraCount(), instructions });
       if (opts.stopOnDenial) break;
       continue;
     }
@@ -3004,6 +3006,7 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
     pricesDate: pricesDate(),
     permissionMode: opts.permissionMode,
     withClaudeMd: opts.withClaudeMd === true,
+    instructionsContexts: attempts.reduce((t, a) => t + (a.instructions?.withInstructions ?? 0), 0),
     ...(opts.seedDefect !== undefined ? { seedDefect: opts.seedDefect } : {}),
     attempts,
     roles: sumRoles(validRuns),
