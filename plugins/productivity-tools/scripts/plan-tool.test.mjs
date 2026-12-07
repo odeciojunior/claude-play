@@ -556,12 +556,13 @@ test('P1.5: edge-case-untested and acceptance-no-test-file catch code-points and
     d.tasks[1].checks = [];
     d.tasks[1].testFirst = true;
   }), { specText });
-  assert.equal(find(untested, 'edge-case-untested').ref, 'C1');
+  assert.equal(untested.warnings.find((w) => w.code === 'edge-case-untested')?.ref, 'C1');
+  assert.equal(find(untested, 'edge-case-untested'), undefined);
 
   const tested = check(mutate((d) => {
     d.tasks[1].files.test = ['tests/codepoints.test.js'];
   }), { specText });
-  assert.equal(tested.errors.filter((e) => e.code === 'edge-case-untested').length, 0);
+  assert.equal(tested.warnings.filter((w) => w.code === 'edge-case-untested').length, 0);
 
   const acNoTest = check(mutate((d) => {
     const cov = d.tasks.filter((t) => t.covers.includes('AC1'));
@@ -578,7 +579,8 @@ test('P1.5 regression: generic checks on non-exempt code task cannot bypass edge
     d.tasks[1].testFirst = true;
     d.tasks[1].checks = [{ cmd: 'node --test', expect: 'exit 0' }];
   }));
-  assert.equal(find(genericChecks, 'edge-case-untested')?.ref, 'C1');
+  assert.equal(genericChecks.warnings.find((w) => w.code === 'edge-case-untested')?.ref, 'C1');
+  assert.equal(find(genericChecks, 'edge-case-untested'), undefined);
 
   // Verification-only (noCommit: true or testFirst.exempt) task with checks covering C1 still satisfies edge-case-untested
   const exemptWithChecks = check(mutate((d) => {
@@ -586,7 +588,7 @@ test('P1.5 regression: generic checks on non-exempt code task cannot bypass edge
     d.tasks[1].testFirst = { exempt: 'verificação: checado por script' };
     d.tasks[1].checks = [{ cmd: 'node --test', expect: 'exit 0' }];
   }));
-  assert.equal(find(exemptWithChecks, 'edge-case-untested'), undefined);
+  assert.equal(exemptWithChecks.warnings.find((w) => w.code === 'edge-case-untested'), undefined);
 
   // Exempt/noCommit task covering AC1 alongside a non-exempt code task with empty files.test -> MUST still warn acceptance-no-test-file
   const silencedAttempt = check(mutate((d) => {
@@ -601,6 +603,29 @@ test('P1.5 regression: generic checks on non-exempt code task cannot bypass edge
     d.tasks[5].files = { create: [], modify: [], test: [] };
   }));
   assert.ok(silencedAttempt.warnings.some((w) => w.code === 'acceptance-no-test-file' && w.ref === 'AC1'));
+});
+
+test('edge-case-untested is a warning and does not fail the check', () => {
+  const text = mutate((d) => {
+    d.tasks[1].files.test = [];
+    d.tasks[1].checks = [];
+    d.tasks[1].testFirst = { exempt: 'conformidade: sem arquivo de teste' };
+  });
+  const r = check(text, { specText: SPEC_TEXT });
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.warnings.find((w) => w.code === 'edge-case-untested')?.ref, 'C1');
+  const dir = tmpDir();
+  try {
+    const p = path.join(dir, 'plan.md');
+    fs.writeFileSync(p, text);
+    const cli = runCli(['check', p, '--spec', SPEC_PATH, '--json']);
+    assert.equal(cli.status, 0, cli.stdout + cli.stderr);
+    const out = JSON.parse(cli.stdout);
+    assert.ok(!out.errors.some((e) => e.code === 'edge-case-untested'));
+    assert.ok(out.warnings.some((w) => w.code === 'edge-case-untested'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('external-effect-unperformed', () => {
