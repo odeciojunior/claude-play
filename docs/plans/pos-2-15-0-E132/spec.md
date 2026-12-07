@@ -2,19 +2,19 @@
 
 ## Intenção
 
-Fechar os resíduos de rastreamento e de documentação da 2.15.0 antes das outras entregas (Tese da estratégia v1.1): a pasta antiga `docs/plans/roadmap-correcoes-p0-p3/` deixa de reter as 10 pendências, a pasta nova `docs/plans/roadmap-pos-2-15-0/` deve recebê-las com o texto corrigido de SRC-01 (T0.3; aplicação fora desta branch, R2 e H1), a decisão 015 da pasta antiga é ratificada como manda a DEC-007, a nota da 2.15.0 ganha uma Errata (T4.1) e o relatório da investigação ganha a correção 40 para 41 e um Adendo (T4.2). Cobre REQ-001 a REQ-009 e REQ-037.
+Fechar os resíduos de rastreamento e de documentação da 2.15.0 antes das outras entregas (Tese da estratégia v1.1): a pasta antiga `docs/plans/roadmap-correcoes-p0-p3/` deixa de reter as 10 pendências, a pasta nova `docs/plans/roadmap-pos-2-15-0/` as recebe com o texto corrigido de SRC-01 (T0.3; gravadas direto no alvo `release/pos-2.15.0`, fora desta branch, pela DEC-045), a decisão 015 da pasta antiga é ratificada como manda a DEC-007, a nota da 2.15.0 ganha uma Errata (T4.1) e o relatório da investigação ganha a correção 40 para 41 e um Adendo (T4.2). Cobre REQ-001 a REQ-009 e REQ-037.
 
 ## Escopo
 
 Dentro:
-- Peça 1 (T0.3): só pela CLI `plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs`: `drop-pending` das 10 pendências da pasta antiga, `now --item` com um item único na pasta antiga, `ratify DEC-015` na pasta antiga com `--what` que cita a delegação ao opus. Os 9 itens da pasta nova são preparados aqui (texto e dono), não gravados (R2).
+- Peça 1 (T0.3): só pela CLI `plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs`: `drop-pending` das 10 pendências da pasta antiga, `now --item` com um item único na pasta antiga, `ratify DEC-015` na pasta antiga com `--what` que cita a delegação ao opus. A pasta nova não é gravada aqui: as pendências migradas já estão no alvo (DEC-045) e chegam a esta branch pela sincronização com o alvo.
 - Peça 2 (T4.1): seção `## Errata (2026-12-DD)` no fim de `docs/releases/2026-12-06-productivity-tools-2.15.0.md`.
 - Peça 3 (T4.2): `script-runner` (40) para (41) e seção `## Adendo (2026-12-DD)` em `docs/reports/2026-12-07-investigacao-custo-2-15-0.md`.
 
 Fora:
 - Nenhum código de produto, nenhum teste, nenhum teto, nenhum prompt; `coordinator.js` não é tocado (DEC-007).
 - Os blocos `donot`, `panel`, `blockers` e `inflight` da pasta antiga ficam como estão (o `donot` não tem comando de edição: registro histórico, SRC-01 T0.3).
-- Na pasta nova, nenhuma gravação nesta branch, nem no bloco `pending` (R2): os `add-pending` esperam a decisão do dono (H1).
+- Na pasta nova, nenhuma gravação nesta branch, nem no bloco `pending`, nem no `log.md` (DEC-045, que substitui a DEC-017); nenhum `add-pending` roda nesta branch.
 
 O que não fazer:
 - Não editar à mão nenhum bloco marcado de `state.md`, `log.md` ou `decisions.md`; saída 1 da CLI é recusa, nunca convite a editar (Definição de pronto do card).
@@ -23,19 +23,17 @@ O que não fazer:
 
 ## Design
 
-**AC1 (pasta antiga zerada e now único).** O bloco `pending` de `docs/plans/roadmap-correcoes-p0-p3/state.md:28-39` tem os 10 itens da tabela "Destino das pendências" de `docs/plans/2026-12-07-plano-melhorias-pos-2-15-0.md:67-78`. Cada um sai com `drop-pending --match <trecho único> --deliverable - --what <destino>` (`roadmap.mjs:1540`): os itens 1, 3, 4, 5, 6, 7 e 10 com `--what` "migrada para roadmap-pos-2-15-0"; os itens 2 e 9 com "encerrada (decisão 2 de roadmap-pos-2-15-0)", porque a nota Atualização de SRC-01 (`2026-12-07-plano-melhorias-pos-2-15-0.md:6`) e a DEC-002 desta pasta os encerram; o item 8 com "encerrada: varredura concluída antes da publicação (DEC-020)". O item 10 é o único que contém "15 a 16", então o critério do texto ausente segue da retirada. Depois, `now --item "2.15.0 publicada (DEC-020); pendências seguem em roadmap-pos-2-15-0"` (`roadmap.mjs:1685`) troca as três linhas de `state.md:3-7` por uma. Na pasta antiga os ids da própria pasta ficam hifenizados (DEC-020 existe lá); ids desta pasta se escrevem sem hífen e com o nome da pasta (forma da DEC-011 aplicada na direção inversa, para não ligar em silêncio a DEC-002 antiga).
+**AC1 (pasta antiga zerada e now único).** O bloco `pending` de `docs/plans/roadmap-correcoes-p0-p3/state.md:28-39` tem os 10 itens da tabela "Destino das pendências" de `docs/plans/2026-12-07-plano-melhorias-pos-2-15-0.md:67-78`. Cada um sai com `drop-pending --match <trecho único> --deliverable - --what <destino>` (`roadmap.mjs:1540`): os itens 1, 3, 4, 5, 6, 7 e 10 com `--what` "migrada para roadmap-pos-2-15-0"; os itens 2 e 9 com "encerrada (decisão 2 de roadmap-pos-2-15-0)", porque a nota Atualização de SRC-01 (`2026-12-07-plano-melhorias-pos-2-15-0.md:6`) e a DEC-002 desta pasta os encerram; o item 8 com "encerrada: varredura concluída antes da publicação (DEC-020)". Das sete com "migrada", as de STAGE_CALL (D10) e de seedDefect/withClaudeMd do aggregate.json não migram de fato: o E133 as fechou e o `log.md` desta pasta no alvo as registra como encerradas (merge `5217aeeb`), como diz a instrução do dono que cita a DEC-045; a linha do log antigo fica como está, sem nova gravação. O item 10 é o único que contém "15 a 16", então o critério do texto ausente segue da retirada. Depois, `now --item "2.15.0 publicada (DEC-020); pendências seguem em roadmap-pos-2-15-0"` (`roadmap.mjs:1685`) troca as três linhas de `state.md:3-7` por uma. Na pasta antiga os ids da própria pasta ficam hifenizados (DEC-020 existe lá); ids desta pasta se escrevem sem hífen e com o nome da pasta (forma da DEC-011 aplicada na direção inversa, para não ligar em silêncio a DEC-002 antiga).
 
-**AC2 e AC3 (pendências na pasta nova).** Fora desta branch (R2, H1): os dois critérios ficam não cumpridos até a aplicação no alvo. Quando aplicado, `add-pending --owner <dono|executor> --text <texto>` (`roadmap.mjs:1387-1416`) acrescenta cada item no fim do bloco `docs/plans/roadmap-pos-2-15-0/state.md:30-33`; texto repetido é ignorado, então rodar de novo não duplica. Os 9 textos, cada um com menos de 300 caracteres (`limits.cellChars` de `roadmap.config.json`), mantêm o dono da pendência antiga:
+**AC2 e AC3 (pendências na pasta nova).** Base: DEC-045 (registrada pelo roadmap-tracker no alvo, substitui a DEC-017). As pendências já foram gravadas direto em `release/pos-2.15.0`, fora desta branch, e os dois critérios passam no alvo: o bloco `pending` de `docs/plans/roadmap-pos-2-15-0/state.md` em `release/pos-2.15.0` traz os sete itens abaixo. A branch `feat/E132` não grava nada em `docs/plans/roadmap-pos-2-15-0/` e não roda `add-pending`; ela recebe os itens pela sincronização com o alvo (o mesmo caminho pelo qual já recebeu a DEC-045), e as buscas de AC2 e AC3 rodam nesta árvore depois dessa sincronização. As duas pendências antigas fechadas pelo E133 (STAGE_CALL e seedDefect/withClaudeMd) não migram: estão registradas como encerradas no `log.md` desta pasta. Os sete textos no alvo, com o dono da pendência antiga (DEC-018):
 1. (dono) Qualquer mudança de teto de tamanho dos workflows (REQ 057 de roadmap-correcoes-p0-p3); esta versão não sobe teto.
 2. (executor) Anotar no próximo relatório de lote a mudança de classifyRole (D12, REQ 030 de roadmap-correcoes-p0-p3); cumpre-se no relatório do lote do E141; sem lote, continua pendente.
-3. (executor) Tirar o literal antigo de STAGE_CALL em run-batch.mjs (D10); fecha com a T1.5 (E133).
-4. (executor) aggregate.json de run-batch não registra seedDefect nem withClaudeMd; fecha com a T1.4 (E133).
-5. (dono) Revisor de tarefa em sonnet (REQ 035 de roadmap-correcoes-p0-p3): adiado até um lote pago com --seed-defect financiado (DEC-008).
-6. (executor) Testes instáveis no Windows (G8): EADDRINUSE: causa desconhecida (o teste do make-sandbox já usa a trava); EPERM: gravação do rastreador sem nova tentativa; T3.4 e T3.5 (E139). Texto de `2026-12-07-plano-melhorias-pos-2-15-0.md:75`.
-7. (dono) Confirmação limpa do custo da 2.15.0 com --work em /tmp: 3 execuções, cerca de US$ 15 a 17,5 (teto de cerca de US$ 22), com entrada no lote-gate, decisão do dono e token (DEC-004); trava do run-batch contra --work com CLAUDE.md em ancestral no E133. Texto corrigido de `2026-12-07-plano-melhorias-pos-2-15-0.md:78`.
-8. (dono) Risco do orçamento por fase do lote: até 91% / 89% da fase (medido com o bloco injetado); mantém 2,00 / 3,00 / 2,00 e revê se o lote novo passar de 85% numa fase (DEC-006).
-9. (executor) Seguimento da T2.2 (E135): adotar o mesmo auxiliar da correção nos outros laços de repetição (askRemoved, readSlices, rereadMeasure, recheck do preflight, readSlices do release-specplan) se um caso de resposta prematura aparecer.
-O checker desta pasta acusa `unknown-id` para todo `E\d+`, `REQ-\d+` ou `DEC-\d+` não definido aqui (`docs/plans/roadmap-pos-2-15-0/check-roadmap.mjs:23` e `:750-762`), e só abre exceção para E em `log.md` e `decisions.md`. Por isso os textos antigos que citavam entregáveis da pasta antiga ("E8, achado menor", "removido no E9") não levam esses ids; os REQ antigos vão na forma da DEC-011; os únicos ids hifenizados são os definidos aqui (DEC-004, DEC-006, DEC-008, E133, E135, E139, E141). Nenhum texto cita BLQ-1: `block-close` (`roadmap.mjs:1216-1226`) recusa com `blocker-cited` enquanto alguma linha de `state.md` citar o bloqueio e não reescreve pendências, e o item 7 só fecha no E141, depois de BLQ-1; a DEC-004 já diz que o lote depende da autorização do dono. Cobertura das buscas de AC2: `15 a 17,5` (item 7), `classifyRole` e `REQ 030` (item 2), `REQ 057` (item 1), `REQ 035` (item 5), `EADDRINUSE` (item 6), `T2.2` (item 9); AC3: `91%` (item 8).
+3. (dono) Revisor de tarefa em sonnet (REQ 035 de roadmap-correcoes-p0-p3): adiado até um lote pago com --seed-defect financiado (DEC-008).
+4. (executor) Testes instáveis no Windows (G8): EADDRINUSE: causa desconhecida (o teste do make-sandbox já usa a trava); EPERM: gravação do rastreador sem nova tentativa; T3.4 e T3.5 (E139).
+5. (dono) Confirmação limpa do custo da 2.15.0 com --work em /tmp: 3 execuções, cerca de US$ 15 a 17,5 (teto de cerca de US$ 22), com entrada no lote-gate, decisão do dono e token (DEC-004); a trava do run-batch contra --work com CLAUDE.md em ancestral já está integrada pelo E133.
+6. (dono) Risco do orçamento por fase do lote: até 91% / 89% da fase (medido com o bloco injetado); mantém 2,00 / 3,00 / 2,00 e revê se o lote novo passar de 85% numa fase (DEC-006).
+7. (executor) Seguimento da T2.2 (E135): adotar o mesmo auxiliar da correção nos outros laços de repetição (askRemoved, readSlices, rereadMeasure, recheck do preflight, readSlices do release-specplan) se um caso de resposta prematura aparecer.
+Cobertura das buscas de AC2: `15 a 17,5` (item 5), `classifyRole` e `REQ 030` (item 2), `REQ 057` (item 1), `REQ 035` (item 3), `EADDRINUSE` (item 4), `T2.2` (item 7); AC3: `91%` (item 6). Os REQ antigos estão na forma da DEC-011, e o checker desta pasta (`docs/plans/roadmap-pos-2-15-0/check-roadmap.mjs`, gate G11) sai 0 no alvo. O texto do `plan.md` (R5, H1 e tarefa 4) que diz que AC2 e AC3 esperam o dono está resolvido pela DEC-045.
 
 **AC4 (ratificação da decisão 015 da pasta antiga).** `docs/plans/roadmap-correcoes-p0-p3/decisions.md:20` traz a DEC-015 com origem executor e status pendente, que é o que `ratify` exige (`roadmap.mjs:1457-1496`); o comando troca a última célula para vigente e grava uma linha no `log.md` antigo. Como o `--what` padrão diz "ratificada pelo dono" (`roadmap.mjs:1495-1496`), o plano passa `--what "DEC-015 ratificada por delegação ao opus (decisão 7 de roadmap-pos-2-15-0, regra do dono de 2026-11-29), não pelo dono em pessoa"`, que satisfaz `DEC-015.*opus` e não registra a decisão como sendo do dono. Base: DEC-007 desta pasta. Os dois checkers saem 0 hoje (0 erros; avisos de marcadores apenas) e precisam seguir em 0 depois da peça 1.
 
@@ -51,9 +49,9 @@ Sobre os conflitos registrados em `sources.md`: SRC-01 vs SRC-04 (15 a 16 contra
 
 ## Deixado para o plano
 
-- Ordem das tarefas: pasta antiga (drop-pending, now, ratify), Errata, relatório, entrega dos nove textos sem gravar; checkers ao fim de cada tarefa de rastreamento.
+- Ordem das tarefas: pasta antiga (drop-pending, now, ratify), Errata, relatório; checkers ao fim de cada tarefa de rastreamento.
 - O trecho exato de cada `--match` (único em um só item) e a data `2026-12-DD` do dia em que a tarefa roda.
-- Nenhuma tarefa grava na pasta nova (R2); o plano registra os nove textos e donos prontos para aplicar (H1).
+- Nenhuma tarefa grava na pasta nova (DEC-045); o plano tira a espera pelo dono de R5, H1 e da tarefa 4 e confere AC2 e AC3 na árvore desta branch depois da sincronização com o alvo.
 - Todos os comandos rodam com `--json` e cada saída 1 é tratada como recusa: corrigir o argumento, nunca o arquivo.
 
 ```json data
@@ -105,17 +103,6 @@ Sobre os conflitos registrados em `sources.md`: SRC-01 vs SRC-04 (15 a 16 contra
       "contradicts": null
     },
     {
-      "id": "R2",
-      "question": "A peça 1 grava as pendências da pasta nova na própria branch feat/E132, embora a regra da execução diga que branch de entrega não edita a pasta do roadmap?",
-      "decision": "Não: a branch não grava nada em docs/plans/roadmap-pos-2-15-0/. Os nove add-pending ficam fora da entrega, o conflito com o card vai ao dono (needsPerson H1) e AC2 e AC3 seguem não cumpridos até a aplicação no alvo.",
-      "basis": "A regra fixa da execução proíbe branch de entrega de editar a pasta do roadmap; o card E132 manda add-pending nela. Resolver o conflito é decisão de estratégia do dono, que o executor não toma. Nenhuma etapa existente do workflow aplica os nove itens com o dono certo.",
-      "alternative": "Gravar os nove itens na própria branch, só no bloco pending, como o card pede (contraria a regra da execução).",
-      "costIfWrong": "medium",
-      "reversible": true,
-      "scope": "local",
-      "contradicts": null
-    },
-    {
       "id": "R3",
       "question": "Que dono levam as duas pendências novas (risco de 91% / 89% e seguimento da T2.2) e as migradas?",
       "decision": "As migradas mantêm o dono da pendência antiga; o risco de orçamento por fase vai para (dono) e o seguimento da T2.2 para (executor).",
@@ -127,16 +114,7 @@ Sobre os conflitos registrados em `sources.md`: SRC-01 vs SRC-04 (15 a 16 contra
       "contradicts": null
     }
   ],
-  "needsPerson": [
-    {
-      "id": "H1",
-      "kind": "decision",
-      "what": "Decidir o conflito entre o card E132 (add-pending na pasta nova) e a regra da execução (branch de entrega não edita a pasta do roadmap) e aplicar, ou autorizar a aplicar, os nove add-pending em docs/plans/roadmap-pos-2-15-0 na release/pos-2.15.0, com os donos e textos da seção \"Pendências a aplicar na pasta nova\" do plan.md (os mesmos dos itens 1 a 9 do Design da spec, sem as notas de origem).",
-      "why": "É decisão de estratégia do dono. Nenhuma etapa existente do workflow aplica esses itens: o registro só grava riscos e entradas humanas, com dono fixo. Sem a aplicação, AC2 e AC3 não são cumpridos, embora o log antigo registre sete pendências como migradas.",
-      "blocking": false,
-      "workaround": "A branch entrega a pasta antiga e as peças 2 e 3 (AC1 e AC4 a AC7); AC2 e AC3 ficam declarados não cumpridos, com os nove textos e donos prontos para aplicar."
-    }
-  ],
+  "needsPerson": [],
   "externalEffects": [],
   "edgeCases": [
     {
@@ -146,13 +124,13 @@ Sobre os conflitos registrados em `sources.md`: SRC-01 vs SRC-04 (15 a 16 contra
     },
     {
       "id": "C2",
-      "input": "Um texto de add-pending cita um id hifenizado que esta pasta não define (por exemplo E8 ou REQ-057 da pasta antiga).",
-      "expected": "O texto é reescrito antes de rodar (forma da DEC-011 ou descrição por extenso), para que o checker desta pasta siga com 0 erros."
+      "input": "As buscas de AC2 e AC3 rodam na árvore da branch antes da sincronização com release/pos-2.15.0.",
+      "expected": "Falham por falta dos itens, sem defeito da entrega; a branch não grava os itens para fazê-las passar (DEC-045) e a conferência vale depois da sincronização, como no alvo."
     },
     {
       "id": "C3",
-      "input": "add-pending rodado duas vezes com o mesmo texto.",
-      "expected": "A CLI ignora o repetido (sai 0 sem gravar), e o bloco não fica com item duplicado."
+      "input": "A sincronização com o alvo traz mudanças em docs/plans/roadmap-pos-2-15-0/ para a branch.",
+      "expected": "Entram só como vieram do alvo; nenhuma tarefa da branch edita ou acrescenta nada nessa pasta."
     },
     {
       "id": "C4",
