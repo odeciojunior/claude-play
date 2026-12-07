@@ -89,11 +89,11 @@ Nenhum dos itens abaixo estava na 2.14.2 (conferido por busca no código da tag)
 
 Medida num lote pago depois da publicação, sobre o commit publicado: [relatório do lote](../reports/2026-12-06-lote-2-15-0.md).
 
-- **2 execuções válidas, 0 inválidas**, do mesmo cenário do lote da 2.14.0 (`parada-retomada` com a falha de merge, modelo `opus`). O lote fechou com 2 das 3 pedidas, porque a regra da reserva da trava de gasto não deixou começar a terceira.
-- **Custo:** em média US$ 5,62 por execução, contra US$ 4,86 na 2.14.0 (**+15,7%**), com a mesma contagem de agentes. A causa do aumento **não foi identificada**: o relatório localiza a alta nos revisores de tarefa, por leitura e escrita de cache, e lista os arquivos que mudaram, sem ligar uma coisa à outra.
-- **Tempo:** a parada, a retomada e a retomada2 levaram em média 3,1%, 8,4% e 3,6% a menos que na 2.14.0; a velocidade do serviço não foi controlada, então isso não é atribuído ao plugin.
-- **O reaproveitamento do E131 disparou nas 2 de 2 retomadas**, sem revisão final nem integridade de testes depois da falha, como na 2.14.0.
-- **A retomada usa 91% do orçamento da fase** (US$ 2,73 de US$ 3,00): um aumento de cerca de 10% a mais tornaria a execução inválida por orçamento.
+- **3 execuções válidas, 0 inválidas**, do mesmo cenário do lote da 2.14.0 (`parada-retomada` com a falha de merge, modelo `opus`). A regra da reserva da trava de gasto fechou o lote com duas, e a terceira coube depois de o dono subir o teto do lote de US$ 21 para US$ 22.
+- **Custo:** em média US$ 5,69 por execução, contra US$ 4,86 na 2.14.0 (**+17,1%**), com contagem de agentes quase igual. A causa do aumento **não foi identificada**: o relatório localiza a alta nos revisores de tarefa, por leitura e escrita de cache, e lista os arquivos que mudaram, sem ligar uma coisa à outra.
+- **Tempo:** a parada, a retomada e a retomada2 levaram em média 3,6%, 6,0% e 3,8% a menos que na 2.14.0; a velocidade do serviço não foi controlada, então isso não é atribuído ao plugin.
+- **O reaproveitamento do E131 disparou nas 3 de 3 retomadas**, sem revisão final nem integridade de testes depois da falha, como na 2.14.0.
+- **A retomada usa até 91% do orçamento da fase** (US$ 2,73 de US$ 3,00) e a retomada2, até 89%: um aumento de cerca de 10% a mais tornaria a execução inválida por orçamento.
 
 ## Como voltar (volta 2.15.1)
 
@@ -104,7 +104,7 @@ Ao voltar, perdem-se os avisos do preflight, o `workflow-status.mjs`, o `--paylo
 ## Limites conhecidos
 
 - Ao verificar esta versão, a suíte do Windows (G8) teve duas falhas de ambiente diferentes em duas execuções (porta 48731 em uso, e `EPERM` ao gravar um arquivo de estado) e passou na terceira; as causas seguem registradas como pendência do roadmap.
-- Só o cenário fixo do lote (parada, retomada com falha de merge e retomada2, 2 execuções) foi exercitado num runtime real; os demais caminhos dos prompts novos ou alterados, não.
+- Só o cenário fixo do lote (parada, retomada com falha de merge e retomada2, 3 execuções) foi exercitado num runtime real; os demais caminhos dos prompts novos ou alterados, não.
 - Entregas parciais: P2.3, P2.1, P1.2 e P3.1 (veja acima).
 - `aggregate.json` do `run-batch.mjs` não registra `seedDefect` nem `withClaudeMd`: um lote com essas opções não se distingue de um lote simples.
 - A opção de revisor de tarefa em modelo mais barato (antigo `routedReview`) saiu sem medição; a questão segue aberta.

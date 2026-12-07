@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | - | pendência retirada: (dono) Terceira execução do lote da 2.15.0 e a causa do aumento de 16% no custo (revisores de tarefa, cache): exigem teto de pelo menos US$ 21,75 em BATCHES.E12, decisão nova e nova autorização do token | `docs/reports/2026-12-06-lote-2-15-0.md` |
+| 2026-12-07 | E12 | Terceira execução do lote da 2.15.0 (DEC-024, teto US$ 22): válida; lote fechado com 3 de 3, US$ 17,066709; média US$ 5,6889 por execução contra 4,8602 na 2.14.0 (+17,1%), causa não identificada; token apagado | `docs/reports/2026-12-06-lote-2-15-0.md` |
 | 2026-12-06 | E12 | DEC-023 ratificada pelo dono | `decisions.md` |
 | 2026-12-06 | - | pendência retirada: (dono) Medição paga da 2.15.0 (teto US$ 600, DEC-018): precisa de entrada nova em BATCHES do lote-gate, decisão nova com o SHA 3047834a e a autorização do token numa pasta de configuração descartável | `docs/reports/2026-12-06-lote-2-15-0.md` |
 | 2026-12-06 | E12 | Lote pago da 2.15.0 sobre 3047834a (DEC-022): 2 válidas, 0 inválidas, US$ 11,249344 de 21; média US$ 5,6247 por execução contra 4,8602 na 2.14.0 (+15,7%), causa não identificada; lote fechado pela reserva; token apagado | `docs/reports/2026-12-06-lote-2-15-0.md` |
