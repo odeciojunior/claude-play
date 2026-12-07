@@ -6,7 +6,7 @@ import { join, dirname, resolve, isAbsolute, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { redactPaths, runBatch, parseCli, pendingE5, buildQuestionsScript, toAttemptCounters, sumCliCost, rolesByLabel, readJournal, checkValidity, releaseRunValidity, coordinatorGateVazio, resumeRunValidity, ratifyE5Contract, execEnv, defaultExec, e5Integrated, readPlugin, readPanel, panelMatches, PANEL_VARIANTS, EXPECTED_PANEL, detectExternalKiller, checkProcessPreflight, createProcessSentinel } from './run-batch.mjs';
+import { redactPaths, runBatch, parseCli, pendingE5, buildQuestionsScript, toAttemptCounters, sumCliCost, rolesByLabel, readJournal, checkValidity, releaseRunValidity, coordinatorGateVazio, resumeRunValidity, ratifyE5Contract, execEnv, defaultExec, e5Integrated, readPlugin, readPanel, panelMatches, PANEL_VARIANTS, EXPECTED_PANEL, detectExternalKiller, checkProcessPreflight, createProcessSentinel, ancestorInstructionFiles } from './run-batch.mjs';
 import { E5_PATHS, NATIVE_PATHS, seedSourceOf, makeScenario } from './make-scenario.mjs';
 import { serializeSandboxSuites } from '../test-support/sandbox-port-lock.mjs';
 
@@ -3218,6 +3218,17 @@ test('B3: startup refusals on the final slice', async () => {
   }
 });
 
+test("pos-2.15.0 T1.5: checkLoopWorkflow refuses the old final-review options literal", () => {
+  const wf = readFileSync(WORKFLOW, 'utf8');
+  const NEW = "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/\\bDEC-\\d+\\b/.test(String(noteE || '')) })";
+  const OLD = "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/DEC-\\d/.test(noteE) })";
+  const at = wf.indexOf("reviewLoop('final',");
+  assert.ok(at > 0);
+  assert.ok(wf.slice(at).includes(NEW));
+  const oldText = wf.slice(0, at) + wf.slice(at).replace(NEW, OLD);
+  assert.throws(() => checkLoopWorkflow(oldText, 'final-review'), (e) => e instanceof UsageError && e.message.includes('options drift'));
+});
+
 test('B3: rolesByLabel has a verify bucket', async () => {
   const calls = (n) => ({ haiku: 0, sonnet: 0, opus: n, fable: 0, other: 0 });
   const role = (n, cost) => ({ calls: calls(n), promptBytes: 10, tokens: { input: 1, output: 2 }, cost, agents: n });
@@ -5634,6 +5645,76 @@ test('completo with seed-defect code-points is a valid attempt', async () => {
     assert.equal(agg.attempts.length, 1);
     assert.equal(agg.attempts[0].status, 'valid', JSON.stringify(agg.attempts[0]));
     assert.equal(agg.valid, 1);
+  } finally { s.done(); }
+});
+
+test('pos-2.15.0 T1.4: aggregate.json records seedDefect and withClaudeMd, and omits seedDefect when not given', async () => {
+  const s = setup();
+  try {
+    const fake = makeFake(s.configDir);
+    const r = await runBatch(baseOpts(s, { variant: 'completo', runs: 1, seedDefect: 'code-points', withClaudeMd: true }), { exec: fake.exec, now: NOW });
+    assert.equal(r.aggregate.seedDefect, 'code-points');
+    assert.equal(r.aggregate.withClaudeMd, true);
+    const disk = JSON.parse(readFileSync(join(r.dir, 'aggregate.json'), 'utf8'));
+    assert.equal(disk.seedDefect, 'code-points');
+    assert.equal(disk.withClaudeMd, true);
+
+    const s2 = setup();
+    try {
+      const fake2 = makeFake(s2.configDir);
+      const r2 = await runBatch(baseOpts(s2, { variant: 'completo', runs: 1 }), { exec: fake2.exec, now: NOW });
+      assert.equal(r2.aggregate.withClaudeMd, false);
+      assert.equal(Object.hasOwn(r2.aggregate, 'seedDefect'), false);
+      const disk2 = JSON.parse(readFileSync(join(r2.dir, 'aggregate.json'), 'utf8'));
+      assert.equal(disk2.withClaudeMd, false);
+      assert.equal(Object.hasOwn(disk2, 'seedDefect'), false);
+    } finally { s2.done(); }
+  } finally { s.done(); }
+});
+
+test('pos-2.15.0 T1.1: ancestorInstructionFiles lists each CLAUDE.md of --work and its ancestors by name and depth', () => {
+  const root = resolve('/fab-t11');
+  const work = join(root, 'a', 'b', 'work');
+  const find = (dir, ...files) => {
+    const set = new Set(files);
+    return ancestorInstructionFiles(dir, { exists: (p) => set.has(p) });
+  };
+  assert.deepEqual(find(work), []);
+  assert.deepEqual(find(work, join(root, 'a', 'CLAUDE.md')), [{ file: 'CLAUDE.md', depth: 2 }]);
+  assert.deepEqual(find(work, join(root, 'a', 'b', '.claude', 'CLAUDE.md')), [{ file: '.claude/CLAUDE.md', depth: 1 }]);
+  assert.deepEqual(find(work, join(work, 'CLAUDE.md')), [{ file: 'CLAUDE.md', depth: 0 }]);
+  // --work not created yet: the walk starts at resolve(work), up to the filesystem root
+  assert.deepEqual(find('fab-t11-missing/work', resolve('CLAUDE.md')), [{ file: 'CLAUDE.md', depth: 2 }]);
+  assert.deepEqual(find(work, resolve('/CLAUDE.md')), [{ file: 'CLAUDE.md', depth: 4 }]);
+});
+
+test('pos-2.15.0 T1.1: runBatch refuses a --work under a CLAUDE.md before any exec and without writing --out', async () => {
+  const s = setup();
+  try {
+    writeFileSync(join(s.base, 'CLAUDE.md'), '# planted\n');
+    const fake = makeFake(s.configDir);
+    await assert.rejects(
+      runBatch(baseOpts(s, { runs: 1 }), { exec: fake.exec, now: NOW, instructionFiles: ancestorInstructionFiles }),
+      (e) => {
+        assert.ok(e instanceof UsageError, String(e));
+        assert.match(e.message, /CLAUDE\.md at depth 1\b/);
+        assert.equal(e.message.includes(s.base), false);
+        assert.equal(e.message.includes(tmpdir()), false);
+        return true;
+      },
+    );
+    assert.equal(fake.calls.length, 0);
+    assert.equal(existsSync(s.out), false);
+  } finally { s.done(); }
+});
+
+test('pos-2.15.0 T1.1: runBatch with a fake exec and no instructionFiles does not refuse', async () => {
+  const s = setup();
+  try {
+    writeFileSync(join(s.base, 'CLAUDE.md'), '# planted\n');
+    const fake = makeFake(s.configDir);
+    const r = await runBatch(baseOpts(s, { runs: 1 }), { exec: fake.exec, now: NOW });
+    assert.equal(r.exitCode, 0);
   } finally { s.done(); }
 });
 

@@ -81,6 +81,18 @@ export class UsageError extends Error {
   }
 }
 
+// CLAUDE.md files Claude Code would load for a session under dir: those of dir and of every ancestor.
+// Only names and levels above dir go out, never an absolute path.
+export function ancestorInstructionFiles(dir, { exists = existsSync } = {}) {
+  const found = [];
+  for (let d = resolve(dir), depth = 0; ; d = dirname(d), depth++) {
+    for (const file of ['CLAUDE.md', '.claude/CLAUDE.md']) {
+      if (exists(join(d, file))) found.push({ file, depth });
+    }
+    if (dirname(d) === d) return found;
+  }
+}
+
 const sumCalls = (c) => FAMILIES.reduce((n, f) => n + (c[f] ?? 0), 0);
 const weighted = (c) => FAMILIES.reduce((n, f) => n + (c[f] ?? 0) * (WEIGHTS[f] ?? 0), 0);
 
@@ -976,13 +988,12 @@ export function stageLoopFor(stage, reviewModel) {
   return STAGE_LOOP[stage] ?? null;
 }
 // The options literal each stage passes to reviewLoop, searched only inside that stage's call (the plan one repeats in the delta stage).
-// `literals`, when present, accepts both the new and the old literal (final-review): the old one is kept so copies of measure 2.14.2 still match; drop it after the new version is published.
 // task-review has a single literal: the one the current workflow passes (reviewModelFor(t), after E9).
 const STAGE_CALL = {
   'spec-review': { call: "reviewLoop('spec',", literal: "{ tier: 'opus', reviewModel: 'opus' })", name: 'spec' },
   'plan-review': { call: "reviewLoop('plan',", literal: "{ tier: 'sonnet', reviewModel: 'opus' })", name: 'plan' },
   'task-review': { call: 'reviewLoop(`T${t.n}:${kind}`,', literal: '{ tier: implModel(t), reviewModel: reviewModelFor(t), haltOn:', name: 'spec' },
-  'final-review': { call: "reviewLoop('final',", literal: "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/\\bDEC-\\d+\\b/.test(String(noteE || '')) })", literals: ["{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/\\bDEC-\\d+\\b/.test(String(noteE || '')) })", "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/DEC-\\d/.test(noteE) })"], name: 'final' },
+  'final-review': { call: "reviewLoop('final',", literal: "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/\\bDEC-\\d+\\b/.test(String(noteE || '')) })", name: 'final' },
 };
 // The final stage: FRA is declared before the call (searched from `const FR = CFG.finalReview`, or in the whole text); the rest sits inside the call.
 const FINAL_FR_MARK = 'const FR = CFG.finalReview';
@@ -2518,7 +2529,7 @@ function phaseDurations(whole, resume, second) {
   };
 }
 
-export async function runBatch(opts, { exec = defaultExec, now = () => new Date(), ratify = ratifyE5Contract, pending = pendingE5, scenarioFn = makeScenario, listProcs = exec === defaultExec ? defaultListProcs : () => [], sentinelIntervalMs = 2000 } = {}) {
+export async function runBatch(opts, { exec = defaultExec, now = () => new Date(), ratify = ratifyE5Contract, pending = pendingE5, scenarioFn = makeScenario, listProcs = exec === defaultExec ? defaultListProcs : () => [], sentinelIntervalMs = 2000, instructionFiles = exec === defaultExec ? ancestorInstructionFiles : () => [] } = {}) {
   requireModel(opts);
   const { variant, runs } = opts;
   const seeded = /semead[oa]|nativo/.test(variant);
@@ -2575,6 +2586,10 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
     }
   }
   const dir = join(resolve(opts.out), `${variant}${h ? `-${h.stage}-${h.arm}${h.harness.reviewModel ? `-${h.harness.reviewModel}` : ''}${h.rounds === 'loop' ? '-loop' : ''}` : ''}-${stamp(now())}`);
+  const inherited = instructionFiles(opts.work);
+  if (inherited.length) {
+    throw new UsageError(`--work has instruction files Claude Code would load: ${inherited.map((f) => `${f.file} at depth ${f.depth}`).join(', ')}; move --work outside (e.g. a new folder in the system temp directory)`);
+  }
   const priv = join(dir, 'private');
   mkdirSync(priv, { recursive: true });
   const superpowers = readSuperpowers(opts.configDir);
@@ -2988,6 +3003,8 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
     modelDivergence: attempts.filter((a) => a.modelDivergence).map((a) => a.n),
     pricesDate: pricesDate(),
     permissionMode: opts.permissionMode,
+    withClaudeMd: opts.withClaudeMd === true,
+    ...(opts.seedDefect !== undefined ? { seedDefect: opts.seedDefect } : {}),
     attempts,
     roles: sumRoles(validRuns),
     rolesByLabel: sumRolesByLabel(attempts.filter((a) => a.status === 'valid').map((a) => a.rolesByLabel)),
