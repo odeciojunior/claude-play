@@ -11,7 +11,7 @@ Dentro:
 - Peça 1 (T4.3, REQ-032, REQ-035): tamanhos LF medidos de `roadmap-release.js` e `release-specplan.js` na regra `.claude/rules/workflows-and-lib.md`.
 - Peça 2 (REQ-041, REQ-063): commit `chore(productivity-tools): versão 2.15.2` nos três lugares e a nota `docs/releases/<data>-productivity-tools-2.15.2.md`.
 - Peça 3 (REQ-042): branch local `volta/productivity-tools-2.15.3`, artefato desta entrega, criada e commitada só localmente e nunca enviada (R6).
-- Peça 4 (REQ-043, REQ-044, REQ-045): todos os portões de G2 a G10 na candidata e na volta, um a um: G2 (lint do `productivity-tools`), G3 (lint do `marketplace-tools`), G4 (`claude plugin validate .`), G5 (embeds nos 4 alvos, coberto por G9, que é o mesmo comando com o quinto alvo `release-specplan.js`), G6 (`claude plugin validate plugins/productivity-tools`), G7 (suíte no Docker), G8 (suíte no Git Bash do Windows, H1), G9 (embeds nos 5 alvos) e G10 (tetos); mais a revisão opus/high da candidata inteira e a varredura de privacidade, com o resultado gravado em `docs/plans/pos-2-15-0-E140/portoes.md`.
+- Peça 4 (REQ-043, REQ-044, REQ-045): todos os portões de G2 a G10 na candidata e na volta, um a um: G2 (lint do `productivity-tools`), G3 (lint do `marketplace-tools`), G4 (`claude plugin validate .`), G5 (embeds nos 4 alvos, coberto por G9, que é o mesmo comando com o quinto alvo `release-specplan.js`), G6 (`claude plugin validate plugins/productivity-tools`), G7 (suíte no Docker), G8 (suíte no Git Bash do Windows, H1), G9 (embeds nos 5 alvos) e G10 (tetos); mais a revisão opus da candidata inteira (T8 em effort medium; a revisão em effort high fica fora do plano, H3, DEC-059) e a varredura de privacidade, com o resultado gravado em `docs/plans/pos-2-15-0-E140/portoes.md`.
 
 Fora:
 
@@ -39,7 +39,7 @@ O que não fazer:
 
 **AC6 (coordinator intocado e folga).** `coordinator.js` não difere da tag (conferido: `git diff --stat productivity-tools--v2.15.0 HEAD` vazio para ele) e nenhuma tarefa o edita. `roadmap-release.js` tem 236,713 caracteres LF, folga de 18,287 sobre 255,000, acima dos 15,000 de REQ-035; esta entrega não acrescenta texto a ele.
 
-**AC7 (G7, G8, revisão e varredura).** O executor roda G7 (`node tools/gate/linux-run.mjs`, que fotografa a worktree pelo `HEAD` atual, `tools/gate/linux-run.mjs:48-74`) na candidata e na volta, um de cada vez e nunca junto com G1 ou G8 (porta 48731). G8, a suíte no Git Bash do Windows, pede uma sessão no Windows (H1). A revisão opus/high lê a candidata inteira, `git diff productivity-tools--v2.15.0..feat/E140`, e dá o veredito publicar ou não publicar (R3). A varredura lê as linhas adicionadas por `git log -p origin/main..feat/E140` e `git log -p origin/main..volta/productivity-tools-2.15.3`, procurando caminhos pessoais, nomes de projetos privados, ids de sessão e segredos (`.claude/rules/release.md:20`), sem `git fetch`. Tudo vai para `docs/plans/pos-2-15-0-E140/portoes.md` (SHA, comando, saída resumida, contagem de testes) e, depois do merge, uma linha no `log.md` pela CLI do roadmap-tracker no alvo (R1). Achado de privacidade: parar, gravar o achado e deixar para o dono (C2).
+**AC7 (G7, G8, revisão e varredura).** O executor roda G7 (`node tools/gate/linux-run.mjs`, que fotografa a worktree pelo `HEAD` atual, `tools/gate/linux-run.mjs:48-74`) na candidata e na volta, um de cada vez e nunca junto com G1 ou G8 (porta 48731). G8, a suíte no Git Bash do Windows, pede uma sessão no Windows (H1). A revisão opus do plano (T8, effort medium, limite da rota) lê a candidata inteira, `git diff productivity-tools--v2.15.0..feat/E140`, e dá o veredito publicar ou não publicar; a revisão opus/high que o card pede é uma sessão fora do plano, antes de publicar, que lê o mesmo intervalo e grava veredito e SHA em `portoes.md` (H3), e o AC7 fica aberto até ela (R3, DEC-059). A varredura lê as linhas adicionadas por `git log -p origin/main..feat/E140` e `git log -p origin/main..volta/productivity-tools-2.15.3`, procurando caminhos pessoais, nomes de projetos privados, ids de sessão e segredos (`.claude/rules/release.md:20`), sem `git fetch`. Tudo vai para `docs/plans/pos-2-15-0-E140/portoes.md` (SHA, comando, saída resumida, contagem de testes) e, depois do merge, uma linha no `log.md` pela CLI do roadmap-tracker no alvo (R1). Achado de privacidade: parar, gravar o achado e deixar para o dono (C2).
 
 **AC8 (publicação).** Fora do plano: com a candidata aprovada, o dono em pessoa leva a volta a descender da ponta da release (merge só de documentação, como na volta 2.15.1, `docs/plans/roadmap-correcoes-p0-p3/log.md:24`), faz `git merge --ff-only` no `main`, a tag anotada `productivity-tools--v2.15.2`, o `git push --atomic origin main refs/tags/productivity-tools--v2.15.2 refs/heads/volta/productivity-tools-2.15.3`, o push da release, atualiza o cache, compara a pasta do cache com `git archive` da tag (só `.in_use` pode diferir) e registra com `release`, `log` e `set-status` (`.claude/rules/release.md:21-22`). Fica como H2, ato do dono em pessoa; nenhuma tarefa do plano executa esses passos e `externalEffects` fica vazio (DEC-058).
 
@@ -116,9 +116,9 @@ O que não fazer:
     {
       "id": "R3",
       "question": "A revisão opus/high da candidata inteira é a revisão final do workflow ou uma tarefa própria?",
-      "decision": "Uma tarefa própria do plano (opus, effort high) que lê git diff productivity-tools--v2.15.0..feat/E140 e grava o veredito publicar ou não publicar em portoes.md.",
-      "basis": "A revisão final do workflow lê só o diff desta entrega contra a release, e o REQ-044 pede a candidata inteira desde a 2.15.0.",
-      "alternative": "Contar a revisão final do workflow como a revisão da candidata.",
+      "decision": "Uma tarefa própria do plano (T8, opus, effort medium, limite da rota) que lê git diff productivity-tools--v2.15.0..feat/E140 e grava o veredito publicar ou não publicar, o SHA e o effort usado em portoes.md; o effort high vem de uma revisão opus high da candidata inteira fora do plano, antes de publicar, com veredito e SHA em portoes.md (H3), e o AC7 fica aberto até ela (DEC-059, emenda à DEC-054).",
+      "basis": "A revisão final do workflow lê só o diff desta entrega contra a release, e o REQ-044 pede a candidata inteira desde a 2.15.0; a DEC-059 (vigente) põe a T8 em opus medium e a revisão high fora do plano.",
+      "alternative": "Contar a revisão final do workflow como a revisão da candidata, ou rodar a tarefa do plano em opus high (texto original da DEC-054, descartado pela DEC-059).",
       "costIfWrong": "medium",
       "reversible": true,
       "scope": "local",
@@ -163,6 +163,14 @@ O que não fazer:
       "why": "REQ-046: merge, tag, push e publicação só com o dono em pessoa.",
       "blocking": false,
       "workaround": "A candidata fica pronta na release/pos-2.15.0 e o AC8 fica como pendência do dono."
+    },
+    {
+      "id": "H3",
+      "kind": "acceptance",
+      "what": "Antes de publicar, sessão em opus com effort high que lê git diff productivity-tools--v2.15.0..feat/E140 inteiro e grava em portoes.md o veredito publicar ou não publicar, com o SHA revisado.",
+      "why": "O card pede revisão opus/high da candidata inteira, e pela DEC-059 a T8 roda em opus effort medium; o effort high fica numa revisão fora do plano (R3).",
+      "blocking": false,
+      "workaround": "A T8 entrega o veredito opus em effort medium; o AC7 fica aberto até o veredito da revisão em high estar em portoes.md."
     }
   ],
   "externalEffects": [],
