@@ -47,8 +47,9 @@ const gitIn = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=fab', '-c', 'use
 
 // Fake executor: claude -p copies fabricated transcripts (and optionally a journal fixture), the extractor
 // and git run for real. Options: journal (fixture name, or a function of the call number), afterRun(cwd, n)
-// (changes the sandbox like the run would), stopResume (the first claude -p waits for the abort and the
-// simulated git log answers with the stop commit on its second query), failOn (call number that fails),
+// (changes the sandbox like the run would), stopResume (the first claude -p waits for the abort, the
+// stop branch is reported as existing and the simulated git log answers with the stop commit on its second
+// query), failOn (call number that fails),
 // failJson (the failOn call also prints the error JSON of the CLI, with its session_id),
 // modelOf(n) (model of the main transcript messages written by call n; undefined keeps the fabricated one),
 // instructionsOn (call number, or true for every call: the main transcript ends with an `instructions` attachment line).
@@ -93,6 +94,7 @@ function makeFake(configDir, { denyOn, journal, afterRun, stopResume, failOn, fa
   const exec = async (cmd, args, opts = {}) => {
     calls.push({ cmd, args, cwd: opts.cwd });
     if (cmd === 'claude' && args[0] === '--version') return { code: 0, stdout: '2.1.0 (Claude Code)\n' };
+    if (cmd === 'git' && args[0] === 'rev-parse' && args.at(-1) === 'refs/heads/feat/E5' && stopResume) return { code: 0, stdout: '' };
     if (cmd === 'git' && args[0] === 'log' && stopResume) {
       logQueries += 1;
       return { code: 0, stdout: logQueries >= 2 ? 'E5 T1: slugify\nE5 spec\n' : 'docs(spec): E5\n' };
@@ -335,6 +337,31 @@ test('stop and resume launches two sessions in one attempt', async () => {
     } finally {
       s2.done();
     }
+  } finally {
+    s.done();
+  }
+});
+
+test('pos-2.15.0 T1.6 o laço de espera não roda git log enquanto a branch não existe', async () => {
+  const s = setup();
+  try {
+    const fake = makeFake(s.configDir);
+    const polls = { probe: 0, log: 0 };
+    let sessions = 0;
+    const exec = async (cmd, args, opts) => {
+      if (cmd === 'git' && args.join(' ') === 'rev-parse --verify -q refs/heads/feat/E5') {
+        polls.probe += 1;
+        return { code: 1, stdout: '' };
+      }
+      if (cmd === 'git' && args[0] === 'log' && args[1] === 'feat/E5') polls.log += 1;
+      if (cmd === 'claude' && args[0] === '-p' && ++sessions === 1) {
+        for (let i = 0; i < 2000 && polls.probe + polls.log < 3; i++) await new Promise((done) => setTimeout(done, 5));
+      }
+      return fake.exec(cmd, args, opts);
+    };
+    await runBatch(baseOpts(s, { variant: 'parada-retomada', runs: 1, pollMs: 1 }), { exec, now: NOW, ratify: okRatify });
+    assert.equal(polls.log, 0, 'git log feat/E5 ran without the branch');
+    assert.ok(polls.probe >= 3, `the loop probed the branch ${polls.probe} times`);
   } finally {
     s.done();
   }

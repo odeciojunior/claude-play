@@ -2723,6 +2723,9 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
             if (polling || ac.signal.aborted) return;
             polling = true;
             try {
+              // quiet probe first: until the run creates the branch, git log would only print its error every cycle
+              const probe = await exec('git', ['rev-parse', '--verify', '-q', `refs/heads/${stop.stopWhen.branch}`], { cwd: scenario.dir });
+              if (probe.code !== 0) return;
               const g = await exec('git', ['log', stop.stopWhen.branch, '--format=%s'], { cwd: scenario.dir });
               if (g.code === 0 && g.stdout.split(/\r?\n/).some((l) => l.startsWith(stop.stopWhen.subjectPrefix))) {
                 aborted = true;

@@ -1360,6 +1360,8 @@ function makeFake(configDir, { deny = false, fault = false } = {}) {
       const permission_denials = deny ? [{ tool_name: 'Workflow' }] : [];
       return { code: 0, stdout: JSON.stringify({ session_id: id, is_error: false, total_cost_usd: 0.01, permission_denials }) };
     }
+    // the stop branch "exists" from the start, as the simulated git log below assumes
+    if (cmd === 'git' && args[0] === 'rev-parse' && args.at(-1) === 'refs/heads/feat/E5') return { code: 0, stdout: '' };
     if (cmd === 'git' && args[0] === 'log') {
       logQueries += 1;
       return { code: 0, stdout: logQueries >= 2 ? 'E5 T1: slugify\nE5 spec\n' : 'docs(spec): E5\n' };
