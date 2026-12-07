@@ -47,6 +47,8 @@ Estratégia v1.1 -- 2026-12-07
 - (dono) Abrir uma sessão no Windows (Git Bash) sobre release/pos-2.15.0 já com o E139, seguir o roteiro docs/plans/pos-2-15-0-E139/investigacao-eaddrinuse.md por até meio dia, sozinha (sem G1, G7 nem lote pago), e registrar o resultado no [...] texto completo em docs/plans/pos-2-15-0-E139/reviews.md
 - (dono) H1: session on Windows (Git Bash) on release/pos-2.15.0 with E139 merged, following docs/plans/pos-2-15-0-E139/investigacao-eaddrinuse.md for up to half a day, then recording the result with the roadmap CLI.
 - (dono) E139: critério AC3 sem evidência automática (human)
+- (dono) Sessão no Git Bash do Windows que roda G8 na candidata (ponta da feat/E140) e na volta, sozinha (sem G1, G7 nem lote pago), e confere os registros de G7, G8, veredito e varredura em portoes.md.
+- (dono) Peça 5 em pessoa: levar a volta a descender da ponta da release, merge --ff-only no main, tag anotada productivity-tools--v2.15.2, push atômico de main, tag e volta, push da release, atualização do cache, comparação com git archive da tag e registro com release, log e set-status.
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
