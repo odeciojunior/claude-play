@@ -1941,9 +1941,11 @@ const recordStatus = (E, status, refs, extra) => mergeLock(async () => {
     const g = grp(k, chunks[k])
     const base = `${E}:status-${status}${k ? `-part${k + 1}` : ''}`
     let v = { ok: false }
+    let prev = null
     for (let a = 1; a <= 5; a++) {
-      const out = await agent(runPrompt(grpCmd(g),`Do NOT propose, write or approve a strategy revision or a format migration: the owner's pre-approval never covers them.\n`),
+      const out = await agent(runPrompt(grpCmd(g),`Do NOT propose, write or approve a strategy revision or a format migration: the owner's pre-approval never covers them.\n` + (isPrematureRun(prev) ? PREMATURE_FIX + '\n' : '')),
         { agentType: 'productivity-tools:script-runner', label: a === 1 ? base : `${base}-retry${a}`, phase: 'Plan', schema: S_RUN, model: a < 3 ? 'haiku' : 'sonnet', effort: a < 3 ? 'low' : 'medium' })
+      prev = out
       v = checkRun(out && out.stdout, 'verify-run', g.nonce)
       if (v.ok && v.data.mode === 'group' && Array.isArray(v.data.steps)) break
       v = { ok: false }

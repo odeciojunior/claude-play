@@ -11,6 +11,7 @@ import { commitTrailerOf, compactCard } from '../scripts/preflight.mjs';
 import { canon, fnv1a, sliceEnvelopes, MAX_COPY_BYTES, utf8Length, commandDigest } from '../../../lib/plan-digest.mjs';
 import { truthDivergences, buildRead } from '../scripts/verify-run.mjs';
 import { gitBash } from '../../../scripts/git-bash.mjs';
+import { PREMATURE_FIX } from '../../../lib/release-shared.mjs';
 import { SRC, run, B1, B2, SB, GATES, gm, FULL, card, makeJournal, PURE_X, TOOL_PATH, specEmitOf, OLD_DEFAULT_PLAN, scoreFor, planLoadOf, np, specLoadOk, ruling, specWith, seenDecisions, SHQ_VALUE, SHQ_SKIP, shqValue, ratifiedDecisions, cliJson, verifyArg, promptCommands, plain, signedOut, groupStdout, checkStdout, reportOf, sliceStdout, readOf, readStdout, makeRecordMock, discStdout, nonceOf, discSlices, isDisc, CAP_LINE, unshq, captureLine, withCapture, LINE_CMD, recheckAnswer, loadAnswer, exec, planEmitOf } from './fixtures/flow-exec.mjs';
 
 // E41 B2 T2: the measure prompts hand the agent one capture line per gate, with a safe nonce and the command quoted for the shell.
@@ -3585,6 +3586,34 @@ test('AC3 no-bash reprova', async () => {
   const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { mode: 'plan-only' }, over: (l) => (/:status-[a-z]+(-retry\d)?$/.test(l) ? { exit: -1, stdout: '' } : undefined) });
   assert.ok(r.results[0].error);
   assert.match(r.results[0].error, /null record agent/);
+});
+
+test('pos-2.15.0 T2.2: a premature first status answer gets the fix on retry2 and the deliverable merges', async () => {
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (/:status-[a-z]+$/.test(l) ? { exit: -1, stdout: '' } : undefined) });
+  const first = calls.filter((c) => /:status-[a-z]+$/.test(c.label));
+  const retries = calls.filter((c) => /:status-[a-z]+-retry2$/.test(c.label));
+  assert.ok(retries.length > 0);
+  for (const c of retries) assert.ok(c.prompt.includes(PREMATURE_FIX), c.label);
+  for (const c of first) assert.ok(!c.prompt.includes(PREMATURE_FIX), c.label);
+  assert.equal(r.results[0].merged, true);
+});
+
+test('pos-2.15.0 T2.2 (C2, C3): a bad copy gets no fix, a premature retry2 gives the fix to the sonnet retry3', async () => {
+  const over = (l) => {
+    if (/:status-[a-z]+$/.test(l)) return { exit: 0, stdout: 'x' };
+    if (/:status-[a-z]+-retry2$/.test(l)) return { exit: -1, stdout: '' };
+    return undefined;
+  };
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+  const second = calls.filter((c) => /:status-[a-z]+-retry2$/.test(c.label));
+  const third = calls.filter((c) => /:status-[a-z]+-retry3$/.test(c.label));
+  assert.ok(second.length > 0 && third.length > 0);
+  for (const c of second) assert.ok(!c.prompt.includes(PREMATURE_FIX), c.label);
+  for (const c of third) {
+    assert.ok(c.prompt.includes(PREMATURE_FIX), c.label);
+    assert.equal(c.opts.model, 'sonnet', c.label);
+  }
+  assert.equal(r.results[0].merged, true);
 });
 
 // ANTES: the calls of this very script (one deliverable, one task, no failure, mode run) as measured in commit 3a1d3de, before E10: 39, the last two being git-truth and report
