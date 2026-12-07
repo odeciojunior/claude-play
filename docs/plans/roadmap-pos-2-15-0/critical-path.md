@@ -2,30 +2,33 @@
 
 ```mermaid
 graph LR
-  E1
-  E2
-  E3
-  E4
-  E5
-  E6
-  E7
-  E8
-  E9
-  E10
-  E1 --> E8
-  E1 --> E9
-  E2 --> E3
-  E2 --> E9
-  E3 --> E7
-  E3 --> E9
-  E3 --> E10
-  E4 --> E6
-  E4 --> E9
-  E6 --> E7
-  E6 --> E9
-  E9 --> E10
+  E132
+  E133
+  E134
+  E135
+  E136
+  E137
+  E138
+  E139
+  E140
+  E141
+  E142
+  E132 --> E139
+  E132 --> E140
+  E133 --> E134
+  E133 --> E140
+  E134 --> E138
+  E134 --> E140
+  E134 --> E141
+  E135 --> E137
+  E135 --> E140
+  E137 --> E138
+  E137 --> E140
+  E137 --> E142
+  E140 --> E141
+  E142 --> E140
   BLQ1["BLQ-1: Autorização do dono em pessoa para o gasto do lote de confirmação e a cópia do token (DEC-004)"]
-  BLQ1 --> E10
+  BLQ1 --> E141
 ```
 
-Caminho crítico: E2 -> E3 -> E9 -> E10. Próximo gate por trilha: ver `state.md`.
+Caminho crítico: E135 -> E137 -> E142 -> E140 -> E141. Próximo gate por trilha: ver `state.md`.
