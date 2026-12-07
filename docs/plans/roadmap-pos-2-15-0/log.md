@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | E140 | AC7 aceito pelo dono em pessoa | `docs/plans/pos-2-15-0-E140/portoes.md` |
+| 2026-12-07 | E140 | DEC-062: AC7 aceito e ratificado pelo dono em pessoa | `decisions.md` |
 | 2026-12-07 | E140 | Pendências cumpridas ou repetidas encerradas no fechamento da 2.15.2 | `docs/plans/pos-2-15-0-E140/portoes.md` |
 | 2026-12-07 | E140 | Atribuição: a DEC-059 é de um fable; a linha que cita opus se refere só à substituição da DEC-054 por ela | `decisions.md` |
 | 2026-12-07 | E140 | Atribuição: DEC-045, 046, 058 e 059 têm origem user mas foram decididas por subagentes, por delegação do dono, não por ele em pessoa | `decisions.md` |

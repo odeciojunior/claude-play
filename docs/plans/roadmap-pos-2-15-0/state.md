@@ -38,7 +38,6 @@ Estratégia v1.1 -- 2026-12-07
 - (dono) Abrir uma sessão no Windows (Git Bash) sobre release/pos-2.15.0 já com o E139, seguir o roteiro docs/plans/pos-2-15-0-E139/investigacao-eaddrinuse.md por até meio dia, sozinha (sem G1, G7 nem lote pago), e registrar o resultado no [...] texto completo em docs/plans/pos-2-15-0-E139/reviews.md
 - (dono) E139: critério AC3 sem evidência automática (human)
 - (dono) Peça 5 em pessoa: levar a volta a descender da ponta da release, merge --ff-only no main, tag anotada productivity-tools--v2.15.2, push atômico de main, tag e volta, push da release, atualização do cache, comparação com git archive da tag e registro com release, log e set-status.
-- (dono) E140: critério AC7 sem evidência automática (human)
 - (dono) E140: critério AC8 sem evidência automática (human)
 - (dono) Próxima versão: spec com ato reservado ao dono em externalEffects para a execução mesmo autorizada (plan-tool e roadmap-release); abrir card.
 - (dono) Próxima versão: encerrar a autorização de gasto antiga que o lote-gate ainda aceita e distinguir origem de dono em pessoa de decisão gravada pela CLI.
