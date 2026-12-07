@@ -15,7 +15,7 @@ Dentro:
 
 Fora:
 
-- Peça 5 (merge `--ff-only` no `main`, tag, `git push --atomic`, push da release, atualização do cache e registro pela CLI): só o dono em pessoa, depois do merge desta entrega (REQ-046, REQ-064, REQ-067). Fica em `needsPerson` (H2) e no AC8 humano, não no plano nem em `externalEffects` (DEC-015, REQ-046; R5, que contradiz a DEC-056 e pede a ratificação do dono).
+- Peça 5 (merge `--ff-only` no `main`, tag, `git push --atomic`, push da release, atualização do cache e registro pela CLI): só o dono em pessoa, depois do merge desta entrega (REQ-046, REQ-064, REQ-067). Fica em `needsPerson` (H2), no AC8 humano e em `externalEffects` (X1 a X4), não no plano (DEC-056, R5; REQ-046).
 - O lote pago (E141, BLQ-1) e qualquer `run-batch.mjs`, `run-baseline.mjs`, `run-trigger.mjs`, `sonda-*.mjs` ou `claude -p`.
 
 O que não fazer:
@@ -41,7 +41,7 @@ O que não fazer:
 
 **AC7 (G7, G8, revisão e varredura).** O executor roda G7 (`node tools/gate/linux-run.mjs`, que fotografa a worktree pelo `HEAD` atual, `tools/gate/linux-run.mjs:48-74`) na candidata e na volta, um de cada vez e nunca junto com G1 ou G8 (porta 48731). G8, a suíte no Git Bash do Windows, pede uma sessão no Windows (H1). A revisão opus/high lê a candidata inteira, `git diff productivity-tools--v2.15.0..feat/E140`, e dá o veredito publicar ou não publicar (R3). A varredura lê as linhas adicionadas por `git log -p origin/main..feat/E140` e `git log -p origin/main..volta/productivity-tools-2.15.3`, procurando caminhos pessoais, nomes de projetos privados, ids de sessão e segredos (`.claude/rules/release.md:20`), sem `git fetch`. Tudo vai para `docs/plans/pos-2-15-0-E140/portoes.md` (SHA, comando, saída resumida, contagem de testes) e, depois do merge, uma linha no `log.md` pela CLI do roadmap-tracker no alvo (R1). Achado de privacidade: parar, gravar o achado e deixar para o dono (C2).
 
-**AC8 (publicação).** Fora do plano: com a candidata aprovada, o dono em pessoa leva a volta a descender da ponta da release (merge só de documentação, como na volta 2.15.1, `docs/plans/roadmap-correcoes-p0-p3/log.md:24`), faz `git merge --ff-only` no `main`, a tag anotada `productivity-tools--v2.15.2`, o `git push --atomic origin main refs/tags/productivity-tools--v2.15.2 refs/heads/volta/productivity-tools-2.15.3`, o push da release, atualiza o cache, compara a pasta do cache com `git archive` da tag (só `.in_use` pode diferir) e registra com `release`, `log` e `set-status` (`.claude/rules/release.md:21-22`). Fica como H2; a R5 tira X1 a X4 de `externalEffects` e contradiz a DEC-056, então depende da ratificação do dono em pessoa por uma DEC do rastreador que substitua a DEC-056.
+**AC8 (publicação).** Fora do plano: com a candidata aprovada, o dono em pessoa leva a volta a descender da ponta da release (merge só de documentação, como na volta 2.15.1, `docs/plans/roadmap-correcoes-p0-p3/log.md:24`), faz `git merge --ff-only` no `main`, a tag anotada `productivity-tools--v2.15.2`, o `git push --atomic origin main refs/tags/productivity-tools--v2.15.2 refs/heads/volta/productivity-tools-2.15.3`, o push da release, atualiza o cache, compara a pasta do cache com `git archive` da tag (só `.in_use` pode diferir) e registra com `release`, `log` e `set-status` (`.claude/rules/release.md:21-22`). Fica como H2, com os efeitos listados em `externalEffects` (X1 a X4), como registra a DEC-056 (R5); nenhuma tarefa do plano os executa.
 
 ## Deixado para o plano
 
@@ -138,13 +138,13 @@ O que não fazer:
     {
       "id": "R5",
       "question": "A peça 5 (merge no main, tag, push, cache e registro) entra no plano como tarefa externa?",
-      "decision": "Não: fica fora do plano, como pendência do dono em pessoa (H2), ato humano do AC8; externalEffects fica vazio porque nenhum efeito é desta entrega.",
-      "basis": "REQ-046 e a definição de pronto do card deixam merge, tag, push e publicação com o dono; esses passos precisam do merge desta entrega na release, e nenhuma tarefa do plano pode depender do merge. O AC8 é verify: human e não precisa de tarefa que o cubra; com X1 a X4 em externalEffects o plan-tool exigia uma tarefa externa sem passos, que parava a execução mesmo autorizada (commit 824165bf). Esta decisão substitui a DEC-056 (que listava os efeitos em externalEffects) e só vale depois que o dono a ratificar em pessoa por uma DEC do rastreador; até lá a DEC-056 segue registrada.",
-      "alternative": "Manter a DEC-056: X1 a X4 em externalEffects, com uma tarefa externa sem passos no plano que os cubra.",
+      "decision": "Não: fica fora do plano, como pendência do dono em pessoa (H2), com os efeitos listados em externalEffects.",
+      "basis": "REQ-046 e a definição de pronto do card deixam merge, tag, push e publicação com o dono; esses passos precisam do merge desta entrega na release, e nenhuma tarefa do plano pode depender do merge. É a DEC-056 registrada, que esta spec segue; tirar X1 a X4 de externalEffects só pode vir de uma DEC do rastreador ratificada pelo dono em pessoa que a substitua.",
+      "alternative": "Tarefa externa no plano que publica a ponta da feat/E140 antes do merge na release.",
       "costIfWrong": "medium",
       "reversible": true,
       "scope": "local",
-      "contradicts": "DEC-056"
+      "contradicts": null
     },
     {
       "id": "R6",
@@ -176,7 +176,28 @@ O que não fazer:
       "workaround": "A candidata fica pronta na release/pos-2.15.0 e o AC8 fica como pendência do dono."
     }
   ],
-  "externalEffects": [],
+  "externalEffects": [
+    {
+      "id": "X1",
+      "what": "git merge --ff-only da candidata no main local do dono.",
+      "target": "branch main (worktree principal), pelo dono em pessoa depois do merge desta entrega"
+    },
+    {
+      "id": "X2",
+      "what": "Tag anotada productivity-tools--v2.15.2 e git push --atomic origin main, a tag e volta/productivity-tools-2.15.3.",
+      "target": "remoto origin (GitHub), pelo dono em pessoa"
+    },
+    {
+      "id": "X3",
+      "what": "Push da release/pos-2.15.0 depois da publicação.",
+      "target": "remoto origin (GitHub), pelo dono em pessoa"
+    },
+    {
+      "id": "X4",
+      "what": "claude plugin marketplace update claude-play e claude plugin update productivity-tools@claude-play.",
+      "target": "instalação do Claude Code do dono (cache do plugin), pelo dono em pessoa"
+    }
+  ],
   "edgeCases": [
     {
       "id": "C1",
