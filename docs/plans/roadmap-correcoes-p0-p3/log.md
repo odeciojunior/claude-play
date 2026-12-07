@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-06 | E12 | D8 aplicada (DEC-017): edge-case-untested vira aviso no plan-tool; três asserções falham no código antigo; G7 verde, 3819 testes; merge --no-ff na release | `a1283a97f53786da6fe1425ae01ace5481a24b80` |
 | 2026-12-06 | E12 | Histórico reescrito (DEC-016): 65 commits de c2a856f8 refeitos com os dados privados do plano retirados, Co-Authored-By do Gemini nos 6 commits do agy e os shas dos documentos remapeados; só docs/ difere da release anterior; revisão opus de privacidade: limpo | `a0e1e9ec496c257b74b5e8497b0539e7c6f3172f` |
 | 2026-12-06 | E12 | BLQ-1 resolvido: O dono decidiu em pessoa reescrever o histórico (DEC-016); a reescrita e a reverificação são o próximo passo | `state.md` |
 | 2026-12-06 | - | 2 pendências retiradas: (dono) Histórico da base: reescrever para pôr Co-Authored-By nos 6 commits de c2a856f8..7f320ceb ou publicar como está (A9, BLQ-1); (dono) Dados privados nas linhas do plano P0-P3 sinalizadas pelos revisores: redigir num commit novo (fica no histórico) ou reescrever… | `DEC-016` |
