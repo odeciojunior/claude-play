@@ -15,7 +15,7 @@ Arquivos: `plugins/productivity-tools/skills/roadmap-release/scripts/preflight.m
 1. Teste primeiro: em `preflight.test.mjs`, novo teste com nome iniciando `pos-2.15.0 E142`, montado com `discRepo` e `disc` (`preflight.test.mjs:1003-1013`): branch `rel` com `merge: E1 in release/old` e `merge: E1 integrate it` -> E1 com `mergeFound` false e `onTarget` false (C1, C2); depois `merge: E1 in rel` -> `mergeFound` true, `mergeSha` igual a `git rev-parse HEAD`; branch `rel2` criada a partir de `rel` sem merge próprio, `disc(root, { ref: 'rel2' })` -> E1 com `mergeFound` false (C3, fronteira); em `rel`, `Revert "merge: E1 in rel"` -> `mergeFound` false (C4). Rodar e ver falhar na 2.15.0 (o primeiro assert falha porque `merge: E1 integrate it` hoje conta).
 2. Implementar: `mergeOf(root, ref, id, target)` (`preflight.mjs:696-704`) casa `merge: ${id} in ${target}` seguido de fim de assunto ou espaço; o revert casa `Revert "merge: ${id} in ${target}` seguido de `"` ou espaço. O log continua lido de `ref` (`gitRef`, `preflight.mjs:746`); o escopo é `target` (`preflight.mjs:732`), também quando a leitura cai na base (R2 da spec). A chamada em `preflight.mjs:756` passa `target`. Atualizar o comentário de `preflight.mjs:695`. Os fallbacks de `preflight.mjs:766-767` não mudam (R1 da spec).
 3. Ajustar os testes existentes sem apagar nenhum: `E10 AC1` (`preflight.test.mjs:1064` e `1072`) passa a gravar `merge: E1 in rel` e `Revert "merge: E1 in rel"`; `E126 C3 C6` (`preflight.test.mjs:2943`) passa a gravar `merge: ${id} in rel`.
-4. Ver passar o teste novo e o arquivo inteiro; conferir com `git grep` que nenhum teste ainda grava `merge: <id> integrate` (os de `tools/measure/` e `verify-run.test.mjs` já usam `in <alvo>`).
+4. Ver passar o teste novo e o arquivo inteiro; conferir com `git grep` que o único teste que ainda grava `merge: <id> integrate` é o caso C2 do teste novo `pos-2.15.0 E142` (passo 1, o literal `'merge: E1 integrate it'`, que prova que esse assunto não conta): o comando sai com exit 0 e exatamente essa linha, e nenhuma das linhas antigas do passo 3 aparece (os de `tools/measure/` e `verify-run.test.mjs` já usam `in <alvo>`).
 
 Commit: `E142 T1: descoberta conta só merge: <id> in <alvo>`.
 
@@ -104,7 +104,7 @@ Referência de teste de cada critério (o formato não tem campo para ela): AC1 
         },
         {
           "cmd": "git grep -n -E \"merge: (E[0-9]+|[$][{]id[}]) integrate\" -- \"*.test.mjs\"",
-          "expect": "exit 1 (nenhum teste grava merge sem in <alvo>)"
+          "expect": "exit 0 com exatamente uma linha: o 'merge: E1 integrate it' do caso C2 no teste pos-2.15.0 E142 de preflight.test.mjs"
         }
       ]
     },
