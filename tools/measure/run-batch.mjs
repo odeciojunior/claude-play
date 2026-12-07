@@ -81,6 +81,18 @@ export class UsageError extends Error {
   }
 }
 
+// CLAUDE.md files Claude Code would load for a session under dir: those of dir and of every ancestor.
+// Only names and levels above dir go out, never an absolute path.
+export function ancestorInstructionFiles(dir, { exists = existsSync } = {}) {
+  const found = [];
+  for (let d = resolve(dir), depth = 0; ; d = dirname(d), depth++) {
+    for (const file of ['CLAUDE.md', '.claude/CLAUDE.md']) {
+      if (exists(join(d, file))) found.push({ file, depth });
+    }
+    if (dirname(d) === d) return found;
+  }
+}
+
 const sumCalls = (c) => FAMILIES.reduce((n, f) => n + (c[f] ?? 0), 0);
 const weighted = (c) => FAMILIES.reduce((n, f) => n + (c[f] ?? 0) * (WEIGHTS[f] ?? 0), 0);
 
@@ -2517,7 +2529,7 @@ function phaseDurations(whole, resume, second) {
   };
 }
 
-export async function runBatch(opts, { exec = defaultExec, now = () => new Date(), ratify = ratifyE5Contract, pending = pendingE5, scenarioFn = makeScenario, listProcs = exec === defaultExec ? defaultListProcs : () => [], sentinelIntervalMs = 2000 } = {}) {
+export async function runBatch(opts, { exec = defaultExec, now = () => new Date(), ratify = ratifyE5Contract, pending = pendingE5, scenarioFn = makeScenario, listProcs = exec === defaultExec ? defaultListProcs : () => [], sentinelIntervalMs = 2000, instructionFiles = exec === defaultExec ? ancestorInstructionFiles : () => [] } = {}) {
   requireModel(opts);
   const { variant, runs } = opts;
   const seeded = /semead[oa]|nativo/.test(variant);
@@ -2574,6 +2586,10 @@ export async function runBatch(opts, { exec = defaultExec, now = () => new Date(
     }
   }
   const dir = join(resolve(opts.out), `${variant}${h ? `-${h.stage}-${h.arm}${h.harness.reviewModel ? `-${h.harness.reviewModel}` : ''}${h.rounds === 'loop' ? '-loop' : ''}` : ''}-${stamp(now())}`);
+  const inherited = instructionFiles(opts.work);
+  if (inherited.length) {
+    throw new UsageError(`--work has instruction files Claude Code would load: ${inherited.map((f) => `${f.file} at depth ${f.depth}`).join(', ')}; move --work outside (e.g. a new folder in the system temp directory)`);
+  }
   const priv = join(dir, 'private');
   mkdirSync(priv, { recursive: true });
   const superpowers = readSuperpowers(opts.configDir);
