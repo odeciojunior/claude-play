@@ -101,3 +101,48 @@ external task 10 awaits authorization (E140:T10@7a289b4d)
 - Texto completo:
 
 > A volta é artefato desta entrega: só as tarefas da volta do plano podem criá-la e commitar nela, na worktree do E140, só localmente; nunca push, tag nem merge dela (são da peça 5, H2); cada uma dessas tarefas termina com a worktree de volta em feat/E140 e git status --porcelain vazio; nenhuma outra branch além de feat/E140 e da volta recebe commit; os revisores dessas tarefas leem git diff productivity-tools--v2.15.0 volta/productivity-tools-2.15.3 e git log feat/E140..volta/productivity-tools-2.15.3 em vez do diff da feat/E140.
+
+## Execução seguinte: falha na revisão da spec
+
+Registro acrescentado depois do anterior, que fica como estava. Os caminhos absolutos recebidos nos dados aparecem aqui relativos à raiz do repositório; o restante dos textos está transcrito como veio, em inglês.
+
+### Revisões por etapa
+
+| Etapa | Rodada | Modelo revisor | Nível da correção anterior | Issues críticos/importantes | Menores | Não resolvidos |
+|---|---|---|---|---|---|---|
+| spec | 1 | opus | nenhuma | I2 (lista da etapa, abaixo) | 0 (total da etapa) | I2 (lista da etapa, abaixo) |
+| spec | 2 | opus | opus | (incluído na lista da etapa) | (incluído no total da etapa) | (incluído na lista da etapa) |
+| spec | 3 | opus | opus | (incluído na lista da etapa) | (incluído no total da etapa) | (incluído na lista da etapa) |
+
+Os dados trazem os issues por etapa, sem indicar a rodada de cada um.
+
+### Issues críticos e importantes (spec)
+
+**I2** (severidade: important; categoria: defeito; arquivo: `docs/plans/pos-2-15-0-E140/spec.md`)
+
+> Commit 02926b88 fixes I1b. R5 now follows DEC-056 with 'contradicts': null, and X1 to X4 are back in externalEffects (spec.md:179-200). But the spec's design does not work with the current code. AC8 (spec.md:44) and R5 say 'nenhuma tarefa do plano os executa'. However, plan-tool.mjs:522-523 rejects any externalEffects entry that is not covered by a task with external: true. I ran `node plugins/productivity-tools/scripts/plan-tool.mjs check docs/plans/pos-2-15-0-E140/plan.md --spec docs/plans/pos-2-15-0-E140/spec.md` and it exits 1 with 4 errors: 'external-effect-unperformed X1..X4: nenhuma tarefa externa cobre o efeito'. The committed plan also no longer matches the spec. Its ruling at plan.md:713 still says 'a spec não declara externalEffects ... o plano não tem tarefa externa'. Neither side can be fixed alone. Adding an external task that covers X1 to X4 would bring back the alternative DEC-056 discarded and the stepless T10 that stopped execution (824165bf). Removing X1 to X4 from externalEffects contradicts DEC-056. A roadmap-tracker DEC ratified by the owner in person is needed to resolve this. Without it, the spec and plan pair cannot pass the plan-tool check. Recommended: record the conflict as an owner pending item and, until the owner rules, keep the spec as written (it matches DEC-056). Then align the plan's ruling text with the spec, and make the final status say the plan-tool check fails because of DEC-056.
+
+### Não resolvidos
+
+- I2 (important, defeito, `docs/plans/pos-2-15-0-E140/spec.md`), com o texto integral transcrito acima.
+
+### Riscos aceitos
+
+Nenhum.
+
+### Ressalvas
+
+- spec review not reused: blob-differs
+
+### Gates
+
+Os dados desta execução não trazem resultados de portões.
+
+### Entradas humanas
+
+Nenhuma nos dados desta execução.
+
+### Falha
+
+spec has open issues after 2 fixes:
+1. [important/defeito] `docs/plans/pos-2-15-0-E140/spec.md` [I2], com o texto integral transcrito acima em "Issues críticos e importantes (spec)".
