@@ -2239,7 +2239,7 @@ Review (read-only) the commits that sit on ${TARGET} after the merge ${mergeSha}
   const pluginRoot = pluginRootOf(A.trackerCli)
   if (resumeAction(card, STATUSES) === 'finish-merge' && MODE === 'run') {
     log(`${E}: merge ${card.mergeSha || '?'} already on the target without a record; validating and documenting`)
-    if (!card.mergeSha) return closeOut(await markBroken('a merge of this deliverable is on the target but the discovery did not identify its commit, so it cannot be validated', 'conteudo', `Identify the merge commit (git -C "${INTWT}" log --first-parent --grep "^merge: ${E} "), then revert it (git revert -m 1) or fix the roadmap record, and run again with deliverables:["${E}"]`))
+    if (!card.mergeSha) return closeOut(await markBroken('a merge of this deliverable is on the target but the discovery did not identify its commit, so it cannot be validated', 'conteudo', `Identify the merge commit (git -C "${INTWT}" log --first-parent --grep "^merge: ${E} in ${TARGET}"), then revert it (git revert -m 1) or fix the roadmap record, and run again with deliverables:["${E}"]`))
     const rl = await readPersistedLog(INTWT, 'Merge')
     out.acOpen = criteriaOpen(cardAc, rl && rl.found === true ? rl.ac || [] : [])
     if (!rl || rl.found !== true) out.concerns.push('resume: review log not read, so accepted risks and human inputs may be missing')
