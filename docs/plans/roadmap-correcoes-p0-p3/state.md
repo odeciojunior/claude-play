@@ -35,7 +35,7 @@ Estratégia v1.0 -- 2026-12-06
 - (executor) Testes instáveis no Windows (G8): o teste do make-sandbox sobe a porta 48731 sem o bloqueio de tools/test-support, e um teste do roadmap.test falhou com EPERM ao gravar; investigar antes de a suíte virar gate sem repetição
 - (dono) Varredura de privacidade das linhas adicionadas desde origin/main, após a reescrita: sem achados (caminhos, projetos privados, ids de sessão, segredos, gastos); só o teto US$ 600 e o teto US$ 21, que são decisões
 - (dono) feat/evolucao-productivity-tools-p0-p3 segue em checkout no diretório principal e guarda o plano com dados originais, só local; apagar quando a sessão do agy terminar
-- (dono) Causa do aumento de 17% no custo da 2.15.0 (revisores de tarefa, cache) não identificada: decidir se vale uma investigação; a retomada usa até 91% do orçamento da fase
+- (dono) Confirmação limpa do custo da 2.15.0 com --work em /tmp (3 execuções, cerca de US$ 15 a 16, exige entrada no lote-gate, decisão do dono e token) e trava no run-batch contra --work com CLAUDE.md em ancestral
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |

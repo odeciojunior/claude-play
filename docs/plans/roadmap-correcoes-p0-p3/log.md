@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | - | pendência retirada: (dono) Causa do aumento de 17% no custo da 2.15.0 (revisores de tarefa, cache) não identificada: decidir se vale uma investigação; a retomada usa até 91% do orçamento da fase | `docs/reports/2026-12-07-investigacao-custo-2-15-0.md` |
+| 2026-12-07 | E12 | Investigação do aumento de 17% de custo da 2.15.0 sem gasto novo: cerca de 81% vêm do diretório de trabalho sob a pasta pessoal (CLAUDE.md do usuário injetado em 69 contextos); sem o bloco, +3,2% (ruído) | `docs/reports/2026-12-07-investigacao-custo-2-15-0.md` |
 | 2026-12-07 | - | pendência retirada: (dono) Terceira execução do lote da 2.15.0 e a causa do aumento de 16% no custo (revisores de tarefa, cache): exigem teto de pelo menos US$ 21,75 em BATCHES.E12, decisão nova e nova autorização do token | `docs/reports/2026-12-06-lote-2-15-0.md` |
 | 2026-12-07 | E12 | Terceira execução do lote da 2.15.0 (DEC-024, teto US$ 22): válida; lote fechado com 3 de 3, US$ 17,066709; média US$ 5,6889 por execução contra 4,8602 na 2.14.0 (+17,1%), causa não identificada; token apagado | `docs/reports/2026-12-06-lote-2-15-0.md` |
 | 2026-12-06 | E12 | DEC-023 ratificada pelo dono | `decisions.md` |
