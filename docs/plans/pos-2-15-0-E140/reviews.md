@@ -251,3 +251,40 @@ Nenhuma nos dados desta execução.
 ### Textos cortados desta execução
 
 São as entradas 3 e 4 de "Textos cortados no registro".
+
+## Registro final: portões verdes
+
+Registro acrescentado depois dos anteriores, que ficam como estavam. Os caminhos absolutos dos logs aparecem aqui relativos à raiz do repositório.
+
+### Revisões, tarefas, riscos aceitos, ressalvas e entradas humanas
+
+Os dados deste registro são os mesmos já transcritos em "Execução seguinte: portões (gates)", acima:
+
+- Revisões por etapa: spec (rodadas 1 e 2), plan (rodada 1), T9:spec, T9:quality, final (6 menores) e gates-fix1, todas com revisor opus, sem issues críticos ou importantes e sem itens não resolvidos.
+- Tarefas: 1 a 8 como RESUMED (already reviewed); 9 como DONE, com 10 commits.
+- Riscos aceitos: nenhum.
+- Ressalvas: spec e plan com "review not reused: blob-differs" e a ressalva de gates-fix1 (categoria ambiente, relógio do WSL).
+- Entradas humanas: as quatro da tabela daquela seção, nenhuma bloqueante.
+
+### Gates
+
+| Gate | Resultado | Log | Linha de base | Log da linha de base |
+|---|---|---|---|---|
+| G1 | exit 0, total 3865, skipped 7, failing [] | `.git/worktrees/E140/pt-evidence/E140-gates/0013-stdout.txt` | exit 0, total 3864, skipped 7, failing [] | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0020-stdout.txt` |
+| G2 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0014-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0021-stdout.txt` |
+| G3 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0015-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0022-stdout.txt` |
+| G4 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0016-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0023-stdout.txt` |
+| G5 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0017-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0024-stdout.txt` |
+| G6 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0018-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0025-stdout.txt` |
+| G7 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0019-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0026-stdout.txt` |
+| G9 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0020-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0027-stdout.txt` |
+| G10 | exit 0, total 87, skipped 0, failing [] | `.git/worktrees/E140/pt-evidence/E140-gates/0021-stdout.txt` | exit 0, total 87, skipped 0, failing [] | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0028-stdout.txt` |
+| G11 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0022-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0029-stdout.txt` |
+
+### Falha
+
+Nenhuma nos dados deste registro.
+
+### Textos cortados deste registro
+
+Os dois itens recebidos têm o mesmo texto, a mesma origem e o mesmo destino das entradas 3 e 4 de "Textos cortados no registro".
