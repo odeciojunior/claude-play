@@ -10,7 +10,7 @@ Estratégia v1.1 -- 2026-12-07
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E132 | nao-iniciado | - | - |
+| E132 | executando | `docs/plans/pos-2-15-0-E132/spec.md`, `docs/plans/pos-2-15-0-E132/plan.md` | E132: seguir o fluxo do release após executando |
 | E133 | nao-iniciado | - | - |
 | E134 | nao-iniciado | - | - |
 | E135 | nao-iniciado | - | - |
@@ -34,6 +34,7 @@ Estratégia v1.1 -- 2026-12-07
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
+| feat/E132 | viva | E132 em execução pelo release |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não rodar run-batch.mjs, run-baseline.mjs, run-trigger.mjs, sonda-*.mjs nem claude -p antes de BLQ-1 fechar (BLQ-1)
