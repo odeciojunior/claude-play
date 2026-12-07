@@ -614,6 +614,12 @@ function readPendingDecisions(texts, warnings) {
   }
 }
 
+// Ids of the decisions table of the roadmap, whatever their status: only a DEC listed here turns off the final decision stop.
+export function decisionIdsOf(parsed) {
+  const rows = parsed?.blocks?.decisions?.decisions?.rows || [];
+  return [...new Set(rows.map((r) => r[0] || '').filter((id) => /^DEC-\d+$/.test(id)))];
+}
+
 // The decision named by mergePushDecision of roadmap.config.json, following "superseded by" up to the one in force, as
 // "<id>: <text>"; else ''. A key with no decision in force is a warning. It only feeds a sentence of the final report.
 export function mergePushOf(texts, warnings) {
@@ -692,13 +698,16 @@ const localDate = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-// Merge commit of a card on `ref`: `merge: <id> ` first-parent commit with no later `Revert "merge: <id> ` commit.
-function mergeOf(root, ref, id) {
+// Merge commit of a card on `ref`: `merge: <id> in <target>` first-parent commit with no later `Revert "merge: <id> in <target>` commit.
+// The target scope keeps the merges of older roadmaps (same ids) out.
+function mergeOf(root, ref, id, target) {
   const log = ref ? gitTry(root, ['log', '--first-parent', '--format=%H%x09%s', ref]) : null;
   const lines = (log || '').split('\n').filter(Boolean).map((l) => { const t = l.indexOf('\t'); return { sha: l.slice(0, t), subject: l.slice(t + 1) }; });
-  const at = lines.findIndex((l) => l.subject.startsWith(`merge: ${id} `));
+  const subject = `merge: ${id} in ${target}`;
+  const at = lines.findIndex((l) => l.subject === subject || l.subject.startsWith(`${subject} `));
   if (at < 0) return { found: false, reverted: false, sha: '' };
-  if (lines.slice(0, at).some((l) => l.subject.startsWith(`Revert "merge: ${id} `))) return { found: false, reverted: true, sha: '' };
+  const revert = `Revert "${subject}`;
+  if (lines.slice(0, at).some((l) => l.subject.startsWith(`${revert}"`) || l.subject.startsWith(`${revert} `))) return { found: false, reverted: true, sha: '' };
   const sha = (gitTry(root, ['rev-parse', lines[at].sha]) || '').trim();
   return { found: /^[0-9a-f]{40}$/.test(sha), reverted: false, sha };
 }
@@ -753,7 +762,7 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compa
     const status = row ? row[1] || '' : '';
     const mergeCommit = row ? shasIn(row[2])[0] || '' : '';
     const word = codeWord(status);
-    const merge = mergeOf(root, gitRef, c.id);
+    const merge = mergeOf(root, gitRef, c.id, target);
     let onTarget = false;
     let why;
     if (merge.found) { onTarget = true; why = `merge commit ${merge.sha} on ${gitRef}`; }
@@ -853,6 +862,7 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compa
     blockers: parsed.blocks.state.blockers.rows.map((r) => ({ id: r[0] || '', text: r[1] || '', affects: idsIn(r[2], /\bE\d+\b/g) })),
     donot: parsed.blocks.state.donot.items,
     pendingDecisions: readPendingDecisions(texts, warnings),
+    decisionIds: decisionIdsOf(parsed),
     mergePush: mergePushOf(texts, warnings),
   };
   if (compact) data.cards = data.cards.map((c) => compactCard(c, data));
@@ -885,7 +895,8 @@ const TRAILER_MAX_CHARS = 500;
 const TRAILER_SHAPE = /^([\w-]+: [^"$\x60\\\x00-\x1f“-„]+(\r?\n|$))+$/;
 
 // Commit trailer of the settings: attribution.commit of the last one that defines it as text; null when none does.
-// An empty text (attribution off) returns null without warning (trailerDisabledOf returns true);
+// An empty text (attribution off) returns null without warning (trailerDisabledOf returns true; when no settings define
+// attribution.commit or attribution.pr as text, it also returns true if the last boolean includeCoAuthoredBy, a deprecated key, is false);
 // a non-empty text outside the rule above returns null with a warning, because the workflow then adds its default trailer.
 export function commitTrailerOf(settings, warnings) {
   const commit = settings.map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
@@ -896,8 +907,11 @@ export function commitTrailerOf(settings, warnings) {
 }
 
 export function trailerDisabledOf(settings) {
-  const commit = (Array.isArray(settings) ? settings : []).map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
-  return commit !== undefined && commit.trim() === '';
+  const list = Array.isArray(settings) ? settings : [];
+  const commit = list.map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
+  if (commit !== undefined) return commit.trim() === '';
+  if (list.some((s) => typeof s?.attribution?.pr === 'string')) return false;
+  return list.map((s) => s?.includeCoAuthoredBy).filter((v) => typeof v === 'boolean').pop() === false;
 }
 
 export function includeGitInstructionsOf(settings, warnings) {

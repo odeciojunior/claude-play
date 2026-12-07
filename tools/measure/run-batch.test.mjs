@@ -6,7 +6,7 @@ import { join, dirname, resolve, isAbsolute, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { redactPaths, runBatch, parseCli, pendingE5, buildQuestionsScript, toAttemptCounters, sumCliCost, rolesByLabel, readJournal, checkValidity, releaseRunValidity, coordinatorGateVazio, resumeRunValidity, ratifyE5Contract, execEnv, defaultExec, e5Integrated, readPlugin, readPanel, panelMatches, PANEL_VARIANTS, EXPECTED_PANEL, detectExternalKiller, checkProcessPreflight, createProcessSentinel } from './run-batch.mjs';
+import { redactPaths, runBatch, parseCli, pendingE5, buildQuestionsScript, toAttemptCounters, sumCliCost, rolesByLabel, readJournal, checkValidity, releaseRunValidity, coordinatorGateVazio, resumeRunValidity, ratifyE5Contract, execEnv, defaultExec, e5Integrated, readPlugin, readPanel, panelMatches, PANEL_VARIANTS, EXPECTED_PANEL, detectExternalKiller, checkProcessPreflight, createProcessSentinel, ancestorInstructionFiles } from './run-batch.mjs';
 import { E5_PATHS, NATIVE_PATHS, seedSourceOf, makeScenario } from './make-scenario.mjs';
 import { serializeSandboxSuites } from '../test-support/sandbox-port-lock.mjs';
 
@@ -47,11 +47,13 @@ const gitIn = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=fab', '-c', 'use
 
 // Fake executor: claude -p copies fabricated transcripts (and optionally a journal fixture), the extractor
 // and git run for real. Options: journal (fixture name, or a function of the call number), afterRun(cwd, n)
-// (changes the sandbox like the run would), stopResume (the first claude -p waits for the abort and the
-// simulated git log answers with the stop commit on its second query), failOn (call number that fails),
+// (changes the sandbox like the run would), stopResume (the first claude -p waits for the abort, the
+// stop branch is reported as existing and the simulated git log answers with the stop commit on its second
+// query), failOn (call number that fails),
 // failJson (the failOn call also prints the error JSON of the CLI, with its session_id),
-// modelOf(n) (model of the main transcript messages written by call n; undefined keeps the fabricated one).
-function makeFake(configDir, { denyOn, journal, afterRun, stopResume, failOn, failJson, noAgentsOn, extraOn1, modelOf } = {}) {
+// modelOf(n) (model of the main transcript messages written by call n; undefined keeps the fabricated one),
+// instructionsOn (call number, or true for every call: the main transcript ends with an `instructions` attachment line).
+function makeFake(configDir, { denyOn, journal, afterRun, stopResume, failOn, failJson, noAgentsOn, extraOn1, modelOf, instructionsOn } = {}) {
   const calls = [];
   const issued = [];
   let n = 0;
@@ -73,6 +75,7 @@ function makeFake(configDir, { denyOn, journal, afterRun, stopResume, failOn, fa
         })
         .join('\n');
     }
+    if (instructionsOn === true || instructionsOn === n) main = `${main.replace(/\n?$/, '\n')}${JSON.stringify({ type: 'attachment', attachment: { type: 'instructions' } })}\n`;
     writeFileSync(join(proj, `${id}.jsonl`), main);
     const wf = join(proj, id, 'subagents', 'workflows', 'wf_fab');
     mkdirSync(wf, { recursive: true });
@@ -91,6 +94,7 @@ function makeFake(configDir, { denyOn, journal, afterRun, stopResume, failOn, fa
   const exec = async (cmd, args, opts = {}) => {
     calls.push({ cmd, args, cwd: opts.cwd });
     if (cmd === 'claude' && args[0] === '--version') return { code: 0, stdout: '2.1.0 (Claude Code)\n' };
+    if (cmd === 'git' && args[0] === 'rev-parse' && args.at(-1) === 'refs/heads/feat/E5' && stopResume) return { code: 0, stdout: '' };
     if (cmd === 'git' && args[0] === 'log' && stopResume) {
       logQueries += 1;
       return { code: 0, stdout: logQueries >= 2 ? 'E5 T1: slugify\nE5 spec\n' : 'docs(spec): E5\n' };
@@ -333,6 +337,31 @@ test('stop and resume launches two sessions in one attempt', async () => {
     } finally {
       s2.done();
     }
+  } finally {
+    s.done();
+  }
+});
+
+test('pos-2.15.0 T1.6 o laço de espera não roda git log enquanto a branch não existe', async () => {
+  const s = setup();
+  try {
+    const fake = makeFake(s.configDir);
+    const polls = { probe: 0, log: 0 };
+    let sessions = 0;
+    const exec = async (cmd, args, opts) => {
+      if (cmd === 'git' && args.join(' ') === 'rev-parse --verify -q refs/heads/feat/E5') {
+        polls.probe += 1;
+        return { code: 1, stdout: '' };
+      }
+      if (cmd === 'git' && args[0] === 'log' && args[1] === 'feat/E5') polls.log += 1;
+      if (cmd === 'claude' && args[0] === '-p' && ++sessions === 1) {
+        for (let i = 0; i < 2000 && polls.probe + polls.log < 3; i++) await new Promise((done) => setTimeout(done, 5));
+      }
+      return fake.exec(cmd, args, opts);
+    };
+    await runBatch(baseOpts(s, { variant: 'parada-retomada', runs: 1, pollMs: 1 }), { exec, now: NOW, ratify: okRatify });
+    assert.equal(polls.log, 0, 'git log feat/E5 ran without the branch');
+    assert.ok(polls.probe >= 3, `the loop probed the branch ${polls.probe} times`);
   } finally {
     s.done();
   }
@@ -3188,7 +3217,7 @@ test('B3: startup refusals on the final slice', async () => {
     const cases = [
       [FRA, noFra],
       ...[
-        "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/\\bDEC-\\d+\\b/.test(String(noteE || '')) })",
+        "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !(String(noteE || '').match(/\\bDEC-\\d+\\b/g) || []).some(d => KNOWN_DECS.includes(d)) })",
         'FR.adversarial === true && bl.length',
         "card.critical ? ['correctness', 'security'] : ['all']",
         'reviewTruth(r, 1,',
@@ -3216,6 +3245,29 @@ test('B3: startup refusals on the final slice', async () => {
   } finally {
     s.done();
   }
+});
+
+test("pos-2.15.0 T1.5: checkLoopWorkflow refuses the old final-review options literal", () => {
+  const wf = readFileSync(WORKFLOW, 'utf8');
+  const NEW = "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !(String(noteE || '').match(/\\bDEC-\\d+\\b/g) || []).some(d => KNOWN_DECS.includes(d)) })";
+  const OLD ="{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/DEC-\\d/.test(noteE) })";
+  const at = wf.indexOf("reviewLoop('final',");
+  assert.ok(at > 0);
+  assert.ok(wf.slice(at).includes(NEW));
+  const oldText = wf.slice(0, at) + wf.slice(at).replace(NEW, OLD);
+  assert.throws(() => checkLoopWorkflow(oldText, 'final-review'), (e) => e instanceof UsageError && e.message.includes('options drift'));
+});
+
+test("pos-2.15.0 T3.2: checkLoopWorkflow accepts the real workflow and refuses the 2.15.0 final-review options literal", () => {
+  const wf = readFileSync(WORKFLOW, 'utf8');
+  const NEW = "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !(String(noteE || '').match(/\\bDEC-\\d+\\b/g) || []).some(d => KNOWN_DECS.includes(d)) })";
+  const V2150 = "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/\\bDEC-\\d+\\b/.test(String(noteE || '')) })";
+  assert.doesNotThrow(() => checkLoopWorkflow(wf, 'final-review'));
+  const at = wf.indexOf("reviewLoop('final',");
+  assert.ok(at > 0);
+  assert.ok(wf.slice(at).includes(NEW));
+  const oldText = wf.slice(0, at) + wf.slice(at).replace(NEW, V2150);
+  assert.throws(() => checkLoopWorkflow(oldText, 'final-review'), (e) => e instanceof UsageError && e.message.includes('options drift'));
 });
 
 test('B3: rolesByLabel has a verify bucket', async () => {
@@ -3744,14 +3796,14 @@ test('E51 C2: a resume without session_id leaves retomada null and does not coun
 
 test('E51 a denied attempt records neither sessionModels nor modelDivergence', async () => {
   const { r, a, stderr } = await modelRun({ extra: { variant: 'completo' }, fake: { denyOn: 1, modelOf: () => SONNET } });
-  assert.deepEqual(a, { n: 1, status: 'denied', sessionCount: 1 });
+  assert.deepEqual(a, { n: 1, status: 'denied', sessionCount: 1, instructions: { contexts: 3, withInstructions: 0 } });
   assert.deepEqual(r.aggregate.modelDivergence, []);
   assert.doesNotMatch(stderr, DIVERGENCE);
 });
 
 test('a denied resume publishes the count of the sessions of both phases, without ids', async () => {
   const { r, a, priv } = await modelRun({ fake: { stopResume: true, denyOn: 2 } });
-  assert.deepEqual(a, { n: 1, status: 'denied', sessionCount: 2 });
+  assert.deepEqual(a, { n: 1, status: 'denied', sessionCount: 2, instructions: { contexts: 6, withInstructions: 0 } });
   assert.ok(!UUID.test(JSON.stringify(r.aggregate)), 'UUID pattern in aggregate');
   assert.deepEqual(priv, []); // private/attempts.json keeps its shape: a denied attempt is not listed
 });
@@ -3855,10 +3907,55 @@ test('sessão nova fora do resumo é copiada para private/transcripts/<k>/ e o a
     assert.ok(assertSums(r.dir).includes(`private/transcripts/1/${extraId}.jsonl`));
   });
   await transcriptRun({ fake: { extraOn1: true, denyOn: 1 } }, ({ s, r }) => {
-    assert.deepEqual(r.aggregate.attempts[0], { n: 1, status: 'denied', sessionCount: 1, extraSessions: 1 });
+    assert.deepEqual(r.aggregate.attempts[0], { n: 1, status: 'denied', sessionCount: 1, extraSessions: 1, instructions: { contexts: 6, withInstructions: 0 } });
     assertTranscript(s, r.dir, 1, extraId);
   });
   await transcriptRun({}, ({ r }) => assert.equal('extraSessions' in r.aggregate.attempts[0], false));
+});
+
+// ---- E134 T2: instructions attachments counted per attempt and per batch ----
+test('pos-2.15.0 T1.2 attempts registra a contagem', async () => {
+  await transcriptRun({ fake: { instructionsOn: 1 } }, ({ r }) => {
+    const copied = filesUnder(join(r.dir, 'private', 'transcripts'), '1').filter((f) => f.endsWith('.jsonl') && !f.endsWith('/journal.jsonl'));
+    assert.equal(copied.length, 3);
+    assert.deepEqual(r.aggregate.attempts[0].instructions, { contexts: copied.length, withInstructions: 1 });
+    const [priv] = JSON.parse(readFileSync(join(r.dir, 'private', 'attempts.json'), 'utf8')).attempts;
+    assert.equal('instructions' in priv, false);
+  });
+});
+
+test('pos-2.15.0 T1.2 aggregate.instructionsContexts', async () => {
+  const onDisk = (r) => JSON.parse(readFileSync(join(r.dir, 'aggregate.json'), 'utf8')).instructionsContexts;
+  await transcriptRun({ fake: { instructionsOn: 1 } }, ({ r }) => {
+    assert.equal(r.aggregate.instructionsContexts, 1);
+    assert.equal(onDisk(r), 1);
+  });
+  await transcriptRun({}, ({ r }) => {
+    assert.equal(r.aggregate.instructionsContexts, 0);
+    assert.equal(onDisk(r), 0);
+  });
+  // invalid and denied attempts count too
+  await transcriptRun({ extra: { runs: 2 }, fake: { instructionsOn: true, failOn: 1, failJson: true, denyOn: 2 } }, ({ r }) => {
+    assert.deepEqual(r.aggregate.attempts.map((a) => [a.status, a.instructions?.withInstructions]), [['invalid', 1], ['denied', 1]]);
+    assert.equal(r.aggregate.instructionsContexts, 2);
+  });
+  const s = setup();
+  try {
+    const fake = makeFake(s.configDir);
+    // C1: a session that left no transcript
+    const silent = (cmd, args, opts) => (cmd === 'claude' && args[0] === '-p' ? Promise.resolve({ code: 1, stdout: '' }) : fake.exec(cmd, args, opts));
+    const empty = await runBatch(baseOpts(s, { runs: 1 }), { exec: silent, now: NOW });
+    assert.deepEqual(empty.aggregate.attempts[0].instructions, { contexts: 0, withInstructions: 0 });
+    assert.equal(empty.aggregate.instructionsContexts, 0);
+    // C2: blocked by the preflight, no field
+    const listProcs = () => [{ pid: 31720, ppid: 4000, cmd: 'pwsh -Command Stop-Process -Name "node" -Force' }];
+    const blocked = await runBatch(baseOpts(s, { runs: 1, out: join(s.base, 'out-preflight') }), { exec: fake.exec, now: NOW, listProcs });
+    assert.equal(blocked.aggregate.attempts[0].reason, 'preflight-processo-matador');
+    assert.equal('instructions' in blocked.aggregate.attempts[0], false);
+    assert.equal(blocked.aggregate.instructionsContexts, 0);
+  } finally {
+    s.done();
+  }
 });
 
 test('E51 C3: a session without its .jsonl warns, keeps the status and SHA256SUMS covers what exists', async () => {
@@ -5634,6 +5731,76 @@ test('completo with seed-defect code-points is a valid attempt', async () => {
     assert.equal(agg.attempts.length, 1);
     assert.equal(agg.attempts[0].status, 'valid', JSON.stringify(agg.attempts[0]));
     assert.equal(agg.valid, 1);
+  } finally { s.done(); }
+});
+
+test('pos-2.15.0 T1.4: aggregate.json records seedDefect and withClaudeMd, and omits seedDefect when not given', async () => {
+  const s = setup();
+  try {
+    const fake = makeFake(s.configDir);
+    const r = await runBatch(baseOpts(s, { variant: 'completo', runs: 1, seedDefect: 'code-points', withClaudeMd: true }), { exec: fake.exec, now: NOW });
+    assert.equal(r.aggregate.seedDefect, 'code-points');
+    assert.equal(r.aggregate.withClaudeMd, true);
+    const disk = JSON.parse(readFileSync(join(r.dir, 'aggregate.json'), 'utf8'));
+    assert.equal(disk.seedDefect, 'code-points');
+    assert.equal(disk.withClaudeMd, true);
+
+    const s2 = setup();
+    try {
+      const fake2 = makeFake(s2.configDir);
+      const r2 = await runBatch(baseOpts(s2, { variant: 'completo', runs: 1 }), { exec: fake2.exec, now: NOW });
+      assert.equal(r2.aggregate.withClaudeMd, false);
+      assert.equal(Object.hasOwn(r2.aggregate, 'seedDefect'), false);
+      const disk2 = JSON.parse(readFileSync(join(r2.dir, 'aggregate.json'), 'utf8'));
+      assert.equal(disk2.withClaudeMd, false);
+      assert.equal(Object.hasOwn(disk2, 'seedDefect'), false);
+    } finally { s2.done(); }
+  } finally { s.done(); }
+});
+
+test('pos-2.15.0 T1.1: ancestorInstructionFiles lists each CLAUDE.md of --work and its ancestors by name and depth', () => {
+  const root = resolve('/fab-t11');
+  const work = join(root, 'a', 'b', 'work');
+  const find = (dir, ...files) => {
+    const set = new Set(files);
+    return ancestorInstructionFiles(dir, { exists: (p) => set.has(p) });
+  };
+  assert.deepEqual(find(work), []);
+  assert.deepEqual(find(work, join(root, 'a', 'CLAUDE.md')), [{ file: 'CLAUDE.md', depth: 2 }]);
+  assert.deepEqual(find(work, join(root, 'a', 'b', '.claude', 'CLAUDE.md')), [{ file: '.claude/CLAUDE.md', depth: 1 }]);
+  assert.deepEqual(find(work, join(work, 'CLAUDE.md')), [{ file: 'CLAUDE.md', depth: 0 }]);
+  // --work not created yet: the walk starts at resolve(work), up to the filesystem root
+  assert.deepEqual(find('fab-t11-missing/work', resolve('CLAUDE.md')), [{ file: 'CLAUDE.md', depth: 2 }]);
+  assert.deepEqual(find(work, resolve('/CLAUDE.md')), [{ file: 'CLAUDE.md', depth: 4 }]);
+});
+
+test('pos-2.15.0 T1.1: runBatch refuses a --work under a CLAUDE.md before any exec and without writing --out', async () => {
+  const s = setup();
+  try {
+    writeFileSync(join(s.base, 'CLAUDE.md'), '# planted\n');
+    const fake = makeFake(s.configDir);
+    await assert.rejects(
+      runBatch(baseOpts(s, { runs: 1 }), { exec: fake.exec, now: NOW, instructionFiles: ancestorInstructionFiles }),
+      (e) => {
+        assert.ok(e instanceof UsageError, String(e));
+        assert.match(e.message, /CLAUDE\.md at depth 1\b/);
+        assert.equal(e.message.includes(s.base), false);
+        assert.equal(e.message.includes(tmpdir()), false);
+        return true;
+      },
+    );
+    assert.equal(fake.calls.length, 0);
+    assert.equal(existsSync(s.out), false);
+  } finally { s.done(); }
+});
+
+test('pos-2.15.0 T1.1: runBatch with a fake exec and no instructionFiles does not refuse', async () => {
+  const s = setup();
+  try {
+    writeFileSync(join(s.base, 'CLAUDE.md'), '# planted\n');
+    const fake = makeFake(s.configDir);
+    const r = await runBatch(baseOpts(s, { runs: 1 }), { exec: fake.exec, now: NOW });
+    assert.equal(r.exitCode, 0);
   } finally { s.done(); }
 });
 

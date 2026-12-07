@@ -3,6 +3,29 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | E132 | BLQ-2 resolvido: conflito decidido pela DEC-045; pendências aplicadas no alvo | `state.md` |
+| 2026-12-07 | E133 | Desvio da mensagem de recusa do run-batch (difere da R5 do plano) aceito, delegado ao opus pelo dono em pessoa ('pode seguir') | `docs/plans/pos-2-15-0-E133/reviews.md` |
+| 2026-12-07 | E136 | includeCoAuthoredBy vale: https://code.claude.com/docs/en/settings-reference | `docs/plans/pos-2-15-0-E136/coautoria.md` |
+| 2026-12-07 | E132 | Pendências STAGE_CALL (D10) e seedDefect/withClaudeMd do aggregate.json da pasta roadmap-correcoes-p0-p3 encerradas pelo E133 (merge 5217aeeb), sem migrar como pendência | `5217aeeb` |
+| 2026-12-07 | E140 | número da versão, delegado ao opus pelo dono em pessoa ('pode seguir') | `decisions.md` |
+| 2026-12-07 | E132, E133, E135, E136, E134, E137, E142, E138 | 27 decisões do executor ratificadas, delegado ao opus pelo dono em pessoa ('pode seguir') | `decisions.md` |
+| 2026-12-07 | E136 | DEC-026 rejeitada, delegado ao opus pelo dono em pessoa ('pode seguir') | `decisions.md` |
+| 2026-12-07 | E132 | DEC-017 rejeitada, delegado ao opus pelo dono em pessoa ('pode seguir') | `decisions.md` |
+| 2026-12-07 | E138 | E138 passou para na-branch | `6f5f11263b1c059de620c1c0e050d31ee655d406`, `gates G1, G2, G3, G4, G5, G6, G9, G10, G11`, `docs/plans/pos-2-15-0-E138/spec.md`, `docs/plans/pos-2-15-0-E138/plan.md`, `docs/plans/pos-2-15-0-E138/reviews.md` |
+| 2026-12-07 | E138 | E138 passou para executando | `docs/plans/pos-2-15-0-E138/spec.md`, `docs/plans/pos-2-15-0-E138/plan.md` |
+| 2026-12-07 | E142 | E142 passou para na-branch | `be0c5f8733189296eea93d40179f1eb745cbd69b`, `gates G1, G2, G3, G4, G5, G6, G9, G10, G11`, `docs/plans/pos-2-15-0-E142/spec.md`, `docs/plans/pos-2-15-0-E142/plan.md`, `docs/plans/pos-2-15-0-E142/reviews.md` |
+| 2026-12-07 | E142 | E142 passou para executando | `docs/plans/pos-2-15-0-E142/spec.md`, `docs/plans/pos-2-15-0-E142/plan.md` |
+| 2026-12-07 | E137 | E137 passou para na-branch | `156998e11217d7f93c44278618090baa106713b8`, `gates G1, G2, G3, G4, G5, G6, G9, G10, G11`, `docs/plans/pos-2-15-0-E137/spec.md`, `docs/plans/pos-2-15-0-E137/plan.md`, `docs/plans/pos-2-15-0-E137/reviews.md` |
+| 2026-12-07 | E137 | E137 passou para executando | `docs/plans/pos-2-15-0-E137/spec.md`, `docs/plans/pos-2-15-0-E137/plan.md` |
+| 2026-12-07 | E134 | E134 passou para na-branch | `c15b3efc0ae723848796b796ec391c957d7dcf01`, `gates G1, G2, G3, G4, G5, G6, G9, G10, G11`, `docs/plans/pos-2-15-0-E134/spec.md`, `docs/plans/pos-2-15-0-E134/plan.md`, `docs/plans/pos-2-15-0-E134/reviews.md` |
+| 2026-12-07 | E134 | E134 passou para executando | `docs/plans/pos-2-15-0-E134/spec.md`, `docs/plans/pos-2-15-0-E134/plan.md` |
+| 2026-12-07 | E136 | E136 passou para na-branch | `003387db081cd830d422e7256f16a1647ed4f653`, `gates G1, G2, G3, G4, G5, G6, G9, G10, G11`, `docs/plans/pos-2-15-0-E136/spec.md`, `docs/plans/pos-2-15-0-E136/plan.md`, `docs/plans/pos-2-15-0-E136/reviews.md` |
+| 2026-12-07 | E136 | E136 passou para executando | `docs/plans/pos-2-15-0-E136/spec.md`, `docs/plans/pos-2-15-0-E136/plan.md` |
+| 2026-12-07 | E135 | E135 passou para na-branch | `4a307f09172793f0f8cd7a968ab88801f64dfdeb`, `gates G1, G2, G3, G4, G5, G6, G9, G10, G11`, `docs/plans/pos-2-15-0-E135/spec.md`, `docs/plans/pos-2-15-0-E135/plan.md`, `docs/plans/pos-2-15-0-E135/reviews.md` |
+| 2026-12-07 | E135 | E135 passou para executando | `docs/plans/pos-2-15-0-E135/spec.md`, `docs/plans/pos-2-15-0-E135/plan.md` |
+| 2026-12-07 | E133 | E133 passou para na-branch | `5217aeeb78a7b7084784a1c245e7e1f072809043`, `gates G1, G2, G3, G4, G5, G6, G9, G10, G11`, `docs/plans/pos-2-15-0-E133/spec.md`, `docs/plans/pos-2-15-0-E133/plan.md`, `docs/plans/pos-2-15-0-E133/reviews.md` |
+| 2026-12-07 | E133 | E133 passou para executando | `docs/plans/pos-2-15-0-E133/spec.md`, `docs/plans/pos-2-15-0-E133/plan.md` |
+| 2026-12-07 | E132 | BLQ-2 aberto: E132 bloqueado: automatic execution stopped (decisao): final: decide before a fix: 1. [critical/decisao] docs/plans/roadmap-pos-2-15-0/state.md [F1] The branch does not follow DEC-017, a pending E132 DEC on [...] texto completo em docs/plans/pos-2-15-0-E132/reviews.md | `branch feat/E132` |
 | 2026-12-07 | E132 | E132 passou para executando | `docs/plans/pos-2-15-0-E132/spec.md`, `docs/plans/pos-2-15-0-E132/plan.md` |
 | 2026-12-07 | - | strategy v1.1: absorbs DEC-013 (entregáveis E132 a E142) | `docs/plans/2026-12-07-roadmap-pos-2-15-0.md` |
 | 2026-12-07 | - | Roadmap criado | `../2026-12-07-roadmap-pos-2-15-0.md` |

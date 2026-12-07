@@ -20,6 +20,28 @@ export function readJsonl(file) {
   return out;
 }
 
+// Counts the transcripts under `dir` (main sessions and subagents, same layout as listAgents)
+// and how many of them carry an `instructions` attachment. Missing folder -> zeros.
+export function countInstructionContexts(dir) {
+  const counts = { contexts: 0, withInstructions: 0 };
+  if (!existsSync(dir)) return counts;
+  const walk = (d) => {
+    for (const name of readdirSync(d)) {
+      const full = join(d, name);
+      if (statSync(full).isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!name.endsWith('.jsonl') || name === 'journal.jsonl') continue;
+      counts.contexts += 1;
+      const hasInstructions = readJsonl(full).some((l) => l?.attachment?.type === 'instructions');
+      if (hasInstructions) counts.withInstructions += 1;
+    }
+  };
+  walk(dir);
+  return counts;
+}
+
 export function family(model) {
   const m = String(model ?? '').toLowerCase();
   for (const f of ['haiku', 'sonnet', 'opus', 'fable']) if (m.includes(f)) return f;

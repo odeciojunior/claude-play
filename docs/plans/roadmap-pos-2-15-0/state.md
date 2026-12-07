@@ -11,16 +11,16 @@ Estratégia v1.1 -- 2026-12-07
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
 | E132 | executando | `docs/plans/pos-2-15-0-E132/spec.md`, `docs/plans/pos-2-15-0-E132/plan.md` | E132: seguir o fluxo do release após executando |
-| E133 | nao-iniciado | - | - |
-| E134 | nao-iniciado | - | - |
-| E135 | nao-iniciado | - | - |
-| E136 | nao-iniciado | - | - |
-| E137 | nao-iniciado | - | - |
-| E138 | nao-iniciado | - | - |
+| E133 | na-branch | `docs/plans/pos-2-15-0-E133/spec.md`, `docs/plans/pos-2-15-0-E133/plan.md`, `5217aeeb78a7b7084784a1c245e7e1f072809043` | E133: seguir o fluxo do release após na-branch |
+| E134 | na-branch | `docs/plans/pos-2-15-0-E134/spec.md`, `docs/plans/pos-2-15-0-E134/plan.md`, `c15b3efc0ae723848796b796ec391c957d7dcf01` | E134: seguir o fluxo do release após na-branch |
+| E135 | na-branch | `docs/plans/pos-2-15-0-E135/spec.md`, `docs/plans/pos-2-15-0-E135/plan.md`, `4a307f09172793f0f8cd7a968ab88801f64dfdeb` | E135: seguir o fluxo do release após na-branch |
+| E136 | na-branch | `docs/plans/pos-2-15-0-E136/spec.md`, `docs/plans/pos-2-15-0-E136/plan.md`, `003387db081cd830d422e7256f16a1647ed4f653` | E136: seguir o fluxo do release após na-branch |
+| E137 | na-branch | `docs/plans/pos-2-15-0-E137/spec.md`, `docs/plans/pos-2-15-0-E137/plan.md`, `156998e11217d7f93c44278618090baa106713b8` | E137: seguir o fluxo do release após na-branch |
+| E138 | na-branch | `docs/plans/pos-2-15-0-E138/spec.md`, `docs/plans/pos-2-15-0-E138/plan.md`, `6f5f11263b1c059de620c1c0e050d31ee655d406` | E138: seguir o fluxo do release após na-branch |
 | E139 | nao-iniciado | - | - |
 | E140 | nao-iniciado | - | - |
 | E141 | bloqueado (BLQ-1) | - | BLQ-1 |
-| E142 | nao-iniciado | - | - |
+| E142 | na-branch | `docs/plans/pos-2-15-0-E142/spec.md`, `docs/plans/pos-2-15-0-E142/plan.md`, `be0c5f8733189296eea93d40179f1eb745cbd69b` | E142: seguir o fluxo do release após na-branch |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -30,6 +30,19 @@ Estratégia v1.1 -- 2026-12-07
 <!-- roadmap:pending -->
 - (dono) Merge no main, tag, push e publicação da 2.15.2, só em pessoa
 - (dono) omitClaudeMd nos 5 agentes: reabrir quando um cenário medir qualidade (DEC-003)
+- (dono) Depois do merge, registrar no log.md de docs/plans/roadmap-pos-2-15-0/, no alvo release/pos-2.15.0, a linha do resultado da pesquisa pela CLI do roadmap-tracker (roadmap.mjs log --deliverable E136 --what 'includeCoAuthoredBy [...] texto completo em docs/plans/pos-2-15-0-E136/reviews.md
+- (dono) Se a leitura de includeCoAuthoredBy entrar, escolher o número da candidata entre 2.15.2 e 2.16.0.
+- (dono) H2: choose the candidate version, 2.15.2 or 2.16.0, because the preflight now reads includeCoAuthoredBy (new, compatible behavior).
+- (dono) H1: after the merge, record on release/pos-2.15.0, with the roadmap-tracker CLI, the log line 'includeCoAuthoredBy vale: https://code.claude.com/docs/en/settings-reference' for deliverable E136.
+- (dono) E138: critério AC3 sem evidência automática (human)
+- (dono) Qualquer mudança de teto de tamanho dos workflows (REQ 057 de roadmap-correcoes-p0-p3); esta versão não sobe teto.
+- (executor) Anotar no próximo relatório de lote a mudança de classifyRole (D12, REQ 030 de roadmap-correcoes-p0-p3); cumpre-se no relatório do lote do E141; sem lote, continua pendente.
+- (dono) Revisor de tarefa em sonnet (REQ 035 de roadmap-correcoes-p0-p3): adiado até um lote pago com --seed-defect financiado (DEC-008).
+- (executor) Testes instáveis no Windows (G8): EADDRINUSE: causa desconhecida (o teste do make-sandbox já usa a trava); EPERM: gravação do rastreador sem nova tentativa; T3.4 e T3.5 (E139).
+- (dono) Confirmação limpa do custo da 2.15.0 com --work em /tmp: 3 execuções, cerca de US$ 15 a 17,5 (teto de cerca de US$ 22), com entrada no lote-gate, decisão do dono e token (DEC-004); a trava do run-batch contra --work com CLAUDE.md em ancestral já está integrada pelo E133.
+- (dono) Risco do orçamento por fase do lote: até 91% / 89% da fase (medido com o bloco injetado); mantém 2,00 / 3,00 / 2,00 e revê se o lote novo passar de 85% numa fase (DEC-006).
+- (executor) Seguimento da T2.2 (E135): adotar o mesmo auxiliar da correção nos outros laços de repetição (askRemoved, readSlices, rereadMeasure, recheck do preflight, readSlices do release-specplan) se um caso de resposta prematura aparecer.
+- (executor) preflight não lê attribution: false (só attribution.commit e attribution.pr); ver docs/plans/pos-2-15-0-E136/coautoria.md.
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |

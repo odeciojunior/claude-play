@@ -11,6 +11,7 @@ import { commitTrailerOf, compactCard } from '../scripts/preflight.mjs';
 import { canon, fnv1a, sliceEnvelopes, MAX_COPY_BYTES, utf8Length, commandDigest } from '../../../lib/plan-digest.mjs';
 import { truthDivergences, buildRead } from '../scripts/verify-run.mjs';
 import { gitBash } from '../../../scripts/git-bash.mjs';
+import { PREMATURE_FIX } from '../../../lib/release-shared.mjs';
 import { SRC, run, B1, B2, SB, GATES, gm, FULL, card, makeJournal, PURE_X, TOOL_PATH, specEmitOf, OLD_DEFAULT_PLAN, scoreFor, planLoadOf, np, specLoadOk, ruling, specWith, seenDecisions, SHQ_VALUE, SHQ_SKIP, shqValue, ratifiedDecisions, cliJson, verifyArg, promptCommands, plain, signedOut, groupStdout, checkStdout, reportOf, sliceStdout, readOf, readStdout, makeRecordMock, discStdout, nonceOf, discSlices, isDisc, CAP_LINE, unshq, captureLine, withCapture, LINE_CMD, recheckAnswer, loadAnswer, exec, planEmitOf } from './fixtures/flow-exec.mjs';
 
 // E41 B2 T2: the measure prompts hand the agent one capture line per gate, with a safe nonce and the command quoted for the shell.
@@ -504,6 +505,15 @@ test('mergeFound without mergeSha sets integBroken', async () => {
   const { r } = await exec({ cards: [c, card('E2')], deliverables: ['E1', 'E2'] });
   assert.equal(r.results.find((x) => x.id === 'E1').broken, true);
   assert.ok(r.results.find((x) => x.id === 'E2').skipped);
+});
+
+test('pos-2.15.0 E142: the repair hint of an unidentified merge searches merge: <id> in <target>', async () => {
+  const target = 'rel/e142'; // handed to the harness, so the hint cannot match by a hardcoded name
+  const c = card('E1', { status: 'executando', onTarget: true, mergeFound: true });
+  const { r } = await exec({ cards: [c], deliverables: ['E1'], args: { targetBranch: target }, discOver: { target } });
+  const { doNow } = r.operatorActions.find((x) => x.deliverable === 'E1' && x.kind === 'merge-rejected');
+  assert.ok(doNow.includes(`--grep "^merge: E1 in ${target}"`), doNow);
+  assert.ok(!doNow.includes('--grep "^merge: E1 "'), doNow);
 });
 
 test('cleanup creates the dirty folder and removes the worktree only after the patch', async () => {
@@ -1044,9 +1054,45 @@ test('PT-026: final decide respects word boundary \\bDEC-\\d+\\b (ADEC-1 does no
     cards: [card('E1')],
     deliverables: ['E1'],
     args: { notes: { E1: 'follow DEC-12 on retry' } },
+    discOver: { decisionIds: ['DEC-12'] },
     over: (l) => (l === 'E1:final-1-r1' ? decFinding : l === 'E1:final-1-r2' ? { issues: [], headSha: 'a2', clean: true, commitsInRange: 1 } : l === 'E1:final-fix1' ? { status: 'DONE', summary: 'fixed', checks: [] } : undefined),
   });
   assert.equal(realDec.r.results[0].merged, true, realDec.r.results[0].error);
+});
+
+test('pos-2.15.0 T3.2: only a DEC listed by the discovery turns off the final decision stop', async () => {
+  const decFinding = { issues: [{ id: 'F1', severity: 'critical', category: 'decisao', description: 'needs owner decision', file: 'a.js' }], headSha: 'a2', clean: true, commitsInRange: 1 };
+  const run = (note, discOver) => exec({
+    cards: [card('E1')],
+    deliverables: ['E1'],
+    args: { notes: { E1: note } },
+    discOver,
+    over: (l) => (l === 'E1:final-1-r1' ? decFinding : l === 'E1:final-1-r2' ? { issues: [], headSha: 'a2', clean: true, commitsInRange: 1 } : l === 'E1:final-fix1' ? { status: 'DONE', summary: 'fixed', checks: [] } : undefined),
+  });
+  const stops = async (note, discOver) => {
+    const x = await run(note, discOver);
+    const why = `${note} ${JSON.stringify(discOver)}: ${x.labels.join(' ')}`;
+    assert.notEqual(x.r.status, 'error', x.r.error);
+    assert.ok(x.labels.includes('E1:final-1-r1'), why);
+    assert.ok(!x.labels.includes('E1:final-fix1'), why);
+    assert.equal(x.r.results[0].failKind, 'decisao', why);
+    assert.match(x.r.results[0].error, /decide before a fix/);
+  };
+  await stops('follow DEC-999 on retry', { decisionIds: ['DEC-12'] }); // C1
+  await stops('ADEC-1 DEC-1a', { decisionIds: ['DEC-1'] }); // C2
+  await stops('follow DEC-12 on retry', {}); // C4: no key
+  await stops('follow DEC-12 on retry', { decisionIds: 'DEC-12' }); // C4: not a list
+
+  const mixed = await run('DEC-999 DEC-12', { decisionIds: ['DEC-12'] }); // C3
+  assert.ok(mixed.labels.includes('E1:final-fix1'), `${mixed.r.results[0].error} ${mixed.labels.join(' ')}`);
+  assert.equal(mixed.r.results[0].merged, true, mixed.r.results[0].error);
+
+  // C5: the ids the discovery reports, any status, without repeats or malformed ids.
+  const { decisionIdsOf } = await import('../scripts/preflight.mjs');
+  const rows = [['DEC-1', 'a', 'in force'], ['DEC-2', 'b', 'superseded by DEC-3'], ['DEC-1', 'a', 'in force'], ['DEC-1a'], ['ADEC-4'], ['']];
+  assert.deepEqual(decisionIdsOf({ blocks: { decisions: { decisions: { rows } } } }), ['DEC-1', 'DEC-2']);
+  assert.deepEqual(decisionIdsOf({ blocks: {} }), []);
+  assert.deepEqual(decisionIdsOf({ blocks: { decisions: {} } }), []);
 });
 
 test('m2: the docs are not ok when the panel does not show the status after the merge', async () => {
@@ -3587,6 +3633,34 @@ test('AC3 no-bash reprova', async () => {
   assert.match(r.results[0].error, /null record agent/);
 });
 
+test('pos-2.15.0 T2.2: a premature first status answer gets the fix on retry2 and the deliverable merges', async () => {
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: (l) => (/:status-[a-z]+$/.test(l) ? { exit: -1, stdout: '' } : undefined) });
+  const first = calls.filter((c) => /:status-[a-z]+$/.test(c.label));
+  const retries = calls.filter((c) => /:status-[a-z]+-retry2$/.test(c.label));
+  assert.ok(retries.length > 0);
+  for (const c of retries) assert.ok(c.prompt.includes(PREMATURE_FIX), c.label);
+  for (const c of first) assert.ok(!c.prompt.includes(PREMATURE_FIX), c.label);
+  assert.equal(r.results[0].merged, true);
+});
+
+test('pos-2.15.0 T2.2 (C2, C3): a bad copy gets no fix, a premature retry2 gives the fix to the sonnet retry3', async () => {
+  const over = (l) => {
+    if (/:status-[a-z]+$/.test(l)) return { exit: 0, stdout: 'x' };
+    if (/:status-[a-z]+-retry2$/.test(l)) return { exit: -1, stdout: '' };
+    return undefined;
+  };
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+  const second = calls.filter((c) => /:status-[a-z]+-retry2$/.test(c.label));
+  const third = calls.filter((c) => /:status-[a-z]+-retry3$/.test(c.label));
+  assert.ok(second.length > 0 && third.length > 0);
+  for (const c of second) assert.ok(!c.prompt.includes(PREMATURE_FIX), c.label);
+  for (const c of third) {
+    assert.ok(c.prompt.includes(PREMATURE_FIX), c.label);
+    assert.equal(c.opts.model, 'sonnet', c.label);
+  }
+  assert.equal(r.results[0].merged, true);
+});
+
 // ANTES: the calls of this very script (one deliverable, one task, no failure, mode run) as measured in commit 3a1d3de, before E10: 39, the last two being git-truth and report
 // (docs/plans/evolucao-skills-E10/assertion-map.md, section ANTES, keeps the label list). E10 moves the git truth into the report call.
 const ANTES = 39;
@@ -3878,6 +3952,22 @@ test('AC2 documentação pela CLI', async () => {
   assert.equal(order[order.length - 1], 'inflight-remove');
   const risk = await resumedRun(loggedRun);
   assert.ok(promptCommands(risk.calls.find((c) => c.label === 'E1:docs1').prompt).some((c) => /add-pending/.test(c) && c.includes('RISK-X')), 'risco aceito');
+});
+
+test('pos-2.15.0 T3.1: one pending row per human act in the docs record', async () => {
+  const pendOf = async (what, ac) => {
+    const acceptance = [{ id: ac, text: 'works' }];
+    const spec = specWith({ needsPerson: [np({ id: 'H1', what })] }, 'E1', acceptance);
+    const { calls } = await exec({ cards: [card('E1', { acceptance })], deliverables: ['E1'], over: both(spec, planRows([{ ac, kind: 'human' }])) });
+    return promptCommands(calls.find((c) => c.label === 'E1:docs1').prompt).filter((c) => /add-pending/.test(c));
+  };
+  const named = (await pendOf('o dono confere AC4 numa sessão', 'AC4')).filter((c) => /\bAC4\b/.test(c));
+  assert.equal(named.length, 1, named.join('\n'));
+  assert.ok(named[0].includes('o dono confere AC4'), 'the human entry is the row kept');
+  // C3: AC10 does not name AC1
+  const other = await pendOf('o dono confere AC10 numa sessão', 'AC1');
+  assert.ok(other.some((c) => c.includes('o dono confere AC10')), 'human entry');
+  assert.ok(other.some((c) => /E1: criterion AC1 has no automatic evidence \(human\)/.test(c)), 'AC1 row kept');
 });
 
 test('AC3 documentação: releitura falha leva à 2ª rodada só com o que faltou', async () => {
@@ -4600,7 +4690,7 @@ test('E58 AC1: the first run stops with the registration step and the blocked re
 
 test('E58 AC1: a resume citing the recorded DEC records no decision and asks no ratification', async () => {
   const note = 'DEC-20, registered by the roadmap-tracker, replaces DEC-12';
-  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: note } } });
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: note } }, discOver: { decisionIds: ['DEC-20', 'DEC-12'] } });
   assert.equal(r.results[0].merged, true);
   const cmds = recordRuns(calls);
   assert.ok(cmds.length > 0);
@@ -4678,7 +4768,7 @@ const assertOwnerStep = (doNow) => {
   assert.match(doNow, /citing that DEC in notes/);
 };
 const e78NoDecision = async (over) => {
-  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: 'DEC-21, registered by the roadmap-tracker, is the owner decision' } }, over });
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { notes: { E1: 'DEC-21, registered by the roadmap-tracker, is the owner decision' } }, discOver: { decisionIds: ['DEC-21'] }, over });
   const cmds = recordRuns(calls);
   assert.ok(cmds.length > 0, JSON.stringify(r.operatorActions));
   assert.ok(cmds.every((c) => !/ add-decision /.test(c)), cmds.join('\n'));
@@ -4934,7 +5024,7 @@ test('E90 AC2: a final decision finding stops before the fix until the owner not
   const run = async (note) => {
     seenDecisions.clear();
     let fixed = false;
-    return exec({ cards: [card('E1')], deliverables: ['E1'], args: note ? { notes: { E1: note } } : {}, over: (l) => {
+    return exec({ cards: [card('E1')], deliverables: ['E1'], args: note ? { notes: { E1: note } } : {}, discOver: { decisionIds: ['DEC-21'] }, over: (l) => {
       if (l === 'E1:final-fix1') { fixed = true; return { status: 'DONE', summary: 'f', checks: [] }; }
       if (/^E1:final-\d+-r\d+$/.test(l)) return { issues: fixed ? [] : [{ severity: 'critical', category: 'decisao', description: 'ruling R1: spec and code diverge' }], headSha: 'a1', clean: true, commitsInRange: 2 };
       return undefined;
@@ -9358,4 +9448,27 @@ test('PT-027: check payload passes reviewLogs for persisted logs only and omits 
   const pMany = verifyArg(callOf(many.calls, 'report').prompt, 'check');
   assert.ok(pMany, 'check command still fits CMD_CAP without reviewLogs');
   assert.equal(pMany.reviewLogs, undefined, 'reviewLogs omitted gracefully on CMD_CAP overflow');
+});
+
+test('pos-2.15.0 T3.3: leaving reviewLogs out of the check command is reported as a divergence', async () => {
+  const notChecked = (x) => x.r.operatorActions.filter((a) => a.kind === 'divergence' && /review logs not checked/.test(a.what));
+  const ids = Array.from({ length: 24 }, (_, i) => `E${i + 1}`);
+  const many = await exec({
+    cards: ids.map((id) => card(id)),
+    deliverables: ids,
+    args: { maxDeliverables: 24 },
+    discOver: { roadmapSlug: 'roadmap-with-long-slug-for-cmd-cap-boundary-check' },
+    over: (l) => (/^E\d+:spec-review[12]$/.test(l) ? { issues: [defect], headSha: 'a1', clean: true, commitsInRange: 2 } : /^E\d+:spec-fix/.test(l) ? { specPath: 'x', slug: 'x', decisions: [], humanInputs: [] } : undefined),
+  });
+  assert.equal(verifyArg(callOf(many.calls, 'report').prompt, 'check').reviewLogs, undefined);
+  const acts = notChecked(many);
+  assert.equal(acts.length, 1, JSON.stringify(many.r.operatorActions.filter((a) => a.kind === 'divergence')));
+  assert.match(acts[0].what, /^review logs not checked: 24 /);
+  const size = Number(/(\d+) characters/.exec(acts[0].what)[1]);
+  assert.ok(size > 6000, `size of the command with the logs: ${size}`);
+  assert.match(acts[0].what, /limit of 6000/);
+  assert.match(acts[0].what, /reviews\.md.*by hand/);
+
+  const one = await exec({ cards: [card('E1')], deliverables: ['E1'] });
+  assert.deepEqual(notChecked(one), []);
 });

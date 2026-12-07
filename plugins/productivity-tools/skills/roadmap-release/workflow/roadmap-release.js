@@ -195,6 +195,8 @@ function skipReview(stage, k, tip) {
   const ok = (a, b) => typeof a === 'string' && a !== '' && a === b
   return !!r && ok(r.spec, k.spec) && (stage === 'spec' || ok(r.plan, k.plan)) && (stage !== 'final' || (ok(r.tree, k.tree) && ok(r.target, tip) && ok(r.version, k.version)))
 }
+function isPrematureRun(out) { return !!out && out.exit === -1 && out.stdout === '' }
+const PREMATURE_FIX = 'Your previous answer came in the same message as the Bash call. Call Bash alone, wait for its result, then answer.'
 // </embed>
 function cleanSlug(s, id) {
   return String(s || 'entrega').toLowerCase().replace(new RegExp('^' + String(id).toLowerCase() + '[-_]*'), '').replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'entrega'
@@ -1643,6 +1645,7 @@ for (const f of ['integrationBranch', 'integratedStatuses', 'deliverableStatuses
   if (!v || (Array.isArray(v) && !v.length)) return { status: 'error', error: `discovery failed: ${f} not reported` }
 }
 if (!Array.isArray(disc.pendingDecisions)) return { status: 'error', error: 'discovery failed: pendingDecisions is not a list' }
+const KNOWN_DECS = Array.isArray(disc.decisionIds) ? disc.decisionIds : []  // none known: the final decision stop stays on
 if (typeof disc.language !== 'string') return { status: 'error', error: 'discovery failed: language not reported' }
 if ((disc.deliverableStatuses || []).length < 5) return { status: 'error', error: 'discovery failed: deliverableStatuses not reported (needs at least 5 items)' }
 if (!(A.today || disc.today)) return { status: 'error', error: 'discovery failed: today not reported' }
@@ -1939,9 +1942,11 @@ const recordStatus = (E, status, refs, extra) => mergeLock(async () => {
     const g = grp(k, chunks[k])
     const base = `${E}:status-${status}${k ? `-part${k + 1}` : ''}`
     let v = { ok: false }
+    let prev = null
     for (let a = 1; a <= 5; a++) {
-      const out = await agent(runPrompt(grpCmd(g),`Do NOT propose, write or approve a strategy revision or a format migration: the owner's pre-approval never covers them.\n`),
+      const out = await agent(runPrompt(grpCmd(g),`Do NOT propose, write or approve a strategy revision or a format migration: the owner's pre-approval never covers them.\n` + (isPrematureRun(prev) ? PREMATURE_FIX + '\n' : '')),
         { agentType: 'productivity-tools:script-runner', label: a === 1 ? base : `${base}-retry${a}`, phase: 'Plan', schema: S_RUN, model: a < 3 ? 'haiku' : 'sonnet', effort: a < 3 ? 'low' : 'medium' })
+      prev = out
       v = checkRun(out && out.stdout, 'verify-run', g.nonce)
       if (v.ok && v.data.mode === 'group' && Array.isArray(v.data.steps)) break
       v = { ok: false }
@@ -2136,7 +2141,9 @@ Review (read-only) the post-merge fix: git -C "${INTWT}" diff ${preFix}..HEAD. B
     const docPiece = pieceOf(byId[E])
     const ranHuman = h => String(h.what || '').includes('[' + RAN_MARK + ':')
     const pendRoom = CELL_CHARS - `(${phrases(LANG).owner}) `.length
-    const critPending = (out.acOpen || []).map(x => fitCell(phrases(LANG).critNoEvidence(E, x.ac, x.kind, x.blq), pendRoom, planTxt(), LANG).text)
+    // A criterion that a pending human entry already names (whole word, AC1 is not AC10) gets no second row.
+    const named = ac => human.some(h => !ranHuman(h) && new RegExp(`(?<![A-Za-z0-9])${String(ac).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9])`).test(String(h.what || '')))
+    const critPending = (out.acOpen || []).filter(x => !named(x.ac)).map(x => fitCell(phrases(LANG).critNoEvidence(E, x.ac, x.kind, x.blq), pendRoom, planTxt(), LANG).text)
     const docsRc = skipStatus => recordCommands({ cli: A.trackerCli, folder: absFolder, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedBy: null,
       evidence: [mergeCommit, `gates ${GATES.map(d => d.name).join(', ')}`, specTxt(), planTxt(), reviewsTxt()], statusEvidence: [mergeCommit], decisions: rulingDecisions(lost), skipStatus,
       pending: [...out.acceptedRisks.map(fmtRisk), ...human.filter(h => !ranHuman(h)).map(h => h.what), ...critPending], inflight: { remove: br },
@@ -2233,7 +2240,7 @@ Review (read-only) the commits that sit on ${TARGET} after the merge ${mergeSha}
   const pluginRoot = pluginRootOf(A.trackerCli)
   if (resumeAction(card, STATUSES) === 'finish-merge' && MODE === 'run') {
     log(`${E}: merge ${card.mergeSha || '?'} already on the target without a record; validating and documenting`)
-    if (!card.mergeSha) return closeOut(await markBroken('a merge of this deliverable is on the target but the discovery did not identify its commit, so it cannot be validated', 'conteudo', `Identify the merge commit (git -C "${INTWT}" log --first-parent --grep "^merge: ${E} "), then revert it (git revert -m 1) or fix the roadmap record, and run again with deliverables:["${E}"]`))
+    if (!card.mergeSha) return closeOut(await markBroken('a merge of this deliverable is on the target but the discovery did not identify its commit, so it cannot be validated', 'conteudo', `Identify the merge commit (git -C "${INTWT}" log --first-parent --grep "^merge: ${E} in ${TARGET}"), then revert it (git revert -m 1) or fix the roadmap record, and run again with deliverables:["${E}"]`))
     const rl = await readPersistedLog(INTWT, 'Merge')
     out.acOpen = criteriaOpen(cardAc, rl && rl.found === true ? rl.ac || [] : [])
     if (!rl || rl.found !== true) out.concerns.push('resume: review log not read, so accepted risks and human inputs may be missing')
@@ -2631,7 +2638,7 @@ ${fmt(bl)}`, { label: `${E}:final-verify-r${round}`, schema: S_VERIFY, ...FRA })
 Fix the final review problems below and commit "${E} final-fix: ...". ${lockNote(planLocks)} ${noSpecEdit()}${capOf(`final${k}`, `${E}-final`)}
 ${fmt(iss)}`, { label: `${E}:final-fix${k}`, phase: 'Final review', model: tier, effort: effortFor(tier) })),
     r => reviewTruth(r, 1, `${TARGET}..HEAD`),
-    { tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/\bDEC-\d+\b/.test(String(noteE || '')) })
+    { tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !(String(noteE || '').match(/\bDEC-\d+\b/g) || []).some(d => KNOWN_DECS.includes(d)) })
   if (!finalLoop.ok) return fail(finalLoop.kind, finalLoop.msg)
   const reviewed = !skipFin && fullRef(finalLoop.r?.headSha)
   if (reviewed?.length === 40) finalOk = { at: reviewed, tip: sync.targetTip }
@@ -2957,6 +2964,7 @@ else if (MODE !== 'plan-only') {
   const v = checkRun(rep && rep.truthStdout, 'verify-run', CHECK_NONCE)
   if (v.ok && v.data.mode === 'check' && v.data.truth && Array.isArray(v.data.divergences)) { truth = v.data.truth; divergences = v.data.divergences }
   else divergences = ['the git truth agent returned nothing: verify the target branch by hand']
+  if (checkFull !== checkWithLogs) divergences = [...divergences, `review logs not checked: ${reviewLogs.length} left out, the git truth check command with them has ${checkWithLogs.length} characters, above the limit of ${CMD_CAP}: check each reviews.md by hand on its ref`]
 }
 for (const d of divergences) op('divergence', null, d, 'Check git log and git status of the target', null)
 if (!report && MODE !== 'plan-only') op('report', null, 'the report agent returned nothing, so there is no execution report file', 'Rebuild the report from this result (results, truth, operatorActions)', null)

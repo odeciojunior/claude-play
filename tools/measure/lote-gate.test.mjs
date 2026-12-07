@@ -1270,6 +1270,67 @@ test('the file as entry point returns the exit code of main', () => {
   assert.equal(r.stdout, '');
 });
 
+// ---- instructions attachments in the measured sessions (instructionsContexts) ----
+
+const NOT_A_COUNT = /instructionsContexts não é uma contagem/;
+
+// A batch that would be pode-seguir, with the given fields in the aggregate.json of its only run.
+function lotWithAggregate(t, aggregate) {
+  const l = lot(t);
+  valid(l.out, 1, { aggregate });
+  return l;
+}
+
+test('pos-2.15.0 T1.3 instructionsContexts above zero without withClaudeMd is parar with exit 4', (t) => {
+  for (const aggregate of [{ instructionsContexts: 2 }, { instructionsContexts: 2, withClaudeMd: false }, { instructionsContexts: 2, withClaudeMd: 'true' }]) {
+    const l = lotWithAggregate(t, aggregate);
+    const r = runMain(t, argvOf(l.opts));
+    assert.equal(r.code, 4, r.out[0]);
+    const j = JSON.parse(r.out[0]);
+    assert.equal(j.verdict, 'parar');
+    assert.match(j.reason, /^parada-retomada-\S+: instructionsContexts 2 > 0 sem withClaudeMd$/, JSON.stringify(aggregate));
+    assert.equal(j.nextMaxBudgetUsd, null);
+  }
+});
+
+test('pos-2.15.0 T1.3 the stop holds for a denied run and for a deliverable with its own limits', (t) => {
+  const l = lot(t);
+  denied(l.out, 0.5, { aggregate: { instructionsContexts: 1 } });
+  const r = l.run();
+  assert.equal(r.verdict, 'parar', r.reason);
+  assert.match(r.reason, /instructionsContexts 1 > 0 sem withClaudeMd/);
+  const other = lot131(t);
+  run131(other.out, { aggregate: { instructionsContexts: 3 } });
+  const o = other.run();
+  assert.equal(o.verdict, 'parar', o.reason);
+  assert.match(o.reason, /instructionsContexts 3 > 0 sem withClaudeMd/);
+  assert.equal(o.nextPhaseBudgetsUsd, null);
+});
+
+test('pos-2.15.0 T1.3 zero, an absent field and withClaudeMd true add no reason', (t) => {
+  for (const aggregate of [{ instructionsContexts: 0 }, {}, { instructionsContexts: 2, withClaudeMd: true }]) {
+    const l = lotWithAggregate(t, aggregate);
+    const r = runMain(t, argvOf(l.opts));
+    assert.equal(r.code, 0, r.out[0]);
+    const j = JSON.parse(r.out[0]);
+    assert.equal(j.verdict, 'pode-seguir', JSON.stringify(aggregate));
+    assert.equal(j.reason, 'ok');
+  }
+});
+
+test('pos-2.15.0 T1.3 a value that is not a count is parar, even with withClaudeMd true', (t) => {
+  for (const instructionsContexts of ['x', '0', -1, 1.5, null]) {
+    for (const withClaudeMd of [undefined, true]) {
+      const l = lotWithAggregate(t, { instructionsContexts, withClaudeMd });
+      const r = l.run();
+      const label = `${JSON.stringify(instructionsContexts)} ${withClaudeMd}`;
+      assert.equal(r.verdict, 'parar', label);
+      assert.match(r.reason, NOT_A_COUNT, label);
+      assert.doesNotMatch(r.reason, /sem withClaudeMd/, label);
+    }
+  }
+});
+
 // ---- real format: folders written by runBatch itself ----
 
 const FIX = join(here, 'fixtures', 'transcripts', 'fab-project');
@@ -1360,6 +1421,8 @@ function makeFake(configDir, { deny = false, fault = false } = {}) {
       const permission_denials = deny ? [{ tool_name: 'Workflow' }] : [];
       return { code: 0, stdout: JSON.stringify({ session_id: id, is_error: false, total_cost_usd: 0.01, permission_denials }) };
     }
+    // the stop branch "exists" from the start, as the simulated git log below assumes
+    if (cmd === 'git' && args[0] === 'rev-parse' && args.at(-1) === 'refs/heads/feat/E5') return { code: 0, stdout: '' };
     if (cmd === 'git' && args[0] === 'log') {
       logQueries += 1;
       return { code: 0, stdout: logQueries >= 2 ? 'E5 T1: slugify\nE5 spec\n' : 'docs(spec): E5\n' };
