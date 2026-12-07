@@ -71,5 +71,14 @@
       ],
       "gateWhy": {}
     }
+  },
+  "final": {
+    "spec": "5a40ce38df7e622cf08435b9fe8cba7d0bdcbe98",
+    "plan": "dc8b0e64fb6e47a0a3ec4ab9af8ababb07d4f4d5",
+    "tree": "3d68396884eb6862716376c09365bc67c4eb9f9e88301eba7ee559477e93e7ab",
+    "target": "669727d3397b28edc13de6a670467bab9b3bd861",
+    "version": "2.15.0",
+    "at": "a849007d41b3f01f1d7ad64ac1f0ab7d4a766c3d",
+    "roadmapDir": "docs/plans/roadmap-pos-2-15-0/"
   }
 }
