@@ -3,6 +3,12 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | E140 | Pendências cumpridas ou repetidas encerradas no fechamento da 2.15.2 | `docs/plans/pos-2-15-0-E140/portoes.md` |
+| 2026-12-07 | E140 | Atribuição: a DEC-059 é de um fable; a linha que cita opus se refere só à substituição da DEC-054 por ela | `decisions.md` |
+| 2026-12-07 | E140 | Atribuição: DEC-045, 046, 058 e 059 têm origem user mas foram decididas por subagentes, por delegação do dono, não por ele em pessoa | `decisions.md` |
+| 2026-12-07 | E140 | G8 no Windows verde: candidata abfc2702 3835/3865 e volta 06f37530 3797/3827, 30 pulados, 0 falhas | `docs/plans/pos-2-15-0-E140/portoes.md` |
+| 2026-12-07 | E138 | AC3 aceito pelo dono em pessoa: a parte (a) coube na regra de corte de SRC-01 | `docs/plans/pos-2-15-0-E138/spec.md` |
+| 2026-12-07 | E140 | DEC-061 aceita e ratificada pelo dono em pessoa | `decisions.md` |
 | 2026-12-07 | E140 | G7 verde na ponta integrada; revisão opus high: publicar (391d0a2a); varredura achou o caminho home em docs/; G8 pendente, AC7 aberto | `docs/plans/pos-2-15-0-E140/portoes.md` |
 | 2026-12-07 | E140 | DEC-054 substituída pela DEC-059, delegado ao opus pela regra do dono em pessoa | `decisions.md` |
 | 2026-12-07 | E140 | DEC-060 ratificada, delegado ao opus pela regra do dono em pessoa | `decisions.md` |

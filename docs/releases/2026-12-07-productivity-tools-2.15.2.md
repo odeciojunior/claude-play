@@ -30,7 +30,7 @@ Versão de correção que reúne o que foi integrado depois da 2.15.0: os entreg
 
 - Os agentes, os formatos `spec/1`, `plan/1` e `run/1`, os `compatibility` dos skills e a versão mínima do Claude Code não mudam: 2.1.332 para o `roadmap-release` e 2.1.322 para o `plan-coordinator`.
 - **`includeCoAuthoredBy` (decisões DEC-046 e DEC-047 do roadmap).** `attribution` prevalece: a chave antiga `includeCoAuthoredBy` só conta quando nenhum arquivo de configurações define `attribution.commit` nem `attribution.pr`. Nesse caso, `false` faz o preflight devolver `trailerDisabled: true`. Com só `attribution.pr`, `trailerDisabled` é `false`.
-- **Merges reconhecidos.** A descoberta passa a exigir o assunto `merge: <id> in <alvo>`; na 2.15.0 bastava começar por `merge: <id> `. Um merge feito à mão com outro assunto deixa de ser reconhecido por ele.
+- **Merges reconhecidos.** A descoberta passa a exigir o assunto `merge: <id> in <alvo>`; na 2.15.0 bastava começar por `merge: <id> `. Um merge feito à mão com outro assunto deixa de ser reconhecido por ele. O mesmo vale se a branch alvo mudar de nome entre uma execução interrompida, com o merge feito e não registrado, e a retomada: o card roda de novo, sem perda de conteúdo.
 - Tamanho em caracteres LF (conferido com `node -e`, normalizando CRLF), com o limite entre parênteses:
   - `roadmap-release.js`: 236.713 (255.000); na 2.15.0 eram 235.625.
   - `release-specplan.js`: 76.711 (120.000); na 2.15.0 eram 76.486.

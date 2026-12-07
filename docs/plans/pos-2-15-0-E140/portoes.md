@@ -31,7 +31,7 @@ Ponta candidata: `feat/E140` na T4, rodada no SHA `4118224af53c20e92113fd7bcb619
 | G9 | `node plugins/productivity-tools/scripts/embed.mjs --check` nos cinco alvos | 0 | captura `60b524bd:E140:T5:1` (`path` `/home/odecio/projects/claude-play/.git/worktrees/E140/pt-evidence/E140-T5/0001-stdout.txt`, saída vazia, sha256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`) | não se aplica |
 | G10 | `node --test` de `size.test.mjs` e `plan-coordinator/flow.test.mjs` | 0 | captura `60b524bd:E140:T5:2` (`path` `/home/odecio/projects/claude-play/.git/worktrees/E140/pt-evidence/E140-T5/0002-stdout.txt`, sha256 `dbfd61e5940dbf00213dc8df5cfb3476bfe7cabeeaeac51fd6b2ff5540264764`) | 87 testes, 87 pass, 0 fail, 0 skipped (62.676 ms de duração total) |
 | G7 | `node tools/gate/linux-run.mjs` | 0 | captura `60b524bd:E140:T6:1` (`path` `/home/odecio/projects/claude-play/.git/worktrees/E140/pt-evidence/E140-T6/0001-stdout.txt`, sha256 `72ba6c93d29470e6c9fb20fbfbdda54bf99b49845c62cf69aad2530919be7ca5`; foto `27d6a598` na árvore `7ed00a9c`, HEAD `dcfbab69`; execução em `claude-play-gate-1fd58bb7f768`; 71,7 s) | 3865 testes, 3857 pass, 0 fail, 8 skipped |
-| G8 | Git Bash do Windows | pendente (H1) | pendente (H1) | pendente (H1) |
+| G8 | Git Bash do Windows | 0 | ponta `abfc2702`, Node v26.13.1, 433,6 s (ver "Fechamento") | 3865 testes, 3835 pass, 0 fail, 30 skipped |
 
 Conferências de AC5 e AC6 na ponta medida (`feat/E140` em `edfc96f7f32d01fd51dc9e4cdcbf7bc9157a54f1`, árvore `0f67533748e68c944f6eac821559e91f9e405041`):
 
@@ -47,14 +47,14 @@ Comando exato, rodado no Git Bash do Windows a partir da worktree da ponta, sem 
 node --test "plugins/**/*.test.mjs" ".claude/hooks/*.test.mjs" "tools/**/*.test.mjs"
 ```
 
-Uma linha por tentativa, com a causa. Nenhuma tentativa foi feita neste ambiente (WSL2), por isso o estado é `pendente (H1)`:
+Uma linha por tentativa, com a causa. Feitas em 2026-12-07 numa sessão no Git Bash do Windows, sobre um `git bundle` das duas branches:
 
 | Ponta | Tentativa | Estado | Causa, se falhar (a registrar pelo dono) |
 |---|---|---|---|
-| candidata `feat/E140` | 1 | pendente (H1) | EADDRINUSE na 48731 ou EPERM em arquivo de estado, se ocorrer |
-| volta `volta/productivity-tools-2.15.3` | 1 | pendente (H1) | EADDRINUSE na 48731 ou EPERM em arquivo de estado, se ocorrer |
+| candidata `abfc2702` | 1 | exit 0 | não falhou |
+| volta `06f37530` | 1 | exit 0 | não falhou |
 
-A sessão do dono roda o comando acima uma vez por ponta, na ordem candidata e depois volta, e grava o `exit`, a contagem e a causa de cada tentativa.
+A ordem foi candidata e depois volta, sem repetição por EADDRINUSE nem por EPERM.
 
 ### Volta 2.15.3 (`volta/productivity-tools-2.15.3`)
 
@@ -68,7 +68,7 @@ A sessão do dono roda o comando acima uma vez por ponta, na ordem candidata e d
 | G9 | `node plugins/productivity-tools/scripts/embed.mjs --check` nos cinco alvos | 0 | captura `60b524bd:E140:T7:6` (`path` `/home/odecio/projects/claude-play/.git/worktrees/E140/pt-evidence/E140-T7/0006-stdout.txt`, saída vazia, sha256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`) | não se aplica |
 | G10 | `node --test` de `size.test.mjs` e `plan-coordinator/flow.test.mjs` | 0 | captura `60b524bd:E140:T7:7` (`path` `/home/odecio/projects/claude-play/.git/worktrees/E140/pt-evidence/E140-T7/0007-stdout.txt`, sha256 `9fa64b38bb1fc0612c6d3547e92073584323cf62d384ca208440d9aafcb17d13`) | 87 testes, 87 pass, 0 fail, 0 skipped (56.456 ms de duração total) |
 | G7 | `node tools/gate/linux-run.mjs` | 0 | captura `60b524bd:E140:T7:8` (`path` `/home/odecio/projects/claude-play/.git/worktrees/E140/pt-evidence/E140-T7/0008-stdout.txt`, sha256 `1b3f7d4e5171c6c653d0e9842c4fb1c581540bfef151521e7b5475220883f437`; foto `70f4ae22` na árvore `124ca8ac`, HEAD `8f1e31b4`; execução em `claude-play-gate-1fd58bb7f768`; 82,9 s) | 3827 testes, 3819 pass, 0 fail, 8 skipped |
-| G8 | Git Bash do Windows | pendente (H1) | pendente (H1) | pendente (H1) |
+| G8 | Git Bash do Windows | 0 | ponta `06f37530`, Node v26.13.1, 446,3 s (ver "Fechamento") | 3827 testes, 3797 pass, 0 fail, 30 skipped |
 
 Ponta medida na volta: SHA `8f1e31b455429fc062e3803b7968b73cbad81f99` (pai `5623944100e36811032288ad63f3387c78600636`), árvore `124ca8ac5d1fde55fc331c411d9c47fbd2b24178`; um comando por vez, G7 por último e sozinho, sem commit na volta. Conferência do AC3 na mesma ponta: o diff de `plugins` e `README.md` contra `productivity-tools--v2.15.0` lista 3 arquivos (captura `60b524bd:E140:T7:9`, exit 0). O G8 da volta segue no quadro acima.
 
@@ -90,9 +90,27 @@ Achados por categoria:
 
 Pontos conferidos sem achado: `mergeOf` compara o assunto inteiro ou com espaço depois (o teste cobre `rel` contra `rel2`) e o revert com aspas ou espaço; `KNOWN_DECS` vazio deixa a parada por decisão ligada; `isPrematureRun`/`PREMATURE_FIX` embutidos iguais nos dois workflows (G9 verde); `retryTransient` repete só `EPERM`, `EBUSY` e `EACCES`, 3 chamadas no total, e não deixa temporário; `run-batch.mjs` recusa `--work` sob `CLAUDE.md` antes de qualquer `exec` e sem caminho absoluto na mensagem, só com o executor real; `lote-gate.mjs` aceita a origem `user` só na entrada E12 e para com `instructionsContexts > 0` sem `withClaudeMd`.
 
-- revisão opus/high (DEC-059): feita em 2026-12-07 por um subagente opus em effort high desta sessão, não por uma sessão do dono. Intervalo `productivity-tools--v2.15.0..release/pos-2.15.0`, SHA revisado `391d0a2aff6d3ed9fde1af24f2372a6d934d1a62`, volta `8f1e31b4`. **Veredito: publicar**; só achados de severidade baixa ou informativos. Não cobriu o G8 nem a execução real dos prompts novos. O AC7 segue aberto: falta o G8 (H1) e a conferência do dono.
+- revisão opus/high (DEC-059): feita em 2026-12-07 por um subagente opus em effort high desta sessão, não por uma sessão do dono. Intervalo `productivity-tools--v2.15.0..release/pos-2.15.0`, SHA revisado `391d0a2aff6d3ed9fde1af24f2372a6d934d1a62`, volta `8f1e31b4`. **Veredito: publicar**; só achados de severidade baixa ou informativos. Não cobriu o G8 nem a execução real dos prompts novos. O G8 passou depois (ver "Fechamento"); o AC7 segue aberto até a conferência do dono.
 - G7 repetido na ponta `391d0a2` depois do merge, porque os logs da worktree do E140 foram apagados: 3865 testes, 3857 passam, 0 falhas, 8 pulados, exit 0.
 - Relógio do WSL medido em 2026-12-07: três saltos em 90 s (cerca de 6 s para trás e 9 s para a frente), a cada 30 s.
+
+## Fechamento (2026-12-07)
+
+**Volta.** A release foi mesclada na volta, só documentação (merge `06f37530`), que passou a descender da ponta `abfc2702`. Fora de `docs/`, ela difere de `productivity-tools--v2.15.0` só nos três arquivos de versão. Nela passaram G2 a G6, G9, G10 e G7 (3827 testes, 3819 pass, 0 fail, 8 skipped). Depois deste registro, a release é mesclada na volta mais uma vez, só com `docs/`.
+
+**G8.** Candidata `abfc2702`: 3865 testes, 3835 pass, 0 fail, 30 skipped. Volta `06f37530`: 3827 testes, 3797 pass, 0 fail, 30 skipped. Os 38 testes a menos na volta são os que a 2.15.2 acrescentou.
+
+**Achados da revisão opus em effort high** (sobre `391d0a2a`; nenhum bloqueia):
+
+1. Baixa. A descoberta só conta `merge: <id> in <alvo>` (`preflight.mjs`): um merge não registrado passa despercebido se o alvo mudar de nome antes da retomada; o card roda de novo, sem perda. A nota da versão passou a dizer isso.
+2. Baixa. Uma frase da nota sobre o E142 prometia demais; corrigida depois da revisão.
+3. Baixa, falha para o lado seguro. A parada por decisão se desliga com qualquer DEC existente na tabela, inclusive substituída ou rejeitada, de propósito.
+4. Informativo. `isPrematureRun` não distingue resposta prematura de comando que não rodou; só acrescenta uma frase de dica.
+5. Informativo. A nova tentativa do rastreador não aplica uma gravação duas vezes; espera de até 150 ms.
+6. Informativo. A trava de `--work` não olha `CLAUDE.local.md`; a entrada E12 do `lote-gate` aceita a origem `user`, que `ratify --amend` grava para qualquer um que o rode.
+7. Informativo, só por leitura. Retomar na 2.15.2 uma execução iniciada na 2.15.0 é compatível.
+
+**Aceites do dono em pessoa (2026-12-07):** a revisão em effort high feita por subagente e os 7 achados; publicar com o caminho da pasta home nos documentos; o AC3 do E138.
 
 ## Varredura de privacidade (T9)
 
