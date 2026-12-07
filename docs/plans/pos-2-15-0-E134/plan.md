@@ -263,7 +263,7 @@ Quando um passo não puder ser exercitado aqui, a evidência aceitável é a sa�
       "score": {
         "ambiguity": 0,
         "reasoning": 1,
-        "blast": 1,
+        "blast": 2,
         "verifiability": 0
       },
       "checks": [
