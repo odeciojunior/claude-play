@@ -3909,6 +3909,22 @@ test('AC2 documentação pela CLI', async () => {
   assert.ok(promptCommands(risk.calls.find((c) => c.label === 'E1:docs1').prompt).some((c) => /add-pending/.test(c) && c.includes('RISK-X')), 'risco aceito');
 });
 
+test('pos-2.15.0 T3.1: one pending row per human act in the docs record', async () => {
+  const pendOf = async (what, ac) => {
+    const acceptance = [{ id: ac, text: 'works' }];
+    const spec = specWith({ needsPerson: [np({ id: 'H1', what })] }, 'E1', acceptance);
+    const { calls } = await exec({ cards: [card('E1', { acceptance })], deliverables: ['E1'], over: both(spec, planRows([{ ac, kind: 'human' }])) });
+    return promptCommands(calls.find((c) => c.label === 'E1:docs1').prompt).filter((c) => /add-pending/.test(c));
+  };
+  const named = (await pendOf('o dono confere AC4 numa sessão', 'AC4')).filter((c) => /\bAC4\b/.test(c));
+  assert.equal(named.length, 1, named.join('\n'));
+  assert.ok(named[0].includes('o dono confere AC4'), 'the human entry is the row kept');
+  // C3: AC10 does not name AC1
+  const other = await pendOf('o dono confere AC10 numa sessão', 'AC1');
+  assert.ok(other.some((c) => c.includes('o dono confere AC10')), 'human entry');
+  assert.ok(other.some((c) => /E1: criterion AC1 has no automatic evidence \(human\)/.test(c)), 'AC1 row kept');
+});
+
 test('AC3 documentação: releitura falha leva à 2ª rodada só com o que faltou', async () => {
   const mk = (rounds) => (l) => {
     if (l === 'E1:docs-read1' || (rounds === 2 && l === 'E1:docs-read2')) return { ...readWith('zzz'), brief: readWith('e').brief, head: 'm2' };
