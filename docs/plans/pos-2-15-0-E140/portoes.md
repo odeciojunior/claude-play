@@ -90,7 +90,9 @@ Achados por categoria:
 
 Pontos conferidos sem achado: `mergeOf` compara o assunto inteiro ou com espaço depois (o teste cobre `rel` contra `rel2`) e o revert com aspas ou espaço; `KNOWN_DECS` vazio deixa a parada por decisão ligada; `isPrematureRun`/`PREMATURE_FIX` embutidos iguais nos dois workflows (G9 verde); `retryTransient` repete só `EPERM`, `EBUSY` e `EACCES`, 3 chamadas no total, e não deixa temporário; `run-batch.mjs` recusa `--work` sob `CLAUDE.md` antes de qualquer `exec` e sem caminho absoluto na mensagem, só com o executor real; `lote-gate.mjs` aceita a origem `user` só na entrada E12 e para com `instructionsContexts > 0` sem `withClaudeMd`.
 
-- revisão opus/high: pendente (H3). Intervalo que a sessão do dono deve ler: `git diff productivity-tools--v2.15.0..feat/E140` (de `3047834aabe6fba8937912c657e1f4bf3cab2511` até a ponta de `feat/E140` no momento da revisão, hoje `8e2f387379ea02434b1b7c534662a494fcb02b17` mais os commits de portões que vierem depois), gravando aqui o veredito `publicar` ou `não publicar` e o SHA revisado.
+- revisão opus/high (DEC-059): feita em 2026-12-07 por um subagente opus em effort high desta sessão, não por uma sessão do dono. Intervalo `productivity-tools--v2.15.0..release/pos-2.15.0`, SHA revisado `391d0a2aff6d3ed9fde1af24f2372a6d934d1a62`, volta `8f1e31b4`. **Veredito: publicar**; só achados de severidade baixa ou informativos. Não cobriu o G8 nem a execução real dos prompts novos. O AC7 segue aberto: falta o G8 (H1) e a conferência do dono.
+- G7 repetido na ponta `391d0a2` depois do merge, porque os logs da worktree do E140 foram apagados: 3865 testes, 3857 passam, 0 falhas, 8 pulados, exit 0.
+- Relógio do WSL medido em 2026-12-07: três saltos em 90 s (cerca de 6 s para trás e 9 s para a frente), a cada 30 s.
 
 ## Varredura de privacidade (T9)
 
