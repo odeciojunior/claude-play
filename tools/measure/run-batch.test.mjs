@@ -3218,6 +3218,17 @@ test('B3: startup refusals on the final slice', async () => {
   }
 });
 
+test("pos-2.15.0 T1.5: checkLoopWorkflow refuses the old final-review options literal", () => {
+  const wf = readFileSync(WORKFLOW, 'utf8');
+  const NEW = "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/\\bDEC-\\d+\\b/.test(String(noteE || '')) })";
+  const OLD = "{ tier: 'sonnet', reviewModel: 'opus', once: FR.singleWave === true, decide: !/DEC-\\d/.test(noteE) })";
+  const at = wf.indexOf("reviewLoop('final',");
+  assert.ok(at > 0);
+  assert.ok(wf.slice(at).includes(NEW));
+  const oldText = wf.slice(0, at) + wf.slice(at).replace(NEW, OLD);
+  assert.throws(() => checkLoopWorkflow(oldText, 'final-review'), (e) => e instanceof UsageError && e.message.includes('options drift'));
+});
+
 test('B3: rolesByLabel has a verify bucket', async () => {
   const calls = (n) => ({ haiku: 0, sonnet: 0, opus: n, fable: 0, other: 0 });
   const role = (n, cost) => ({ calls: calls(n), promptBytes: 10, tokens: { input: 1, output: 2 }, cost, agents: n });
