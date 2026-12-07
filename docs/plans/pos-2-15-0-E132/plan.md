@@ -4,7 +4,7 @@
 
 **Spec:** `spec.md` (nesta pasta). Cobre AC1 a AC7 (REQ-001 a REQ-009 e REQ-037).
 
-Todas as tarefas rodam no worktree `/home/odecio/projects/claude-play-wt/E132`, branch `feat/E132`, antes do merge. Nenhuma tarefa precisa de navegador, de servidor, de porta, de trava (nenhuma configurada) nem de efeito externo: só a CLI `plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs` (uso `node roadmap.mjs <comando> <pasta> [argumentos] --json`, `roadmap.mjs:51`) e edição de dois documentos Markdown. Evidência aceitável é a saída 0 do comando `verify` de cada critério, rodado na raiz do worktree. Nenhuma tarefa roda `run-batch.mjs`, `run-baseline.mjs`, `run-trigger.mjs`, `sonda-*.mjs` nem `claude -p` (BLQ-1), e nenhuma toca `coordinator.js` (DEC-007).
+Todas as tarefas rodam no worktree `/home/odecio/projects/claude-play-wt/E132`, branch `feat/E132`, antes do merge. Nenhuma tarefa precisa de navegador, de servidor, de porta, de trava (nenhuma configurada) nem de efeito externo: só a CLI `plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs` (uso `node roadmap.mjs <comando> <pasta> [argumentos] --json`, `roadmap.mjs:51`) e edição de dois documentos Markdown. Evidência aceitável é a saída 0 do comando `verify` de cada critério, rodado na raiz do worktree; AC2 e AC3 são a exceção: só podem sair 0 na `release/pos-2.15.0`, depois que a etapa de registro ou de docs gravar as pendências (ver Tarefa 1, parte B). Nenhuma tarefa roda `run-batch.mjs`, `run-baseline.mjs`, `run-trigger.mjs`, `sonda-*.mjs` nem `claude -p` (BLQ-1), e nenhuma toca `coordinator.js` (DEC-007).
 
 Regras comuns: cada comando da CLI roda com `--json`; saída 1 é recusa (corrigir o argumento, nunca o arquivo); nenhum bloco marcado é editado à mão; um comando simples por chamada (sem heredoc, laço, `&&` ou `;`); commits começam com `E132 T<n>:` e só adicionam os arquivos da tarefa; o chamador faz o commit. Nenhum teste é removido.
 
@@ -22,9 +22,9 @@ Pasta `docs/plans/roadmap-correcoes-p0-p3`. O bloco `pending` (`state.md:28-39`)
 
 Depois, `now --item "2.15.0 publicada (DEC-020); pendências seguem em roadmap-pos-2-15-0"` (`roadmap.mjs:1685`) troca as três linhas de `state.md:3-7` por uma. Por fim, `ratify DEC-015 --what "DEC-015 ratificada por delegação ao opus (decisão 7 de roadmap-pos-2-15-0, regra do dono de 2026-11-29), não pelo dono em pessoa"` (`roadmap.mjs:1457-1496`; a DEC-015 está em `decisions.md:20` com origem executor e status pendente; o `--what` é sempre passado, caso C4). Os blocos `donot`, `panel`, `blockers` e `inflight` ficam como estão. Arquivos tocados (só pela CLI): `state.md`, `log.md`, `decisions.md` da pasta antiga.
 
-**Parte B, pasta nova (depois da parte A).** Só `add-pending --owner <dono|executor> --text <texto>` (`roadmap.mjs:1387-1416`) em `docs/plans/roadmap-pos-2-15-0`, nove chamadas, uma por item, na ordem e com os textos exatos da seção Design da spec (itens 1 a 9; o item 6 sem a nota "Texto de ..." da spec, que não faz parte do texto). Cada item cai no fim do bloco `pending` (`state.md:30-33`); texto repetido é ignorado (caso C3). Nenhum outro comando e nenhum outro bloco dessa pasta (R2 da spec). Os textos só citam ids hifenizados definidos na pasta nova (DEC-004, DEC-006, DEC-008, E133, E135, E139, E141); REQ antigos na forma da DEC-011 (`REQ 057 de roadmap-correcoes-p0-p3`); nenhum cita BLQ-1 (caso C2; `check-roadmap.mjs:23` e `:750-762`). Se o merge acusar conflito nesse bloco, a resolução é a união das listas seguida do checker (fica com a etapa de merge). A parte B grava, pela CLI, `docs/plans/roadmap-pos-2-15-0/state.md` (só o bloco `pending`); esse arquivo não aparece em `files` do bloco de dados porque o `check` do `plan/1` recusa com `roadmap-edit` toda tarefa que liste um arquivo da pasta do roadmap, e entra no commit da tarefa junto com os da pasta antiga (R5).
+**Parte B, pasta nova: fora desta branch.** Branch de entrega não edita `docs/plans/roadmap-pos-2-15-0/`; a Tarefa 1 não roda `add-pending` e não grava nem commita nada nessa pasta. Essa regra da execução prevalece sobre R2 da spec. Os nove textos ficam para a etapa de registro ou de docs, no alvo `release/pos-2.15.0`, que os aplica pela CLI: `add-pending docs/plans/roadmap-pos-2-15-0 --owner <dono|executor> --text <texto> --json` (`roadmap.mjs:1387-1416`), uma chamada por item, na ordem, com o dono e o texto exatos dos itens 1 a 9 da seção Design da spec (o item 6 sem a nota "Texto de ..." da spec, que não faz parte do texto). Texto repetido é ignorado (caso C3); os textos só citam ids hifenizados definidos na pasta nova e nenhum cita BLQ-1 (caso C2; `check-roadmap.mjs:23` e `:750-762`). Depois das nove chamadas, a mesma etapa roda os verify de AC2 e AC3 e o checker da pasta nova. Até lá, AC2 e AC3 seguem não cumpridos, embora o log antigo já registre as pendências como migradas.
 
-Conferência: verify de AC1, AC2, AC3 e AC4 (este roda os dois checkers, G11 incluído). Commit `E132 T1: pendências antigas com destino e migradas, DEC-015 ratificada`.
+Conferência na branch: verify de AC1 e AC4 (este roda os dois checkers, G11 incluído). Commit `E132 T1: pendências antigas com destino e migradas, DEC-015 ratificada`.
 
 ### Tarefa 2: Errata na nota da 2.15.0
 
@@ -39,7 +39,6 @@ Em `docs/reports/2026-12-07-investigacao-custo-2-15-0.md`: só a célula `` `scr
 R1 a R3 são da spec. As do plano (bloco de dados):
 
 - R4: três chamadas de `drop-pending` agrupadas por destino, não dez; o `--what` do log é o mesmo dentro de cada grupo, e cada `--match` segue único.
-- R5: a parte B (pasta nova) fica na Tarefa 1, depois da parte A, e o `state.md` da pasta nova não é listado em `files` (o `check` recusa com `roadmap-edit`); a gravação é a decidida por R2 da spec, só por `add-pending`.
 - R6: tarefas de documentação e rastreamento sem teste vermelho antes (`testFirst` isento): não há código; o verify de cada critério é a conferência.
 - R7: data da Errata e do Adendo é a do dia da execução, igual nas duas seções.
 
@@ -54,7 +53,7 @@ R1 a R3 são da spec. As do plano (bloco de dados):
   "roadmap": "docs/plans/roadmap-pos-2-15-0/",
   "constraints": [
     "Blocos marcados de state.md, log.md e decisions.md só mudam pela CLI roadmap.mjs; saída 1 é recusa, nunca convite a editar à mão.",
-    "Na pasta docs/plans/roadmap-pos-2-15-0/ só add-pending no bloco pending (R2 da spec).",
+    "Nada em docs/plans/roadmap-pos-2-15-0/ é gravado nesta branch; os nove add-pending ficam para a etapa de registro ou de docs no alvo.",
     "Não rodar run-batch.mjs, run-baseline.mjs, run-trigger.mjs, sonda-*.mjs nem claude -p (BLQ-1).",
     "Não editar coordinator.js (DEC-007); nenhum código de produto, teste, teto ou prompt muda.",
     "Nenhum caminho pessoal, id de sessão ou dado de outro projeto nos documentos; nenhuma transcrição é relida."
@@ -95,18 +94,6 @@ R1 a R3 são da spec. As do plano (bloco de dados):
         },
         {
           "cmd": "grep -Eq 'DEC-015 .*vigente' docs/plans/roadmap-correcoes-p0-p3/decisions.md && grep -Eq 'DEC-015.*opus' docs/plans/roadmap-correcoes-p0-p3/log.md && node docs/plans/roadmap-correcoes-p0-p3/check-roadmap.mjs && node docs/plans/roadmap-pos-2-15-0/check-roadmap.mjs",
-          "expect": "exit 0"
-        },
-        {
-          "cmd": "sed -n '/<!-- roadmap:pending -->/,/<!-- \\/roadmap:pending -->/p' docs/plans/roadmap-pos-2-15-0/state.md | grep -q '15 a 17,5' && sed -n '/<!-- roadmap:pending -->/,/<!-- \\/roadmap:pending -->/p' docs/plans/roadmap-pos-2-15-0/state.md | grep -q 'classifyRole' && sed -n '/<!-- roadmap:pending -->/,/<!-- \\/roadmap:pending -->/p' docs/plans/roadmap-pos-2-15-0/state.md | grep -q 'REQ 057' && sed -n '/<!-- roadmap:pending -->/,/<!-- \\/roadmap:pending -->/p' docs/plans/roadmap-pos-2-15-0/state.md | grep -q 'REQ 035' && sed -n '/<!-- roadmap:pending -->/,/<!-- \\/roadmap:pending -->/p' docs/plans/roadmap-pos-2-15-0/state.md | grep -q 'REQ 030' && sed -n '/<!-- roadmap:pending -->/,/<!-- \\/roadmap:pending -->/p' docs/plans/roadmap-pos-2-15-0/state.md | grep -q 'EADDRINUSE' && sed -n '/<!-- roadmap:pending -->/,/<!-- \\/roadmap:pending -->/p' docs/plans/roadmap-pos-2-15-0/state.md | grep -q 'T2.2'",
-          "expect": "exit 0"
-        },
-        {
-          "cmd": "sed -n '/<!-- roadmap:pending -->/,/<!-- \\/roadmap:pending -->/p' docs/plans/roadmap-pos-2-15-0/state.md | grep -q '91%'",
-          "expect": "exit 0"
-        },
-        {
-          "cmd": "node docs/plans/roadmap-pos-2-15-0/check-roadmap.mjs",
           "expect": "exit 0"
         }
       ]
@@ -260,17 +247,6 @@ R1 a R3 são da spec. As do plano (bloco de dados):
       "basis": "A spec manda a data do dia da execução; AC5 exige dezembro de 2026, e a execução é em dezembro de 2026.",
       "alternative": "Fixar 2026-12-07, data da spec.",
       "costIfWrong": "low",
-      "reversible": true,
-      "scope": "local",
-      "contradicts": null
-    },
-    {
-      "id": "R5",
-      "question": "Como o plano declara a gravação de add-pending em docs/plans/roadmap-pos-2-15-0/state.md, que R2 da spec manda e que o check do plan/1 recusa listar em files (roadmap-edit)?",
-      "decision": "A parte B fica na Tarefa 1, depois da parte A; o arquivo não é listado em files, a prosa da tarefa o nomeia e ele entra no commit da Tarefa 1; só add-pending, só no bloco pending.",
-      "basis": "R2 da spec, AC2 e AC3 do card exigem a gravação na branch; uma tarefa só com esse arquivo ficaria sem files; nenhuma DEC registrada é contrariada.",
-      "alternative": "Deixar as pendências para uma etapa do alvo (AC2 e AC3 ficariam sem cumprir).",
-      "costIfWrong": "medium",
       "reversible": true,
       "scope": "local",
       "contradicts": null
