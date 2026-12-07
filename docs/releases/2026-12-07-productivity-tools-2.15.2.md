@@ -24,7 +24,7 @@ Versão de correção que reúne o que foi integrado depois da 2.15.0: os entreg
 - **E137** ([spec](../plans/pos-2-15-0-E137/spec.md)): o resultado do workflow avisa "review logs not checked" quando os logs de revisão ficam fora da checagem do git por causa do `CMD_CAP`, e um ato humano e um critério sem evidência que nomeiam o mesmo critério geram uma só pendência.
 - **E138** ([spec](../plans/pos-2-15-0-E138/spec.md)): na revisão final, só uma decisão que existe na tabela do roadmap desliga a parada por decisão; um `DEC-<n>` inexistente na nota do dono não desliga mais.
 - **E139** ([spec](../plans/pos-2-15-0-E139/spec.md)): o rastreador tenta de novo a gravação diante de `EPERM`, `EBUSY` ou `EACCES` (3 tentativas por passo), o arquivo de portões da publicação roda o G5 nos 5 alvos e a investigação do `EADDRINUSE` fica preparada para uma sessão no Windows.
-- **E142** ([spec](../plans/pos-2-15-0-E142/spec.md)): a descoberta do `roadmap-release` só reconhece merges feitos no alvo atual, e não confunde os de roadmaps antigos (mesmos ids) com os do card.
+- **E142** ([spec](../plans/pos-2-15-0-E142/spec.md)): a descoberta do `roadmap-release` só reconhece merges feitos no alvo atual; merges de mesmo id de roadmaps antigos em outro alvo deixam de ser confundidos com os do card (os feitos no mesmo alvo ainda são).
 
 ## Compatibilidade
 

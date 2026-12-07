@@ -3,6 +3,23 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | E140 | G7 verde na ponta integrada; revisão opus high: publicar (391d0a2a); varredura achou o caminho home em docs/; G8 pendente, AC7 aberto | `docs/plans/pos-2-15-0-E140/portoes.md` |
+| 2026-12-07 | E140 | DEC-054 substituída pela DEC-059, delegado ao opus pela regra do dono em pessoa | `decisions.md` |
+| 2026-12-07 | E140 | DEC-060 ratificada, delegado ao opus pela regra do dono em pessoa | `decisions.md` |
+| 2026-12-07 | E139 | DEC-051 ratificada, delegado ao opus pela regra do dono em pessoa | `decisions.md` |
+| 2026-12-07 | E139 | DEC-050 ratificada, delegado ao opus pela regra do dono em pessoa | `decisions.md` |
+| 2026-12-07 | E139 | DEC-049 ratificada, delegado ao opus pela regra do dono em pessoa | `decisions.md` |
+| 2026-12-07 | E139 | DEC-048 ratificada, delegado ao opus pela regra do dono em pessoa | `decisions.md` |
+| 2026-12-07 | E140 | E140 passou para na-branch | `3adef9f37702cc31193872c1a13f79ecc8a38668`, `gates G1, G2, G3, G4, G5, G6, G7, G9, G10, G11`, `docs/plans/pos-2-15-0-E140/spec.md`, `docs/plans/pos-2-15-0-E140/plan.md`, `docs/plans/pos-2-15-0-E140/reviews.md` |
+| 2026-12-07 | E140 | BLQ-3 resolvido: conflito decidido pela rejeição da DEC-056; spec alinhada na feat/E140 | `docs/plans/roadmap-pos-2-15-0/decisions.md` |
+| 2026-12-07 | E140 | DEC-057 ratificada, delegado ao fable pela regra do dono em pessoa | `decisions.md` |
+| 2026-12-07 | E140 | DEC-055 ratificada, delegado ao fable pela regra do dono em pessoa | `decisions.md` |
+| 2026-12-07 | E140 | DEC-053 ratificada, delegado ao fable pela regra do dono em pessoa | `decisions.md` |
+| 2026-12-07 | E140 | DEC-052 ratificada, delegado ao fable pela regra do dono em pessoa | `decisions.md` |
+| 2026-12-07 | E140 | DEC-054 ratificada pelo dono | `decisions.md` |
+| 2026-12-07 | E140 | DEC-056 rejeitada, delegado ao fable pela regra do dono em pessoa | `decisions.md` |
+| 2026-12-07 | E140 | BLQ-3 aberto: E140 bloqueado: automatic execution stopped (conteudo): spec has open issues after 2 fixes: 1. [important/defeito] /home/odecio/projects/claude-play-wt/E140/docs/plans/pos-2-15-0-E140/spec.md [I2] Commit 02926b88 [...] texto completo em docs/plans/pos-2-15-0-E140/reviews.md | `branch feat/E140` |
+| 2026-12-07 | E140 | E140 passou para executando | `docs/plans/pos-2-15-0-E140/spec.md`, `docs/plans/pos-2-15-0-E140/plan.md` |
 | 2026-12-07 | E139 | E139 passou para na-branch | `c0ce9fce620bf22d73fda6e8db34914b6c4537c2`, `gates G1, G2, G3, G4, G5, G6, G7, G9, G10, G11`, `docs/plans/pos-2-15-0-E139/spec.md`, `docs/plans/pos-2-15-0-E139/plan.md`, `docs/plans/pos-2-15-0-E139/reviews.md` |
 | 2026-12-07 | E139 | E139 passou para executando | `docs/plans/pos-2-15-0-E139/spec.md`, `docs/plans/pos-2-15-0-E139/plan.md` |
 | 2026-12-07 | E132 | E132 passou para na-branch | `2470f312ebeb7794d331b5df9745853f7ecf822b`, `gates G1, G2, G3, G4, G5, G6, G7, G9, G10, G11`, `docs/plans/pos-2-15-0-E132/spec.md`, `docs/plans/pos-2-15-0-E132/plan.md`, `docs/plans/pos-2-15-0-E132/reviews.md` |
