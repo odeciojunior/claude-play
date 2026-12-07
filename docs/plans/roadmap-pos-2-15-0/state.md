@@ -16,7 +16,7 @@ Estratégia v1.1 -- 2026-12-07
 | E135 | na-branch | `docs/plans/pos-2-15-0-E135/spec.md`, `docs/plans/pos-2-15-0-E135/plan.md`, `4a307f09172793f0f8cd7a968ab88801f64dfdeb` | E135: seguir o fluxo do release após na-branch |
 | E136 | na-branch | `docs/plans/pos-2-15-0-E136/spec.md`, `docs/plans/pos-2-15-0-E136/plan.md`, `003387db081cd830d422e7256f16a1647ed4f653` | E136: seguir o fluxo do release após na-branch |
 | E137 | na-branch | `docs/plans/pos-2-15-0-E137/spec.md`, `docs/plans/pos-2-15-0-E137/plan.md`, `156998e11217d7f93c44278618090baa106713b8` | E137: seguir o fluxo do release após na-branch |
-| E138 | executando | `docs/plans/pos-2-15-0-E138/spec.md`, `docs/plans/pos-2-15-0-E138/plan.md` | E138: seguir o fluxo do release após executando |
+| E138 | na-branch | `docs/plans/pos-2-15-0-E138/spec.md`, `docs/plans/pos-2-15-0-E138/plan.md`, `6f5f11263b1c059de620c1c0e050d31ee655d406` | E138: seguir o fluxo do release após na-branch |
 | E139 | nao-iniciado | - | - |
 | E140 | nao-iniciado | - | - |
 | E141 | bloqueado (BLQ-1) | - | BLQ-1 |
@@ -35,12 +35,12 @@ Estratégia v1.1 -- 2026-12-07
 - (dono) Se a leitura de includeCoAuthoredBy entrar, escolher o número da candidata entre 2.15.2 e 2.16.0.
 - (dono) H2: choose the candidate version, 2.15.2 or 2.16.0, because the preflight now reads includeCoAuthoredBy (new, compatible behavior).
 - (dono) H1: after the merge, record on release/pos-2.15.0, with the roadmap-tracker CLI, the log line 'includeCoAuthoredBy vale: https://code.claude.com/docs/en/settings-reference' for deliverable E136.
+- (dono) E138: critério AC3 sem evidência automática (human)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
 | feat/E132 | viva | bloqueado por BLQ-2; E132 em execução pelo release |
-| feat/E138 | viva | E138 em execução pelo release |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não rodar run-batch.mjs, run-baseline.mjs, run-trigger.mjs, sonda-*.mjs nem claude -p antes de BLQ-1 fechar (BLQ-1)
