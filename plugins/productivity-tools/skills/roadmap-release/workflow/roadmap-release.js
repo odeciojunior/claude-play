@@ -2140,7 +2140,9 @@ Review (read-only) the post-merge fix: git -C "${INTWT}" diff ${preFix}..HEAD. B
     const docPiece = pieceOf(byId[E])
     const ranHuman = h => String(h.what || '').includes('[' + RAN_MARK + ':')
     const pendRoom = CELL_CHARS - `(${phrases(LANG).owner}) `.length
-    const critPending = (out.acOpen || []).map(x => fitCell(phrases(LANG).critNoEvidence(E, x.ac, x.kind, x.blq), pendRoom, planTxt(), LANG).text)
+    // A criterion that a pending human entry already names (whole word, AC1 is not AC10) gets no second row.
+    const named = ac => human.some(h => !ranHuman(h) && new RegExp(`(?<![A-Za-z0-9])${String(ac).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9])`).test(String(h.what || '')))
+    const critPending = (out.acOpen || []).filter(x => !named(x.ac)).map(x => fitCell(phrases(LANG).critNoEvidence(E, x.ac, x.kind, x.blq), pendRoom, planTxt(), LANG).text)
     const docsRc = skipStatus => recordCommands({ cli: A.trackerCli, folder: absFolder, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedBy: null,
       evidence: [mergeCommit, `gates ${GATES.map(d => d.name).join(', ')}`, specTxt(), planTxt(), reviewsTxt()], statusEvidence: [mergeCommit], decisions: rulingDecisions(lost), skipStatus,
       pending: [...out.acceptedRisks.map(fmtRisk), ...human.filter(h => !ranHuman(h)).map(h => h.what), ...critPending], inflight: { remove: br },
@@ -2961,6 +2963,7 @@ else if (MODE !== 'plan-only') {
   const v = checkRun(rep && rep.truthStdout, 'verify-run', CHECK_NONCE)
   if (v.ok && v.data.mode === 'check' && v.data.truth && Array.isArray(v.data.divergences)) { truth = v.data.truth; divergences = v.data.divergences }
   else divergences = ['the git truth agent returned nothing: verify the target branch by hand']
+  if (checkFull !== checkWithLogs) divergences = [...divergences, `review logs not checked: ${reviewLogs.length} left out, the git truth check command with them has ${checkWithLogs.length} characters, above the limit of ${CMD_CAP}: check each reviews.md by hand on its ref`]
 }
 for (const d of divergences) op('divergence', null, d, 'Check git log and git status of the target', null)
 if (!report && MODE !== 'plan-only') op('report', null, 'the report agent returned nothing, so there is no execution report file', 'Rebuild the report from this result (results, truth, operatorActions)', null)

@@ -3909,6 +3909,22 @@ test('AC2 documentação pela CLI', async () => {
   assert.ok(promptCommands(risk.calls.find((c) => c.label === 'E1:docs1').prompt).some((c) => /add-pending/.test(c) && c.includes('RISK-X')), 'risco aceito');
 });
 
+test('pos-2.15.0 T3.1: one pending row per human act in the docs record', async () => {
+  const pendOf = async (what, ac) => {
+    const acceptance = [{ id: ac, text: 'works' }];
+    const spec = specWith({ needsPerson: [np({ id: 'H1', what })] }, 'E1', acceptance);
+    const { calls } = await exec({ cards: [card('E1', { acceptance })], deliverables: ['E1'], over: both(spec, planRows([{ ac, kind: 'human' }])) });
+    return promptCommands(calls.find((c) => c.label === 'E1:docs1').prompt).filter((c) => /add-pending/.test(c));
+  };
+  const named = (await pendOf('o dono confere AC4 numa sessão', 'AC4')).filter((c) => /\bAC4\b/.test(c));
+  assert.equal(named.length, 1, named.join('\n'));
+  assert.ok(named[0].includes('o dono confere AC4'), 'the human entry is the row kept');
+  // C3: AC10 does not name AC1
+  const other = await pendOf('o dono confere AC10 numa sessão', 'AC1');
+  assert.ok(other.some((c) => c.includes('o dono confere AC10')), 'human entry');
+  assert.ok(other.some((c) => /E1: criterion AC1 has no automatic evidence \(human\)/.test(c)), 'AC1 row kept');
+});
+
 test('AC3 documentação: releitura falha leva à 2ª rodada só com o que faltou', async () => {
   const mk = (rounds) => (l) => {
     if (l === 'E1:docs-read1' || (rounds === 2 && l === 'E1:docs-read2')) return { ...readWith('zzz'), brief: readWith('e').brief, head: 'm2' };
@@ -9387,4 +9403,27 @@ test('PT-027: check payload passes reviewLogs for persisted logs only and omits 
   const pMany = verifyArg(callOf(many.calls, 'report').prompt, 'check');
   assert.ok(pMany, 'check command still fits CMD_CAP without reviewLogs');
   assert.equal(pMany.reviewLogs, undefined, 'reviewLogs omitted gracefully on CMD_CAP overflow');
+});
+
+test('pos-2.15.0 T3.3: leaving reviewLogs out of the check command is reported as a divergence', async () => {
+  const notChecked = (x) => x.r.operatorActions.filter((a) => a.kind === 'divergence' && /review logs not checked/.test(a.what));
+  const ids = Array.from({ length: 24 }, (_, i) => `E${i + 1}`);
+  const many = await exec({
+    cards: ids.map((id) => card(id)),
+    deliverables: ids,
+    args: { maxDeliverables: 24 },
+    discOver: { roadmapSlug: 'roadmap-with-long-slug-for-cmd-cap-boundary-check' },
+    over: (l) => (/^E\d+:spec-review[12]$/.test(l) ? { issues: [defect], headSha: 'a1', clean: true, commitsInRange: 2 } : /^E\d+:spec-fix/.test(l) ? { specPath: 'x', slug: 'x', decisions: [], humanInputs: [] } : undefined),
+  });
+  assert.equal(verifyArg(callOf(many.calls, 'report').prompt, 'check').reviewLogs, undefined);
+  const acts = notChecked(many);
+  assert.equal(acts.length, 1, JSON.stringify(many.r.operatorActions.filter((a) => a.kind === 'divergence')));
+  assert.match(acts[0].what, /^review logs not checked: 24 /);
+  const size = Number(/(\d+) characters/.exec(acts[0].what)[1]);
+  assert.ok(size > 6000, `size of the command with the logs: ${size}`);
+  assert.match(acts[0].what, /limit of 6000/);
+  assert.match(acts[0].what, /reviews\.md.*by hand/);
+
+  const one = await exec({ cards: [card('E1')], deliverables: ['E1'] });
+  assert.deepEqual(notChecked(one), []);
 });
