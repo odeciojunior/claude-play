@@ -507,6 +507,15 @@ test('mergeFound without mergeSha sets integBroken', async () => {
   assert.ok(r.results.find((x) => x.id === 'E2').skipped);
 });
 
+test('pos-2.15.0 E142: the repair hint of an unidentified merge searches merge: <id> in <target>', async () => {
+  const target = 'rel/e142'; // handed to the harness, so the hint cannot match by a hardcoded name
+  const c = card('E1', { status: 'executando', onTarget: true, mergeFound: true });
+  const { r } = await exec({ cards: [c], deliverables: ['E1'], args: { targetBranch: target }, discOver: { target } });
+  const { doNow } = r.operatorActions.find((x) => x.deliverable === 'E1' && x.kind === 'merge-rejected');
+  assert.ok(doNow.includes(`--grep "^merge: E1 in ${target}"`), doNow);
+  assert.ok(!doNow.includes('--grep "^merge: E1 "'), doNow);
+});
+
 test('cleanup creates the dirty folder and removes the worktree only after the patch', async () => {
   const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   const p = calls.find((c) => c.label === 'E1:cleanup').prompt;
