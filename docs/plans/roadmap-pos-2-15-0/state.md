@@ -18,7 +18,7 @@ Estratégia v1.1 -- 2026-12-07
 | E137 | na-branch | `docs/plans/pos-2-15-0-E137/spec.md`, `docs/plans/pos-2-15-0-E137/plan.md`, `156998e11217d7f93c44278618090baa106713b8` | E137: seguir o fluxo do release após na-branch |
 | E138 | na-branch | `docs/plans/pos-2-15-0-E138/spec.md`, `docs/plans/pos-2-15-0-E138/plan.md`, `6f5f11263b1c059de620c1c0e050d31ee655d406` | E138: seguir o fluxo do release após na-branch |
 | E139 | na-branch | `docs/plans/pos-2-15-0-E139/spec.md`, `docs/plans/pos-2-15-0-E139/plan.md`, `c0ce9fce620bf22d73fda6e8db34914b6c4537c2` | E139: seguir o fluxo do release após na-branch |
-| E140 | executando | `docs/plans/pos-2-15-0-E140/spec.md`, `docs/plans/pos-2-15-0-E140/plan.md` | E140: seguir o fluxo do release após executando |
+| E140 | na-branch | `docs/plans/pos-2-15-0-E140/spec.md`, `docs/plans/pos-2-15-0-E140/plan.md`, `3adef9f37702cc31193872c1a13f79ecc8a38668` | E140: seguir o fluxo do release após na-branch |
 | E141 | bloqueado (BLQ-1) | - | BLQ-1 |
 | E142 | na-branch | `docs/plans/pos-2-15-0-E142/spec.md`, `docs/plans/pos-2-15-0-E142/plan.md`, `be0c5f8733189296eea93d40179f1eb745cbd69b` | E142: seguir o fluxo do release após na-branch |
 <!-- /roadmap:panel -->
@@ -50,11 +50,13 @@ Estratégia v1.1 -- 2026-12-07
 - (dono) Sessão no Git Bash do Windows que roda G8 na candidata (ponta da feat/E140) e na volta, sozinha (sem G1, G7 nem lote pago), e confere os registros de G7, G8, veredito e varredura em portoes.md.
 - (dono) Peça 5 em pessoa: levar a volta a descender da ponta da release, merge --ff-only no main, tag anotada productivity-tools--v2.15.2, push atômico de main, tag e volta, push da release, atualização do cache, comparação com git archive da tag e registro com release, log e set-status.
 - (dono) Antes de publicar, sessão em opus com effort high que lê git diff productivity-tools--v2.15.0..feat/E140 inteiro e grava em portoes.md o veredito publicar ou não publicar, com o SHA revisado.
+- (dono) Antes de publicar, decidir o achado da varredura de privacidade: caminho pessoal da pasta home em linhas adicionadas de docs/ (candidata e volta). Publicar como está ou pedir outro tratamento.
+- (dono) E140: critério AC7 sem evidência automática (human)
+- (dono) E140: critério AC8 sem evidência automática (human)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
-| feat/E140 | viva | E140 em execução pelo release |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não rodar run-batch.mjs, run-baseline.mjs, run-trigger.mjs, sonda-*.mjs nem claude -p antes de BLQ-1 fechar (BLQ-1)

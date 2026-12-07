@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | E140 | E140 passou para na-branch | `3adef9f37702cc31193872c1a13f79ecc8a38668`, `gates G1, G2, G3, G4, G5, G6, G7, G9, G10, G11`, `docs/plans/pos-2-15-0-E140/spec.md`, `docs/plans/pos-2-15-0-E140/plan.md`, `docs/plans/pos-2-15-0-E140/reviews.md` |
 | 2026-12-07 | E140 | BLQ-3 resolvido: conflito decidido pela rejeição da DEC-056; spec alinhada na feat/E140 | `docs/plans/roadmap-pos-2-15-0/decisions.md` |
 | 2026-12-07 | E140 | DEC-057 ratificada, delegado ao fable pela regra do dono em pessoa | `decisions.md` |
 | 2026-12-07 | E140 | DEC-055 ratificada, delegado ao fable pela regra do dono em pessoa | `decisions.md` |
