@@ -15,7 +15,7 @@ Dentro:
 
 Fora:
 
-- Peça 5 (merge `--ff-only` no `main`, tag, `git push --atomic`, push da release, atualização do cache e registro pela CLI): só o dono em pessoa, depois do merge desta entrega (REQ-046, REQ-064, REQ-067). Fica em `needsPerson` e em `externalEffects`, não no plano.
+- Peça 5 (merge `--ff-only` no `main`, tag, `git push --atomic`, push da release, atualização do cache e registro pela CLI): só o dono em pessoa, depois do merge desta entrega (REQ-046, REQ-064, REQ-067). Fica em `needsPerson` (H2) e no AC8 humano, não no plano nem em `externalEffects` (DEC-015, REQ-046).
 - O lote pago (E141, BLQ-1) e qualquer `run-batch.mjs`, `run-baseline.mjs`, `run-trigger.mjs`, `sonda-*.mjs` ou `claude -p`.
 
 O que não fazer:
@@ -138,7 +138,7 @@ O que não fazer:
     {
       "id": "R5",
       "question": "A peça 5 (merge no main, tag, push, cache e registro) entra no plano como tarefa externa?",
-      "decision": "Não: fica fora do plano, como pendência do dono em pessoa (H2), com os efeitos listados em externalEffects.",
+      "decision": "Não: fica fora do plano, como pendência do dono em pessoa (H2), ato humano do AC8; externalEffects fica vazio porque nenhum efeito é desta entrega.",
       "basis": "REQ-046 e a definição de pronto do card deixam merge, tag, push e publicação com o dono; esses passos precisam do merge desta entrega na release, e nenhuma tarefa do plano pode depender do merge.",
       "alternative": "Tarefa externa no plano que publica a ponta da feat/E140 antes do merge na release.",
       "costIfWrong": "medium",
@@ -176,28 +176,7 @@ O que não fazer:
       "workaround": "A candidata fica pronta na release/pos-2.15.0 e o AC8 fica como pendência do dono."
     }
   ],
-  "externalEffects": [
-    {
-      "id": "X1",
-      "what": "git merge --ff-only da candidata no main local do dono.",
-      "target": "branch main (worktree principal), pelo dono em pessoa depois do merge desta entrega"
-    },
-    {
-      "id": "X2",
-      "what": "Tag anotada productivity-tools--v2.15.2 e git push --atomic origin main, a tag e volta/productivity-tools-2.15.3.",
-      "target": "remoto origin (GitHub), pelo dono em pessoa"
-    },
-    {
-      "id": "X3",
-      "what": "Push da release/pos-2.15.0 depois da publicação.",
-      "target": "remoto origin (GitHub), pelo dono em pessoa"
-    },
-    {
-      "id": "X4",
-      "what": "claude plugin marketplace update claude-play e claude plugin update productivity-tools@claude-play.",
-      "target": "instalação do Claude Code do dono (cache do plugin), pelo dono em pessoa"
-    }
-  ],
+  "externalEffects": [],
   "edgeCases": [
     {
       "id": "C1",

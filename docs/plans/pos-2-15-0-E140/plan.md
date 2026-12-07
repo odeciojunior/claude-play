@@ -2,9 +2,9 @@
 
 **Roadmap:** docs/plans/roadmap-pos-2-15-0/
 
-Spec: `docs/plans/pos-2-15-0-E140/spec.md`. Todas as tarefas rodam na worktree do entregável `/home/odecio/projects/claude-play-wt/E140`, em `feat/E140` (a T3 e a T7 trocam para a volta local e voltam a `feat/E140` com a árvore limpa, R6 da spec). Nenhuma tarefa precisa de navegador. Nenhuma tarefa roda `run-batch.mjs`, `run-baseline.mjs`, `run-trigger.mjs`, `sonda-*.mjs` nem `claude -p` (BLQ-1), nem edita `coordinator.js` (DEC-007) ou a pasta `docs/plans/roadmap-pos-2-15-0/`. As tarefas internas não fazem push, tag, merge nem `git fetch`; a peça 5 é do dono em pessoa, fora das tarefas do plano (DEC-015, H2, AC8; a T10 só declara X1 a X4 e não tem passo a executar, R11), e o G8 no Windows é da sessão H1. Um comando simples por chamada; mensagens de commit começam com `E140 T<n>:` e quem commita em `feat/E140` é o chamador.
+Spec: `docs/plans/pos-2-15-0-E140/spec.md`. Todas as tarefas rodam na worktree do entregável `/home/odecio/projects/claude-play-wt/E140`, em `feat/E140` (a T3 e a T7 trocam para a volta local e voltam a `feat/E140` com a árvore limpa, R6 da spec). Nenhuma tarefa precisa de navegador. Nenhuma tarefa roda `run-batch.mjs`, `run-baseline.mjs`, `run-trigger.mjs`, `sonda-*.mjs` nem `claude -p` (BLQ-1), nem edita `coordinator.js` (DEC-007) ou a pasta `docs/plans/roadmap-pos-2-15-0/`. As tarefas internas não fazem push, tag, merge nem `git fetch`; a peça 5 é do dono em pessoa, fora das tarefas do plano (DEC-015, H2, AC8), e o G8 no Windows é da sessão H1. Um comando simples por chamada; mensagens de commit começam com `E140 T<n>:` e quem commita em `feat/E140` é o chamador.
 
-Ordem: versão e nota (T1), regra com tamanhos (T2), volta filha da candidata (T3), portões da candidata (T4, T5, T6), portões da volta (T7), revisão opus (T8; o effort high é da H3, R12), varredura de privacidade (T9) e declaração dos efeitos reservados ao dono (T10). Cada portão vai para `docs/plans/pos-2-15-0-E140/portoes.md` (SHA, comando, saída resumida, contagem de testes), uma linha por portão de G2 a G10 para cada ponta (REQ-043). G7 nunca roda junto com G1 nem com G8 (porta 48731, `.claude/rules/measure.md`).
+Ordem: versão e nota (T1), regra com tamanhos (T2), volta filha da candidata (T3), portões da candidata (T4, T5, T6), portões da volta (T7), revisão opus (T8; o effort high é da H3, R12) e varredura de privacidade (T9). Cada portão vai para `docs/plans/pos-2-15-0-E140/portoes.md` (SHA, comando, saída resumida, contagem de testes), uma linha por portão de G2 a G10 para cada ponta (REQ-043). G7 nunca roda junto com G1 nem com G8 (porta 48731, `.claude/rules/measure.md`).
 
 Quando um passo não pode ser exercido neste ambiente (G8 no Windows), a evidência aceitável é a linha `pendente (H1)` em `portoes.md` com o comando exato que a sessão do dono deve rodar; nunca um resultado inventado.
 
@@ -69,10 +69,6 @@ Tarefa de julgamento (opus; a rota do plano emite effort medium para toda tarefa
 ### Tarefa 9: Varredura de privacidade
 
 Lê as linhas adicionadas de `git log -p origin/main..feat/E140` e `git log -p origin/main..volta/productivity-tools-2.15.3`, sem `git fetch` (usa a referência local `origin/main`), procurando caminhos pessoais, nomes de projetos privados, ids de sessão e segredos (`.claude/rules/release.md:20`). Grava em `portoes.md` o intervalo lido, o SHA de `origin/main` e o resultado. Achado: parar, gravar o achado e deixar a decisão para o dono, sem reescrever histórico (C2). Commit: `E140 T9: docs(plans): varredura de privacidade da candidata e da volta`.
-
-### Tarefa 10: Efeitos X1 a X4 reservados ao dono (nenhum passo)
-
-Marcada externa só porque o `plan-tool check --spec` exige uma tarefa externa para cada item de `externalEffects` (R11). Não há passo a executar, nem antes nem depois do merge: com ou sem autorização, o executor não roda merge, fetch, tag, push, atualização de cache nem a CLI do rastreador, e devolve NEEDS_HUMAN dizendo que nenhum efeito começou. A peça 5 é a pendência H2 e o ato humano AC8, do dono em pessoa (DEC-015, REQ-046). Nada é gravado (`noCommit`).
 
 ## Evidência
 
@@ -598,51 +594,6 @@ AC1 a AC6 usam literalmente o comando `{verify: ...}` da spec. AC7 é ato humano
           "expect": "1 ou mais"
         }
       ]
-    },
-    {
-      "writes": [],
-      "produces": [],
-      "consumes": [],
-      "covers": [
-        "AC8",
-        "X1",
-        "X2",
-        "X3",
-        "X4"
-      ],
-      "testFirst": {
-        "exempt": "sem passo a executar: a tarefa só declara os efeitos reservados ao dono"
-      },
-      "locks": [],
-      "external": true,
-      "externalDedupe": "Nenhum agente executa efeito nesta tarefa, então não há o que repetir; antes de cada ato da peça 5 o dono confere se a tag, o main, o cache e o registro já estão feitos.",
-      "noCommit": true,
-      "n": 10,
-      "title": "Efeitos X1 a X4 reservados ao dono (nenhum passo)",
-      "deps": [
-        9
-      ],
-      "files": {
-        "create": [],
-        "modify": [],
-        "test": []
-      },
-      "score": {
-        "ambiguity": 0,
-        "reasoning": 0,
-        "blast": 2,
-        "verifiability": 1
-      },
-      "checks": [
-        {
-          "cmd": "git tag -l productivity-tools--v2.15.2",
-          "expect": "saída vazia"
-        },
-        {
-          "cmd": "git status --porcelain",
-          "expect": "saída vazia"
-        }
-      ]
     }
   ],
   "evidence": [
@@ -758,10 +709,10 @@ AC1 a AC6 usam literalmente o comando `{verify: ...}` da spec. AC7 é ato humano
     },
     {
       "id": "R11",
-      "question": "A R5 da spec deixa a peça 5 fora do plano, mas lista X1 a X4 em externalEffects, e o plan-tool exige uma tarefa externa que os cubra. Como o plano concilia os dois?",
-      "decision": "A peça 5 fica fora do plano como H2 e AC8 humano; a T10 só declara X1 a X4, sem passo a executar e sem nada depois do merge. Removê-la pede antes uma correção da spec que esvazie externalEffects e deixe X1 a X4 na H2.",
-      "basis": "plan-tool check --spec sem a T10 sai 1 com external-effect-unperformed em X1, X2, X3 e X4 (medido), e a correção do plano só escreve o plano, não a spec; DEC-015 e REQ-046 reservam push, tag e publicação ao dono.",
-      "alternative": "Corrigir a spec (externalEffects vazio) e então remover a T10 e esta decisão.",
+      "question": "A peça 5 é do dono: o plano precisa de uma tarefa externa para ela?",
+      "decision": "Não: a spec não declara externalEffects; X1 a X4 ficam na H2 e no AC8; o plano não tem tarefa externa.",
+      "basis": "O AC8 é verify: human, então nenhuma tarefa precisa cobri-lo; DEC-015 e REQ-046 reservam push, tag e publicação ao dono.",
+      "alternative": "Tarefa externa sem passos, que para a execução mesmo autorizada.",
       "costIfWrong": "medium",
       "reversible": true,
       "scope": "local",
