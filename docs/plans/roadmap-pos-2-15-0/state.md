@@ -1,24 +1,24 @@
 Estratégia v1.1 -- 2026-12-07
 
 <!-- roadmap:now -->
-1. Publicar a 2.15.2: ff-only no main, tag, push atômico com a volta, push da release, atualizar o plugin, conferir o cache e registrar. Runs: dono. Approves: dono. Depends on: -.
-2. Investigar o EADDRINUSE no Windows pelo roteiro do E139 (AC3). Runs: dono. Approves: dono. Depends on: -.
-3. Decidir BLQ-1 (gasto do lote e cópia do token). Runs: dono. Approves: dono. Depends on: -.
+1. Investigar o EADDRINUSE no Windows pelo roteiro do E139 (AC3). Runs: dono. Approves: dono. Depends on: -.
+2. Decidir BLQ-1 (gasto do lote e cópia do token). Runs: dono. Approves: dono. Depends on: -.
+3. Abrir os cards da próxima versão a partir das pendências. Runs: dono. Approves: dono. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E132 | na-branch | `docs/plans/pos-2-15-0-E132/spec.md`, `docs/plans/pos-2-15-0-E132/plan.md`, `2470f312ebeb7794d331b5df9745853f7ecf822b` | E132: seguir o fluxo do release após na-branch |
-| E133 | na-branch | `docs/plans/pos-2-15-0-E133/spec.md`, `docs/plans/pos-2-15-0-E133/plan.md`, `5217aeeb78a7b7084784a1c245e7e1f072809043` | E133: seguir o fluxo do release após na-branch |
-| E134 | na-branch | `docs/plans/pos-2-15-0-E134/spec.md`, `docs/plans/pos-2-15-0-E134/plan.md`, `c15b3efc0ae723848796b796ec391c957d7dcf01` | E134: seguir o fluxo do release após na-branch |
-| E135 | na-branch | `docs/plans/pos-2-15-0-E135/spec.md`, `docs/plans/pos-2-15-0-E135/plan.md`, `4a307f09172793f0f8cd7a968ab88801f64dfdeb` | E135: seguir o fluxo do release após na-branch |
-| E136 | na-branch | `docs/plans/pos-2-15-0-E136/spec.md`, `docs/plans/pos-2-15-0-E136/plan.md`, `003387db081cd830d422e7256f16a1647ed4f653` | E136: seguir o fluxo do release após na-branch |
-| E137 | na-branch | `docs/plans/pos-2-15-0-E137/spec.md`, `docs/plans/pos-2-15-0-E137/plan.md`, `156998e11217d7f93c44278618090baa106713b8` | E137: seguir o fluxo do release após na-branch |
-| E138 | na-branch | `docs/plans/pos-2-15-0-E138/spec.md`, `docs/plans/pos-2-15-0-E138/plan.md`, `6f5f11263b1c059de620c1c0e050d31ee655d406` | E138: seguir o fluxo do release após na-branch |
-| E139 | na-branch | `docs/plans/pos-2-15-0-E139/spec.md`, `docs/plans/pos-2-15-0-E139/plan.md`, `c0ce9fce620bf22d73fda6e8db34914b6c4537c2` | E139: seguir o fluxo do release após na-branch |
-| E140 | na-branch | `docs/plans/pos-2-15-0-E140/spec.md`, `docs/plans/pos-2-15-0-E140/plan.md`, `3adef9f37702cc31193872c1a13f79ecc8a38668` | E140: seguir o fluxo do release após na-branch |
+| E132 | publicado | `docs/plans/pos-2-15-0-E132/spec.md`, `docs/plans/pos-2-15-0-E132/plan.md`, `2470f312ebeb7794d331b5df9745853f7ecf822b`, `5742fd9a` | E132: publicado na 2.15.2 |
+| E133 | publicado | `docs/plans/pos-2-15-0-E133/spec.md`, `docs/plans/pos-2-15-0-E133/plan.md`, `5217aeeb78a7b7084784a1c245e7e1f072809043`, `5742fd9a` | E133: publicado na 2.15.2 |
+| E134 | publicado | `docs/plans/pos-2-15-0-E134/spec.md`, `docs/plans/pos-2-15-0-E134/plan.md`, `c15b3efc0ae723848796b796ec391c957d7dcf01`, `5742fd9a` | E134: publicado na 2.15.2 |
+| E135 | publicado | `docs/plans/pos-2-15-0-E135/spec.md`, `docs/plans/pos-2-15-0-E135/plan.md`, `4a307f09172793f0f8cd7a968ab88801f64dfdeb`, `5742fd9a` | E135: publicado na 2.15.2 |
+| E136 | publicado | `docs/plans/pos-2-15-0-E136/spec.md`, `docs/plans/pos-2-15-0-E136/plan.md`, `003387db081cd830d422e7256f16a1647ed4f653`, `5742fd9a` | E136: publicado na 2.15.2 |
+| E137 | publicado | `docs/plans/pos-2-15-0-E137/spec.md`, `docs/plans/pos-2-15-0-E137/plan.md`, `156998e11217d7f93c44278618090baa106713b8`, `5742fd9a` | E137: publicado na 2.15.2 |
+| E138 | publicado | `docs/plans/pos-2-15-0-E138/spec.md`, `docs/plans/pos-2-15-0-E138/plan.md`, `6f5f11263b1c059de620c1c0e050d31ee655d406`, `5742fd9a` | E138: publicado na 2.15.2 |
+| E139 | integrado | `docs/plans/pos-2-15-0-E139/spec.md`, `docs/plans/pos-2-15-0-E139/plan.md`, `c0ce9fce620bf22d73fda6e8db34914b6c4537c2`, `5742fd9a` | E139: AC3, investigar o EADDRINUSE no Windows pelo roteiro |
+| E140 | publicado | `docs/plans/pos-2-15-0-E140/spec.md`, `docs/plans/pos-2-15-0-E140/plan.md`, `3adef9f37702cc31193872c1a13f79ecc8a38668`, `5742fd9a` | E140: publicado na 2.15.2 |
 | E141 | bloqueado (BLQ-1) | - | BLQ-1 |
-| E142 | na-branch | `docs/plans/pos-2-15-0-E142/spec.md`, `docs/plans/pos-2-15-0-E142/plan.md`, `be0c5f8733189296eea93d40179f1eb745cbd69b` | E142: seguir o fluxo do release após na-branch |
+| E142 | publicado | `docs/plans/pos-2-15-0-E142/spec.md`, `docs/plans/pos-2-15-0-E142/plan.md`, `be0c5f8733189296eea93d40179f1eb745cbd69b`, `5742fd9a` | E142: publicado na 2.15.2 |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -37,8 +37,6 @@ Estratégia v1.1 -- 2026-12-07
 - (executor) preflight não lê attribution: false (só attribution.commit e attribution.pr); ver docs/plans/pos-2-15-0-E136/coautoria.md.
 - (dono) Abrir uma sessão no Windows (Git Bash) sobre release/pos-2.15.0 já com o E139, seguir o roteiro docs/plans/pos-2-15-0-E139/investigacao-eaddrinuse.md por até meio dia, sozinha (sem G1, G7 nem lote pago), e registrar o resultado no [...] texto completo em docs/plans/pos-2-15-0-E139/reviews.md
 - (dono) E139: critério AC3 sem evidência automática (human)
-- (dono) Peça 5 em pessoa: levar a volta a descender da ponta da release, merge --ff-only no main, tag anotada productivity-tools--v2.15.2, push atômico de main, tag e volta, push da release, atualização do cache, comparação com git archive da tag e registro com release, log e set-status.
-- (dono) E140: critério AC8 sem evidência automática (human)
 - (dono) Próxima versão: spec com ato reservado ao dono em externalEffects para a execução mesmo autorizada (plan-tool e roadmap-release); abrir card.
 - (dono) Próxima versão: encerrar a autorização de gasto antiga que o lote-gate ainda aceita e distinguir origem de dono em pessoa de decisão gravada pela CLI.
 - (executor) Próxima versão: duas instruções numa linha em preflight.test.mjs:1081 e errata da nota 2.15.0 citando lote-gate.mjs:36 em vez de :37.
@@ -51,3 +49,8 @@ Estratégia v1.1 -- 2026-12-07
 - Não rodar run-batch.mjs, run-baseline.mjs, run-trigger.mjs, sonda-*.mjs nem claude -p antes de BLQ-1 fechar (BLQ-1)
 - Não editar coordinator.js nesta versão (DEC-007)
 <!-- /roadmap:donot -->
+<!-- roadmap:releases -->
+| Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
+|---|---|---|---|---|---|
+| productivity-tools-2.15.2 | E132 E133 E134 E135 E136 E137 E138 E139 E140 E142 | publicado e instalado | `5742fd9a` | 2026-12-07 | marketplace claude-play (GitHub) |
+<!-- /roadmap:releases -->

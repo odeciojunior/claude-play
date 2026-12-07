@@ -25,3 +25,4 @@ Rode `node <pasta-do-roadmap>/check-roadmap.mjs` (Node 18 ou mais novo). Sai com
 | Um bloqueio abre ou fecha | `state.md` e `critical-path.md` |
 | A lista "não fazer agora" muda | o bloco `donot` em `state.md` (só se a pasta tiver um) |
 | Uma peça ou fase termina | propor uma revisão da estratégia |
+| Um pacote é publicado | o bloco `releases` em `state.md` e `log.md` |
