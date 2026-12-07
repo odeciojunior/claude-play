@@ -23,5 +23,5 @@ Trechos citados:
 
 ## Diferenças em relação ao preflight (para o dono)
 
-- A página também ignora `includeCoAuthoredBy` quando só `attribution.pr` está definido (o commit fica com o texto padrão). A regra R1 da spec olha só `attribution.commit`, e o preflight segue R1: com `attribution.pr` definido, sem `attribution.commit` e com `includeCoAuthoredBy: false`, ele devolve `trailerDisabled: true`, enquanto o Claude Code poria o trailer padrão.
+- Resolvida pela DEC-046: a página também ignora `includeCoAuthoredBy` quando só `attribution.pr` está definido (o commit fica com o texto padrão). A regra R1 da spec olhava só `attribution.commit`; agora o preflight só considera `includeCoAuthoredBy` quando nenhum arquivo de settings (usuário, projeto, local) define `attribution.commit` ou `attribution.pr` como texto. Com só `attribution.pr` definido, ele devolve `trailerDisabled: false`.
 - A página aceita `attribution: false` (desde a v2.1.281) para desligar tudo: "To turn off the commit trailer, pull request text, and session link that Claude Code adds, set `attribution` to `false`." O preflight não lê essa forma, nem antes nem depois desta tarefa.

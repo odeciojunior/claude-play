@@ -896,7 +896,7 @@ const TRAILER_SHAPE = /^([\w-]+: [^"$\x60\\\x00-\x1f“-„]+(\r?\n|$))+$/;
 
 // Commit trailer of the settings: attribution.commit of the last one that defines it as text; null when none does.
 // An empty text (attribution off) returns null without warning (trailerDisabledOf returns true; when no settings define
-// attribution.commit as text, it also returns true if the last boolean includeCoAuthoredBy, a deprecated key, is false);
+// attribution.commit or attribution.pr as text, it also returns true if the last boolean includeCoAuthoredBy, a deprecated key, is false);
 // a non-empty text outside the rule above returns null with a warning, because the workflow then adds its default trailer.
 export function commitTrailerOf(settings, warnings) {
   const commit = settings.map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
@@ -910,6 +910,7 @@ export function trailerDisabledOf(settings) {
   const list = Array.isArray(settings) ? settings : [];
   const commit = list.map((s) => s?.attribution?.commit).filter((c) => typeof c === 'string').pop();
   if (commit !== undefined) return commit.trim() === '';
+  if (list.some((s) => typeof s?.attribution?.pr === 'string')) return false;
   return list.map((s) => s?.includeCoAuthoredBy).filter((v) => typeof v === 'boolean').pop() === false;
 }
 

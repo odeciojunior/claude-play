@@ -347,6 +347,15 @@ test('pos-2.15.0 T3.8: includeCoAuthoredBy false disables the trailer only witho
   assert.strictEqual(settingsRun({ user: { includeCoAuthoredBy: 'false' } }).trailerDisabled, false);
 });
 
+test('pos-2.15.0 T3.8 DEC-046: attribution.pr in any settings file also makes includeCoAuthoredBy ignored', () => {
+  const same = settingsRun({ user: { attribution: { pr: 'x' }, includeCoAuthoredBy: false } });
+  assert.strictEqual(same.trailerDisabled, false);
+  assert.strictEqual(same.trailer, null);
+  assert.strictEqual(settingsRun({ project: { attribution: { pr: '' } }, local: { includeCoAuthoredBy: false } }).trailerDisabled, false);
+  assert.strictEqual(settingsRun({ user: { includeCoAuthoredBy: false }, local: { attribution: { pr: 'x' } } }).trailerDisabled, false);
+  assert.strictEqual(settingsRun({ user: { attribution: { commit: '' } }, local: { attribution: { pr: 'x' } } }).trailerDisabled, true);
+});
+
 test('P0.4: includeGitInstructionsOf reads boolean precedence and warns unless false', () => {
   const w1 = [];
   assert.strictEqual(includeGitInstructionsOf([{}], w1), null);
