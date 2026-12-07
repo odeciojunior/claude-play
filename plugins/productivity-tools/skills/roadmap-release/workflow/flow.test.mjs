@@ -9388,3 +9388,26 @@ test('PT-027: check payload passes reviewLogs for persisted logs only and omits 
   assert.ok(pMany, 'check command still fits CMD_CAP without reviewLogs');
   assert.equal(pMany.reviewLogs, undefined, 'reviewLogs omitted gracefully on CMD_CAP overflow');
 });
+
+test('pos-2.15.0 T3.3: leaving reviewLogs out of the check command is reported as a divergence', async () => {
+  const notChecked = (x) => x.r.operatorActions.filter((a) => a.kind === 'divergence' && /review logs not checked/.test(a.what));
+  const ids = Array.from({ length: 24 }, (_, i) => `E${i + 1}`);
+  const many = await exec({
+    cards: ids.map((id) => card(id)),
+    deliverables: ids,
+    args: { maxDeliverables: 24 },
+    discOver: { roadmapSlug: 'roadmap-with-long-slug-for-cmd-cap-boundary-check' },
+    over: (l) => (/^E\d+:spec-review[12]$/.test(l) ? { issues: [defect], headSha: 'a1', clean: true, commitsInRange: 2 } : /^E\d+:spec-fix/.test(l) ? { specPath: 'x', slug: 'x', decisions: [], humanInputs: [] } : undefined),
+  });
+  assert.equal(verifyArg(callOf(many.calls, 'report').prompt, 'check').reviewLogs, undefined);
+  const acts = notChecked(many);
+  assert.equal(acts.length, 1, JSON.stringify(many.r.operatorActions.filter((a) => a.kind === 'divergence')));
+  assert.match(acts[0].what, /^review logs not checked: 24 /);
+  const size = Number(/(\d+) characters/.exec(acts[0].what)[1]);
+  assert.ok(size > 6000, `size of the command with the logs: ${size}`);
+  assert.match(acts[0].what, /limit of 6000/);
+  assert.match(acts[0].what, /reviews\.md.*by hand/);
+
+  const one = await exec({ cards: [card('E1')], deliverables: ['E1'] });
+  assert.deepEqual(notChecked(one), []);
+});

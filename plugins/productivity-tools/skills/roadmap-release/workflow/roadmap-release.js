@@ -2961,6 +2961,7 @@ else if (MODE !== 'plan-only') {
   const v = checkRun(rep && rep.truthStdout, 'verify-run', CHECK_NONCE)
   if (v.ok && v.data.mode === 'check' && v.data.truth && Array.isArray(v.data.divergences)) { truth = v.data.truth; divergences = v.data.divergences }
   else divergences = ['the git truth agent returned nothing: verify the target branch by hand']
+  if (checkFull !== checkWithLogs) divergences = [...divergences, `review logs not checked: ${reviewLogs.length} left out, the git truth check command with them has ${checkWithLogs.length} characters, above the limit of ${CMD_CAP}: check each reviews.md by hand on its ref`]
 }
 for (const d of divergences) op('divergence', null, d, 'Check git log and git status of the target', null)
 if (!report && MODE !== 'plan-only') op('report', null, 'the report agent returned nothing, so there is no execution report file', 'Rebuild the report from this result (results, truth, operatorActions)', null)
