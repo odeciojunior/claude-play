@@ -516,7 +516,7 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
         const cov = coveredBy(c.id);
         if (cov.length === 0) err('edge-case-uncovered', c.id, `nenhuma tarefa cobre o caso de borda ${c.id}`);
         else if (!cov.some((t) => (t.files?.test?.length ?? 0) > 0 || ((t.noCommit === true || (t.testFirst && typeof t.testFirst === 'object' && t.testFirst.exempt)) && (t.checks?.length ?? 0) > 0))) {
-          err('edge-case-untested', c.id, `nenhuma tarefa que cobre o caso de borda ${c.id} declara files.test (ou checks em tarefa isenta/noCommit)`);
+          warn('edge-case-untested', c.id, `nenhuma tarefa que cobre o caso de borda ${c.id} declara files.test (ou checks em tarefa isenta/noCommit)`);
         }
       }
       for (const x of effects) {
