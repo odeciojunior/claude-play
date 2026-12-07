@@ -12,7 +12,7 @@ Estratégia v1.1 -- 2026-12-07
 |---|---|---|---|
 | E132 | bloqueado (BLQ-2) | `docs/plans/pos-2-15-0-E132/spec.md`, `docs/plans/pos-2-15-0-E132/plan.md` | E132: seguir o fluxo do release após executando |
 | E133 | na-branch | `docs/plans/pos-2-15-0-E133/spec.md`, `docs/plans/pos-2-15-0-E133/plan.md`, `5217aeeb78a7b7084784a1c245e7e1f072809043` | E133: seguir o fluxo do release após na-branch |
-| E134 | nao-iniciado | - | - |
+| E134 | executando | `docs/plans/pos-2-15-0-E134/spec.md`, `docs/plans/pos-2-15-0-E134/plan.md` | E134: seguir o fluxo do release após executando |
 | E135 | na-branch | `docs/plans/pos-2-15-0-E135/spec.md`, `docs/plans/pos-2-15-0-E135/plan.md`, `4a307f09172793f0f8cd7a968ab88801f64dfdeb` | E135: seguir o fluxo do release após na-branch |
 | E136 | na-branch | `docs/plans/pos-2-15-0-E136/spec.md`, `docs/plans/pos-2-15-0-E136/plan.md`, `003387db081cd830d422e7256f16a1647ed4f653` | E136: seguir o fluxo do release após na-branch |
 | E137 | nao-iniciado | - | - |
@@ -40,6 +40,7 @@ Estratégia v1.1 -- 2026-12-07
 | Branch | Tipo | Nota |
 |---|---|---|
 | feat/E132 | viva | bloqueado por BLQ-2; E132 em execução pelo release |
+| feat/E134 | viva | E134 em execução pelo release |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não rodar run-batch.mjs, run-baseline.mjs, run-trigger.mjs, sonda-*.mjs nem claude -p antes de BLQ-1 fechar (BLQ-1)
