@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | E140 | DEC-063: publicação da 2.15.2 autorizada pelo dono em pessoa | `decisions.md` |
 | 2026-12-07 | E140 | AC7 aceito pelo dono em pessoa | `docs/plans/pos-2-15-0-E140/portoes.md` |
 | 2026-12-07 | E140 | DEC-062: AC7 aceito e ratificado pelo dono em pessoa | `decisions.md` |
 | 2026-12-07 | E140 | Pendências cumpridas ou repetidas encerradas no fechamento da 2.15.2 | `docs/plans/pos-2-15-0-E140/portoes.md` |
