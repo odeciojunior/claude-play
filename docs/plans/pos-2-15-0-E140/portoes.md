@@ -71,3 +71,23 @@ A sessão do dono roda o comando acima uma vez por ponta, na ordem candidata e d
 | G8 | Git Bash do Windows | pendente (H1) | pendente (H1) | pendente (H1) |
 
 Ponta medida na volta: SHA `8f1e31b455429fc062e3803b7968b73cbad81f99` (pai `5623944100e36811032288ad63f3387c78600636`), árvore `124ca8ac5d1fde55fc331c411d9c47fbd2b24178`; um comando por vez, G7 por último e sozinho, sem commit na volta. Conferência do AC3 na mesma ponta: o diff de `plugins` e `README.md` contra `productivity-tools--v2.15.0` lista 3 arquivos (captura `60b524bd:E140:T7:9`, exit 0). O G8 da volta segue no quadro acima.
+
+## Revisão opus da candidata inteira (T8)
+
+- Intervalo lido: `git diff productivity-tools--v2.15.0..feat/E140` inteiro (tag `3047834aabe6fba8937912c657e1f4bf3cab2511`), 88 arquivos (captura `60b524bd:E140:T8:1`, `git diff --stat`, exit 0). O código fora de `docs/` (`plugins`, `tools`, `.claude`, `CLAUDE.md`, `README.md`) foi lido linha a linha (captura `60b524bd:E140:T8:2`, exit 0); em `docs/`, a nota 2.15.2, a errata da nota 2.15.0, o arquivo de portões `pos-2-10-4-pre-merge-gates.json` e as linhas novas de `roadmap-correcoes-p0-p3/decisions.md`.
+- SHA revisado: `8e2f387379ea02434b1b7c534662a494fcb02b17` (ponta de `feat/E140` depois da T7).
+- Modelo e effort: opus, effort medium (R12 do plano).
+- **Veredito: publicar.** Nenhum achado bloqueia; os dois defeitos abaixo são de severidade baixa e não mudam comportamento do plugin. O veredito não fecha o AC7 sozinho: faltam o G8 (H1) e a revisão em effort high (H3).
+
+Achados por categoria:
+
+- **defeito (baixa)**: `plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs:1081` junta duas instruções na mesma linha (`git(... 'Revert "merge: E1 in rel"');  d = disc(root, { ref: 'rel' });`), resto de uma quebra de linha perdida na edição do E142. O teste continua correto; só a forma.
+- **defeito (baixa)**: a Errata de `docs/releases/2026-12-06-productivity-tools-2.15.0.md` cita `tools/measure/lote-gate.mjs:36` para a entrada E12 de `BATCHES`; na candidata ela está na linha 37.
+- **decisao**: nenhum. `coordinator.js` igual à tag (DEC-007, AC6); a leitura de `includeCoAuthoredBy` em `trailerDisabledOf` segue a DEC-046 (só sem `attribution.commit` nem `attribution.pr`); a versão 2.15.2 com volta 2.15.3 segue a DEC-047; nenhum teto subiu (`255,000`, `120,000`, `95,000`, `286,500` mantidos).
+- **ambiente**: G8 no Windows não roda neste WSL (H1); a revisão opus/high pede sessão do dono (H3).
+- **fora-do-escopo**: nenhum.
+- **pelo-plano**: a descoberta passa a exigir `merge: <id> in <alvo>` (E142); a 2.15.0 já gravava esse assunto (`roadmap-release.js` da tag), então só um merge feito à mão com outro assunto deixa de ser reconhecido, como a seção "Compatibilidade" da nota 2.15.2 diz.
+
+Pontos conferidos sem achado: `mergeOf` compara o assunto inteiro ou com espaço depois (o teste cobre `rel` contra `rel2`) e o revert com aspas ou espaço; `KNOWN_DECS` vazio deixa a parada por decisão ligada; `isPrematureRun`/`PREMATURE_FIX` embutidos iguais nos dois workflows (G9 verde); `retryTransient` repete só `EPERM`, `EBUSY` e `EACCES`, 3 chamadas no total, e não deixa temporário; `run-batch.mjs` recusa `--work` sob `CLAUDE.md` antes de qualquer `exec` e sem caminho absoluto na mensagem, só com o executor real; `lote-gate.mjs` aceita a origem `user` só na entrada E12 e para com `instructionsContexts > 0` sem `withClaudeMd`.
+
+- revisão opus/high: pendente (H3). Intervalo que a sessão do dono deve ler: `git diff productivity-tools--v2.15.0..feat/E140` (de `3047834aabe6fba8937912c657e1f4bf3cab2511` até a ponta de `feat/E140` no momento da revisão, hoje `8e2f387379ea02434b1b7c534662a494fcb02b17` mais os commits de portões que vierem depois), gravando aqui o veredito `publicar` ou `não publicar` e o SHA revisado.
