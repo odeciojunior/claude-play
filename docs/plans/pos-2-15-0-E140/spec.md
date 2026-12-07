@@ -10,8 +10,8 @@ Dentro:
 
 - Peça 1 (T4.3, REQ-032, REQ-035): tamanhos LF medidos de `roadmap-release.js` e `release-specplan.js` na regra `.claude/rules/workflows-and-lib.md`.
 - Peça 2 (REQ-041, REQ-063): commit `chore(productivity-tools): versão 2.15.2` nos três lugares e a nota `docs/releases/<data>-productivity-tools-2.15.2.md`.
-- Peça 3 (REQ-042): branch local `volta/productivity-tools-2.15.3`.
-- Peça 4 (REQ-043, REQ-044, REQ-045): portões na candidata e na volta, revisão opus/high da candidata inteira e varredura de privacidade, com o resultado gravado em `docs/plans/pos-2-15-0-E140/portoes.md`.
+- Peça 3 (REQ-042): branch local `volta/productivity-tools-2.15.3`, artefato desta entrega, criada e commitada só localmente e nunca enviada (R6).
+- Peça 4 (REQ-043, REQ-044, REQ-045): todos os portões de G2 a G10 na candidata e na volta, um a um: G2 (lint do `productivity-tools`), G3 (lint do `marketplace-tools`), G4 (`claude plugin validate .`), G5 (embeds nos 4 alvos, coberto por G9, que é o mesmo comando com o quinto alvo `release-specplan.js`), G6 (`claude plugin validate plugins/productivity-tools`), G7 (suíte no Docker), G8 (suíte no Git Bash do Windows, H1), G9 (embeds nos 5 alvos) e G10 (tetos); mais a revisão opus/high da candidata inteira e a varredura de privacidade, com o resultado gravado em `docs/plans/pos-2-15-0-E140/portoes.md`.
 
 Fora:
 
@@ -31,9 +31,9 @@ O que não fazer:
 
 **AC2 (nota).** Nova `docs/releases/<data>-productivity-tools-2.15.2.md`, em pt-BR, no modelo de `docs/releases/2026-12-06-productivity-tools-2.15.0.md`: o que muda (uma linha por entregável integrado, E132 a E139 e E142, citando a spec de cada um), `## Compatibilidade` (agentes, formatos e versão mínima do Claude Code inalterados; a leitura de `includeCoAuthoredBy` pelo preflight conforme DEC-046 e DEC-047; tamanhos LF dos três workflows com o teto entre parênteses, como em `2026-12-06-productivity-tools-2.15.0.md:83-86`), `## Medição` (nenhum lote pago sobre a 2.15.2; a medição da 2.15.0 ficou contaminada pela montagem do lote, `docs/reports/2026-12-07-investigacao-custo-2-15-0.md`; a base limpa é o E141, que depende da BLQ-1) e `## Como voltar (volta 2.15.3)` (a volta tem o conteúdo da 2.15.0; publicá-la pede o dono; uma execução em andamento que retoma numa versão nova repete a revisão final, `.claude/rules/release.md:13`). A data do nome é a do dia em que a nota é escrita.
 
-**AC3 (volta).** `volta/productivity-tools-2.15.3` é uma branch local filha do commit da candidata em `feat/E140` (`.claude/rules/release.md:14`). Seu conteúdo fora de `docs/` é a árvore da tag `productivity-tools--v2.15.0` (plugins, `tools/`, `.claude/`, `CLAUDE.md`, `README.md`), e `docs/` fica como na candidata (R2); por cima, só os três lugares da versão dizem `2.15.3`. Assim `git diff --name-only productivity-tools--v2.15.0 volta/productivity-tools-2.15.3 -- plugins README.md` lista exatamente `plugin.json`, `README.md` e `flow.test.mjs`. A branch é criada e trabalhada na própria worktree do entregável, trocando de branch e voltando a `feat/E140` com a árvore limpa ao fim; ela não é enviada (push é da peça 5).
+**AC3 (volta).** `volta/productivity-tools-2.15.3` é uma branch local filha do commit da candidata em `feat/E140` (`.claude/rules/release.md:14`). Seu conteúdo fora de `docs/` é a árvore da tag `productivity-tools--v2.15.0` (plugins, `tools/`, `.claude/`, `CLAUDE.md`, `README.md`), e `docs/` fica como na candidata (R2); por cima, só os três lugares da versão dizem `2.15.3`. Assim `git diff --name-only productivity-tools--v2.15.0 volta/productivity-tools-2.15.3 -- plugins README.md` lista exatamente `plugin.json`, `README.md` e `flow.test.mjs`. A branch é criada e trabalhada na própria worktree do entregável, trocando de branch e voltando a `feat/E140` com a árvore limpa ao fim; ela não é enviada (push é da peça 5). Os commits nela são a exceção que a R6 abre e limita à regra de commitar só na branch do entregável: só nas tarefas da volta do plano, só locais, sem push, tag nem merge, e cada uma termina de volta em `feat/E140` com `git status --porcelain` vazio; os revisores dessas tarefas leem `git diff productivity-tools--v2.15.0 volta/productivity-tools-2.15.3` e o `git log feat/E140..volta/productivity-tools-2.15.3`, que deve listar só os commits da volta.
 
-**AC4 (lint, validação, embeds e tetos na candidata).** Sem mudança de código: G2 (`lint-plugin.mjs`), G4 e G6 (`claude plugin validate`), G9 (`embed.mjs --check` nos 5 alvos) e G10 (`size.test.mjs` e `plan-coordinator/workflow/flow.test.mjs`) rodam na ponta de `feat/E140` depois do commit da versão e devem sair 0. Os mesmos comandos e G7 rodam também na volta (REQ-043).
+**AC4 (lint, validação, embeds e tetos na candidata).** Sem mudança de código: G2 (`lint-plugin.mjs plugins/productivity-tools`), G3 (`lint-plugin.mjs plugins/marketplace-tools`), G4 (`claude plugin validate .`), G5 (`embed.mjs --check` nos 4 alvos), G6 (`claude plugin validate plugins/productivity-tools`), G9 (`embed.mjs --check` nos 5 alvos) e G10 (`size.test.mjs` e `plan-coordinator/workflow/flow.test.mjs`) rodam na ponta de `feat/E140` depois do commit da versão e devem sair 0. G9 é o comando de G5 com o quinto alvo (`release-specplan.js`), então G9 verde cobre G5; o plano pode rodar G5 à parte, mas não pode omitir os dois. A evidência do AC4, que vem do card, não traz G3; o plano roda G3 à parte, nas duas pontas, e o registra em `portoes.md` como os demais. G7 e G8 ficam no AC7. Na volta rodam os mesmos G2, G3, G4, G5/G9, G6 e G10, mais G7 e G8 (AC7); `portoes.md` traz uma linha por portão de G2 a G10 para cada uma das duas pontas (REQ-043).
 
 **AC5 (regra com os tamanhos).** A linha `.claude/rules/workflows-and-lib.md:14` ganha os tamanhos LF medidos na candidata de `roadmap-release.js` (hoje 236,713) e `release-specplan.js` (hoje 76,711), no formato `toLocaleString('en-US')` que o critério compara, com a data da medição, e mantém `286,500` e `95,000`, que `docs.test.mjs:228-234` exige; a frase do `coordinator.js` (cerca de 90,392) continua certa, porque ele não muda. A medição é a última coisa antes da revisão: se a sincronização com a release mudar algum dos dois arquivos, mede-se de novo (C1).
 
@@ -142,6 +142,17 @@ O que não fazer:
       "basis": "REQ-046 e a definição de pronto do card deixam merge, tag, push e publicação com o dono; esses passos precisam do merge desta entrega na release, e nenhuma tarefa do plano pode depender do merge.",
       "alternative": "Tarefa externa no plano que publica a ponta da feat/E140 antes do merge na release.",
       "costIfWrong": "medium",
+      "reversible": true,
+      "scope": "local",
+      "contradicts": null
+    },
+    {
+      "id": "R6",
+      "question": "Como os commits na volta/productivity-tools-2.15.3 convivem com a regra da execução de commitar só na branch do entregável (feat/E140)?",
+      "decision": "A volta é artefato desta entrega: só as tarefas da volta do plano podem criá-la e commitar nela, na worktree do E140, só localmente; nunca push, tag nem merge dela (são da peça 5, H2); cada uma dessas tarefas termina com a worktree de volta em feat/E140 e git status --porcelain vazio; nenhuma outra branch além de feat/E140 e da volta recebe commit; os revisores dessas tarefas leem git diff productivity-tools--v2.15.0 volta/productivity-tools-2.15.3 e git log feat/E140..volta/productivity-tools-2.15.3 em vez do diff da feat/E140.",
+      "basis": "REQ-042 e .claude/rules/release.md:14 pedem a volta filha da candidata antes da publicação, e só esta entrega tem o commit da candidata; uma branch local sem push não tem efeito externo e some com um git branch -D se estiver errada.",
+      "alternative": "Deixar a criação da volta para o dono em pessoa, junto com a peça 5.",
+      "costIfWrong": "low",
       "reversible": true,
       "scope": "local",
       "contradicts": null
