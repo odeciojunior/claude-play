@@ -209,6 +209,12 @@ function contractFaults(aggregate, commit, limits) {
   if (aggregate.requested !== 1) faults.push('requested diferente de 1');
   if (aggregate.requestedModel !== 'opus') faults.push('requestedModel diferente de opus');
   if (String(aggregate.plugin?.commit).toLowerCase() !== String(commit).toLowerCase()) faults.push('plugin.commit diferente de --commit');
+  // measured sessions that received CLAUDE.md instructions without the batch asking for it; older batches lack the field
+  const contexts = aggregate.instructionsContexts;
+  if (contexts !== undefined) {
+    if (!Number.isInteger(contexts) || contexts < 0) faults.push('instructionsContexts não é uma contagem');
+    else if (contexts > 0 && aggregate.withClaudeMd !== true) faults.push(`instructionsContexts ${contexts} > 0 sem withClaudeMd`);
+  }
   return faults;
 }
 
