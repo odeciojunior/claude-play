@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-06 | - | pendências resolvidas: release confirmada pela publicação, candidata integrada no main, gasto decidido (DEC-018 e DEC-020), branches e worktrees desta tarefa apagados (resta o feat/evolucao, da sessão do agy), textos do CLAUDE.md e release.md atualizados | `3047834a` |
 | 2026-12-06 | E12 | Publicada a 2.15.0: main em 3047834a por fast-forward, tag productivity-tools--v2.15.0, volta 2.15.1 e release/correcoes-p0-p3 enviadas; plugin local atualizado e cache igual à tag; medição paga e limpeza das branches locais antigas pendentes | `3047834a` |
 | 2026-12-06 | E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12 | E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12 integrada(s) em main via release/correcoes-p0-p3 | `3047834aabe6` |
 | 2026-12-06 | E12 | Esclarecimento: a emenda DEC-019 da DEC-018 diz '(DEC-019)' onde a decisão de publicar agora é a DEC-020 | `DEC-020` |

@@ -26,20 +26,16 @@ Estratégia v1.0 -- 2026-12-06
 |---|---|---|---|---|
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
-- (dono) Confirmar a branch de release do DEC-002 ou trocar pela opção B antes do E1
 - (dono) Qualquer mudança de teto de tamanho dos workflows (REQ-057)
-- (dono) Integrar a candidata no main por fast-forward, tag productivity-tools--v2.15.0, push atômico com a volta, publicação e cache (DEC-013)
-- (dono) Medição paga da versão: decisão de gasto ou dispensa antes da publicação (.claude/rules/measure.md)
 - (dono) Destino de release/pos-2.10.4 e de feat/evolucao-productivity-tools-p0-p3 depois da publicação
 - (executor) Anotar no próximo relatório de lote a mudança de classifyRole (D12, REQ-030)
 - (executor) Depois da publicação, tirar o literal antigo de STAGE_CALL em run-batch.mjs (D10)
 - (executor) aggregate.json de run-batch não registra seedDefect nem withClaudeMd: lote com --seed-defect ou --with-claude-md não se distingue de lote simples; registrar antes de qualquer lote pago com essas opções (E8, achado menor)
 - (dono) Revisor de tarefa em sonnet (antigo routedReview) foi removido no E9 por não ter chamador: decidir se a opção volta e como medi-la, ou encerrar a questão (REQ-035)
 - (executor) Testes instáveis no Windows (G8): o teste do make-sandbox sobe a porta 48731 sem o bloqueio de tools/test-support, e um teste do roadmap.test falhou com EPERM ao gravar; investigar antes de a suíte virar gate sem repetição
-- (dono) Branches locais antigos guardam os dados originais e não podem ser enviados: local-only/pre-reescrita-release-correcoes-p0-p3, fix/E1 a E10, fix/E11-achados-menores, fix/gate-teste-instavel e feat/evolucao-productivity-tools-p0-p3; apagar depois da publicação
-- (executor) Depois da publicação, trocar release/pos-2.10.4 por release/correcoes-p0-p3 nos passos de publicação do CLAUDE.md da raiz e em .claude/rules/release.md
 - (dono) Varredura de privacidade das linhas adicionadas desde origin/main, após a reescrita: sem achados (caminhos, projetos privados, ids de sessão, segredos, gastos); só o teto US$ 600 e o teto US$ 21, que são decisões
 - (dono) Medição paga da 2.15.0 (teto US$ 600, DEC-018): precisa de entrada nova em BATCHES do lote-gate, decisão nova com o SHA 3047834a e a autorização do token numa pasta de configuração descartável
+- (dono) feat/evolucao-productivity-tools-p0-p3 segue em checkout no diretório principal e guarda o plano com dados originais, só local; apagar quando a sessão do agy terminar
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
