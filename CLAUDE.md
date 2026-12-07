@@ -33,7 +33,7 @@ Claude Code plugin marketplace (`claude-play`). Install plugins with `claude plu
 
 Explicit owner authorization, given in person, is required before pushing or tagging; delegated agents never push, tag or publish (DEC-015 of `docs/plans/roadmap-pos-2-10-4/decisions.md`). Full procedure, gates and order: `.claude/rules/release.md`.
 
-1. On the current release branch (now `release/correcoes-p0-p3`, published as 2.15.0), prepare the candidate: both version places, `check-roadmap.mjs` line 1 only if the checker changed, and the note `docs/releases/<date>-<plugin>-<version>.md`. Prepare a verified rollback branch `volta/<plugin>-<n>`: content of the previously published version, next free patch above the candidate.
+1. On the current release branch (now `release/pos-2.15.0`; 2.15.0 is published), prepare the candidate: both version places, `check-roadmap.mjs` line 1 only if the checker changed, and the note `docs/releases/<date>-<plugin>-<version>.md`. Prepare a verified rollback branch `volta/<plugin>-<n>`: content of the previously published version, next free patch above the candidate.
 2. Gates on the candidate and on the rollback branch (Linux G2 to G7, Windows G8) and an opus review of the whole candidate.
 3. With the owner's authorization: `git merge --ff-only` the candidate into `main`, annotated tag `<plugin>--v<version>`, `git push --atomic origin main <tag> volta/<plugin>-<n>`, then push the release branch.
 4. Update locally: `claude plugin marketplace update claude-play`, `claude plugin update <plugin>@claude-play`, `/reload-plugins` (or restart).
