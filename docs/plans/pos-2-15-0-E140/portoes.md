@@ -28,10 +28,16 @@ Ponta candidata: `feat/E140` na T4, rodada no SHA `4118224af53c20e92113fd7bcb619
 | G4 | `claude plugin validate .` | 0 | captura `60b524bd:E140:T4:3` (`path` `/home/odecio/projects/claude-play/.git/worktrees/E140/pt-evidence/E140-T4/0003-stdout.txt`, sha256 `1bc9f14573ec12f4d22404a85f8317142517a1e6455e000e0f80c871087ce1b8`) | não se aplica |
 | G5 | `node plugins/productivity-tools/scripts/embed.mjs --check` nos quatro alvos da G5 | 0 | captura `60b524bd:E140:T4:4` (`path` `/home/odecio/projects/claude-play/.git/worktrees/E140/pt-evidence/E140-T4/0004-stdout.txt`, saída vazia, sha256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`) | não se aplica |
 | G6 | `claude plugin validate plugins/productivity-tools` | 0 | captura `60b524bd:E140:T4:5` (`path` `/home/odecio/projects/claude-play/.git/worktrees/E140/pt-evidence/E140-T4/0005-stdout.txt`, sha256 `51ba8708128be7958c5aa8a135dcf2e0563df31eff4c52b05f25f74a831b859f`) | não se aplica |
-| G9 | `node plugins/productivity-tools/scripts/embed.mjs --check` nos cinco alvos | pendente (T5) | pendente | pendente |
-| G10 | `node --test` de `size.test.mjs` e `plan-coordinator/flow.test.mjs` | pendente (T5) | pendente | pendente |
+| G9 | `node plugins/productivity-tools/scripts/embed.mjs --check` nos cinco alvos | 0 | captura `60b524bd:E140:T5:1` (`path` `/home/odecio/projects/claude-play/.git/worktrees/E140/pt-evidence/E140-T5/0001-stdout.txt`, saída vazia, sha256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`) | não se aplica |
+| G10 | `node --test` de `size.test.mjs` e `plan-coordinator/flow.test.mjs` | 0 | captura `60b524bd:E140:T5:2` (`path` `/home/odecio/projects/claude-play/.git/worktrees/E140/pt-evidence/E140-T5/0002-stdout.txt`, sha256 `dbfd61e5940dbf00213dc8df5cfb3476bfe7cabeeaeac51fd6b2ff5540264764`) | 87 testes, 87 pass, 0 fail, 0 skipped (62.676 ms de duração total) |
 | G7 | `node tools/gate/linux-run.mjs` | pendente (T6) | pendente | pendente |
 | G8 | Git Bash do Windows | pendente (H1) | pendente (H1) | pendente (H1) |
+
+Conferências de AC5 e AC6 na ponta medida (`feat/E140` em `edfc96f7f32d01fd51dc9e4cdcbf7bc9157a54f1`, árvore `0f67533748e68c944f6eac821559e91f9e405041`):
+
+- AC5, regra com os tamanhos: a regra cita `roadmap-release.js` (`236,713`) e `release-specplan.js` (`76,711`) pelo `toLocaleString('en-US')` do próprio arquivo (captura `60b524bd:E140:T5:3`, exit 0, `path` `/home/odecio/projects/claude-play/.git/worktrees/E140/pt-evidence/E140-T5/0003-stdout.txt`); `286,500` e `95,000` presentes (capturas `60b524bd:E140:T5:4` e `60b524bd:E140:T5:5`, exit 0); `docs.test.mjs` com 35 testes, 35 pass, 0 fail (captura `60b524bd:E140:T5:6`, exit 0, `path` `/home/odecio/projects/claude-play/.git/worktrees/E140/pt-evidence/E140-T5/0006-stdout.txt`).
+- AC6, `coordinator.js` igual à tag: `git diff --quiet productivity-tools--v2.15.0 HEAD -- plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator.js` exit 0 (captura `60b524bd:E140:T5:7`, exit 0).
+- AC6, folga de `roadmap-release.js`: 236,713 caracteres LF, folga 18,287 sobre 255,000, acima de 15,000 (captura `60b524bd:E140:T5:8`, exit 0, `path` `/home/odecio/projects/claude-play/.git/worktrees/E140/pt-evidence/E140-T5/0008-stdout.txt`).
 
 ### Volta 2.15.3 (`volta/productivity-tools-2.15.3`)
 
