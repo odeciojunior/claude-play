@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-06 | E12 | DEC-018 ratificada pelo dono | `decisions.md` |
 | 2026-12-06 | E12 | Volta 2.15.1 (filha da candidata, só 3 linhas de versão fora de docs contra a tag 2.14.2): G2-G7 verdes, G7 3761/0; G8 Windows na 3a execução 3739/0/30 (as 2 primeiras falharam no teste E131 C3 herdado da tag, que depende das datas dos commits) | `f0310d51` |
 | 2026-12-06 | E12 | Candidata 2.15.0 (f0310d51, nota corrigida em 411550c8): G1 Linux 3827/0; G8 Windows na 2a execução 3797/0/30 (a 1a falhou no make-sandbox por EADDRINUSE, teste herdado); revisão opus da candidata: 3 erros da nota corrigidos | `f0310d51` |
 | 2026-12-06 | - | pendência retirada: (dono) edge-case-untested: erro duro para planos da 2.14.2 ou aviso (D8, REQ-036); afeta a versão do DEC-008 | `DEC-017` |
