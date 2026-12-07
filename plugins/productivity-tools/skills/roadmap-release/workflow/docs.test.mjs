@@ -233,6 +233,17 @@ test('E103: the workflow rule has no delivery checklist or agy mention and cites
   assert.ok(rule.includes('95,000'), 'the rule cites the coordinator.js budget');
 });
 
+test('pos-2.15.0 E140 T2: the workflow rule cites a dated measured LF size at or below the cap for roadmap-release.js and release-specplan.js', () => {
+  const rule = read(path.join(SKILL, '..', '..', '..', '..', '.claude', 'rules', 'workflows-and-lib.md'));
+  const caps = { 'roadmap-release.js': 255000, 'release-specplan.js': 120000 };
+  for (const [f, cap] of Object.entries(caps)) {
+    const re = new RegExp('`' + f.replace(/\./g, '\\.') + '` <= `[\\d,]+` \\(at `([\\d,]+)`, measured \\d{4}-\\d{2}-\\d{2}\\)');
+    const m = rule.match(re);
+    assert.ok(m, `the rule cites the measured ${f} size in the (at \`N\`, measured YYYY-MM-DD) format`);
+    assert.ok(Number(m[1].replace(/,/g, '')) <= cap, `the measured ${f} size is at or below the ${cap} cap`);
+  }
+});
+
 test('E94: operator.md denies the mark to any subject that does not start with one', () => {
   const s = section(operatorMd, '## Known limits');
   assert.ok(s.includes('A subject that does not start with one of these marks, with the whole `E<n> T<m>` prefix included, is not a mark.'));
