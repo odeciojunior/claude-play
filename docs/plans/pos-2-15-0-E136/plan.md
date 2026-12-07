@@ -4,7 +4,7 @@
 
 Spec: [spec.md](spec.md). Branch `feat/E136`, worktree `/home/odecio/projects/claude-play-wt/E136`; toda tarefa roda nesse worktree, antes do merge. Nenhuma tarefa usa navegador, servidor, trava ou efeito externo, e nenhuma edita `docs/plans/roadmap-pos-2-15-0/` nem `coordinator.js` (DEC-007). Nenhuma roda `run-batch.mjs`, `run-baseline.mjs`, `run-trigger.mjs`, `sonda-*.mjs` nem `claude -p` (BLQ-1). Os commits das tarefas começam com `E136 T<n>:`; quem commita é o chamador. Nenhum teste é removido.
 
-Peças 1 e 2 são independentes (tarefas 1 e 2). Na peça 3, a pesquisa (tarefa 3) vem antes e decide se a tarefa de código (tarefa 4) roda.
+Peças 1 e 2 são independentes (tarefas 1 e 2). A peça 3 é uma só tarefa (tarefa 3): a pesquisa vem antes e decide se o código muda; nos dois desfechos a tarefa deixa um commit, porque grava sempre `coautoria.md` (R9).
 
 ## Tarefas
 
@@ -42,33 +42,30 @@ Arquivo: `plugins/productivity-tools/README.md`. Travas: nenhuma. Navegador: nã
 2. Rodar a conferência do AC3 e o lint do plugin.
 3. Commit `E136 T2: README do plugin apresenta o workflow-status.mjs`.
 
-### Tarefa 3: Pesquisa de includeCoAuthoredBy na documentação oficial
+### Tarefa 3: Pesquisa de includeCoAuthoredBy e, só se vale, leitura no preflight
 
-Arquivo: `docs/plans/pos-2-15-0-E136/coautoria.md` (novo). Travas: nenhuma. Navegador: não; a página é lida como texto (Keenable `fetch_page_content`, ou WebFetch). Ler uma página pública não muda nada fora da branch (R7).
+Arquivos: `docs/plans/pos-2-15-0-E136/coautoria.md` (novo, sempre); só se vale, `plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs` (teste) e `plugins/productivity-tools/skills/roadmap-release/scripts/preflight.mjs`. Travas: nenhuma. Navegador: não; a página é lida como texto (Keenable `fetch_page_content`, ou WebFetch). Ler uma página pública não muda nada fora da branch (R7).
+
+A tarefa deixa um commit nos dois desfechos (R9). A marca de isenção de test-first no bloco de dados existe porque o ramo `não vale` não tem teste; no ramo `vale`, o teste continua vindo antes do código (passos 5 e 6).
 
 1. Ler `https://code.claude.com/docs/en/settings`, tabela de chaves de `settings.json`, e conferir se `includeCoAuthoredBy` ainda aparece como chave aceita (mesmo obsoleta em favor de `attribution`) e qual das duas prevalece.
 2. Gravar em `coautoria.md`: a frase exata `includeCoAuthoredBy vale` ou `includeCoAuthoredBy não vale` numa linha própria, a URL, a data da consulta (AAAA-MM-DD) e o trecho citado da página, entre aspas, sem paráfrase; e, se vale, a precedência que a página dá entre `attribution` e `includeCoAuthoredBy`.
-3. Página fora do ar, sem a chave, ou sem confirmação: gravar `includeCoAuthoredBy não vale`, a URL, a data e o motivo (C3); a tarefa 4 não muda código. Isso é a evidência aceitável quando o passo não pode ser exercido neste ambiente.
+3. Página fora do ar, sem a chave, ou sem confirmação: gravar `includeCoAuthoredBy não vale`, a URL, a data e o motivo (C3); os passos 5 a 8 não rodam. Isso é a evidência aceitável quando o passo não pode ser exercido neste ambiente.
 4. Se a página disser que `includeCoAuthoredBy` prevalece sobre `attribution` (contra R1 da spec), gravar o fato em `coautoria.md` e seguir R1 mesmo assim; o relatório aponta a divergência ao dono.
-5. Commit `E136 T3: resultado da pesquisa de includeCoAuthoredBy`.
 
-### Tarefa 4: Preflight lê includeCoAuthoredBy (só se vale)
-
-Arquivos: `plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs` (teste) e `plugins/productivity-tools/skills/roadmap-release/scripts/preflight.mjs`. Travas: nenhuma. Navegador: não.
-
-Se `coautoria.md` contém `includeCoAuthoredBy não vale`, a tarefa não muda arquivo nenhum, roda só os checks (o primeiro passa pelo ramo `não vale`) e não faz commit; o AC5 não se aplica.
+Se `coautoria.md` contém `includeCoAuthoredBy não vale`: não mudar `preflight.mjs` nem `preflight.test.mjs`, rodar os checks (o do T3.8 passa pelo ramo `não vale`) e ir ao passo 9; o AC5 não se aplica.
 
 Se contém `includeCoAuthoredBy vale`:
 
-1. Escrever em `preflight.test.mjs`, depois dos testes E88 (`scripts/preflight.test.mjs:291-326`), um ajudante no modelo de `trailerRun` (`:280-290`) que grava objetos de configuração inteiros (`{ user, project, local }`, cada um um objeto ou `undefined`) em `settings.json` do diretório de configuração, `.claude/settings.json` e `.claude/settings.local.json`, e o teste `pos-2.15.0 T3.8: includeCoAuthoredBy false disables the trailer only without attribution.commit`, que confere:
+5. Escrever em `preflight.test.mjs`, depois dos testes E88 (`scripts/preflight.test.mjs:291-326`), um ajudante no modelo de `trailerRun` (`:280-290`) que grava objetos de configuração inteiros (`{ user, project, local }`, cada um um objeto ou `undefined`) em `settings.json` do diretório de configuração, `.claude/settings.json` e `.claude/settings.local.json`, e o teste `pos-2.15.0 T3.8: includeCoAuthoredBy false disables the trailer only without attribution.commit`, que confere:
    - `{ user: { includeCoAuthoredBy: false } }`: `trailerDisabled === true` e `trailer === null`;
    - `{ user: { includeCoAuthoredBy: true } }`: `trailerDisabled === false`;
    - `{ project: { attribution: { commit: 'P: p' } }, local: { includeCoAuthoredBy: false } }`: `trailerDisabled === false` e `trailer === 'P: p'` (C1);
    - `{ user: { includeCoAuthoredBy: 'false' } }`: `trailerDisabled === false` (C2).
-2. Ver o teste falhar.
-3. Mudar só `trailerDisabledOf` (`scripts/preflight.mjs:898-901`), assinatura `trailerDisabledOf(settings) -> boolean` igual: com algum `attribution.commit` texto, o resultado atual sem mudança; sem nenhum, `true` se o último `includeCoAuthoredBy` booleano da lista (ordem de `preflight.mjs:1048`: usuário, projeto, local) for `false`; valor não booleano ignorado. Atualizar o comentário de `:887-889` só no que fala de `trailerDisabledOf`. `commitTrailerOf` (`:890-896`) e `roadmap-release.js` não mudam (R1).
-4. Ver o teste passar e o arquivo inteiro passar (testes E88 de `:291-326`).
-5. Commit `E136 T4: preflight lê includeCoAuthoredBy (pos-2.15.0 T3.8)`. No relatório, avisar que a escolha entre 2.15.2 e 2.16.0 fica com o dono antes da candidata (H2).
+6. Ver o teste falhar.
+7. Mudar só `trailerDisabledOf` (`scripts/preflight.mjs:898-901`), assinatura `trailerDisabledOf(settings) -> boolean` igual: com algum `attribution.commit` texto, o resultado atual sem mudança; sem nenhum, `true` se o último `includeCoAuthoredBy` booleano da lista (ordem de `preflight.mjs:1048`: usuário, projeto, local) for `false`; valor não booleano ignorado. Atualizar o comentário de `:887-889` só no que fala de `trailerDisabledOf`. `commitTrailerOf` (`:890-896`) e `roadmap-release.js` não mudam (R1).
+8. Ver o teste passar e o arquivo inteiro passar (testes E88 de `:291-326`).
+9. Commit único. Ramo `vale`: `coautoria.md`, `preflight.mjs` e `preflight.test.mjs`, mensagem `E136 T3: preflight lê includeCoAuthoredBy (pos-2.15.0 T3.8)`; no relatório, avisar que a escolha entre 2.15.2 e 2.16.0 fica com o dono antes da candidata (H2). Ramo `não vale`: só `coautoria.md`, mensagem `E136 T3: resultado da pesquisa de includeCoAuthoredBy`.
 
 ## Referência de teste de cada evidência
 
@@ -108,7 +105,11 @@ Se contém `includeCoAuthoredBy vale`:
       "writes": [],
       "produces": [],
       "consumes": [],
-      "covers": ["AC1", "AC2", "C4"],
+      "covers": [
+        "AC1",
+        "AC2",
+        "C4"
+      ],
       "testFirst": true,
       "locks": [],
       "external": false,
@@ -119,27 +120,53 @@ Se contém `includeCoAuthoredBy vale`:
       "deps": [],
       "files": {
         "create": [],
-        "modify": ["plugins/productivity-tools/skills/roadmap-release/SKILL.md"],
+        "modify": [
+          "plugins/productivity-tools/skills/roadmap-release/SKILL.md"
+        ],
         "test": [
           "plugins/productivity-tools/skills/roadmap-release/workflow/docs.test.mjs",
           "plugins/productivity-tools/skills/roadmap-release/workflow/flow.test.mjs"
         ]
       },
-      "score": { "ambiguity": 0, "reasoning": 1, "blast": 0, "verifiability": 0 },
+      "score": {
+        "ambiguity": 0,
+        "reasoning": 1,
+        "blast": 0,
+        "verifiability": 0
+      },
       "checks": [
-        { "cmd": "node --test --test-name-pattern 'pos-2.15.0 T2.5' plugins/productivity-tools/skills/roadmap-release/workflow/docs.test.mjs", "expect": "exit 0" },
-        { "cmd": "test \"$(wc -c < plugins/productivity-tools/skills/roadmap-release/SKILL.md)\" -le 18799", "expect": "exit 0" },
-        { "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/workflow/docs.test.mjs", "expect": "exit 0" },
-        { "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/workflow/flow.test.mjs", "expect": "exit 0" },
-        { "cmd": "node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/productivity-tools", "expect": "exit 0" }
+        {
+          "cmd": "node --test --test-name-pattern 'pos-2.15.0 T2.5' plugins/productivity-tools/skills/roadmap-release/workflow/docs.test.mjs",
+          "expect": "exit 0"
+        },
+        {
+          "cmd": "test \"$(wc -c < plugins/productivity-tools/skills/roadmap-release/SKILL.md)\" -le 18799",
+          "expect": "exit 0"
+        },
+        {
+          "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/workflow/docs.test.mjs",
+          "expect": "exit 0"
+        },
+        {
+          "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/workflow/flow.test.mjs",
+          "expect": "exit 0"
+        },
+        {
+          "cmd": "node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/productivity-tools",
+          "expect": "exit 0"
+        }
       ]
     },
     {
       "writes": [],
       "produces": [],
       "consumes": [],
-      "covers": ["AC3"],
-      "testFirst": { "exempt": "conformidade: só documentação; a conferência do AC3 (grep e testes de independência e codificação) é a verificação determinística" },
+      "covers": [
+        "AC3"
+      ],
+      "testFirst": {
+        "exempt": "conformidade: só documentação; a conferência do AC3 (grep e testes de independência e codificação) é a verificação determinística"
+      },
       "locks": [],
       "external": false,
       "externalDedupe": null,
@@ -149,68 +176,97 @@ Se contém `includeCoAuthoredBy vale`:
       "deps": [],
       "files": {
         "create": [],
-        "modify": ["plugins/productivity-tools/README.md"],
+        "modify": [
+          "plugins/productivity-tools/README.md"
+        ],
         "test": [
           "plugins/productivity-tools/scripts/independence.test.mjs",
           "plugins/productivity-tools/scripts/encoding.test.mjs"
         ]
       },
-      "score": { "ambiguity": 0, "reasoning": 0, "blast": 0, "verifiability": 0 },
+      "score": {
+        "ambiguity": 0,
+        "reasoning": 0,
+        "blast": 0,
+        "verifiability": 0
+      },
       "checks": [
-        { "cmd": "grep -q workflow-status.mjs plugins/productivity-tools/README.md", "expect": "exit 0" },
-        { "cmd": "node --test plugins/productivity-tools/scripts/independence.test.mjs plugins/productivity-tools/scripts/encoding.test.mjs", "expect": "exit 0" },
-        { "cmd": "node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/productivity-tools", "expect": "exit 0" }
+        {
+          "cmd": "grep -q workflow-status.mjs plugins/productivity-tools/README.md",
+          "expect": "exit 0"
+        },
+        {
+          "cmd": "node --test plugins/productivity-tools/scripts/independence.test.mjs plugins/productivity-tools/scripts/encoding.test.mjs",
+          "expect": "exit 0"
+        },
+        {
+          "cmd": "node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/productivity-tools",
+          "expect": "exit 0"
+        }
       ]
     },
     {
       "writes": [],
-      "produces": ["docs/plans/pos-2-15-0-E136/coautoria.md com 'includeCoAuthoredBy vale' ou 'includeCoAuthoredBy não vale'"],
+      "produces": [
+        "docs/plans/pos-2-15-0-E136/coautoria.md com 'includeCoAuthoredBy vale' ou 'includeCoAuthoredBy não vale'",
+        "só se vale: trailerDisabledOf(settings) -> boolean (lê includeCoAuthoredBy só sem attribution.commit)"
+      ],
       "consumes": [],
-      "covers": ["AC4", "C3"],
-      "testFirst": { "exempt": "verificação: pesquisa na documentação oficial, sem código; o resultado é gravado uma vez" },
+      "covers": [
+        "AC4",
+        "AC5",
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "testFirst": {
+        "exempt": "verificação: a pesquisa decide se há código, e o ramo não vale não tem teste; no ramo vale, escrever o teste pos-2.15.0 T3.8 e vê-lo falhar antes de mudar o preflight.mjs"
+      },
       "locks": [],
       "external": false,
       "externalDedupe": null,
       "noCommit": false,
       "n": 3,
-      "title": "Pesquisa de includeCoAuthoredBy na documentação oficial",
+      "title": "Pesquisa de includeCoAuthoredBy e, só se vale, leitura no preflight",
       "deps": [],
       "files": {
-        "create": ["docs/plans/pos-2-15-0-E136/coautoria.md"],
-        "modify": [],
-        "test": []
+        "create": [
+          "docs/plans/pos-2-15-0-E136/coautoria.md"
+        ],
+        "modify": [
+          "plugins/productivity-tools/skills/roadmap-release/scripts/preflight.mjs"
+        ],
+        "test": [
+          "plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs"
+        ]
       },
-      "score": { "ambiguity": 1, "reasoning": 1, "blast": 0, "verifiability": 1 },
-      "checks": [
-        { "cmd": "grep -Eq 'includeCoAuthoredBy (vale|não vale)' docs/plans/pos-2-15-0-E136/coautoria.md", "expect": "exit 0" },
-        { "cmd": "grep -q 'https://code.claude.com/docs/en/settings' docs/plans/pos-2-15-0-E136/coautoria.md", "expect": "exit 0" }
-      ]
-    },
-    {
-      "writes": [],
-      "produces": ["trailerDisabledOf(settings) -> boolean (lê includeCoAuthoredBy só sem attribution.commit)"],
-      "consumes": [
-        { "task": 3, "sig": "docs/plans/pos-2-15-0-E136/coautoria.md com 'includeCoAuthoredBy vale' ou 'includeCoAuthoredBy não vale'" }
-      ],
-      "covers": ["AC5", "C1", "C2"],
-      "testFirst": true,
-      "locks": [],
-      "external": false,
-      "externalDedupe": null,
-      "noCommit": false,
-      "n": 4,
-      "title": "Preflight lê includeCoAuthoredBy (só se vale)",
-      "deps": [3],
-      "files": {
-        "create": [],
-        "modify": ["plugins/productivity-tools/skills/roadmap-release/scripts/preflight.mjs"],
-        "test": ["plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs"]
+      "score": {
+        "ambiguity": 1,
+        "reasoning": 1,
+        "blast": 1,
+        "verifiability": 1
       },
-      "score": { "ambiguity": 1, "reasoning": 1, "blast": 1, "verifiability": 0 },
       "checks": [
-        { "cmd": "grep -q 'includeCoAuthoredBy não vale' docs/plans/pos-2-15-0-E136/coautoria.md || (grep -q 'pos-2.15.0 T3.8' plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs && node --test --test-name-pattern 'pos-2.15.0 T3.8' plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs)", "expect": "exit 0" },
-        { "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs", "expect": "exit 0" },
-        { "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/workflow/docs.test.mjs", "expect": "exit 0" }
+        {
+          "cmd": "grep -Eq 'includeCoAuthoredBy (vale|não vale)' docs/plans/pos-2-15-0-E136/coautoria.md",
+          "expect": "exit 0"
+        },
+        {
+          "cmd": "grep -q 'https://code.claude.com/docs/en/settings' docs/plans/pos-2-15-0-E136/coautoria.md",
+          "expect": "exit 0"
+        },
+        {
+          "cmd": "grep -q 'includeCoAuthoredBy não vale' docs/plans/pos-2-15-0-E136/coautoria.md || (grep -q 'pos-2.15.0 T3.8' plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs && node --test --test-name-pattern 'pos-2.15.0 T3.8' plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs)",
+          "expect": "exit 0"
+        },
+        {
+          "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/scripts/preflight.test.mjs",
+          "expect": "exit 0"
+        },
+        {
+          "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/workflow/docs.test.mjs",
+          "expect": "exit 0"
+        }
       ]
     }
   ],
@@ -319,10 +375,10 @@ Se contém `includeCoAuthoredBy vale`:
     },
     {
       "id": "R9",
-      "question": "Como a tarefa 4 se comporta se a pesquisa disser não vale?",
-      "decision": "Não muda arquivo, roda os checks (o primeiro passa pelo ramo não vale de coautoria.md) e não faz commit.",
-      "basis": "R3 da spec: a tarefa de código só roda se o resultado for vale.",
-      "alternative": "Tirar a tarefa 4 do plano e replanejar depois da pesquisa.",
+      "question": "Como a peça 3 se comporta se a pesquisa disser não vale, sem deixar uma tarefa que ora faz commit, ora não?",
+      "decision": "Pesquisa e código formam a tarefa 3, que sempre grava e commita coautoria.md; preflight.mjs e preflight.test.mjs só mudam se o resultado for vale. A tarefa é isenta de test-first no bloco de dados, mas no ramo vale o teste vem antes do código.",
+      "basis": "R3 da spec: o código só roda se o resultado for vale. noCommit é fixo por tarefa, e uma tarefa separada de código não faria commit no ramo não vale; testFirst true exigiria uma execução vermelha que esse ramo não tem.",
+      "alternative": "Manter duas tarefas e fazer a de código commitar um teste marcado skip no ramo não vale, ou tirá-la do plano e replanejar depois da pesquisa.",
       "costIfWrong": "low",
       "reversible": true,
       "scope": "local",
