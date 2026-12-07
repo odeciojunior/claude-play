@@ -1,0 +1,75 @@
+{
+  "schema": "run/1",
+  "spec": {
+    "spec": "edfe0eaee641ca3ffcad958d825ee9165f014a0d"
+  },
+  "plan": {
+    "spec": "edfe0eaee641ca3ffcad958d825ee9165f014a0d",
+    "plan": "5cef8ed1fa79a9c477055c7b5904cc5bb934202f"
+  },
+  "prep": {
+    "targetHead": "06db1dc7b67b558decfaceffa0e583e3ce0a29a6",
+    "gatesKey": "3d536f1c",
+    "roadmapDir": "docs/plans/roadmap-pos-2-15-0/",
+    "baseline": {
+      "headSha": "06db1dc7b67b558decfaceffa0e583e3ce0a29a6",
+      "clean": true,
+      "gates": [
+        {
+          "name": "G1",
+          "ran": true,
+          "exit": 0,
+          "total": 3833,
+          "skipped": 7,
+          "failedNames": [],
+          "outSha": "453128d75d6679b70b8bde6acc05a8d4a028ca891d4d7d11356a58bf4d49e749"
+        },
+        {
+          "name": "G2",
+          "ran": true,
+          "exit": 0
+        },
+        {
+          "name": "G3",
+          "ran": true,
+          "exit": 0
+        },
+        {
+          "name": "G4",
+          "ran": true,
+          "exit": 0
+        },
+        {
+          "name": "G5",
+          "ran": true,
+          "exit": 0
+        },
+        {
+          "name": "G6",
+          "ran": true,
+          "exit": 0
+        },
+        {
+          "name": "G9",
+          "ran": true,
+          "exit": 0
+        },
+        {
+          "name": "G10",
+          "ran": true,
+          "exit": 0,
+          "total": 87,
+          "skipped": 0,
+          "failedNames": [],
+          "outSha": "0dcdae2d0a0bfe2ad3deb4b74748a251bad6635c6dbbf593e4e1d9f2eea3e4e1"
+        },
+        {
+          "name": "G11",
+          "ran": true,
+          "exit": 0
+        }
+      ],
+      "gateWhy": {}
+    }
+  }
+}
