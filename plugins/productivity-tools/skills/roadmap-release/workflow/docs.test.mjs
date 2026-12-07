@@ -233,6 +233,13 @@ test('E103: the workflow rule has no delivery checklist or agy mention and cites
   assert.ok(rule.includes('95,000'), 'the rule cites the coordinator.js budget');
 });
 
+test('pos-2.15.0 E140 T2: the workflow rule cites the measured LF sizes of roadmap-release.js and release-specplan.js', () => {
+  const rule = read(path.join(SKILL, '..', '..', '..', '..', '.claude', 'rules', 'workflows-and-lib.md'));
+  const lf = (f) => read(path.join(HERE, f)).length.toLocaleString('en-US');
+  assert.ok(rule.includes(lf('roadmap-release.js')), 'the rule cites the measured roadmap-release.js size');
+  assert.ok(rule.includes(lf('release-specplan.js')), 'the rule cites the measured release-specplan.js size');
+});
+
 test('E94: operator.md denies the mark to any subject that does not start with one', () => {
   const s = section(operatorMd, '## Known limits');
   assert.ok(s.includes('A subject that does not start with one of these marks, with the whole `E<n> T<m>` prefix included, is not a mark.'));
