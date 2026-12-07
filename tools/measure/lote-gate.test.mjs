@@ -704,7 +704,7 @@ test('BATCHES is frozen; E53 and E104 keep the limits, E121, E128 and E131 have 
     E121: { capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2 },
     E128: { capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2 },
     E131: { capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 } },
-    E12: { capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 }, origins: ['dono', 'dono (delegado, opus)', 'user'] },
+    E12: { capUsd: 22, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 }, origins: ['dono', 'dono (delegado, opus)', 'user'] },
   });
   assert.ok(Object.isFrozen(lotGate.BATCHES.E12.origins));
   assert.ok([lotGate.BATCHES, ...Object.values(lotGate.BATCHES)].every((o) => Object.isFrozen(o)));
@@ -929,7 +929,7 @@ test('E131: the DEC-064 row (verbatim copy) authorizes the candidate commit', ()
 // ---- E12: batch of the 2.15.0 measurement, the only one that accepts origin user ----
 
 const SHA_E12 = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
-const e12Row = (over = {}) => row({ id: 'DEC-200', entregavel: 'E12', decision: `Gasto do lote da 2.15.0, commit ${SHA_E12}, aprovado pelo dono em pessoa: até US$ 21`, origin: 'user', ...over });
+const e12Row = (over = {}) => row({ id: 'DEC-200', entregavel: 'E12', decision: `Gasto do lote da 2.15.0, commit ${SHA_E12}, aprovado pelo dono em pessoa: até US$ 22`, origin: 'user', ...over });
 const askE12 = (r, { commit = SHA_E12, entregavel = 'E12' } = {}) => checkAuthorization({ decisionsText: decisionsText(r), id: 'DEC-200', commit, entregavel });
 
 test('E12 accepts an authorization row with origin user', () => {
@@ -943,8 +943,8 @@ test('E12 refuses an executor row and a pendente row', () => {
   assert.deepEqual(askE12(e12Row({ status: 'pendente' })), { ok: false, why: 'DEC-200: status diferente de vigente' });
 });
 
-test('E12 refuses a row that does not cite US$ 21 or the candidate sha', () => {
-  assert.deepEqual(askE12(e12Row({ decision: `Lote no commit ${SHA_E12}: até US$ 18` })), { ok: false, why: 'DEC-200: a decisão não cita o teto US$ 21' });
+test('E12 refuses a row that does not cite US$ 22 or the candidate sha', () => {
+  assert.deepEqual(askE12(e12Row({ decision: `Lote no commit ${SHA_E12}: até US$ 21` })), { ok: false, why: 'DEC-200: a decisão não cita o teto US$ 22' });
   assert.deepEqual(askE12(e12Row(), { commit: 'b' + SHA_E12.slice(1) }), { ok: false, why: 'DEC-200: a decisão não cita o SHA do candidato' });
 });
 
@@ -960,6 +960,28 @@ test('E12: gate on an empty batch with a user row is pode-seguir and offers the 
   const r = gate({ ...l.opts, commit: SHA_E12, autorizacao: 'DEC-200', entregavel: 'E12' });
   assert.equal(r.verdict, 'pode-seguir');
   assert.deepEqual(r.nextPhaseBudgetsUsd, { parada: '2.00', retomada: '3.00', retomada2: '2.00' });
+});
+
+test('E12 with two valid runs of about US$ 5,6 each: closed at cap 21 and pode-seguir at cap 22', (t) => {
+  // E131 has the same limits as E12 except the cap, so the same fixture judged as E131 shows the old cap 21 result
+  assert.equal(lotGate.BATCHES.E12.capUsd, 22);
+  const { origins, ...e12Limits } = lotGate.BATCHES.E12;
+  assert.ok(origins.includes('user'));
+  assert.deepEqual({ ...lotGate.BATCHES.E131, capUsd: 22 }, e12Limits, 'same limits as E131 but the cap and origins');
+  const l = lot(t, decisionsText(e12Row({ decision: `Lote da 2.15.0, commit ${COMMIT}, aprovado pelo dono em pessoa: até US$ 22` })));
+  run131(l.out, { costUsd: 5.607453 });
+  run131(l.out, { costUsd: 5.641891 });
+  const r12 = gate({ ...l.opts, autorizacao: 'DEC-200', entregavel: 'E12' });
+  assert.equal(r12.accumulatedUsd, 11.249344);
+  assert.equal(r12.verdict, 'pode-seguir', r12.reason);
+  assert.deepEqual(r12.nextPhaseBudgetsUsd, OFFERED_TEXT);
+  const l2 = lot(t, decisionsText(row({ entregavel: 'E131', decision: `Lote no commit ${COMMIT.slice(0, 7)}, teto US$ 21.` })));
+  run131(l2.out, { costUsd: 5.607453 });
+  run131(l2.out, { costUsd: 5.641891 });
+  const r131 = gate({ ...l2.opts, entregavel: 'E131' });
+  assert.equal(r131.accumulatedUsd, 11.249344);
+  assert.equal(r131.verdict, 'fechar', r131.reason);
+  assert.match(r131.reason, /reserva de US\$ 10\.50 passa de US\$ 21\.00/);
 });
 
 test('E131: three valid runs close the batch; two invalid runs close it', (t) => {
