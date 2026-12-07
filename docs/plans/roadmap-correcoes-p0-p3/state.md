@@ -19,7 +19,7 @@ Estratégia v1.0 -- 2026-12-06
 | E9 | na-branch | `d1c72b1a3ba8d9015d9efcffad9c774847705e53` | aguarda E11 |
 | E10 | na-branch | `58fa084705bcf5786d83b8bde44e364368227f53` | aguarda E11 |
 | E11 | na-branch | `e09c342fdb5d4d401ec852e94dfd3ccc24e75e0a` | E12: reescrita do histórico e candidata |
-| E12 | nao-iniciado | - | reescrever o histórico, reverificar, montar a candidata 2.15.0 |
+| E12 | na-branch | `f0310d51` | autorização do dono para main, tag, push e publicação |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -38,6 +38,7 @@ Estratégia v1.0 -- 2026-12-06
 - (executor) Testes instáveis no Windows (G8): o teste do make-sandbox sobe a porta 48731 sem o bloqueio de tools/test-support, e um teste do roadmap.test falhou com EPERM ao gravar; investigar antes de a suíte virar gate sem repetição
 - (dono) Branches locais antigos guardam os dados originais e não podem ser enviados: local-only/pre-reescrita-release-correcoes-p0-p3, fix/E1 a E10, fix/E11-achados-menores, fix/gate-teste-instavel e feat/evolucao-productivity-tools-p0-p3; apagar depois da publicação
 - (executor) Depois da publicação, trocar release/pos-2.10.4 por release/correcoes-p0-p3 nos passos de publicação do CLAUDE.md da raiz e em .claude/rules/release.md
+- (dono) Varredura de privacidade das linhas adicionadas desde origin/main, após a reescrita: sem achados (caminhos, projetos privados, ids de sessão, segredos, gastos); só o teto US$ 600 e o teto US$ 21, que são decisões
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
