@@ -22,8 +22,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 // complement DEC-056), with a reserve of US$ 7 for the same reason as E121. E131 has its own (spend of DEC-064): each run
 // has three sessions (phases) because it is measured with the merge fault of run-batch, and the reserve of US$ 10.50 is
 // three sessions of US$ 3.00 plus the same slack. Its sessions do not spend the same, so each phase has its own budget
-// (phaseBudgetUsd, in sum the US$ 7 of one run). A deliverable outside the table is refused,
-// and no command-line option sets or raises a limit: a change goes back to the delegate.
+// (phaseBudgetUsd, in sum the US$ 7 of one run). E12 is the batch of the 2.15.0 measurement (owner in person, cap US$ 21
+// inside the owner's ceiling of US$ 600, same limits as E131 so the result is comparable with the 2.14.0 batch). It alone
+// accepts `user`, the origin the roadmap tracker writes when a person's decision is recorded with `ratify --amend` (the
+// tracker cannot write `dono`); the field `origins` replaces the global ORIGINS for that entry only. A deliverable outside
+// the table is refused, and no command-line option sets or raises a limit: a change goes back to the delegate.
 const E104_LIMITS = Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 });
 export const BATCHES = Object.freeze({
   E53: E104_LIMITS,
@@ -31,6 +34,7 @@ export const BATCHES = Object.freeze({
   E121: Object.freeze({ capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2 }),
   E128: Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2 }),
   E131: Object.freeze({ capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }) }),
+  E12: Object.freeze({ capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }), origins: Object.freeze(['dono', 'dono (delegado, opus)', 'user']) }),
 });
 export const LIMITS = BATCHES.E104;
 const limitsOf = (entregavel) => (Object.hasOwn(BATCHES, entregavel) ? BATCHES[entregavel] : null);
@@ -99,7 +103,8 @@ export function checkAuthorization({ decisionsText, id, commit, entregavel }) {
   const [row] = found;
   if (row.Entregável !== entregavel) return no(`${id}: entregável diferente de ${entregavel}`);
   if (row.Status !== 'vigente') return no(`${id}: status diferente de vigente`);
-  if (!ORIGINS.includes(row.Origem)) return no(`${id}: origem diferente de ${ORIGINS.join(' ou ')}`);
+  const origins = limits.origins ?? ORIGINS;
+  if (!origins.includes(row.Origem)) return no(`${id}: origem diferente de ${origins.join(' ou ')}`);
   const sha = String(commit).toLowerCase();
   const tokens = row.Decisão.match(/(?<![\p{L}\p{N}_])[0-9a-fA-F]{7,40}(?![\p{L}\p{N}_])/gu) ?? [];
   if (!tokens.some((t) => sha.startsWith(t.toLowerCase()))) return no(`${id}: a decisão não cita o SHA do candidato`);
