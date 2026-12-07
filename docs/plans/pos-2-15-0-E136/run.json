@@ -1,0 +1,84 @@
+{
+  "schema": "run/1",
+  "spec": {
+    "spec": "27333963efab1d4a83f62240ca22a0a72520c82f"
+  },
+  "plan": {
+    "spec": "27333963efab1d4a83f62240ca22a0a72520c82f",
+    "plan": "255ec0d900d38878d5231f439823eadad9d1e442"
+  },
+  "prep": {
+    "targetHead": "1eb1b4eaadc0efebea0c90983105b4e0a840e578",
+    "gatesKey": "3d536f1c",
+    "roadmapDir": "docs/plans/roadmap-pos-2-15-0/",
+    "baseline": {
+      "headSha": "1eb1b4eaadc0efebea0c90983105b4e0a840e578",
+      "clean": true,
+      "gates": [
+        {
+          "name": "G1",
+          "ran": true,
+          "exit": 0,
+          "total": 3841,
+          "skipped": 7,
+          "failedNames": [],
+          "outSha": "ae37eead764ffb8d19adfe4b68abdd34d6e99c53e78b6a1da982f40b0e9d7528"
+        },
+        {
+          "name": "G2",
+          "ran": true,
+          "exit": 0
+        },
+        {
+          "name": "G3",
+          "ran": true,
+          "exit": 0
+        },
+        {
+          "name": "G4",
+          "ran": true,
+          "exit": 0
+        },
+        {
+          "name": "G5",
+          "ran": true,
+          "exit": 0
+        },
+        {
+          "name": "G6",
+          "ran": true,
+          "exit": 0
+        },
+        {
+          "name": "G9",
+          "ran": true,
+          "exit": 0
+        },
+        {
+          "name": "G10",
+          "ran": true,
+          "exit": 0,
+          "total": 87,
+          "skipped": 0,
+          "failedNames": [],
+          "outSha": "aad92ef3af7fd3b521e37ef0c9de341a6967f3c098dc9149459472d6525dcfc3"
+        },
+        {
+          "name": "G11",
+          "ran": true,
+          "exit": 0
+        }
+      ],
+      "gateWhy": {}
+    }
+  },
+  "final": {
+    "spec": "27333963efab1d4a83f62240ca22a0a72520c82f",
+    "plan": "255ec0d900d38878d5231f439823eadad9d1e442",
+    "tree": "8f8e6dcea82c97889b8d2f4801583f71bac431633d3dcd3c074b9e9a7a7045af",
+    "target": "1eb1b4eaadc0efebea0c90983105b4e0a840e578",
+    "version": "2.15.0",
+    "at": "e6c6157ac6fb2aa83f3a490a16d632f4129c49da",
+    "roadmapDir": "docs/plans/roadmap-pos-2-15-0/"
+  }
+}

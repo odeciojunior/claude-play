@@ -33,6 +33,21 @@ function section(text, heading) {
   return next < 0 ? rest : rest.slice(0, next);
 }
 
+test('pos-2.15.0 T2.5: SKILL.md reads operator.md one section at a time and quotes only real headings', () => {
+  assert.match(skillMd, /one section at a time/);
+  assert.match(skillMd, /never whole/);
+  const titulos = new Set(
+    operatorMd.split('\n').map((l) => /^#{2,3} (.+)$/.exec(l)).filter(Boolean).map((m) => m[1]),
+  );
+  for (const line of skillMd.split('\n')) {
+    if (!line.includes('operator.md')) continue;
+    const semCodigo = line.replace(/`[^`]*`/g, '');
+    for (const m of semCodigo.matchAll(/"([^"]+)"/g)) {
+      assert.ok(titulos.has(m[1]), `SKILL.md quotes "${m[1]}", which is no heading of operator.md`);
+    }
+  }
+});
+
 test('no shipped file sets bypassPermissions as the default', () => {
   for (const f of shippedFiles()) {
     for (const line of read(f).split('\n')) {

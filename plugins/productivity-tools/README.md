@@ -70,6 +70,11 @@ deep-researcher → report-analyzer → roadmap-planner → plan-coordinator ⇄
 | mermaid-designer | Inline or `docs/diagrams/<topic>.md` |
 | excalidraw-designer | `docs/diagrams/<name>.excalidraw` |
 
+## Run status
+
+`scripts/workflow-status.mjs` is read-only telemetry: it summarizes a run's `progress.json`, `run.json` and `journal.jsonl` into one JSON snapshot (`--json`) or a short text line, and writes nothing.
+Usage: `node scripts/workflow-status.mjs [--progress <progress.json>] [--run <run.json>] [--journal <journal.jsonl>] [--json]`
+
 ## Prerequisites
 
 - Claude Code with plugin support (`2.1.322+` to launch the `plan-coordinator` workflow by name; `roadmap-release` needs `2.1.332+`: it is launched by name and calls its child workflow with `workflow()`, with no script-path fallback)
