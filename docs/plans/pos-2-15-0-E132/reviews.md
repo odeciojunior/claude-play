@@ -157,3 +157,66 @@ Os dados deste registro não trazem resultados de gates.
 - Texto integral:
 
 > E132 bloqueado: automatic execution stopped (decisao): final: decide before a fix: 1. [critical/decisao] docs/plans/roadmap-pos-2-15-0/state.md [F1] The branch does not follow DEC-017, a pending E132 DEC on release/pos-2.15.0 (docs/plans/roadmap-pos-2-15-0/decisions.md, origin executor, status pendente). DEC-017 says the nine pending items go into the new folder on this branch, only through `add-pending` and only in its `pending` block. The branch ins; branch feat/E132 kept at /home/odecio/projects/claude-play-wt/E132
+
+## Nova execução (sem falha registrada)
+
+Os textos de preocupações, gates e entradas humanas estão transcritos no idioma original, sem alteração.
+
+### Revisões por etapa e tarefa
+
+| Etapa | Rodada | Modelo revisor | Tier da correção anterior | Críticos/importantes | Menores | Não resolvidos |
+|---|---|---|---|---|---|---|
+| spec | 1 | opus | nenhuma | 0 | 2 | 0 |
+| plan | 1 | opus | nenhuma | 0 | 1 | 0 |
+| T3:spec | 1 | opus | nenhuma | 0 | 0 | 0 |
+| T3:quality | 1 | opus | nenhuma | 0 | 0 | 0 |
+| T4:spec | 1 | opus | nenhuma | 0 | 0 | 0 |
+| T4:quality | 1 | opus | nenhuma | 0 | 0 | 0 |
+| final | 1 | opus | nenhuma | 0 | 1 | 0 |
+
+### Problemas críticos e importantes
+
+Nenhum nesta execução.
+
+### Itens não resolvidos
+
+Nenhum nesta execução.
+
+### Riscos aceitos
+
+Nenhum.
+
+### Tarefas
+
+| Tarefa | Título | Status | Commits |
+|---|---|---|---|
+| 1 | Pendências antigas com destino e migradas, DEC-015 ratificada | RESUMED (already reviewed) | não informado |
+| 2 | Errata na nota da 2.15.0 | RESUMED (already reviewed) | não informado |
+| 3 | Correção 40 para 41 e Adendo no relatório | DONE | 8 |
+| 4 | Pasta nova intocada; AC2 e AC3 chegam pela sincronização com o alvo (DEC-045) | DONE_WITH_CONCERNS | 0 |
+
+### Preocupações
+
+- spec review not reused: rewritten
+- plan review not reused: blob-differs
+- T4: Os verify de AC2 (grep 'EADDRINUSE' no bloco pending de docs/plans/roadmap-pos-2-15-0/state.md) e AC3 (grep '91%' no mesmo bloco) saem 1 na árvore de feat/E132, porque a sincronização com release/pos-2.15.0 ainda não aconteceu nesta branch. Pela DEC-045 e pelo caso C2 do plano, eles devem ser reconferidos nesta árvore depois da sincronização; a saída 1 de agora não é defeito da entrega. Evidências: /home/odecio/projects/claude-play/.git/worktrees/E132/pt-evidence/E132-T4/0004-stdout.txt (AC2) e /home/odecio/projects/claude-play/.git/worktrees/E132/pt-evidence/E132-T4/0003-stdout.txt (AC3). Nenhum nome do plano ou da spec divergiu do código.
+
+### Gates
+
+- G1: exit 0, total 3859, skipped 7, failing [], log /home/odecio/projects/claude-play/.git/worktrees/E132/pt-evidence/E132-gates/0001-stdout.txt (baseline: exit 0, total 3859, skipped 7, failing [], log /home/odecio/projects/claude-play/.git/worktrees/_integracao/pt-evidence/preflight-gates/0010-stdout.txt)
+- G2: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/E132/pt-evidence/E132-gates/0002-stdout.txt (baseline: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/_integracao/pt-evidence/preflight-gates/0011-stdout.txt)
+- G3: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/E132/pt-evidence/E132-gates/0003-stdout.txt (baseline: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/_integracao/pt-evidence/preflight-gates/0012-stdout.txt)
+- G4: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/E132/pt-evidence/E132-gates/0004-stdout.txt (baseline: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/_integracao/pt-evidence/preflight-gates/0013-stdout.txt)
+- G5: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/E132/pt-evidence/E132-gates/0005-stdout.txt (baseline: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/_integracao/pt-evidence/preflight-gates/0014-stdout.txt)
+- G6: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/E132/pt-evidence/E132-gates/0006-stdout.txt (baseline: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/_integracao/pt-evidence/preflight-gates/0015-stdout.txt)
+- G7: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/E132/pt-evidence/E132-gates/0007-stdout.txt (baseline: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/_integracao/pt-evidence/preflight-gates/0016-stdout.txt)
+- G9: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/E132/pt-evidence/E132-gates/0008-stdout.txt (baseline: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/_integracao/pt-evidence/preflight-gates/0017-stdout.txt)
+- G10: exit 0, total 87, skipped 0, failing [], log /home/odecio/projects/claude-play/.git/worktrees/E132/pt-evidence/E132-gates/0009-stdout.txt (baseline: exit 0, total 87, skipped 0, failing [], log /home/odecio/projects/claude-play/.git/worktrees/_integracao/pt-evidence/preflight-gates/0018-stdout.txt)
+- G11: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/E132/pt-evidence/E132-gates/0010-stdout.txt (baseline: exit 0, log /home/odecio/projects/claude-play/.git/worktrees/_integracao/pt-evidence/preflight-gates/0019-stdout.txt)
+
+### Entradas humanas
+
+1. - what: H1: decide the conflict between the E132 card (add-pending in the new roadmap folder) and the rule that delivery branches do not edit it, then apply or authorize the nine add-pending calls on release/pos-2.15.0 with the texts and owners in plan.md.
+   - blq: não informado
+   - workaround: The branch delivers the old folder and the document fixes; AC2 and AC3 are declared unmet, with the nine texts ready to apply.
+   - blocking: false
