@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | E133 | E133 passou para na-branch | `5217aeeb78a7b7084784a1c245e7e1f072809043`, `gates G1, G2, G3, G4, G5, G6, G9, G10, G11`, `docs/plans/pos-2-15-0-E133/spec.md`, `docs/plans/pos-2-15-0-E133/plan.md`, `docs/plans/pos-2-15-0-E133/reviews.md` |
 | 2026-12-07 | E133 | E133 passou para executando | `docs/plans/pos-2-15-0-E133/spec.md`, `docs/plans/pos-2-15-0-E133/plan.md` |
 | 2026-12-07 | E132 | BLQ-2 aberto: E132 bloqueado: automatic execution stopped (decisao): final: decide before a fix: 1. [critical/decisao] docs/plans/roadmap-pos-2-15-0/state.md [F1] The branch does not follow DEC-017, a pending E132 DEC on [...] texto completo em docs/plans/pos-2-15-0-E132/reviews.md | `branch feat/E132` |
 | 2026-12-07 | E132 | E132 passou para executando | `docs/plans/pos-2-15-0-E132/spec.md`, `docs/plans/pos-2-15-0-E132/plan.md` |
