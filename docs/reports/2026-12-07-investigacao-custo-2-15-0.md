@@ -38,7 +38,7 @@ Contexto da primeira chamada, por tipo de agente (execução 1 de cada lote; as 
 | `plan-author` (1) | 10.509 | 16.691 | 1 de 1 |
 | `spec-author` (1) | 9.198 | 15.384 | 1 de 1 |
 | `final-reviewer` (1) | 8.298 | 14.556 | 1 de 1 |
-| `script-runner` (40) | 4.790 | 4.817 | 0 |
+| `script-runner` (41) | 4.790 | 4.817 | 0 |
 | `workflow-step` (35) | 7.639 | 7.677 | 0 |
 | `workflow-reviewer` (2) | 8.281 | 8.290 | 0 |
 | `test-integrity` (1) | 5.914 | 5.933 | 0 |
@@ -113,3 +113,13 @@ A execução 3 foi a mais cara (US$ 5,82) por causa, sobretudo, da sessão princ
 ## Fontes
 
 Transcrições e `aggregate.json` dos dois lotes (pasta privada); `tools/measure/prices.json` e as páginas oficiais de preços do cache, de subagentes e de TTL do Claude Code e da API (consultadas em 2026-12-07); `git diff` entre os commits medidos do plugin (`bc26712d` e `3047834a`) e do arnês (`21e48603` e `5a0e2c3b`); sandboxes gerados com os dois arnês e comparados arquivo a arquivo; lotes E104, E121, E128 e E105 como controles do `cwd`. Os dados intermediários ficam fora do repositório.
+
+## Adendo (2026-12-07)
+
+Números do inventário dos custos que faltavam no relatório; a tabela de fases e os totais acima não mudam por causa dele.
+
+- **(a) Turnos de review-log na retomada:** de 15,3 para 19,0 turnos (+US$ 0,027); na execução inteira, de 21,7 para 25,0 (+US$ 0,031).
+- **(b) Resposta prematura do script-runner:** 3 de 541 subagentes `script-runner`, sem efeito duplo, cerca de US$ 0,053 por ocorrência. Recontagem **[R]**: censo dos subagentes `script-runner` de todos os lotes medidos, em que a resposta prematura é uma chamada de Bash com a resposta na mesma mensagem; custo pela tabela `tools/measure/prices.json`.
+- **(c) Desconto da leitura parcial grande da 2.14.0:** líquido de cerca de US$ 0,094 por execução.
+
+A contagem de `script-runner` da tabela por agente passou de 40 para 41 pela mesma recontagem.

@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | E9 | DEC-015 ratificada por delegação ao opus (decisão 7 de roadmap-pos-2-15-0, regra do dono de 2026-11-29), não pelo dono em pessoa | `decisions.md` |
+| 2026-12-07 | - | encerrada: varredura concluída antes da publicação (DEC-020) | `state.md` |
+| 2026-12-07 | - | encerrada (decisão 2 de roadmap-pos-2-15-0) | `state.md` |
+| 2026-12-07 | - | migrada para roadmap-pos-2-15-0 | `state.md` |
 | 2026-12-07 | - | pendência retirada: (dono) Causa do aumento de 17% no custo da 2.15.0 (revisores de tarefa, cache) não identificada: decidir se vale uma investigação; a retomada usa até 91% do orçamento da fase | `docs/reports/2026-12-07-investigacao-custo-2-15-0.md` |
 | 2026-12-07 | E12 | Investigação do aumento de 17% de custo da 2.15.0 sem gasto novo: cerca de 81% vêm do diretório de trabalho sob a pasta pessoal (CLAUDE.md do usuário injetado em 69 contextos); sem o bloco, +3,2% (ruído) | `docs/reports/2026-12-07-investigacao-custo-2-15-0.md` |
 | 2026-12-07 | - | pendência retirada: (dono) Terceira execução do lote da 2.15.0 e a causa do aumento de 16% no custo (revisores de tarefa, cache): exigem teto de pelo menos US$ 21,75 em BATCHES.E12, decisão nova e nova autorização do token | `docs/reports/2026-12-06-lote-2-15-0.md` |

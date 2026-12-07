@@ -109,3 +109,7 @@ Ao voltar, perdem-se os avisos do preflight, o `workflow-status.mjs`, o `--paylo
 - `aggregate.json` do `run-batch.mjs` não registra `seedDefect` nem `withClaudeMd`: um lote com essas opções não se distingue de um lote simples.
 - A opção de revisor de tarefa em modelo mais barato (antigo `routedReview`) saiu sem medição; a questão segue aberta.
 - Os [limites da nota da 2.14.0](2026-12-05-productivity-tools-2.14.0.md#limites-conhecidos) continuam valendo.
+
+## Errata (2026-12-07)
+
+Depois da publicação, o lote de medição da 2.15.0 mudou `BATCHES` em `tools/measure/lote-gate.mjs` (arnês, não distribuído no plugin): a entrada E12 foi criada (commit `bf87957a`) e o teto do lote subiu de US$ 21 para US$ 22 (commit `eedd3741`), como se vê em `tools/measure/lote-gate.mjs:36`. A frase "(`lote-gate.mjs` não mudou)" da seção de entregas parciais vale para o código publicado, não para o arnês atual. Os dois commits não são ancestrais da tag `productivity-tools--v2.15.0`.
