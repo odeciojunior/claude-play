@@ -109,6 +109,20 @@ external task 10 awaits authorization (E140:T10@7a289b4d)
 
 > E140 bloqueado: automatic execution stopped (conteudo): spec has open issues after 2 fixes: 1. [important/defeito] docs/plans/pos-2-15-0-E140/spec.md [I2] Commit 02926b88 fixes I1b. R5 now follows DEC-056 with 'contradicts': null, and X1 to X4 are back in externalEffects (spec.md:179-200). But the spec's design does not work with the current code. AC8 (spec.md:44) and R5 say 'nenhuma tarefa do plano os executa'; branch feat/E140 kept at <worktree do E140>
 
+### 3. Origem: docs/plans/pos-2-15-0-E140/reviews.md
+
+- Onde entrou: add-decision --decision
+- Texto completo:
+
+> Uma tarefa própria do plano (T8, opus, effort medium, limite da rota) que lê git diff productivity-tools--v2.15.0..feat/E140 e grava o veredito publicar ou não publicar, o SHA e o effort usado em portoes.md; o effort high vem de uma revisão opus high da candidata inteira fora do plano, antes de publicar, com veredito e SHA em portoes.md (H3), e o AC7 fica aberto até ela (DEC-059, emenda à DEC-054).
+
+### 4. Origem: docs/plans/pos-2-15-0-E140/reviews.md
+
+- Onde entrou: add-decision --decision
+- Texto completo:
+
+> A volta é artefato desta entrega: só as tarefas da volta do plano podem criá-la e commitar nela, na worktree do E140, só localmente; nunca push, tag nem merge dela (são da peça 5, H2); cada uma dessas tarefas termina com a worktree de volta em feat/E140 e git status --porcelain vazio; nenhuma outra branch além de feat/E140 e da volta recebe commit; os revisores dessas tarefas leem git diff productivity-tools--v2.15.0 volta/productivity-tools-2.15.3 e git log feat/E140..volta/productivity-tools-2.15.3 em vez do diff da feat/E140.
+
 ## Execução seguinte: falha na revisão da spec
 
 Registro acrescentado depois do anterior, que fica como estava. Os caminhos absolutos recebidos nos dados aparecem aqui relativos à raiz do repositório; o restante dos textos está transcrito como veio, em inglês.
@@ -157,3 +171,83 @@ spec has open issues after 2 fixes:
 ## Registro do bloqueio (blocked-record)
 
 Os dados deste registro (revisões da spec, I2 não resolvido, riscos aceitos, ressalvas, entradas humanas e falha) são os mesmos já transcritos em "Execução seguinte: falha na revisão da spec", acima; não trazem resultados de portões. O texto cortado novo é a entrada 2 de "Textos cortados no registro".
+
+## Execução seguinte: portões (gates)
+
+Registro acrescentado depois dos anteriores, que ficam como estavam. Os caminhos absolutos dos logs aparecem aqui relativos à raiz do repositório; os textos em inglês estão transcritos como vieram.
+
+### Revisões por etapa
+
+| Etapa | Rodada | Modelo revisor | Nível da correção anterior | Issues críticos/importantes | Menores | Não resolvidos |
+|---|---|---|---|---|---|---|
+| spec | 1 | opus | nenhuma | nenhum | 0 (total da etapa) | nenhum |
+| spec | 2 | opus | opus | nenhum | (incluído no total da etapa) | nenhum |
+| plan | 1 | opus | nenhuma | nenhum | 0 | nenhum |
+| T9:spec | 1 | opus | nenhuma | nenhum | 0 | nenhum |
+| T9:quality | 1 | opus | nenhuma | nenhum | 0 | nenhum |
+| final | 1 | opus | nenhuma | nenhum | 6 | nenhum |
+| gates-fix1 | 1 | opus | sonnet | nenhum | 0 | nenhum |
+
+### Tarefas
+
+| Tarefa | Título | Status | Commits |
+|---|---|---|---|
+| 1 | Versão 2.15.2 nos três lugares e nota da versão | RESUMED (already reviewed) | não informado |
+| 2 | Tamanhos LF medidos na regra workflows-and-lib.md | RESUMED (already reviewed) | não informado |
+| 3 | Volta local volta/productivity-tools-2.15.3 | RESUMED (already reviewed) | não informado |
+| 4 | Portões G2 a G6 na candidata | RESUMED (already reviewed) | não informado |
+| 5 | G9, G10 e conferências de AC5 e AC6 na candidata | RESUMED (already reviewed) | não informado |
+| 6 | G7 na candidata e quadro do G8 | RESUMED (already reviewed) | não informado |
+| 7 | Portões na volta (G2 a G7, G9, G10) | RESUMED (already reviewed) | não informado |
+| 8 | Revisão opus da candidata inteira | RESUMED (already reviewed) | não informado |
+| 9 | Varredura de privacidade | DONE | 10 |
+
+### Riscos aceitos
+
+Nenhum.
+
+### Ressalvas
+
+- spec review not reused: blob-differs
+- plan review not reused: blob-differs
+- gates-fix1: Category: ambiente. The clock stepping was still happening when sampled after the failed run, so G1, G7, G10 or the later G8 can fail again at random on any test that compares `Date.now()` against a deadline. The green G7 run does not show the clock is fixed.
+
+  A likely remedy is on the host (restart WSL with `wsl --shutdown`, or check what is fighting over time sync between Windows and WSL). I did not try or verify either, and changed nothing on the system.
+
+  Optional hardening outside E140, not applied: have the test at plugins/productivity-tools/scripts/capture.test.mjs:2105 pass a fixed `now` to `runCapture`, so its result no longer depends on the wall clock. It is a pre-existing test, and adding it would widen the release candidate.
+
+  capture.mjs itself uses the wall clock for job deadlines, so on a machine with this fault a real detached job could be ended or reported lost about 9 s early. This predates E140.
+
+### Gates
+
+| Gate | Resultado | Log | Linha de base | Log da linha de base |
+|---|---|---|---|---|
+| G1 | exit 0, total 3865, skipped 7, failing [] | `.git/worktrees/E140/pt-evidence/E140-gates/0001-stdout.txt` | exit 0, total 3864, skipped 7, failing [] | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0020-stdout.txt` |
+| G2 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0002-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0021-stdout.txt` |
+| G3 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0003-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0022-stdout.txt` |
+| G4 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0004-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0023-stdout.txt` |
+| G5 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0005-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0024-stdout.txt` |
+| G6 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0006-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0025-stdout.txt` |
+| G7 | exit 1 | `.git/worktrees/E140/pt-evidence/E140-gates/0007-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0026-stdout.txt` |
+| G9 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0008-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0027-stdout.txt` |
+| G10 | exit 0, total 87, skipped 0, failing [] | `.git/worktrees/E140/pt-evidence/E140-gates/0009-stdout.txt` | exit 0, total 87, skipped 0, failing [] | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0028-stdout.txt` |
+| G11 | exit 0 | `.git/worktrees/E140/pt-evidence/E140-gates/0010-stdout.txt` | exit 0 | `.git/worktrees/_integracao/pt-evidence/preflight-gates/0029-stdout.txt` |
+
+A tabela traz o G7 com exit 1. A ressalva de gates-fix1 cita uma execução verde do G7, para a qual os dados não trazem log.
+
+### Entradas humanas
+
+| O que | Bloqueia | Contorno |
+|---|---|---|
+| Sessão no Git Bash do Windows que roda G8 na candidata (ponta da feat/E140) e na volta, sozinha (sem G1, G7 nem lote pago), e confere os registros de G7, G8, veredito e varredura em portoes.md. | não | AC1 a AC6 e G7 saem sem ela; o AC7 fica aberto como pendência. |
+| Peça 5 em pessoa: levar a volta a descender da ponta da release, merge --ff-only no main, tag anotada productivity-tools--v2.15.2, push atômico de main, tag e volta, push da release, atualização do cache, comparação com git archive da tag e registro com release, log e set-status. | não | A candidata fica pronta na release/pos-2.15.0 e o AC8 fica como pendência do dono. |
+| Antes de publicar, sessão em opus com effort high que lê git diff productivity-tools--v2.15.0..feat/E140 inteiro e grava em portoes.md o veredito publicar ou não publicar, com o SHA revisado. | não | A T8 entrega o veredito opus em effort medium; o AC7 fica aberto até o veredito da revisão em high estar em portoes.md. |
+| Antes de publicar, decidir o achado da varredura de privacidade: caminho pessoal da pasta home em linhas adicionadas de docs/ (candidata e volta). Publicar como está ou pedir outro tratamento. | não | Achado registrado em portoes.md, histórico sem reescrita; nada foi enviado. |
+
+### Falha
+
+Nenhuma nos dados desta execução.
+
+### Textos cortados desta execução
+
+São as entradas 3 e 4 de "Textos cortados no registro".
