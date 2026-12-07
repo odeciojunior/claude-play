@@ -14,8 +14,9 @@ Peça 1 (T3.4, AC1, C1, C2, C3). Primeiro os testes, em `plugins/productivity-to
 - `pos-2.15.0 T3.4: EPERM em todas as tentativas dá write-failed`: `set-status` (grava só `state.md`, como em `roadmap.test.mjs:725`), `renameSync` lança EPERM sempre; afirma `write-failed`, saída 2, `state.md` com os bytes de antes, nenhum nome com `.tmp-` na pasta (padrão de `roadmap.test.mjs:728`) e exatamente 3 chamadas ao `renameSync` simulado.
 - `pos-2.15.0 T3.4: EBUSY na escrita do temporário repete e grava` (C1): `writeFileSync` simulado lança EBUSY só na primeira chamada cujo caminho contém `.tmp-`; afirma saída 0 e destino gravado.
 - `pos-2.15.0 T3.4: ENOSPC não repete` (C2): `renameSync` lança ENOSPC; afirma `write-failed`, saída 2, uma única chamada, nenhum `.tmp-` na pasta.
+- `pos-2.15.0 T3.4: EPERM sempre no segundo arquivo mantém already written` (C3): `ratify DEC-002 --date 2026-01-07` sobre `makeFolder(t, { mutate: withDec2() })` (grava `decisions.md`, `state.md` e `log.md`, nesta ordem); `renameSync` simulado lança EPERM em toda chamada cujo destino tem `path.basename` igual a `state.md` e delega à função real nas outras; afirma `write-failed`, saída 2, mensagem com `already written: decisions.md`, `decisions.md` com o texto novo, `state.md` e `log.md` com os bytes de antes, nenhum nome com `.tmp-` na pasta e exatamente 4 chamadas ao `renameSync` simulado (1 de `decisions.md` e 3 de `state.md`).
 
-Ver os testes falharem (hoje o primeiro, o terceiro e a contagem de 3 do segundo dão `write-failed` ou 1 chamada). Depois, em `plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs`, logo acima de `commitWrites` (`roadmap.mjs:290`), acrescentar o auxiliar local síncrono `retryTransient(fn)`: até 3 chamadas no total (spec R1), repete só `EPERM`, `EBUSY` e `EACCES` (spec R3), espera com `Atomics.wait` sobre `new Int32Array(new SharedArrayBuffer(4))` de 50 ms e depois 100 ms (150 ms somados por passo, dentro dos 200 ms de spec R2; plano R5); outro código ou a última falha relança o erro original. As linhas 332 e 333 passam a `retryTransient(() => fs.writeFileSync(tmp, p.next))` e `retryTransient(() => fs.renameSync(tmp, p.file))`. O `catch` de `roadmap.mjs:335-341`, `WRITE_ORDER` (`roadmap.mjs:255`) e a releitura (`roadmap.mjs:316-326`) ficam iguais, o que preserva C3 (gravação parcial com `already written`). Ver passar o arquivo de teste inteiro. `check-roadmap.mjs` e as cópias embutidas não mudam. Commit: `E139 T1: nova tentativa curta para EPERM, EBUSY e EACCES na gravação do rastreador`.
+Ver os testes falharem (hoje o primeiro e o terceiro dão `write-failed`, a contagem do segundo dá 1 em vez de 3 e a do quinto dá 2 em vez de 4). Depois, em `plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs`, logo acima de `commitWrites` (`roadmap.mjs:290`), acrescentar o auxiliar local síncrono `retryTransient(fn)`: até 3 chamadas no total (spec R1), repete só `EPERM`, `EBUSY` e `EACCES` (spec R3), espera com `Atomics.wait` sobre `new Int32Array(new SharedArrayBuffer(4))` de 50 ms e depois 100 ms (150 ms somados por passo, dentro dos 200 ms de spec R2; plano R5); outro código ou a última falha relança o erro original. As linhas 332 e 333 passam a `retryTransient(() => fs.writeFileSync(tmp, p.next))` e `retryTransient(() => fs.renameSync(tmp, p.file))`. O `catch` de `roadmap.mjs:335-341`, `WRITE_ORDER` (`roadmap.mjs:255`) e a releitura (`roadmap.mjs:316-326`) ficam iguais, o que preserva C3 (gravação parcial com `already written`). Ver passar o arquivo de teste inteiro. `check-roadmap.mjs` e as cópias embutidas não mudam. Commit: `E139 T1: nova tentativa curta para EPERM, EBUSY e EACCES na gravação do rastreador`.
 
 ### Tarefa 2: G5 do arquivo de portões com os 5 alvos
 
@@ -92,7 +93,7 @@ Só verificação, depois das tarefas 1 a 3 e nunca ao mesmo tempo que G7 ou uma
       "checks": [
         {
           "cmd": "node --test --test-name-pattern \"pos-2.15.0 T3.4\" plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.test.mjs",
-          "expect": "exit 0, 4 testes pos-2.15.0 T3.4 passando"
+          "expect": "exit 0, 5 testes pos-2.15.0 T3.4 passando"
         },
         {
           "cmd": "node --test plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.test.mjs",
@@ -316,9 +317,9 @@ Só verificação, depois das tarefas 1 a 3 e nunca ao mesmo tempo que G7 ou uma
     },
     {
       "id": "R6",
-      "question": "Os casos C1 (EBUSY na escrita) e C2 (ENOSPC sem nova tentativa) ganham teste?",
-      "decision": "Sim, dois testes a mais com o prefixo pos-2.15.0 T3.4 no mesmo arquivo, além dos dois da spec; C3 fica coberto pelo catch inalterado e pelos testes já existentes.",
-      "basis": "Os casos estão na spec; sem teste, a lista de códigos e o passo de escrita ficariam sem verificação; o filtro de AC1 os pega pelo prefixo.",
+      "question": "Os casos C1 (EBUSY na escrita), C2 (ENOSPC sem nova tentativa) e C3 (falha no segundo arquivo) ganham teste?",
+      "decision": "Sim, três testes a mais com o prefixo pos-2.15.0 T3.4 no mesmo arquivo, além dos dois da spec; o de C3 usa ratify com renameSync falhando sempre em state.md.",
+      "basis": "Os casos estão na spec; roadmap.test.mjs não tem hoje teste que afirme write-failed ou already written nem que simule renameSync, então sem teste novo a lista de códigos, o passo de escrita e a gravação parcial ficariam sem verificação; o filtro de AC1 os pega pelo prefixo.",
       "alternative": "Só os dois testes do design.",
       "costIfWrong": "low",
       "reversible": true,
