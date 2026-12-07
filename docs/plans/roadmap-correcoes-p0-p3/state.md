@@ -34,8 +34,8 @@ Estratégia v1.0 -- 2026-12-06
 - (dono) Revisor de tarefa em sonnet (antigo routedReview) foi removido no E9 por não ter chamador: decidir se a opção volta e como medi-la, ou encerrar a questão (REQ-035)
 - (executor) Testes instáveis no Windows (G8): o teste do make-sandbox sobe a porta 48731 sem o bloqueio de tools/test-support, e um teste do roadmap.test falhou com EPERM ao gravar; investigar antes de a suíte virar gate sem repetição
 - (dono) Varredura de privacidade das linhas adicionadas desde origin/main, após a reescrita: sem achados (caminhos, projetos privados, ids de sessão, segredos, gastos); só o teto US$ 600 e o teto US$ 21, que são decisões
-- (dono) Medição paga da 2.15.0 (teto US$ 600, DEC-018): precisa de entrada nova em BATCHES do lote-gate, decisão nova com o SHA 3047834a e a autorização do token numa pasta de configuração descartável
 - (dono) feat/evolucao-productivity-tools-p0-p3 segue em checkout no diretório principal e guarda o plano com dados originais, só local; apagar quando a sessão do agy terminar
+- (dono) Terceira execução do lote da 2.15.0 e a causa do aumento de 16% no custo (revisores de tarefa, cache): exigem teto de pelo menos US$ 21,75 em BATCHES.E12, decisão nova e nova autorização do token
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |

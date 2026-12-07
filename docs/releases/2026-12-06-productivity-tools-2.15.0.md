@@ -4,7 +4,7 @@ Data: 2026-12-06. Sobre a 2.14.2.
 
 Versão menor que reúne o trabalho dos itens P0 a P3 do plano de evolução do `productivity-tools` (feito por outro agente de IA, em 6 commits, mantido depois de revisão) e as entregas do roadmap de correções que o revisou. As correções tiraram do plano o que não tinha caminho revisável até o merge ou o push, devolveram o que regredia e documentaram o que ficou.
 
-**Não medida num lote pago.** Veja a seção "Medição".
+**Medida num lote pago depois da publicação:** veja a seção "Medição".
 
 **Por que 2.15.0 e não 2.14.3:** o número 2.14.3 já é o de uma branch de volta, e a versão traz recursos novos compatíveis (`workflow-status.mjs`, avisos do preflight, tratamento do trailer).
 
@@ -87,10 +87,13 @@ Nenhum dos itens abaixo estava na 2.14.2 (conferido por busca no código da tag)
 
 ## Medição
 
-<!-- MEDICAO-PENDENTE -->
+Medida num lote pago depois da publicação, sobre o commit publicado: [relatório do lote](../reports/2026-12-06-lote-2-15-0.md).
 
-- Não medida num lote pago nesta candidata. Foi testada pela suíte unitária no Linux e no Windows e por runtime simulado; o resultado do Windows na candidata está no log do roadmap.
-- O comportamento medido é o da 2.14.0. Esta nota não afirma ganho de custo, tempo ou qualidade da 2.15.0.
+- **2 execuções válidas, 0 inválidas**, do mesmo cenário do lote da 2.14.0 (`parada-retomada` com a falha de merge, modelo `opus`). O lote fechou com 2 das 3 pedidas, porque a regra da reserva da trava de gasto não deixou começar a terceira.
+- **Custo:** em média US$ 5,62 por execução, contra US$ 4,86 na 2.14.0 (**+15,7%**), com a mesma contagem de agentes. A causa do aumento **não foi identificada**: o relatório localiza a alta nos revisores de tarefa, por leitura e escrita de cache, e lista os arquivos que mudaram, sem ligar uma coisa à outra.
+- **Tempo:** a parada, a retomada e a retomada2 levaram em média 3,1%, 8,4% e 3,6% a menos que na 2.14.0; a velocidade do serviço não foi controlada, então isso não é atribuído ao plugin.
+- **O reaproveitamento do E131 disparou nas 2 de 2 retomadas**, sem revisão final nem integridade de testes depois da falha, como na 2.14.0.
+- **A retomada usa 91% do orçamento da fase** (US$ 2,73 de US$ 3,00): um aumento de cerca de 10% a mais tornaria a execução inválida por orçamento.
 
 ## Como voltar (volta 2.15.1)
 
@@ -101,7 +104,7 @@ Ao voltar, perdem-se os avisos do preflight, o `workflow-status.mjs`, o `--paylo
 ## Limites conhecidos
 
 - Ao verificar esta versão, a suíte do Windows (G8) teve duas falhas de ambiente diferentes em duas execuções (porta 48731 em uso, e `EPERM` ao gravar um arquivo de estado) e passou na terceira; as causas seguem registradas como pendência do roadmap.
-- Nenhum dos prompts novos ou alterados foi exercitado num runtime real.
+- Só o cenário fixo do lote (parada, retomada com falha de merge e retomada2, 2 execuções) foi exercitado num runtime real; os demais caminhos dos prompts novos ou alterados, não.
 - Entregas parciais: P2.3, P2.1, P1.2 e P3.1 (veja acima).
 - `aggregate.json` do `run-batch.mjs` não registra `seedDefect` nem `withClaudeMd`: um lote com essas opções não se distingue de um lote simples.
 - A opção de revisor de tarefa em modelo mais barato (antigo `routedReview`) saiu sem medição; a questão segue aberta.

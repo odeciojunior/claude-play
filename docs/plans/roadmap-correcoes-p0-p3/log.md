@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-06 | - | pendência retirada: (dono) Medição paga da 2.15.0 (teto US$ 600, DEC-018): precisa de entrada nova em BATCHES do lote-gate, decisão nova com o SHA 3047834a e a autorização do token numa pasta de configuração descartável | `docs/reports/2026-12-06-lote-2-15-0.md` |
+| 2026-12-06 | E12 | Lote pago da 2.15.0 sobre 3047834a (DEC-022): 2 válidas, 0 inválidas, US$ 11,249344 de 21; média US$ 5,6247 por execução contra 4,8602 na 2.14.0 (+15,7%), causa não identificada; lote fechado pela reserva; token apagado | `docs/reports/2026-12-06-lote-2-15-0.md` |
 | 2026-12-06 | E12 | DEC-021 ratificada pelo dono | `decisions.md` |
 | 2026-12-06 | E12 | DEC-020 ratificada pelo dono | `decisions.md` |
 | 2026-12-06 | - | pendências resolvidas: release confirmada pela publicação, candidata integrada no main, gasto decidido (DEC-018 e DEC-020), branches e worktrees desta tarefa apagados (resta o feat/evolucao, da sessão do agy), textos do CLAUDE.md e release.md atualizados | `3047834a` |
