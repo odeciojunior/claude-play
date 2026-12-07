@@ -91,3 +91,24 @@ Achados por categoria:
 Pontos conferidos sem achado: `mergeOf` compara o assunto inteiro ou com espaço depois (o teste cobre `rel` contra `rel2`) e o revert com aspas ou espaço; `KNOWN_DECS` vazio deixa a parada por decisão ligada; `isPrematureRun`/`PREMATURE_FIX` embutidos iguais nos dois workflows (G9 verde); `retryTransient` repete só `EPERM`, `EBUSY` e `EACCES`, 3 chamadas no total, e não deixa temporário; `run-batch.mjs` recusa `--work` sob `CLAUDE.md` antes de qualquer `exec` e sem caminho absoluto na mensagem, só com o executor real; `lote-gate.mjs` aceita a origem `user` só na entrada E12 e para com `instructionsContexts > 0` sem `withClaudeMd`.
 
 - revisão opus/high: pendente (H3). Intervalo que a sessão do dono deve ler: `git diff productivity-tools--v2.15.0..feat/E140` (de `3047834aabe6fba8937912c657e1f4bf3cab2511` até a ponta de `feat/E140` no momento da revisão, hoje `8e2f387379ea02434b1b7c534662a494fcb02b17` mais os commits de portões que vierem depois), gravando aqui o veredito `publicar` ou `não publicar` e o SHA revisado.
+
+## Varredura de privacidade (T9)
+
+**Resultado: há achado (caminho pessoal). Parado para o dono decidir antes de qualquer push; o histórico não foi reescrito (C2, `.claude/rules/release.md`).**
+
+- `origin/main` (referência local, sem `git fetch`): `523b061d2398957694b5c5604d3e64b4f82e9668` (captura `60b524bd:E140:T9:1`).
+- Intervalos lidos:
+  - candidata: `origin/main..feat/E140` até `001744069c5cca180e78e28fec0f2e071d94bfcf`, 144 commits, 10.950 linhas adicionadas (captura `60b524bd:E140:T9:2`);
+  - volta: `origin/main..volta/productivity-tools-2.15.3` até `8f1e31b455429fc062e3803b7968b73cbad81f99`, 139 commits, 10.899 linhas adicionadas (capturas `60b524bd:E140:T9:3` e `60b524bd:E140:T9:4`).
+- Método: busca por padrões nas linhas adicionadas, mensagens de commit e nomes de arquivo (inclusive o que os merges acrescentam), com os nomes das pastas de projetos desta máquina como dicionário; cada valor distinto encontrado foi conferido num trecho de exemplo, e o relatório de execução, a investigação de custo, as notas de versão, `coautoria.md` e o roteiro do EADDRINUSE foram lidos. As demais linhas não foram lidas uma a uma, então um nome privado fora do dicionário e fora desses textos pode escapar.
+
+Achado:
+
+- **Caminho pessoal** (pasta `home` com o nome do usuário local, escrita aqui como `/home/<usuário>/`): na candidata, 162 linhas adicionadas, 32 commits, 21 arquivos; na volta, 143 linhas, 28 commits, 20 arquivos.
+- Onde: `plan.md` e `reviews.md` das pastas `docs/plans/pos-2-15-0-E*/`, `docs/reports/2026-12-07-E132-E133-E134-E135-E136-E137-E138-E139-E142-E140-run.md` e, só na candidata, este arquivo (os `path` das capturas). Nenhuma ocorrência em `plugins/`, `tools/` ou `.claude/`.
+- O que expõe: o nome do usuário local e a disposição das pastas e worktrees deste repositório. `origin/main` já tem caminhos desse tipo em dois planos de 2026-03.
+- Decisão do dono: publicar como está (como na DEC-055 para a 2.13.0) ou pedir outro tratamento antes do push.
+
+Sem achado: segredos e chaves, ids de sessão, nomes de projetos privados do dicionário, caminhos de transcrições e arquivos binários. Descartados na conferência: o UUID fixo de um teste, `127.0.0.1`, a URL da documentação pública, o endereço `noreply` da linha de coautoria, a citação do prefixo de pasta de usuário do Windows (sem nome) e os nomes de arquivos `.local` de configuração. O prefixo `60b524bd` das capturas e o nome do container do G7 aparecem nos registros e não são id de sessão nem segredo.
+
+Os commits feitos depois das pontas acima (o desta seção e os registros da entrega) não entraram nesta varredura; repetir sobre a ponta final antes do push.
