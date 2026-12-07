@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-06 | E12 | Publicada a 2.15.0: main em 3047834a por fast-forward, tag productivity-tools--v2.15.0, volta 2.15.1 e release/correcoes-p0-p3 enviadas; plugin local atualizado e cache igual à tag; medição paga e limpeza das branches locais antigas pendentes | `3047834a` |
+| 2026-12-06 | E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12 | E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12 integrada(s) em main via release/correcoes-p0-p3 | `3047834aabe6` |
 | 2026-12-06 | E12 | Esclarecimento: a emenda DEC-019 da DEC-018 diz '(DEC-019)' onde a decisão de publicar agora é a DEC-020 | `DEC-020` |
 | 2026-12-06 | E12 | DEC-018 ratificada pelo dono | `decisions.md` |
 | 2026-12-06 | E12 | Volta 2.15.1 (filha da candidata, só 3 linhas de versão fora de docs contra a tag 2.14.2): G2-G7 verdes, G7 3761/0; G8 Windows na 3a execução 3739/0/30 (as 2 primeiras falharam no teste E131 C3 herdado da tag, que depende das datas dos commits) | `f0310d51` |
