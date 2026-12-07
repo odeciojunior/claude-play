@@ -20,7 +20,7 @@ Estratégia v1.1 -- 2026-12-07
 | E139 | nao-iniciado | - | - |
 | E140 | nao-iniciado | - | - |
 | E141 | bloqueado (BLQ-1) | - | BLQ-1 |
-| E142 | nao-iniciado | - | - |
+| E142 | executando | `docs/plans/pos-2-15-0-E142/spec.md`, `docs/plans/pos-2-15-0-E142/plan.md` | E142: seguir o fluxo do release após executando |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -40,6 +40,7 @@ Estratégia v1.1 -- 2026-12-07
 | Branch | Tipo | Nota |
 |---|---|---|
 | feat/E132 | viva | bloqueado por BLQ-2; E132 em execução pelo release |
+| feat/E142 | viva | E142 em execução pelo release |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não rodar run-batch.mjs, run-baseline.mjs, run-trigger.mjs, sonda-*.mjs nem claude -p antes de BLQ-1 fechar (BLQ-1)

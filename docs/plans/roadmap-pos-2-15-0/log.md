@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | E142 | E142 passou para executando | `docs/plans/pos-2-15-0-E142/spec.md`, `docs/plans/pos-2-15-0-E142/plan.md` |
 | 2026-12-07 | E137 | E137 passou para na-branch | `156998e11217d7f93c44278618090baa106713b8`, `gates G1, G2, G3, G4, G5, G6, G9, G10, G11`, `docs/plans/pos-2-15-0-E137/spec.md`, `docs/plans/pos-2-15-0-E137/plan.md`, `docs/plans/pos-2-15-0-E137/reviews.md` |
 | 2026-12-07 | E137 | E137 passou para executando | `docs/plans/pos-2-15-0-E137/spec.md`, `docs/plans/pos-2-15-0-E137/plan.md` |
 | 2026-12-07 | E134 | E134 passou para na-branch | `c15b3efc0ae723848796b796ec391c957d7dcf01`, `gates G1, G2, G3, G4, G5, G6, G9, G10, G11`, `docs/plans/pos-2-15-0-E134/spec.md`, `docs/plans/pos-2-15-0-E134/plan.md`, `docs/plans/pos-2-15-0-E134/reviews.md` |
