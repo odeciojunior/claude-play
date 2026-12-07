@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | E132 | BLQ-2 aberto: E132 bloqueado: automatic execution stopped (decisao): final: decide before a fix: 1. [critical/decisao] docs/plans/roadmap-pos-2-15-0/state.md [F1] The branch does not follow DEC-017, a pending E132 DEC on [...] texto completo em docs/plans/pos-2-15-0-E132/reviews.md | `branch feat/E132` |
 | 2026-12-07 | E132 | E132 passou para executando | `docs/plans/pos-2-15-0-E132/spec.md`, `docs/plans/pos-2-15-0-E132/plan.md` |
 | 2026-12-07 | - | strategy v1.1: absorbs DEC-013 (entregáveis E132 a E142) | `docs/plans/2026-12-07-roadmap-pos-2-15-0.md` |
 | 2026-12-07 | - | Roadmap criado | `../2026-12-07-roadmap-pos-2-15-0.md` |

@@ -10,7 +10,7 @@ Estratégia v1.1 -- 2026-12-07
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E132 | executando | `docs/plans/pos-2-15-0-E132/spec.md`, `docs/plans/pos-2-15-0-E132/plan.md` | E132: seguir o fluxo do release após executando |
+| E132 | bloqueado (BLQ-2) | `docs/plans/pos-2-15-0-E132/spec.md`, `docs/plans/pos-2-15-0-E132/plan.md` | E132: seguir o fluxo do release após executando |
 | E133 | nao-iniciado | - | - |
 | E134 | nao-iniciado | - | - |
 | E135 | nao-iniciado | - | - |
@@ -26,6 +26,7 @@ Estratégia v1.1 -- 2026-12-07
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
 |---|---|---|---|---|
 | BLQ-1 | Autorização do dono em pessoa para o gasto do lote de confirmação e a cópia do token (DEC-004) | E141 | 2026-12-07 | o dono registra decisão com o SHA da candidata e o teto; restaura E141 para nao-iniciado |
+| BLQ-2 | E132 bloqueado: automatic execution stopped (decisao): final: decide before a fix: 1. [critical/decisao] docs/plans/roadmap-pos-2-15-0/state.md [F1] The branch does not follow DEC-017, a pending E132 DEC on [...] texto completo em docs/plans/pos-2-15-0-E132/reviews.md | E132 | 2026-12-07 | quando o bloqueio de E132 for resolvido; restaura E132 para executando |
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
 - (dono) Merge no main, tag, push e publicação da 2.15.2, só em pessoa
@@ -34,7 +35,7 @@ Estratégia v1.1 -- 2026-12-07
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
-| feat/E132 | viva | E132 em execução pelo release |
+| feat/E132 | viva | bloqueado por BLQ-2; E132 em execução pelo release |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não rodar run-batch.mjs, run-baseline.mjs, run-trigger.mjs, sonda-*.mjs nem claude -p antes de BLQ-1 fechar (BLQ-1)
