@@ -692,13 +692,16 @@ const localDate = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-// Merge commit of a card on `ref`: `merge: <id> ` first-parent commit with no later `Revert "merge: <id> ` commit.
-function mergeOf(root, ref, id) {
+// Merge commit of a card on `ref`: `merge: <id> in <target>` first-parent commit with no later `Revert "merge: <id> in <target>` commit.
+// The target scope keeps the merges of older roadmaps (same ids) out.
+function mergeOf(root, ref, id, target) {
   const log = ref ? gitTry(root, ['log', '--first-parent', '--format=%H%x09%s', ref]) : null;
   const lines = (log || '').split('\n').filter(Boolean).map((l) => { const t = l.indexOf('\t'); return { sha: l.slice(0, t), subject: l.slice(t + 1) }; });
-  const at = lines.findIndex((l) => l.subject.startsWith(`merge: ${id} `));
+  const subject = `merge: ${id} in ${target}`;
+  const at = lines.findIndex((l) => l.subject === subject || l.subject.startsWith(`${subject} `));
   if (at < 0) return { found: false, reverted: false, sha: '' };
-  if (lines.slice(0, at).some((l) => l.subject.startsWith(`Revert "merge: ${id} `))) return { found: false, reverted: true, sha: '' };
+  const revert = `Revert "${subject}`;
+  if (lines.slice(0, at).some((l) => l.subject.startsWith(`${revert}"`) || l.subject.startsWith(`${revert} `))) return { found: false, reverted: true, sha: '' };
   const sha = (gitTry(root, ['rev-parse', lines[at].sha]) || '').trim();
   return { found: /^[0-9a-f]{40}$/.test(sha), reverted: false, sha };
 }
@@ -753,7 +756,7 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compa
     const status = row ? row[1] || '' : '';
     const mergeCommit = row ? shasIn(row[2])[0] || '' : '';
     const word = codeWord(status);
-    const merge = mergeOf(root, gitRef, c.id);
+    const merge = mergeOf(root, gitRef, c.id, target);
     let onTarget = false;
     let why;
     if (merge.found) { onTarget = true; why = `merge commit ${merge.sha} on ${gitRef}`; }

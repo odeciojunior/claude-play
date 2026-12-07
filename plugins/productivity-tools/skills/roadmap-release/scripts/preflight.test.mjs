@@ -1061,7 +1061,7 @@ test('E10 AC1: without --ref the target is the releaseBranch, or integracao/<slu
 test('E10 AC1: mergeFound, mergeSha of 40 characters and a reverted merge', () => {
   const { root } = discRepo();
   git(root, 'checkout', '-q', '-b', 'rel');
-  git(root, 'commit', '-q', '--allow-empty', '-m', 'merge: E1 integrate it');
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'merge: E1 in rel');
   let d = disc(root, { ref: 'rel' });
   const e1 = d.cards.find((c) => c.id === 'E1');
   assert.equal(e1.mergeFound, true);
@@ -1069,13 +1069,30 @@ test('E10 AC1: mergeFound, mergeSha of 40 characters and a reverted merge', () =
   assert.match(e1.mergeSha, /^[0-9a-f]{40}$/);
   assert.equal(e1.mergeSha, git(root, 'rev-parse', 'HEAD').trim());
   assert.equal(d.cards.find((c) => c.id === 'E2').mergeFound, false);
-  git(root, 'commit', '-q', '--allow-empty', '-m', 'Revert "merge: E1 integrate it"');
-  d = disc(root, { ref: 'rel' });
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'Revert "merge: E1 in rel"');  d = disc(root, { ref: 'rel' });
   const r1 = d.cards.find((c) => c.id === 'E1');
   assert.equal(r1.mergeFound, false);
   assert.equal(r1.onTarget, false);
   assert.equal(d.targetExists, true);
   assert.equal(d.readFrom, 'rel');
+});
+
+test('pos-2.15.0 E142: only merge: <id> in <target> counts, never the merges of an older roadmap', () => {
+  const { root } = discRepo();
+  git(root, 'checkout', '-q', '-b', 'rel');
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'merge: E1 in release/old');
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'merge: E1 integrate it');
+  const e1 = (ref) => disc(root, { ref }).cards.find((c) => c.id === 'E1');
+  assert.equal(e1('rel').mergeFound, false);
+  assert.equal(e1('rel').onTarget, false);
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'merge: E1 in rel');
+  assert.equal(e1('rel').mergeFound, true);
+  assert.equal(e1('rel').mergeSha, git(root, 'rev-parse', 'HEAD').trim());
+  // Boundary: rel is a prefix of rel2, whose history carries the merge of rel.
+  git(root, 'branch', 'rel2', 'rel');
+  assert.equal(e1('rel2').mergeFound, false);
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'Revert "merge: E1 in rel"');
+  assert.equal(e1('rel').mergeFound, false);
 });
 
 test('E10 AC1: onTarget by the integrated code segment, never by the delivery branch or several pieces', () => {
@@ -2940,7 +2957,7 @@ test('E126 C3 C6: discover compact deixa completo o card que ainda pode ser cand
     // An orphan branch: the integration branch (main) is not its ancestor, so a finished word alone is off target.
     git(root, 'checkout', '-q', '--orphan', 'rel');
     git(root, 'commit', '-q', '-m', 'orphan');
-    for (const id of merged[n]) git(root, 'commit', '-q', '--allow-empty', '-m', `merge: ${id} integrate it`);
+    for (const id of merged[n]) git(root, 'commit', '-q', '--allow-empty', '-m', `merge: ${id} in rel`);
     const plain = disc(root, { ref: 'rel' });
     for (const id of merged[n]) {
       assert.equal(e126ById(plain)[id].mergeFound, true, `${n} ${id}`);
