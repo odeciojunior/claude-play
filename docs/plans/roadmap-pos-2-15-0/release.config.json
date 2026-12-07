@@ -1,0 +1,72 @@
+{
+  "generated": true,
+  "projectContext": "Project rules: CLAUDE.md at the repository root (already in your context; if not, read it).",
+  "install": "",
+  "locks": [],
+  "conflictRules": "",
+  "gates": [
+    {
+      "name": "G1",
+      "cmd": "node --test \"plugins/**/*.test.mjs\" \".claude/hooks/*.test.mjs\" \"tools/**/*.test.mjs\"",
+      "kind": "tests",
+      "restricted": true
+    },
+    {
+      "name": "G2",
+      "cmd": "node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/productivity-tools",
+      "kind": "exit"
+    },
+    {
+      "name": "G3",
+      "cmd": "node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/marketplace-tools",
+      "kind": "exit",
+      "restricted": true
+    },
+    {
+      "name": "G4",
+      "cmd": "claude plugin validate .",
+      "kind": "exit"
+    },
+    {
+      "name": "G5",
+      "cmd": "node plugins/productivity-tools/scripts/embed.mjs --check plugins/productivity-tools/skills/roadmap-tracker/scripts/check-roadmap.mjs plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator.js plugins/productivity-tools/scripts/fixtures/plan-tool/workflow-copy.js",
+      "kind": "exit",
+      "restricted": true
+    },
+    {
+      "name": "G6",
+      "cmd": "claude plugin validate plugins/productivity-tools",
+      "kind": "exit"
+    },
+    {
+      "name": "G7",
+      "cmd": "node tools/gate/linux-run.mjs",
+      "kind": "exit",
+      "restricted": true
+    },
+    {
+      "name": "G8",
+      "cmd": "node --test \"plugins/**/*.test.mjs\" \".claude/hooks/*.test.mjs\" \"tools/**/*.test.mjs\" no Git Bash do Windows",
+      "kind": "tests",
+      "restricted": true
+    },
+    {
+      "name": "G9",
+      "cmd": "node plugins/productivity-tools/scripts/embed.mjs --check plugins/productivity-tools/skills/roadmap-tracker/scripts/check-roadmap.mjs plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator.js plugins/productivity-tools/scripts/fixtures/plan-tool/workflow-copy.js plugins/productivity-tools/skills/roadmap-release/workflow/release-specplan.js",
+      "kind": "exit",
+      "restricted": true
+    },
+    {
+      "name": "G10",
+      "cmd": "node --test plugins/productivity-tools/skills/roadmap-release/workflow/size.test.mjs plugins/productivity-tools/skills/plan-coordinator/workflow/flow.test.mjs",
+      "kind": "tests",
+      "restricted": true
+    },
+    {
+      "name": "G11",
+      "cmd": "node docs/plans/roadmap-pos-2-15-0/check-roadmap.mjs",
+      "kind": "exit",
+      "restricted": true
+    }
+  ]
+}
