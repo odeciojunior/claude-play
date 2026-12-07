@@ -42,7 +42,7 @@ Nenhum dos itens abaixo estava na 2.14.2 (conferido por busca no código da tag)
 - **Trailer dos commits.** O preflight devolve `trailer` e `trailerDisabled`; o workflow aceita `trailer` e `trailerDisabled`. Sem nenhum dos dois, vale o padrão `Co-Authored-By: Claude <noreply@anthropic.com>`.
 - **`scripts/workflow-status.mjs`.** Resume `progress.json`, `run.json` e o diário numa fotografia JSON ou em texto, só leitura (não altera nenhum arquivo de estado), com limites de tamanho nos campos e na lista de bloqueios e avisos.
 - **`--payload-file`** em `verify-run.mjs` (`group`, `read`, `check`, `procs`) e em `run-record.mjs` (`approve`, `stale`, `prep`): o JSON vem de um arquivo, não da linha de comando. Aceita JSON puro ou `encodeURIComponent(JSON)`. O `CMD_CAP` dos workflows continua existindo.
-- **`reviewLogs` no `verify-run check` (decisão DEC-014 do roadmap de correções).** Recusa `reviewLogs` que não é lista, entrada que não é objeto, `sha256` que não é texto e caminho inseguro. Entrada sem `sha256` volta à checagem de existência no alvo, porque o único produtor (`roadmap-release.js`) não envia `sha256`. Quando há `sha256`, ele é conferido.
+- **`reviewLogs` no `verify-run check` (decisão DEC-014 do roadmap de correções).** Recusa `reviewLogs` que não é lista, entrada que não é objeto, `sha256` que não é texto e caminho inseguro. A checagem é nova (a 2.14.2 não examinava `reviewLogs`): entrada sem `sha256` só tem a existência do arquivo conferida, porque o único produtor (`roadmap-release.js`) não envia `sha256`; com `sha256`, ele é conferido. O arquivo é lido no alvo quando a entrega já foi integrada e, antes disso, na branch da entrega.
 - **Autorização endurecida.** `authorizeExternal` recusa item-objeto com `scope` ou `reason` (a autorização nunca fica mais larga do que a pessoa escreveu); o erro nomeia o item. O `SKILL.md` do `roadmap-release` volta a dizer que um delegado de decisão também não autoriza pela pessoa.
 - **Entrada do `capture.mjs` continua síncrona.** A tentativa de torná-la assíncrona foi desfeita; o `Atomics.wait` segue no arquivo. O caminho de execução bloqueante só foi isolado numa função.
 - **`seedDefects` no cenário de medição.** `make-scenario.mjs` e `run-batch.mjs` ganham `--with-claude-md` e `--seed-defect <code-points|quality-restricted>`; o defeito semeado vai para `scenario.seedDefects` (não colide mais com `scenario.seeded`).
@@ -50,14 +50,14 @@ Nenhum dos itens abaixo estava na 2.14.2 (conferido por busca no código da tag)
 - **`config.md`:** tabela "Run arguments" com os argumentos do `Workflow`.
 - **`--help` / `--help --json`** em `preflight.mjs`, `verify-run.mjs`, `run-record.mjs` e `pre-merge.mjs`.
 - **Texto de agentes:** `test-integrity` passa a ter `omitClaudeMd: true`; `task-reviewer` ganhou regras para a lente `spec` ao lado de `quality` (leitura estática, sem rodar comandos que mudam estado) e para tarefa retomada.
-- **Descrições e instruções mais curtas:** as descrições dos skills `roadmap-release`, `roadmap-planner` e `roadmap-tracker` e o corpo do `SKILL.md` do `roadmap-release` foram enxugados (o E4 devolveu as frases de autorização). Os comentários longos do `roadmap-release.js` e do `coordinator.js` foram para `workflow/maintainer-notes.md`; isso explica a queda de tamanho abaixo.
+- **Descrições e instruções mais curtas:** as descrições dos skills `roadmap-release` e `roadmap-planner` e o corpo do `SKILL.md` do `roadmap-release` foram enxugados (o E4 devolveu as frases de autorização). Os comentários longos do `roadmap-release.js` e do `coordinator.js` foram para `workflow/maintainer-notes.md`; isso explica a queda de tamanho abaixo.
 - **Reversões do plano:** o laço de revisão volta ao comportamento anterior ao PT-007 (`closedIds` revertido, E3); a entrada do `capture.mjs` volta à síncrona (E7).
 
 ## Entregas parciais do plano
 
-- **P2.3 (parcial).** Entregue: `--payload-file` em `verify-run.mjs` e `run-record.mjs`. Não entregue: a troca do `Atomics.wait` do `capture.mjs` por espera orientada a eventos (revertida) e a retirada do `CMD_CAP` dos workflows (ele segue com 13 ocorrências no `roadmap-release.js` e 8 no `coordinator.js`).
+- **P2.3 (parcial).** Entregue: `--payload-file` em `verify-run.mjs` e `run-record.mjs`. Não entregue: a troca do `Atomics.wait` do `capture.mjs` por espera orientada a eventos (revertida) e a retirada do `CMD_CAP` dos workflows (ele segue em 13 linhas do `roadmap-release.js` e 8 do `coordinator.js`).
 - **P2.1 (não entregue).** O runner Node que substituiria a orquestração por `Workflow(...)` era o `orchestrate.mjs`, que saiu. O fluxo é só o Workflow.
-- **P1.2 (não entregue).** O script composto de git, `git-step.mjs`, saiu; os passos `setup`, `sync`, `merge` e `cleanup` seguem como estavam. O subcomando de `docs` e `review-log` e a troca de modelo de `spec-author` e `plan-author` não constam do código desta versão.
+- **P1.2 (não entregue).** O script composto de git, `git-step.mjs`, saiu; os passos `setup`, `sync`, `merge` e `cleanup` seguem como passos de agente, sem script composto (os de `sync` e `merge` só ganham a linha de trailer quando há uma). O subcomando de `docs` e `review-log` e a troca de modelo de `spec-author` e `plan-author` não constam do código desta versão.
 - **P3.1 (parcial, só a parte offline).** Entregue: classificação de papéis em `session-metrics.mjs`, variantes de cenário (`--with-claude-md`, `--seed-defect`) e os testes. Não entregue: a entrada nova em `BATCHES` de `lote-gate.mjs` e qualquer lote pago (`lote-gate.mjs` não mudou).
 - Os demais itens (P0.1 a P0.4, P1.1, P1.3 a P1.5, P2.2) entraram em maior ou menor parte; esta nota não afirma o alcance de cada um nem ganho medido.
 - Fora do escopo desta versão, segundo o roadmap: o que sobra de P2.3, P2.1, P1.2 e dos cenários do `lote-gate.mjs` fica para um roadmap futuro.
@@ -71,15 +71,15 @@ Nenhum dos itens abaixo estava na 2.14.2 (conferido por busca no código da tag)
 ## Mudanças de comportamento que você pode notar
 
 - **Trailer (mudança).** Na 2.14.2, `attribution.commit` vazio nas configurações dava o trailer padrão mais um aviso. Agora `attribution.commit` vazio, ou `trailer: ""`, significa **nenhum trailer**, sem aviso; o preflight devolve `trailerDisabled: true`. Um `attribution.commit` não vazio e fora do formato seguro continua sendo descartado com aviso, e vale o padrão.
-- **Preflight.** Mais avisos (veja acima); o `pre-merge verify-and-integrate` passa a ser erro de uso.
-- **`verify-run check`.** Pode recusar `reviewLogs` malformado ou com caminho inseguro, que antes não era examinado.
+- **Preflight.** Mais avisos (veja acima).
+- **`verify-run check`.** Passa a examinar `reviewLogs` e pode recusar um malformado ou com caminho inseguro, o que a 2.14.2 não fazia.
 - **`authorizeExternal`.** Um item-objeto com `scope` ou `reason` é recusado com erro.
 - **Revisão por tarefa.** O texto do `task-reviewer` e o do laço de revisão mudaram; nenhum efeito medido.
-- **`plan-tool check`.** Veja "Resultado do D8".
+- **`plan-tool check`.** Veja "Resultado do D8". O P1.5 também trouxe o aviso `acceptance-no-test-file`, para um critério executável coberto só por tarefas sem arquivo em `files.test`; é só aviso.
 
 ## Compatibilidade
 
-- Os `compatibility` dos skills, os agentes, os argumentos dos workflows (menos as opções removidas acima), os formatos `spec/1`, `plan/1` e `run/1` e o checker do roadmap não mudam. A versão mínima do Claude Code segue 2.1.332 para o `roadmap-release` e 2.1.322 para o `plan-coordinator`.
+- Os `compatibility` dos skills, o conjunto de agentes (dois deles com texto novo, veja acima), os argumentos dos workflows (menos as opções removidas acima e mais o novo `trailerDisabled`), os formatos `spec/1`, `plan/1` e `run/1` e o checker do roadmap não mudam. A versão mínima do Claude Code segue 2.1.332 para o `roadmap-release` e 2.1.322 para o `plan-coordinator`.
 - Tamanho em caracteres LF (conferido com `node -e`, contando só LF) no `HEAD`, com o limite entre parênteses:
   - `roadmap-release.js`: 235.625 (255.000); na 2.14.2 eram 249.907.
   - `release-specplan.js`: 76.486 (120.000); na 2.14.2 eram 76.328.
@@ -89,7 +89,7 @@ Nenhum dos itens abaixo estava na 2.14.2 (conferido por busca no código da tag)
 
 <!-- MEDICAO-PENDENTE -->
 
-- Não medida num lote pago nesta candidata. Foi testada pela suíte unitária no Linux e no Windows e por runtime simulado.
+- Não medida num lote pago nesta candidata. Foi testada pela suíte unitária no Linux e no Windows e por runtime simulado; o resultado do Windows na candidata está no log do roadmap.
 - O comportamento medido é o da 2.14.0. Esta nota não afirma ganho de custo, tempo ou qualidade da 2.15.0.
 
 ## Como voltar (volta 2.15.1)
@@ -100,7 +100,7 @@ Ao voltar, perdem-se os avisos do preflight, o `workflow-status.mjs`, o `--paylo
 
 ## Limites conhecidos
 
-- A suíte do Windows (G8) teve duas falhas de ambiente diferentes em duas execuções (porta 48731 em uso, e `EPERM` ao gravar um arquivo de estado) e passou na terceira; as causas seguem registradas como pendência do roadmap.
+- Ao verificar esta versão, a suíte do Windows (G8) teve duas falhas de ambiente diferentes em duas execuções (porta 48731 em uso, e `EPERM` ao gravar um arquivo de estado) e passou na terceira; as causas seguem registradas como pendência do roadmap.
 - Nenhum dos prompts novos ou alterados foi exercitado num runtime real.
 - Entregas parciais: P2.3, P2.1, P1.2 e P3.1 (veja acima).
 - `aggregate.json` do `run-batch.mjs` não registra `seedDefect` nem `withClaudeMd`: um lote com essas opções não se distingue de um lote simples.
