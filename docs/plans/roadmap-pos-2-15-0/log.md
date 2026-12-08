@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-07 | - | pendência retirada: (executor) Próxima versão: duas instruções numa linha em preflight.test.mjs:1081 e errata da nota 2.15.0 citando lote-gate.mjs:36 em vez de :37. | `state.md` |
+| 2026-12-07 | - | pendência retirada: (dono) Próxima versão: encerrar a autorização de gasto antiga que o lote-gate ainda aceita e distinguir origem de dono em pessoa de decisão gravada pela CLI. | `state.md` |
+| 2026-12-07 | - | pendência retirada: (dono) Próxima versão: spec com ato reservado ao dono em externalEffects para a execução mesmo autorizada (plan-tool e roadmap-release); abrir card. | `state.md` |
+| 2026-12-07 | - | Roadmap da próxima versão aberto em docs/plans/roadmap-pos-2-15-2/; ele passa a cuidar das três pendências marcadas Próxima versão | `docs/plans/roadmap-pos-2-15-2/state.md` |
 | 2026-12-07 | - | Falhas de sessão analisadas na 2.15.2; plano de correções para a próxima versão escrito (entregas E143 a E155), decisões do dono em aberto | `docs/plans/2026-12-07-plano-correcoes-falhas-de-sessao.md` |
 | 2026-12-07 | E140 | 2.15.2 publicada com autorização do dono em pessoa | `5742fd9a` |
 | 2026-12-07 | E140 | AC8: tag productivity-tools--v2.15.2, main, release e volta enviados; cache instalado igual à tag, só .in_use difere | `5742fd9a` |

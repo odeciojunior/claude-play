@@ -3,7 +3,6 @@ Estratégia v1.1 -- 2026-12-07
 <!-- roadmap:now -->
 1. Investigar o EADDRINUSE no Windows pelo roteiro do E139 (AC3). Runs: dono. Approves: dono. Depends on: -.
 2. Decidir BLQ-1 (gasto do lote e cópia do token). Runs: dono. Approves: dono. Depends on: -.
-3. Decidir a seção de decisões de docs/plans/2026-12-07-plano-correcoes-falhas-de-sessao.md e abrir o roadmap da próxima versão. Runs: dono. Approves: dono. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -37,9 +36,6 @@ Estratégia v1.1 -- 2026-12-07
 - (executor) preflight não lê attribution: false (só attribution.commit e attribution.pr); ver docs/plans/pos-2-15-0-E136/coautoria.md.
 - (dono) Abrir uma sessão no Windows (Git Bash) sobre release/pos-2.15.0 já com o E139, seguir o roteiro docs/plans/pos-2-15-0-E139/investigacao-eaddrinuse.md por até meio dia, sozinha (sem G1, G7 nem lote pago), e registrar o resultado no [...] texto completo em docs/plans/pos-2-15-0-E139/reviews.md
 - (dono) E139: critério AC3 sem evidência automática (human)
-- (dono) Próxima versão: spec com ato reservado ao dono em externalEffects para a execução mesmo autorizada (plan-tool e roadmap-release); abrir card.
-- (dono) Próxima versão: encerrar a autorização de gasto antiga que o lote-gate ainda aceita e distinguir origem de dono em pessoa de decisão gravada pela CLI.
-- (executor) Próxima versão: duas instruções numa linha em preflight.test.mjs:1081 e errata da nota 2.15.0 citando lote-gate.mjs:36 em vez de :37.
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
