@@ -1,8 +1,7 @@
 Estratégia v1.0 -- 2026-12-07
 
 <!-- roadmap:now -->
-1. Commitar este roadmap e criar a branch release/pos-2.15.2. Runs: dono. Approves: dono. Depends on: -.
-2. Executar a primeira onda: E143, E144, E150 e E152. Runs: roadmap-release. Approves: dono. Depends on: -.
+1. Executar a primeira onda: E143, E144, E150 e E152. Runs: roadmap-release. Approves: dono. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
