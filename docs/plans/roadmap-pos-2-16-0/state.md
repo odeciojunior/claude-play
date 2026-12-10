@@ -6,7 +6,7 @@ Estratégia v1.1 -- 2026-12-10
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E159 | nao-iniciado | - | escrever a spec |
+| E159 | na-branch | `19e6f582` | release/pos-2.16.0 entra na main na publicação |
 | E160 | nao-iniciado | - | esperar E159 |
 | E161 | na-branch | `4e07b1ef` | release/pos-2.16.0 entra na main na publicação |
 | E162 | nao-iniciado | - | esperar E161 |

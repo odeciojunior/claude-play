@@ -52,4 +52,4 @@ When `plan.roadmap` names a folder, invoke the `roadmap-tracker` skill once, aft
 
 ## Final report
 
-Tell the person: each step's final status, attempts and commit SHA (from `steps`, plus `progress.mjs show` if tiers are needed), each external step and what happened to it, steps refused or not run, any open manual items (`open`), and the tracker's pending items. Do not push unless asked, except an authorized external step.
+After the run returns `done`, or when you stop for good, run `node <skill folder>/scripts/progress.mjs report <progress.json>` and pass its whole output on to the person, without summarizing or cutting it. If the output was long enough that the tool saved it to a file, read the whole file before passing it on. After it, add only what the command does not know: what happened to each external step, and the tracker's pending items (see Roadmap tracker). Do not push unless asked, except an authorized external step.
