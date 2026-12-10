@@ -6104,7 +6104,7 @@ test('E86 AC3: with the spec and plan reviews skipped, progress records the base
   assert.equal(pay.targetHead, 'abc1234'); // the head reread after the record that precedes progress
   assert.equal(pay.gatesKey, gatesKeyOf());
   assert.equal(pay.baseline.clean, true);
-  assert.deepEqual(pay.baseline.gates, [{ name: 'lint', ran: true, exit: 0, log: 'p' }, { name: 'unit', ran: true, exit: 0, log: 'p', total: 10, skipped: 0, failedNames: [], outPath: 'p', outSha: '0' }]);
+  assert.deepEqual(pay.baseline.gates, [{ name: 'lint', ran: true, exit: 0, log: 'p', logSha: '0' }, { name: 'unit', ran: true, exit: 0, log: 'p', logSha: '0', total: 10, skipped: 0, failedNames: [], outPath: 'p', outSha: '0' }]);
 });
 
 test('E86 AC3: the docs stage carries no prep command; the baseline refreshed after the merge reaches the next record', async () => {
@@ -9624,4 +9624,107 @@ test('pos-2.15.0 T3.3: leaving reviewLogs out of the check command is reported a
 
   const one = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   assert.deepEqual(notChecked(one), []);
+});
+
+// ---- E146: committed records carry <repo> and <wt>, never the absolute roots
+const E146_REPO = '/srv/made-up/proj-e146';
+const E146_WT = '/srv/made-up/proj-e146-wt';  // starts with the text of the repo
+const E146_ARGS = { repo: E146_REPO, wtRoot: E146_WT };
+const e146Over = (more) => (l, p) => {
+  if (l === 'preflight') return { ok: true, integrationWorktree: `${E146_WT}/_integracao`, targetHead: FULL('abc1234'), clean: true, envFacts: 'x', baseline: gm('abc1234') };
+  if (l === 'E1:setup') return { ok: true, worktree: `${E146_WT}/E1`, baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 0, committedTasks: [], nativeSpec: false, nativePlan: false };
+  return more ? more(l, p) : undefined;
+};
+const e146Data = (prompt) => prompt.slice(prompt.indexOf('Data: '));
+const e146NoRoots = (text) => { assert.ok(!text.includes(E146_REPO), text); assert.ok(!text.includes(E146_WT), text); };
+
+test('E146: the review-log prompt never contains the repo or worktree root', async () => {
+  const concerns = [`see ${E146_REPO}/src/a.js and ${E146_WT}/E1/src/b.js`];
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: E146_ARGS,
+    over: e146Over((l) => (l === 'E1:t1:impl' ? { status: 'DONE_WITH_CONCERNS', summary: 's', concerns, checks: [{ command: 'x', output: 'y', exit: 0 }] } : undefined)) });
+  const data = e146Data(callOf(calls, 'E1:review-log').prompt);
+  e146NoRoots(data);
+  assert.ok(data.includes('<repo>/src/a.js'), data);
+  assert.ok(data.includes('<wt>/E1/src/b.js'), data);
+});
+
+test('E146: accepted risks reach the roadmap record without the worktree root', async () => {
+  const leak = `${E146_WT}/E1/leak.js`;
+  const issue = { severity: 'important', category: 'fora-do-escopo', description: `bad ${leak}` };
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: E146_ARGS, over: e146Over((l) => {
+    if (/:merge$/.test(l)) return { mergeCommit: FULL('e1'), firstParent: 'abc1234', secondParent: 'a3', conflicts: 1, clean: true };
+    if (l === 'E1:merge-review') return { issues: [issue], headSha: 'e1', clean: true, commitsInRange: 1 };
+    return undefined;
+  }) });
+  const docs = callOf(calls, 'E1:docs1').prompt;
+  assert.ok(!docs.includes(leak), docs);
+  assert.ok(docs.includes('<wt>/E1/leak.js'), docs);
+  const risks = callOf(calls, 'E1:merge-risks').prompt;
+  const list = risks.split('keeping everything the file holds: ')[1].split('\n')[0];
+  e146NoRoots(list);
+  assert.ok(list.includes('<wt>/E1/leak.js'), list);
+});
+
+test('E146: the blocked reason reaches the roadmap record without the roots', async () => {
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: E146_ARGS,
+    over: e146Over(withPlan([tk(1, false)], (l) => (l === 'E1:t1:impl' ? { status: 'BLOCKED', summary: `at ${E146_REPO}/a`, checks: [] } : undefined))) });
+  const what = shqValue(plain(callOf(calls, 'E1:status-blocked').prompt), '--what');
+  e146NoRoots(what);
+  assert.ok(what.includes('<repo>/a'), what);
+  assert.ok(what.includes('<wt>/E1'), what);
+});
+
+test('E146: recordSafe swaps the known roots only at path boundaries and leaves the input alone', () => {
+  const { recordSafe } = loadReleasePure();
+  const roots = [['/srv/p', '<repo>'], ['/srv/p-wt', '<wt>']];
+  const s = (v, r = roots) => recordSafe(v, r);
+  assert.equal(s('/srv/p-wt/E1/a.js and /srv/p/a.js'), '<wt>/E1/a.js and <repo>/a.js');  // C1
+  assert.equal(s('/srv/p2/file /srv/p.bak/x /other/srv/p/x'), '/srv/p2/file /srv/p.bak/x /other/srv/p/x');  // C2
+  assert.equal(s('in /srv/p. Then "/srv/p" or /srv/p-wt'), 'in <repo>. Then "<repo>" or <wt>');
+  const win = [['C:\\work\\proj', '<repo>'], ['C:/work/proj-wt/', '<wt>']];
+  assert.equal(s('c:\\work\\proj\\a.js C:/Work/Proj/b.js C:\\work\\proj-wt\\E1', win), '<repo>\\a.js <repo>/b.js <wt>\\E1');  // C3
+  assert.equal(s('./a /x . src', [['', '<repo>'], ['.', '<wt>'], ['src', '<wt>'], ['/', '<repo>'], [undefined, '<wt>']]), './a /x . src');
+  const home = [['C:\\Users\\Ana Conceição\\proj', '<repo>']];
+  assert.equal(s('log C:\\Users\\Ana Conceição\\proj\\.git\\worktrees\\E1\\pt-evidence\\E1-gates\\0001.txt', home), 'log pt-evidence/E1-gates/0001.txt');
+  assert.equal(s('log /srv/p/.git/worktrees/my tree/pt-evidence/T/1.txt'), 'log pt-evidence/T/1.txt');
+  assert.equal(s('log /elsewhere/.git/pt-evidence/T/1.txt)'), 'log pt-evidence/T/1.txt)');
+  assert.equal(s('/srv/p/a.js failed, log /srv/p-wt/E1/pt-evidence/T/1.txt'), '<repo>/a.js failed, log pt-evidence/T/1.txt');
+  assert.equal(s('src/pt-evidence/x and pt-evidence/y'), 'src/pt-evidence/x and pt-evidence/y');
+  const input = { a: ['/srv/p/x', { b: '/srv/p-wt/y', n: 3, z: null, t: true }], u: undefined };
+  const copy = structuredClone(input);
+  assert.deepEqual(s(input), { a: ['<repo>/x', { b: '<wt>/y', n: 3, z: null, t: true }], u: undefined });
+  assert.deepEqual(input, copy);
+});
+
+test('E146 sha256: the review log cites each gate log by sha256 and a path relative to the git dir', async () => {
+  const shaOf = { lint: 'a'.repeat(64), unit: 'b'.repeat(64) };
+  const taskOf = {};
+  const measure = (prompt) => {
+    const m = gm('a2');
+    const gates = [...prompt.matchAll(CAP_LINE)].map((x) => {
+      const l = { nonce: x[1], task: x[2], tests: !!x[3], bash: unshq(x[4]) };
+      const g = m.gates.find((y) => y.name === GATES.find((d) => d.cmd === l.bash).name);
+      const { digest, ...o } = JSON.parse(captureLine(l, null, g));
+      taskOf[g.name] = l.task;
+      return { ...g, capture: signedOut({ ...o, sha256: shaOf[g.name], path: `${E146_WT}/E1/pt-evidence/${l.task}/${g.name}.txt` }) };
+    });
+    return { ...m, gates };
+  };
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: E146_ARGS,
+    over: e146Over((l, p) => (/^E1:gates1-\d+$/.test(l) ? measure(p) : undefined)) });
+  const data = e146Data(callOf(calls, 'E1:review-log').prompt);
+  const { gateLogs, gates } = JSON.parse(data.slice('Data: '.length).split('\n')[0]);
+  assert.deepEqual(gateLogs, GATES.map((d) => ({ gate: d.name, sha256: shaOf[d.name], path: `pt-evidence/${taskOf[d.name]}/${d.name}.txt` })));
+  assert.ok(gates.includes(`log pt-evidence/${taskOf.lint}/lint.txt`), gates);
+  e146NoRoots(data);
+});
+
+test('E146 sha256: gateLogRefs leaves out a gate it cannot cite and accepts a null measure', () => {
+  const { gateLogRefs } = loadReleasePure();
+  const defs = ['ok', 'win', 'notRun', 'noLog', 'noSha', 'outside', 'absent'].map((name) => ({ name }));
+  const gate = (name, over) => ({ name, ran: true, exit: 0, log: '/g/.git/pt-evidence/T/1.txt', logSha: 's', ...over });
+  const m = { gates: [gate('ok'), gate('win', { log: 'C:\\g\\.git\\pt-evidence\\T\\2.txt' }), gate('notRun', { ran: false }),
+    gate('noLog', { log: undefined }), gate('noSha', { logSha: undefined }), gate('outside', { log: '/g/logs/1.txt' })] };
+  assert.deepEqual(gateLogRefs(defs, m), [{ gate: 'ok', sha256: 's', path: 'pt-evidence/T/1.txt' }, { gate: 'win', sha256: 's', path: 'pt-evidence/T/2.txt' }]);  // C4
+  assert.deepEqual(gateLogRefs(defs, null), []);  // C5
 });
