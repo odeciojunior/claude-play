@@ -1,13 +1,13 @@
 // Offline and free: the batch folders are built by hand (or by runBatch with a fake exec that never forwards claude).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, cpSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, cpSync, copyFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { LIMITS, checkAuthorization, costOfTranscripts, checkSums, gate, main } from './lote-gate.mjs';
+import { LIMITS, checkAuthorization, costOfTranscripts, checkSums } from './lote-gate.mjs';
 import * as lotGate from './lote-gate.mjs';
 import * as tracker from '../../plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs';
 import { runBatch } from './run-batch.mjs';
@@ -32,6 +32,31 @@ const row = ({ id = 'DEC-100', entregavel = 'E53', decision = SENTENCE, origin =
 
 const decisionsText = (...rows) =>
   ['# Decisões', '', '<!-- roadmap:decisions -->', HEADER, '|---|---|---|---|---|---|---|---|---|', ...(rows.length ? rows : [row()]), '<!-- /roadmap:decisions -->', ''].join('\n');
+
+// The gate reads only docs/plans/<folder of the entry>/decisions.md under its root. The tests of everything else keep
+// one table per lot: gate and main below copy it to that place, with the lot's temporary folder as the injected root.
+// The tests of the path rule itself call lotGate.gate and lotGate.main directly.
+function placed(decisions, entregavel) {
+  const root = dirname(decisions);
+  const folder = Object.hasOwn(lotGate.BATCHES, entregavel) ? lotGate.BATCHES[entregavel].folder : undefined;
+  if (!folder || !existsSync(decisions)) return { root, decisions };
+  const file = join(root, 'docs', 'plans', folder, 'decisions.md');
+  mkdirSync(dirname(file), { recursive: true });
+  copyFileSync(decisions, file);
+  return { root, decisions: file };
+}
+
+function gate(opts) {
+  const { root, decisions } = placed(opts.decisions, opts.entregavel);
+  return lotGate.gate({ ...opts, decisions }, { root });
+}
+
+function main(argv) {
+  const at = argv.indexOf('--decisions') + 1;
+  if (at === 0 || argv[at] === undefined) return lotGate.main(argv);
+  const { root, decisions } = placed(argv[at], argv[argv.indexOf('--entregavel') + 1]);
+  return lotGate.main(argv.with(at, decisions), { root });
+}
 
 // An empty batch folder beside a valid decisions.md.
 function lot(t, text = decisionsText()) {
@@ -109,7 +134,7 @@ const denied = (out, usd = 0.5, extra = {}) =>
 // ---- authorization ----
 
 test('LIMITS holds the constants of DEC-017', () => {
-  assert.deepEqual(LIMITS, { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2, spent: ['DEC-025', 'DEC-031', 'DEC-040'] });
+  assert.deepEqual(LIMITS, { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2, spent: ['DEC-025', 'DEC-031', 'DEC-040'], folder: 'roadmap-pos-2-10-4' });
 });
 
 test('authorization is accepted from the two origins and with the cap at the end of a sentence', () => {
@@ -700,12 +725,12 @@ function lot121(t, cap = 'US$ 12') {
 test('BATCHES is frozen; E53 and E104 keep the limits, E121, E128 and E131 have their own, and LIMITS stays the E104 set', () => {
   const old = { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2, spent: ['DEC-025', 'DEC-031', 'DEC-040'] };
   assert.deepEqual(lotGate.BATCHES, {
-    E53: old,
-    E104: old,
-    E121: { capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2, spent: ['DEC-041'] },
-    E128: { capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2, spent: ['DEC-053', 'DEC-056'] },
-    E131: { capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 }, spent: ['DEC-064'] },
-    E12: { capUsd: 22, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 }, spent: ['DEC-022', 'DEC-024'] },
+    E53: { ...old, folder: 'roadmap-pos-2-6-0' },
+    E104: { ...old, folder: 'roadmap-pos-2-10-4' },
+    E121: { capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2, spent: ['DEC-041'], folder: 'roadmap-pos-2-10-4' },
+    E128: { capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2, spent: ['DEC-053', 'DEC-056'], folder: 'roadmap-pos-2-10-4' },
+    E131: { capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 }, spent: ['DEC-064'], folder: 'roadmap-pos-2-10-4' },
+    E12: { capUsd: 22, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 }, spent: ['DEC-022', 'DEC-024'], folder: 'roadmap-correcoes-p0-p3' },
   });
   assert.ok(Object.values(lotGate.BATCHES).every((o) => Object.isFrozen(o.spent)));
   assert.ok([lotGate.BATCHES, ...Object.values(lotGate.BATCHES)].every((o) => Object.isFrozen(o)));
@@ -954,6 +979,87 @@ test('E151: every authorization consumed by a closed batch is refused', () => {
   }
 });
 
+// Where each entry's authorization lives.
+const FOLDERS = {
+  E53: 'roadmap-pos-2-6-0',
+  E104: 'roadmap-pos-2-10-4',
+  E121: 'roadmap-pos-2-10-4',
+  E128: 'roadmap-pos-2-10-4',
+  E131: 'roadmap-pos-2-10-4',
+  E12: 'roadmap-correcoes-p0-p3',
+};
+
+// A decisions.md at `parts` under `base` whose DEC-100 row authorizes the entry in every other respect, and an empty batch.
+function authorized(t, entregavel, base, ...parts) {
+  const file = join(base, ...parts, 'decisions.md');
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, decisionsText(row({ entregavel, decision: `Lote no commit ${COMMIT.slice(0, 7)}, teto US$ ${lotGate.BATCHES[entregavel].capUsd}.` })));
+  return { out: tmp(t), commit: COMMIT, autorizacao: 'DEC-100', entregavel, decisions: file };
+}
+
+const wrongFile = (entregavel) => `autorização: arquivo de decisões diferente de docs/plans/${FOLDERS[entregavel]}/decisions.md do repositório do lote-gate`;
+
+test('E151: the gate accepts the decisions.md of the roadmap folder of each entry under its root', (t) => {
+  assert.deepEqual(Object.keys(FOLDERS).sort(), Object.keys(lotGate.BATCHES).sort());
+  for (const [entregavel, folder] of Object.entries(FOLDERS)) {
+    const root = tmp(t);
+    const opts = authorized(t, entregavel, root, 'docs', 'plans', folder);
+    const r = lotGate.gate(opts, { root });
+    assert.equal(r.verdict, 'pode-seguir', `${entregavel}: ${r.reason}`);
+    t.mock.method(console, 'log', () => {});
+    assert.equal(lotGate.main(argvOf(opts), { root }), 0, entregavel);
+    t.mock.restoreAll();
+  }
+});
+
+test('E151: a valid row in a decisions.md anywhere else is refused, naming the expected file', (t) => {
+  for (const [entregavel, folder] of Object.entries(FOLDERS)) {
+    const root = tmp(t);
+    authorized(t, entregavel, root, 'docs', 'plans', folder);
+    const other = tmp(t);
+    const elsewhere = {
+      'a scaffolded folder of another name': authorized(t, entregavel, root, 'docs', 'plans', 'roadmap-novo'),
+      'a copy beside the repository root': authorized(t, entregavel, root),
+      'the same folder name under another root': authorized(t, entregavel, other, 'docs', 'plans', folder),
+      'the same suffix deeper in the repository': authorized(t, entregavel, root, 'tmp', 'docs', 'plans', folder),
+    };
+    for (const [name, opts] of Object.entries(elsewhere)) {
+      const r = lotGate.gate(opts, { root });
+      assert.equal(r.verdict, 'parar', `${entregavel}, ${name}`);
+      assert.equal(r.reason, wrongFile(entregavel), `${entregavel}, ${name}`);
+    }
+  }
+});
+
+test('E151: the expected path is judged by its real path, so a linked roadmap folder is refused', (t) => {
+  const root = tmp(t);
+  const other = tmp(t);
+  const opts = authorized(t, 'E131', other, FOLDERS.E131);
+  mkdirSync(join(root, 'docs', 'plans'), { recursive: true });
+  // a junction on Windows needs no privilege; elsewhere the type is ignored
+  symlinkSync(join(other, FOLDERS.E131), join(root, 'docs', 'plans', FOLDERS.E131), 'junction');
+  const r = lotGate.gate({ ...opts, decisions: join(root, 'docs', 'plans', FOLDERS.E131, 'decisions.md') }, { root });
+  assert.equal(r.verdict, 'parar');
+  assert.equal(r.reason, wrongFile('E131'));
+});
+
+test('E151: without an injected root the gate takes only the roadmap folders of its own repository', (t) => {
+  const repo = join(here, '..', '..');
+  const fake = tmp(t);
+  const copy = authorized(t, 'E131', fake, 'docs', 'plans', FOLDERS.E131);
+  assert.equal(lotGate.gate(copy).reason, wrongFile('E131'));
+  t.mock.method(console, 'log', () => {});
+  assert.equal(lotGate.main(argvOf(copy)), 4);
+  // the repository's own file passes the path rule and is judged by its content (a spent authorization, empty batch)
+  const real = lotGate.gate({ ...copy, autorizacao: 'DEC-064', decisions: join(repo, 'docs', 'plans', FOLDERS.E131, 'decisions.md') });
+  assert.equal(real.reason, 'autorização: DEC-064: autorização já consumida');
+  // each folder is the one that holds the authorization of its entry
+  for (const [entregavel, id] of [['E53', 'DEC-040'], ['E104', 'DEC-031'], ['E121', 'DEC-041'], ['E128', 'DEC-056'], ['E131', 'DEC-064'], ['E12', 'DEC-024']]) {
+    const text = readFileSync(join(repo, 'docs', 'plans', FOLDERS[entregavel], 'decisions.md'), 'utf8');
+    assert.match(text, new RegExp(`^\\| ${id} \\| [0-9-]+ \\| ${entregavel} \\|`, 'm'), `${entregavel} ${id}`);
+  }
+});
+
 test('E151: the origins the gate accepts are the ones the tracker CLI refuses', () => {
   assert.deepEqual(lotGate.ORIGINS, ['dono', 'dono (delegado, opus)']);
   assert.deepEqual(tracker.SPEND_ORIGINS, lotGate.ORIGINS);
@@ -1016,10 +1122,11 @@ test('E12: gate on an empty batch with a dono row is pode-seguir and offers the 
 test('E12 with two valid runs of about US$ 5,6 each: closed at cap 21 and pode-seguir at cap 22', (t) => {
   // E131 has the same limits as E12 except the cap, so the same fixture judged as E131 shows the old cap 21 result
   assert.equal(lotGate.BATCHES.E12.capUsd, 22);
-  const { spent, ...e12Limits } = lotGate.BATCHES.E12;
-  const { spent: spent131, ...e131Limits } = lotGate.BATCHES.E131;
+  const { spent, folder, ...e12Limits } = lotGate.BATCHES.E12;
+  const { spent: spent131, folder: folder131, ...e131Limits } = lotGate.BATCHES.E131;
   assert.deepEqual([spent, spent131], [['DEC-022', 'DEC-024'], ['DEC-064']]);
-  assert.deepEqual({ ...e131Limits, capUsd: 22 }, e12Limits, 'same limits as E131 but the cap and spent');
+  assert.deepEqual([folder, folder131], ['roadmap-correcoes-p0-p3', 'roadmap-pos-2-10-4']);
+  assert.deepEqual({ ...e131Limits, capUsd: 22 }, e12Limits, 'same limits as E131 but the cap, spent and the folder');
   const l = lot(t, decisionsText(e12Row({ decision: `Lote da 2.15.0, commit ${COMMIT}, aprovado pelo dono em pessoa: até US$ 22` })));
   run131(l.out, { costUsd: 5.607453 });
   run131(l.out, { costUsd: 5.641891 });

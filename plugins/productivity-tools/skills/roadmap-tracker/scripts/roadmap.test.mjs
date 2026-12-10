@@ -1710,6 +1710,18 @@ test('E151: --origin executor, empty or blank is a usage error and writes nothin
   assert.deepEqual(snapshot(f.dir), before);
 });
 
+test('E151: --origin executor is refused in any case and writes nothing', (t) => {
+  const f = makeFolder(t, { mutate: withDec2() });
+  const before = snapshot(f.dir);
+  const message = '--origin cannot be "executor": add-decision without --origin writes that row';
+  for (const origin of ['Executor', 'EXECUTOR', '  eXecutor ']) {
+    usageRefused(addOrigin(f.dir, origin), message);
+    usageRefused(cli(f.dir, ...REJECT, '--origin', origin), message);
+    usageRefused(cli(f.dir, ...AMEND, '--origin', origin), message);
+  }
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
 test('E151: ratify --origin without --amend is a usage error (C2)', (t) => {
   const f = makeFolder(t, { mutate: withDec2() });
   const before = snapshot(f.dir);

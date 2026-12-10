@@ -665,8 +665,9 @@ function originArg(opts, command) {
   }
   const origin = collapse(opts.origin);
   if (origin === '') throw usage('--origin is empty');
-  if (origin === 'executor') throw usage('--origin cannot be "executor": add-decision without --origin writes that row');
-  if (SPEND_ORIGINS.includes(origin.toLowerCase())) throw usage(`--origin cannot be "${origin}": spend rows are recorded by the owner in person`);
+  const lower = origin.toLowerCase();
+  if (lower === 'executor') throw usage('--origin cannot be "executor": add-decision without --origin writes that row');
+  if (SPEND_ORIGINS.includes(lower)) throw usage(`--origin cannot be "${origin}": spend rows are recorded by the owner in person`);
   return origin;
 }
 

@@ -5,15 +5,18 @@
 // with phaseBudgetUsd, one per phase (nextPhaseBudgetsUsd, a field only those batches have).
 // Read only: it launches no process, uses no network and changes no file.
 // Usage: node tools/measure/lote-gate.mjs --out <batch folder> --commit <candidate sha> --autorizacao <DEC-NNN> --entregavel <Ennn> --decisions <decisions.md>
+// --decisions must be the decisions.md of the entry's roadmap folder in this repository (`folder` in BATCHES).
 // Exit codes: 0 pode-seguir, 2 usage error, 3 fechar, 4 parar.
 // The output is one JSON line without session ids or absolute paths.
-import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname, basename, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { extract, loadPrices } from './session-metrics.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
+// the repository of this file: tools/measure/ is two levels below it
+const REPO_ROOT = join(here, '..', '..');
 
 // Limits per deliverable: cap of the batch, cap of one run, reserve the next run must fit in, goal of valid runs and the
 // number of invalid runs that closes the batch. E53 and E104 hold the constants of DEC-025 (roadmap pos-2.10.4); E121 has
@@ -26,20 +29,22 @@ const here = dirname(fileURLToPath(import.meta.url));
 // US$ 21 (DEC-022 of the roadmap correcoes-p0-p3), raised by the owner in person to US$ 22 so that a third valid run fits
 // the reserve rule (11.25 spent + 10.50 reserve); same other limits as E131. A deliverable outside the table is refused,
 // and no command-line option sets or raises a limit: a change goes back to the delegate.
+// `folder` is the roadmap folder, under docs/plans/ of this repository, whose decisions.md holds the entry's
+// authorization. The gate reads that file and no other, compared by real path: other tools (the planner's scaffold)
+// write a decisions table with any origin, so a table anywhere else authorizes nothing.
 // `spent` lists the authorizations already consumed: when a batch closes, its DEC goes into the list of its entry, with a
-// test. It is keyed by the DEC id inside the roadmap folder of the entry (E53: roadmap-pos-2-6-0; E104, E121, E128 and
-// E131: roadmap-pos-2-10-4; E12: roadmap-correcoes-p0-p3); ids restart in each folder, so a collision refuses the
-// authorization, which is the safe side. E53 and E104 share one limits object, hence one list. The tracker CLI cannot
-// write the two origins this gate accepts (ORIGINS below): its --origin refuses them, ignoring case, so spend rows are
-// recorded by the owner in person.
-const E104_LIMITS = Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2, spent: Object.freeze(['DEC-025', 'DEC-031', 'DEC-040']) });
+// test. It is keyed by the DEC id; ids restart in each roadmap folder, so a collision refuses the authorization, which
+// is the safe side. E53 and E104 have the same limits and one list. The tracker CLI cannot write the two origins this
+// gate accepts (ORIGINS below): its --origin refuses them, ignoring case, so spend rows are recorded by the owner in
+// person.
+const E104_LIMITS = { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2, spent: Object.freeze(['DEC-025', 'DEC-031', 'DEC-040']) };
 export const BATCHES = Object.freeze({
-  E53: E104_LIMITS,
-  E104: E104_LIMITS,
-  E121: Object.freeze({ capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2, spent: Object.freeze(['DEC-041']) }),
-  E128: Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2, spent: Object.freeze(['DEC-053', 'DEC-056']) }),
-  E131: Object.freeze({ capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }), spent: Object.freeze(['DEC-064']) }),
-  E12: Object.freeze({ capUsd: 22, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }), spent: Object.freeze(['DEC-022', 'DEC-024']) }),
+  E53: Object.freeze({ ...E104_LIMITS, folder: 'roadmap-pos-2-6-0' }),
+  E104: Object.freeze({ ...E104_LIMITS, folder: 'roadmap-pos-2-10-4' }),
+  E121: Object.freeze({ capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2, spent: Object.freeze(['DEC-041']), folder: 'roadmap-pos-2-10-4' }),
+  E128: Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2, spent: Object.freeze(['DEC-053', 'DEC-056']), folder: 'roadmap-pos-2-10-4' }),
+  E131: Object.freeze({ capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }), spent: Object.freeze(['DEC-064']), folder: 'roadmap-pos-2-10-4' }),
+  E12: Object.freeze({ capUsd: 22, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }), spent: Object.freeze(['DEC-022', 'DEC-024']), folder: 'roadmap-correcoes-p0-p3' }),
 });
 export const LIMITS = BATCHES.E104;
 const limitsOf = (entregavel) => (Object.hasOwn(BATCHES, entregavel) ? BATCHES[entregavel] : null);
@@ -338,14 +343,23 @@ function evaluateRun(runDir, item, { commit, prices, limits, stop }) {
 
 // ---- The batch ----
 
-export function gate({ out, commit, autorizacao, entregavel, decisions }) {
+// `root` exists for the unit tests only: no command-line option or environment variable sets it.
+export function gate({ out, commit, autorizacao, entregavel, decisions }, { root = REPO_ROOT } = {}) {
   const stops = [];
   const limits = limitsOf(entregavel);
+  // relative, because the output carries no absolute path
+  const expected = limits && `docs/plans/${limits.folder}/decisions.md`;
   try {
-    const auth = checkAuthorization({ decisionsText: readFileSync(decisions, 'utf8'), id: autorizacao, commit, entregavel });
-    if (!auth.ok) stops.push(`autorização: ${auth.why}`);
+    const file = realpathSync.native(decisions);
+    // only the root is resolved on this side, so a linked folder or file at the expected place does not pass
+    if (limits && file !== join(realpathSync.native(root), expected)) {
+      stops.push(`autorização: arquivo de decisões diferente de ${expected} do repositório do lote-gate`);
+    } else {
+      const auth = checkAuthorization({ decisionsText: readFileSync(file, 'utf8'), id: autorizacao, commit, entregavel });
+      if (!auth.ok) stops.push(`autorização: ${auth.why}`);
+    }
   } catch (e) {
-    stops.push(`autorização: arquivo de decisões ilegível (${codeOf(e)})`);
+    stops.push(`autorização: arquivo de decisões ilegível (${codeOf(e)})${expected ? `; esperado ${expected}` : ''}`);
   }
   let folders = [];
   let prices;
@@ -445,13 +459,14 @@ function parseArgs(argv) {
   }
 }
 
-export function main(argv) {
+// `root`: see gate.
+export function main(argv, { root } = {}) {
   const o = parseArgs(argv);
   if (!o) {
     console.error(USAGE);
     return 2;
   }
-  const result = gate(o);
+  const result = gate(o, { root });
   console.log(JSON.stringify(result));
   return EXIT[result.verdict];
 }
