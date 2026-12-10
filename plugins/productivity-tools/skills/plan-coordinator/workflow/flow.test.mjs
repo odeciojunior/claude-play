@@ -1897,3 +1897,103 @@ test('E162: a file listed only by a stopped or skipped step has no owner', () =>
   assert.match(got[0].text, /BETA-DEFECT[^]*GAMMA-DEFECT/);
   assert.doesNotMatch(got[0].text, /ALPHA-DEFECT/);
 });
+
+// ---- E163: concerns and non-blocking findings reach whoever decides
+
+// The implementation (never the fix) of each step in `by` returns DONE_WITH_CONCERNS with that text, after writing the files of the step.
+const concerned = (sb, by) => (n, rec) => {
+  if (!(n in by) || !/:impl/.test(rec.o.label)) return undefined;
+  for (const f of readState(sb).steps.find((s) => s.n === n).files ?? []) {
+    mkdirSync(dirname(join(sb.dir, f)), { recursive: true });
+    writeFileSync(join(sb.dir, f), `// step ${n}, ${rec.o.label}\n`);
+  }
+  return { status: 'DONE_WITH_CONCERNS', summary: `T${n} first pass`, concerns: by[n], checks: [{ command: `node --test t${n}`, output: 'ok', exit: 0 }] };
+};
+const noteOf = (sb, n) => readState(sb).steps.find((s) => s.n === n).note;
+const verdict = (issues) => ({ issues, headSha: 'abc', clean: true, commitsInRange: 0 });
+const minorFinding = (description) => ({ severity: 'minor', description });
+
+test('E163: the concerns of a DONE_WITH_CONCERNS step are kept in its note', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb, { impl: concerned(sb, { 1: 'queries  never\nran | on the real system', 3: '   ' }) });
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  assert.equal(noteOf(sb, 1), 'CONCERNS: queries never ran / on the real system | T1 first pass');
+  assert.equal(noteOf(sb, 2), 'T2 done: src/b.mjs tests/b.test.mjs');
+  assert.equal(noteOf(sb, 3), 'T3 first pass');
+}));
+
+test('E163: a long concern is cut inside the 400 characters of the note', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb, { impl: concerned(sb, { 1: 'long '.repeat(120) }) });
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  assert.equal(noteOf(sb, 1).length, 400);
+  assert.ok(noteOf(sb, 1).startsWith('CONCERNS: long '));
+}));
+
+test('E163: the authorize stop shows the concerns of the dependencies', () => withExternal(async (sb) => {
+  const sim = makeSim(sb, { impl: concerned(sb, { 1: 'ONE-CONCERN', 2: 'TWO-CONCERN' }) });
+  const r = await sim.go(launchArgs(sb, { authorizeExternal: undefined }));
+  assert.equal(r.status, 'stopped', JSON.stringify(r));
+  assert.equal(r.stop.kind, 'authorize');
+  assert.ok(r.stop.items[0].concerns?.startsWith('T1 CONCERNS: ONE-CONCERN'), JSON.stringify(r.stop));
+  assert.doesNotMatch(r.stop.items[0].concerns, /TWO-CONCERN/);
+  const sim2 = makeSim(sb);
+  const r2 = await sim2.go(launchArgs(sb, { authorizeExternal: undefined }));
+  assert.equal(r2.status, 'stopped', JSON.stringify(r2));
+  assert.equal(implOf(sim2, 1), undefined);
+  assert.ok(r2.stop.items[0].concerns?.startsWith('T1 CONCERNS: '), JSON.stringify(r2.stop));
+  const sim3 = makeSim(sb);
+  const r3 = await sim3.go(launchArgs(sb, { authorizeExternal: [r.stop.items[0].item] }));
+  assert.equal(r3.status, 'done', JSON.stringify(r3));
+  assert.match(r3.notes, /T1 CONCERNS: ONE-CONCERN/);
+}));
+
+test('E163: done returns the non-blocking findings of the final review', async () => {
+  await withSandbox(async (sb) => {
+    const sim = makeSim(sb, { impl: concerned(sb, { 1: 'ONE-CONCERN' }), final: () => verdict([minorFinding('SMALL-FINDING'), null]) });
+    const r = await sim.go(launchArgs(sb));
+    assert.equal(r.status, 'done', JSON.stringify(r));
+    assert.match(r.notes, /^\[minor\] SMALL-FINDING\nT1 CONCERNS: ONE-CONCERN \| T1 first pass$/);
+  });
+  await withSandbox(async (sb) => {
+    const r = await makeSim(sb).go(launchArgs(sb));
+    assert.equal(r.status, 'done', JSON.stringify(r));
+    assert.equal('notes' in r, false);
+  });
+  await withSandbox(async (sb) => {
+    let round = 0;
+    const sim = makeSim(sb, {
+      impl: concerned(sb, { 1: 'ONE-CONCERN' }),
+      final: () => verdict(++round === 1 ? [finding('src/a.mjs', 'BLOCKING'), minorFinding('FIRST-MINOR')] : [minorFinding('SECOND-MINOR')]),
+    });
+    const r = await sim.go(launchArgs(sb));
+    assert.equal(r.status, 'done', JSON.stringify(r));
+    assert.deepEqual(fixes(sim).map((c) => c.step), [1]);
+    assert.match(r.notes, /SECOND-MINOR/);
+    assert.doesNotMatch(r.notes, /FIRST-MINOR|BLOCKING/);
+    assert.match(r.notes, /T1 CONCERNS: ONE-CONCERN/);
+  });
+  await withSandbox(async (sb) => {
+    const long = 'long '.repeat(120);
+    const outside = { severity: 'important', category: 'fora-do-escopo', description: 'OUTSIDE-FINDING' };
+    const sim = makeSim(sb, { impl: concerned(sb, { 1: long, 2: long, 3: long, 4: long }), final: () => verdict([outside]) });
+    const r = await sim.go(launchArgs(sb));
+    assert.equal(r.status, 'done', JSON.stringify(r));
+    assert.equal(r.notes.length, 1200);
+    assert.ok(r.notes.startsWith('[important/fora-do-escopo] OUTSIDE-FINDING\nT1 CONCERNS: '), r.notes);
+  });
+});
+
+test('E163: a fix without concerns keeps the concern of the step', () => withSandbox(async (sb) => {
+  let first = true;
+  const sim = makeSim(sb, {
+    impl: concerned(sb, { 1: 'ONE-CONCERN' }),
+    review: (rec) => { if (reviewStep(rec) !== 1 || !first) return undefined; first = false; return DEFECT; },
+  });
+  const r = await sim.go(launchArgs(sb, { authorizeExternal: undefined }));
+  assert.equal(r.status, 'stopped', JSON.stringify(r));
+  assert.equal(r.stop.kind, 'authorize');
+  assert.ok(byAgent(sim, IMPL).some((c) => c.o.label === 'T1:fix1'));
+  assert.ok(r.stop.items[0].concerns?.startsWith('T1 CONCERNS: ONE-CONCERN'), JSON.stringify(r.stop));
+  assert.match(noteOf(sb, 1), /^CONCERNS: ONE-CONCERN \| T1 done: /);
+}, { plan: readFileSync(EXTERNAL_PLAN, 'utf8').replace('{ "ambiguity": 0, "reasoning": 1, "blast": 0, "verifiability": 0 }', GATED_SCORE) }));

@@ -1203,11 +1203,13 @@ function stepsToCommit(state, again) {
   return state.steps.filter((s) => s.status === 'pass' && s.noCommit !== true && (!s.sha || again.has(s.n))).sort((a, b) => a.n - b.n)
 }
 
-function reportEvent(n, out, at) {
+function reportEvent(n, out, at, old) {
   if (!out || typeof out !== 'object' || typeof out.status !== 'string') return { type: 'no-report', step: n, at }
   const summary = String(out.summary || '').trim()
   if (out.status === 'DONE' || out.status === 'DONE_WITH_CONCERNS') {
-    return { type: 'report', step: n, value: 'pass', text: summary.slice(0, 400), handoff: summary.split(/\r?\n/).filter(Boolean).slice(0, 5).join(' ').slice(0, 500), at }
+    const own = out.status === 'DONE' ? '' : String(out.concerns || '').replace(/\s+/g, ' ').trim().replaceAll('|', '/')
+    const c = own ? `CONCERNS: ${own} | ` : old?.startsWith('CONCERNS: ') ? `${old.split(' | ')[0]} | ` : ''
+    return { type: 'report', step: n, value: 'pass', text: (c + summary).slice(0, 400), handoff: summary.split(/\r?\n/).filter(Boolean).slice(0, 5).join(' ').slice(0, 500), at }
   }
   const asks = (Array.isArray(out.humanInputs) ? out.humanInputs : []).map((h) => h && h.what).filter(Boolean)
   return { type: 'report', step: n, value: 'blocked', text: [`${out.status}: ${summary}`, String(out.concerns || ''), ...asks].filter(Boolean).join(' | ').slice(0, 600), at }
@@ -1311,9 +1313,11 @@ const again = new Set() // steps that passed again after a fix and were committe
 const carry = new Map() // findings of the final review to hand to the next run of a step
 const reports = new Map() // last return of each step's implementer
 const lost = new Map() // reviews that returned nothing, by step
+let minor = ''
 let MAP = null
 
 const stepOf = (n) => S.steps.find((x) => x.n === n)
+const concernsOf = (ns) => ns.map(stepOf).filter((s) => s.note?.startsWith('CONCERNS: ')).map((s) => `T${s.n} ${s.note}`).join('\n')
 const stateRefused = (ev, r) => Object.assign(new Error(`the progress state refused ${ev.type}: ${r.code}${r.message ? ` (${r.message})` : ''}`), { refused: true })
 // Applies one event to the local state and keeps it for the next write.
 const queue = (ev) => {
@@ -1514,7 +1518,7 @@ const implStep = async (s, defects) => {
 const takeCarry = (n) => { const t = carry.get(n); carry.delete(n); return t || null }
 const recordReports = (results) => {
   for (const r of results.slice().sort((a, b) => a.n - b.n)) {
-    const ev = reportEvent(r.n, r.out, NOW)
+    const ev = reportEvent(r.n, r.out, NOW, stepOf(r.n).note)
     queue(ev)
     const s = stepOf(r.n)
     if (ev.type === 'report' && ev.value === 'pass' && s.sha) again.add(r.n)
@@ -1756,6 +1760,7 @@ try {
           return await finish(stopWith('ask', { question }))
         }
         const blocking = blockingIssues(out)
+        minor = issuesText([].concat(out.issues || []).filter((i) => i && !blocking.includes(i)))
         if (blocking.length === 0) {
           queue({ type: 'final-gate', value: 'pass' })
           break
@@ -1779,7 +1784,8 @@ try {
         return await finish(stopWith('ask', { question: act.question || S.run.question || (act.manual || []).map((m) => `T${m.step}: ${m.text}`).join(' | '), manual: act.manual || [] }))
       case 'done':
         await runCmd(`node "${CAPTURE}" prune --task-prefix ${shq(taskId() + '-')} --cwd ${shq(ROOT)}`, 'capture-prune', { phase: 'Gate', writes: true, json: true }).catch(() => null) // R12: a failed cleanup never changes done
-        return await finish({ status: 'done', ...summaryOf() })
+        const notes = `${minor}\n${concernsOf(S.steps.map((s) => s.n))}`.trim().slice(0, 1200)
+        return await finish({ status: 'done', ...summaryOf(), ...(notes && { notes }) })
       case 'prelaunch-review': { // external steps are reviewed before the person is asked, read-only on the brief
         phase('Review')
         const outs = await parallel(act.steps.map((n) => async () => {
@@ -1809,8 +1815,9 @@ try {
         for (const n of act.steps) {
           const s = stepOf(n)
           const item = externalHold({ n, external: s.external }, 'plan', checkedArgs.authorizeExternal, S.plan.digest)
+          const concerns = concernsOf(s.deps)
           if (item === null) queue({ type: 'authorize', step: n })
-          else asks.push({ item, step: n, title: s.title })
+          else asks.push({ item, step: n, title: s.title, ...(concerns && { concerns }) })
         }
         if (asks.length) return await finish(stopWith('authorize', { items: asks }))
         break

@@ -281,7 +281,11 @@ export function reportText(state, stateFile) {
     out.push(['T' + s.n, s.title ?? '-', s.status, ...route, 'tentativas ' + (s.attempts ?? '-'), 'sha ' + (s.sha ?? '-'), stepMark(root, state.plan.id, s, unchecked)].join(' | '));
   }
 
-  out.push('', '## Commits fora dos passos', '', ...foreignCommits(root, state, unchecked));
+  out.push('', '## Ressalvas', '');
+  const concerned = state.steps.filter((s) => s.note?.startsWith('CONCERNS: '));
+  out.push(...(concerned.length ? concerned.map((s) => '- T' + s.n + ': ' + s.note) : ['nenhuma']));
+
+  out.push('', '## Commits fora dos passos','', ...foreignCommits(root, state, unchecked));
 
   out.push('', '## Entradas manuais abertas', '');
   const open = (state.manual ?? []).filter((m) => m.open);

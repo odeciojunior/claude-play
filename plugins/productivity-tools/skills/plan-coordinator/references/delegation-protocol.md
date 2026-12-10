@@ -14,7 +14,7 @@ What the session does around the `productivity-tools:coordinator-workflow` run. 
 
 A stopped return is `{ status: 'stopped', stop: { kind, ... }, resumeArgs }`. Show the person what the stop says, in their language, and nothing the workflow did not return.
 
-- **`authorize`**: `stop.items` lists the external steps and the exact items to authorize, each `plan:T<n>@<8 hex>` (the digest is part of the item). Show the items exactly as listed, with what each step does. Never authorize for the person and never edit an item.
+- **`authorize`**: `stop.items` lists the external steps and the exact items to authorize, each `plan:T<n>@<8 hex>` (the digest is part of the item). Show the items exactly as listed, with what each step does. When an item carries `concerns` (what the steps it depends on warned about), show the person that whole text with the item. Never authorize for the person and never edit an item.
 - **`ask`**: a question, or the open `manual` entries in one question. Ask it as returned. If it reports an `id-invalid` plan, the person renames the id in `plan.md` and `spec.md`, you run `init --restart` and relaunch without `answers` (the state is `map-ready` again, so `unblock` would be `wrong-status`).
 - **`plan-changed`**: the plan no longer matches the state. Keep the state as it is and ask whether to recreate it; see Restart.
 - **`state-divergence`**: the state or the repository does not match what the workflow expects. Pass the message on; do not repair the state by hand.
@@ -52,4 +52,4 @@ When `plan.roadmap` names a folder, invoke the `roadmap-tracker` skill once, aft
 
 ## Final report
 
-After the run returns `done`, or when you stop for good, run `node <skill folder>/scripts/progress.mjs report <progress.json>` and pass its whole output on to the person, without summarizing or cutting it. If the output was long enough that the tool saved it to a file, read the whole file before passing it on. After it, add only what the command does not know: what happened to each external step, and the tracker's pending items (see Roadmap tracker). Do not push unless asked, except an authorized external step.
+After the run returns `done`, or when you stop for good, run `node <skill folder>/scripts/progress.mjs report <progress.json>` and pass its whole output on to the person, without summarizing or cutting it. If the output was long enough that the tool saved it to a file, read the whole file before passing it on. When the `done` return carries `notes` (concerns of the steps and non-blocking findings of the final review), pass them on whole after that output. Then add only what the command does not know: what happened to each external step, and the tracker's pending items (see Roadmap tracker). Do not push unless asked, except an authorized external step.
