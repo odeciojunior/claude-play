@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | E154 | E154 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = 73bd315c89c87ea5326bd0701aac9dd777f1ff78 | `59fc502c` |
 | 2026-12-10 | E145 | DEC-011 recorded (pending ratification) | `decisions.md` |
 | 2026-12-10 | E147 | E147 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = 9173410b83c3575065e26d5178c8bd44bb219e18 | `2b20bcc1` |
 | 2026-12-10 | E156 | E156 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = f33853b37cf7db96700152f4e36eb70736ce4ba0 | `b107cbfe` |
