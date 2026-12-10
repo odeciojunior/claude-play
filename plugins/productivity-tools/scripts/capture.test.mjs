@@ -2329,3 +2329,23 @@ test('capture entry runs the synchronous path', async () => {
     assert.equal(checkCapture(w.stdout.trim(), { nonce: 'E7-SYNC' }).ok, true);
   });
 });
+
+test('E147: --help exits 0', () => {
+  for (const flag of ['--help', '-h']) {
+    const r = runCapture([flag]);
+    assert.equal(r.code, 0, r.line);
+    for (const sub of ['run', 'wait', 'line', 'pairs', 'prune', 'slice', 'list']) {
+      assert.match(r.line, new RegExp(`node capture\\.mjs ${sub} `), sub);
+    }
+  }
+});
+
+test('E147: --help after -- goes to the program, not to capture', () => {
+  withRepo((repo) => {
+    const r = runCli(['run', '--nonce', 'n', '--task', 't', '--cwd', fwd(repo), '--', 'node', '--help']);
+    assert.equal(r.code, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /uso: node capture\.mjs/);
+    const o = JSON.parse(r.stdout);
+    assert.match(fs.readFileSync(o.path, 'utf8'), /Usage: node/);
+  });
+});

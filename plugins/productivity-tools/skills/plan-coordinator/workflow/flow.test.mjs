@@ -606,11 +606,19 @@ function widePlan(n) {
   return prose.join('\n') + '\n## Bloco de dados\n\n```json data\n' + JSON.stringify(data, null, 2) + '\n```\n';
 }
 const longSummary = (n) => Array.from({ length: 5 }, (_, k) => `line ${k + 1} of T${n}: ` + 'ç'.repeat(80)).join('\n');
+// The implementer of these tests writes the files of its step (a declared file never written stops the commit) and answers with `summary`.
+const writingImpl = (sb, summary) => (n) => {
+  for (const f of readState(sb).steps.find((s) => s.n === n).files ?? []) {
+    mkdirSync(dirname(join(sb.dir, f)), { recursive: true });
+    writeFileSync(join(sb.dir, f), `// step ${n}\n`);
+  }
+  return { status: 'DONE', summary: summary(n), checks: [{ command: 'x', output: 'ok', exit: 0 }] };
+};
 const applyCmds = (sim) => runnerCmds(sim).filter((c) => / apply /.test(c));
 const decodeEvents = (cmd) => JSON.parse(decodeURIComponent(/--events '([^']*)'/.exec(cmd)[1]));
 
 test('E12: a wave (4 steps at most) with long accented reports applies them in chunks of at most 6000 characters, once and in order', () => withSandbox(async (sb) => {
-  const sim = makeSim(sb, { impl: (n) => ({ status: 'DONE', summary: longSummary(n), checks: [{ command: 'x', output: 'ok', exit: 0 }] }) });
+  const sim = makeSim(sb, { impl: writingImpl(sb, longSummary) });
   const r = await sim.go(launchArgs(sb));
   assert.equal(r.status, 'done', JSON.stringify(r));
   const cmds = applyCmds(sim);
@@ -632,7 +640,7 @@ test('E12: a chunk that fails stops the next chunks and writes nothing of itself
   let seen = 0;
   let refused = null;
   const sim = makeSim(sb, {
-    impl: (n) => ({ status: 'DONE', summary: longSummary(n), checks: [{ command: 'x', output: 'ok', exit: 0 }] }),
+    impl: writingImpl(sb, longSummary),
     runner: (rec, res) => {
       if (!/ apply /.test(rec.cmd) || !decodeEvents(rec.cmd).events.some((e) => e.type === 'report')) return undefined;
       if (++seen === 2) { refused = rec.cmd; const o = JSON.parse(res.stdout); return { exit: 1, stdout: resign({ ...o, ok: false, code: 'wrong-status' }) }; }
@@ -648,7 +656,7 @@ test('E12: a chunk that fails stops the next chunks and writes nothing of itself
 }, { plan: widePlan(7) }));
 
 test('E12: a single event whose command alone is above the cap fails before any apply is dispatched', () => withSandbox(async (sb) => {
-  const sim = makeSim(sb, { impl: () => ({ status: 'DONE', summary: '漢'.repeat(600), checks: [{ command: 'x', output: 'ok', exit: 0 }] }) });
+  const sim = makeSim(sb, { impl: writingImpl(sb, () => '漢'.repeat(600)) });
   const r = await sim.go(launchArgs(sb));
   assert.equal(r.status, 'error', JSON.stringify(r));
   assert.match(r.error, /single event.*above the limit of 6000.*not dispatched/);
@@ -657,7 +665,7 @@ test('E12: a single event whose command alone is above the cap fails before any 
 }));
 
 test('E12: a state of many steps is read in signed slices and the run uses all of it', () => withSandbox(async (sb) => {
-  const sim = makeSim(sb, { impl: (n) => ({ status: 'DONE', summary: longSummary(n), checks: [{ command: 'x', output: 'ok', exit: 0 }] }) });
+  const sim = makeSim(sb, { impl: writingImpl(sb, longSummary) });
   const r = await sim.go(launchArgs(sb));
   assert.equal(r.status, 'done', JSON.stringify(r));
   assert.equal(readState(sb).steps.length, 40);
@@ -958,6 +966,61 @@ test('E72: wrong usage exits 2 without a JSON line', () => withSandbox((sb) => {
   assert.match(r.stderr, /usage/i);
 }));
 
+// ---- E156: a step never records the sha of a commit that does not have its files
+const refusedPath = (sb, declared) => {
+  const before = countCommits(sb);
+  const r = commitStep(sb, [declared]);
+  assert.equal(r.exit, 1, r.stderr + JSON.stringify(r.out));
+  assert.equal(r.out.ok, false);
+  assert.equal(r.out.stage, 'files');
+  assert.ok(r.out.error.includes(declared), r.out.error);
+  assert.ok(r.out.error.length <= 400, `error has ${r.out.error.length} characters`);
+  assert.equal(countCommits(sb), before);
+  return r.out.error;
+};
+
+test('E156: a declared path that was never committed is an error, not HEAD', () => withSandbox((sb) => {
+  put(sb, 'out/result_20261210.txt', 'real\n');
+  assert.match(refusedPath(sb, 'out/result_<YYYYMMDD>.txt'), /init --restart/);
+}));
+
+test('E156: a declared file that is ignored is an error', () => withSandbox((sb) => {
+  put(sb, '.gitignore', 'out/secret.txt\n');
+  commitAll(sb, ['.gitignore'], 'ignore');
+  put(sb, 'out/secret.txt', 'ignored\n');
+  refusedPath(sb, 'out/secret.txt');
+}));
+
+test('E156: clean tracked files give the last commit that touched them', () => withSandbox((sb) => {
+  put(sb, 'src/a.mjs', 'a\n');
+  commitAll(sb, ['src/a.mjs'], 'by hand');
+  const touched = headSha(sb);
+  put(sb, 'src/unrelated.mjs', 'unrelated\n');
+  commitAll(sb, ['src/unrelated.mjs'], 'unrelated');
+  const before = countCommits(sb);
+  const r = commitStep(sb, ['src/a.mjs']);
+  assert.equal(r.exit, 0, r.stderr);
+  assert.deepEqual(r.out, { ok: true, sha: touched, subject: null, committed: false });
+  assert.notEqual(r.out.sha, headSha(sb));
+  assert.equal(countCommits(sb), before);
+}));
+
+test('E156: a file deleted by an earlier commit is not an error', () => withSandbox((sb) => {
+  put(sb, 'src/gone.mjs', 'gone\n');
+  commitAll(sb, ['src/gone.mjs'], 'add');
+  sh(sb.dir, 'git', ['rm', '-q', '--', 'src/gone.mjs']);
+  sh(sb.dir, 'git', [...GIT, 'commit', '-q', '-m', 'remove']);
+  const removed = headSha(sb);
+  put(sb, 'src/unrelated.mjs', 'unrelated\n');
+  commitAll(sb, ['src/unrelated.mjs'], 'unrelated');
+  const before = countCommits(sb);
+  const r = commitStep(sb, ['src/gone.mjs']);
+  assert.equal(r.exit, 0, r.stderr + JSON.stringify(r.out));
+  assert.deepEqual(r.out, { ok: true, sha: removed, subject: null, committed: false });
+  assert.notEqual(r.out.sha, headSha(sb));
+  assert.equal(countCommits(sb), before);
+}));
+
 // ---- E127: commit-step with a body and the batch mode (several steps and their commit events in one process)
 const runCommitStep = (args) => {
   const r = spawnSync(process.execPath, [COMMIT_STEP, ...args], { encoding: 'utf8' });
@@ -974,6 +1037,33 @@ const runBatch = (sb, load, nonce) => runCommitStep(batchArgs(sb, batchPayload(l
 const PASS_T1 = [{ type: 'approve-map' }, { type: 'launch', steps: [1, 2] }, { type: 'report', step: 1, value: 'pass' }];
 const PASS_T1_T2 = [...PASS_T1, { type: 'report', step: 2, value: 'pass' }, { type: 'review-result', step: 2, value: 'pass' }];
 const commitEvents = (st) => st.history.filter((h) => h.event === 'commit').map((h) => h.step);
+
+test('E156: the batch stops at the step whose path was never committed', () => withSandbox((sb) => {
+  put(sb, 'src/a.mjs', 'a\n');
+  put(sb, 'src/c.mjs', 'c\n');
+  const before = countCommits(sb);
+  const steps = [batchStep(1, ['src/a.mjs']), batchStep(2, ['src/never.mjs']), batchStep(3, ['src/c.mjs'])];
+  const r = runBatch(sb, batchLoad(sb, { events: PASS_T1, steps }));
+  assert.equal(r.exit, 1, r.stderr + r.stdout);
+  assert.equal(r.out.ok, false);
+  assert.deepEqual(r.out.commits.map((c) => c.n), [1]);
+  assert.equal(r.out.failed.n, 2);
+  assert.equal(r.out.failed.stage, 'files');
+  assert.match(r.out.failed.error, /src\/never\.mjs/);
+  assert.equal(countCommits(sb), before + 1);
+  assert.deepEqual(commitEvents(readState(sb)), [1]);
+  assert.match(sh(sb.dir, 'git', ['status', '--porcelain', '--untracked-files=all', '--', 'src/c.mjs']), /^\?\? src\/c\.mjs$/);
+}));
+
+test('E156: the run stops at the step whose declared file was never written, naming the path', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb, { impl: (n) => (n === 1 ? { status: 'DONE', summary: 'T1 done', checks: [{ command: 'node --test t1', output: 'ok', exit: 0 }] } : undefined) });
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'error', JSON.stringify(r));
+  assert.match(r.error, /the commit of step T1 failed at stage files/);
+  const t1 = readState(sb).steps[0];
+  assert.ok(r.error.includes(t1.files[0]), r.error);
+  assert.ok(!t1.sha, `T1 has no sha: ${t1.sha}`);
+}));
 
 test('E127 AC1: --body of the single step mode reaches the commit, and without it the body stays empty', () => withSandbox((sb) => {
   put(sb, 'src/a.mjs', 'a\n');
