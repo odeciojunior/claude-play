@@ -22,6 +22,23 @@ export const meta = {
 // Maintainer notes (ARGS and RETURN reference, longer rationale comments): maintainer-notes.md, in this folder.
 
 // <pure>
+// E146: what goes into a committed record. The known absolute roots become their mark (longest first, only on a path
+// boundary); then a pt-evidence path is cut to the part relative to its git dir. Only strings change.
+function recordSafe(value, roots) {
+  if (Array.isArray(value)) return value.map(v => recordSafe(v, roots))
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, recordSafe(v, roots)]))
+  if (typeof value !== 'string') return value
+  const known = (roots || []).map(([p, mark]) => [String(p || '').replace(/[\\/]+$/, ''), mark])
+    .filter(([p]) => /^([A-Za-z]:)?[\\/]/.test(p)).sort((a, b) => b[0].length - a[0].length)
+  let s = value
+  for (const [p, mark] of known) {
+    const body = p.split(/[\\/]+/).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]+')
+    s = s.replace(new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_.~-])${body}(?!\\.*[\\p{L}\\p{M}\\p{N}_~-])`, /^[A-Za-z]:/.test(p) ? 'giu' : 'gu'), () => mark)
+  }
+  const cut = (_, tail) => 'pt-evidence/' + tail.replace(/\\+/g, '/')
+  return s.replace(/<(?:repo|wt)>(?:[\\/]+[^\\/\s<>"'|,;:](?:[^\\/\n<>"'|,;:]*[^\\/\s<>"'|,;:])?)*?[\\/]+pt-evidence[\\/]+([^\s<>"'|,;)]*)/g, cut)
+    .replace(/(?<![\p{L}\p{M}\p{N}_.~\\/>-])(?:[A-Za-z]:)?[\\/](?:[^\s<>"'|]*?[\\/])?pt-evidence[\\/]+([^\s<>"'|,;)]*)/gu, cut)
+}
 // <embed src="../../../lib/release-shared.mjs" exports="strip">
 // Gerado de ../../../lib/release-shared.mjs por plugins/productivity-tools/scripts/embed.mjs; não editar aqui.
 const hasBlq = (blqIds, id) => (blqIds instanceof Set ? blqIds.has(id) : (blqIds || []).includes(id))
@@ -1664,6 +1681,7 @@ ${disc.cards.map(c => `  * ${c.id}: ${c.title || ''}${(c.acceptance || []).lengt
 
 const TODAY = A.today || disc.today
 const REPO = A.repo || disc.repo
+const recSafe = v => recordSafe(v, [[REPO, '<repo>'], [WT, '<wt>']])
 const RM = disc.roadmapDir
 const STRAT = disc.strategy
 const INTEG = disc.integrationBranch
@@ -1924,7 +1942,7 @@ const recordStatus = (E, status, refs, extra) => mergeLock(async () => {
     const id = (/\bBLQ-\d+\b/.exec(c.cell || '') || [])[0]
     if (id) blockedBy = { id, affects: ((disc.blockers || []).find(bl => bl.id === id) || {}).affects || [E] }
   }
-  const rc = recordCommands({ cli: A.trackerCli, folder: absFolder, E, word: status, piece, blockedBy, evidence: refs, logWhat: x.reason, decisions: rulingDecisions(x.rulings), pending: x.pending,
+  const rc = recordCommands({ cli: A.trackerCli, folder: absFolder, E, word: status, piece, blockedBy, evidence: refs, logWhat: recSafe(x.reason), decisions: recSafe(rulingDecisions(x.rulings)), pending: recSafe(x.pending),
     inflight: x.inflight, skipStatus: cur === status, lang: LANG, cellChars: CELL_CHARS, source: x.source || RM + 'state.md', blockedStatus: STATUSES.blocked })
   if (rc.error) { holdUnconfirmed(E, x, []); return { ok: false, failures: [rc.error], head: null, cuts: [] } }
   const msg = phrases(LANG).commit(E, status)
@@ -2013,7 +2031,7 @@ Never write or quote a credential, token or key from the owner instruction in an
     const run = [stages && recAt(stages, tip, at), tag === 'failed' && out.staleCmd].filter(Boolean).join(' (ignore a failure), then, as a separate command: ')
     const w = await agent(`${Cs()}
 
-${run ? `Run first: ${run} (ignore a failure).\n\n` : ''}Write ${AP.reviews} on the branch ${br}, in the language of the roadmap, with the review log (if that file already exists, keep all it holds and add this run; never remove or rewrite an earlier record): per stage or task, the rounds (round number, reviewer model, tier of the fix that preceded it), the critical/important issues with category and description, the count of minor ones, unresolved items and accepted risks, plus concerns, gates and the human inputs (what, blq, workaround, blocking)${ranTxt}${cutsTxt}. Transcribe faithfully; do not summarize blocking issues. Data: ${JSON.stringify({ reviews: out.reviews, acceptedRisks: out.acceptedRisks, concerns: out.concerns, gates: out.gates, tasks: out.tasks, humanInputs: human, failure: out.error || null, ...(out.externalRun.length ? { externalRun: out.externalRun } : {}), ...(out.recordCuts.length ? { recordCuts: out.recordCuts } : {}) })}
+${run ? `Run first: ${run} (ignore a failure).\n\n` : ''}Write ${AP.reviews} on the branch ${br}, in the language of the roadmap, with the review log (if that file already exists, keep all it holds and add this run; never remove or rewrite an earlier record): per stage or task, the rounds (round number, reviewer model, tier of the fix that preceded it), the critical/important issues with category and description, the count of minor ones, unresolved items and accepted risks, plus concerns, gates and the human inputs (what, blq, workaround, blocking)${ranTxt}${cutsTxt}. Transcribe faithfully; do not summarize blocking issues. Paths in the data use <repo> and <wt>, and gate logs are cited by sha256 and a path relative to the git dir (gateLogs): keep them so and never write an absolute path in the file. Data: ${JSON.stringify(recSafe({ reviews: out.reviews, acceptedRisks: out.acceptedRisks, concerns: out.concerns, gates: out.gates, tasks: out.tasks, humanInputs: human, failure: out.error || null, ...(out.externalRun.length ? { externalRun: out.externalRun } : {}), ...(out.recordCuts.length ? { recordCuts: out.recordCuts } : {}) }))}
 Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from ? ` Return head (git rev-parse HEAD) and files (git diff --name-only ${from}..HEAD).` : ''}`,
       { agentType: STEP, label: `${E}:review-log${tag ? '-' + tag : ''}`, phase: 'Plan', model: 'sonnet', effort: 'medium', ...(from && { schema: S_LOGHEAD }) })
     if (w == null) out.concerns.push(`review log${tag ? ' (' + tag + ')' : ''} not written: null agent`), op('docs', E, 'review log not written', `Write it on ${br}`, null)
@@ -2082,7 +2100,7 @@ Review (read-only) the conflict resolutions of the merge ${sha} in ${dir}: git -
     if (!fresh.length) return exp
     const w = await agent(`${Cs()}
 
-Integration worktree ${INTWT} (branch ${TARGET}). Risks were accepted during the merge of ${E}. Add them to the accepted risks of its review log on ${TARGET}, ${AP.reviews} (create it if there is none), keeping everything the file holds: ${JSON.stringify(fresh)}
+Integration worktree ${INTWT} (branch ${TARGET}). Risks were accepted during the merge of ${E}. Add them to the accepted risks of its review log on ${TARGET}, ${AP.reviews} (create it if there is none), keeping everything the file holds: ${JSON.stringify(recSafe(fresh))}
 Commit only that file ("${E}: accepted merge-stage risks"). Return head (git rev-parse HEAD after the commit) and commit.`,
       { agentType: STEP, label: `${E}:merge-risks`, phase: 'Merge', schema: S_LOGGED, model: 'sonnet', effort: 'medium' })
     if (!w || !w.head) { out.concerns.push(`merge-stage accepted risks not committed to the review log: ${fresh.map(fmtRisk).join('; ')}`); return exp }
@@ -2094,7 +2112,7 @@ Commit only that file ("${E}: accepted merge-stage risks"). Return head (git rev
     if (!ran.length) return exp
     const w = await agent(`${Cs()}
 
-Integration worktree ${INTWT} (branch ${TARGET}). In the section "External effects run" of the review log of ${E} on ${TARGET}, ${AP.reviews} (create the section, or the file if there is none), add one line per entry (item, command, exit) that is not there yet, keeping everything the file holds: ${JSON.stringify(ran)}
+Integration worktree ${INTWT} (branch ${TARGET}). In the section "External effects run" of the review log of ${E} on ${TARGET}, ${AP.reviews} (create the section, or the file if there is none), add one line per entry (item, command, exit) that is not there yet, keeping everything the file holds: ${JSON.stringify(recSafe(ran))}
 Commit only that file ("${E}: external effects of the acceptance evidence"). Return head (git rev-parse HEAD after the commit) and commit.`,
       { agentType: STEP, label: `${E}:merge-effects`, phase: 'Merge', schema: S_LOGGED, model: 'sonnet', effort: 'medium' })
     if (!w || !w.head) { out.concerns.push(`external effects not committed to the review log, so a resume of this merge would not know they ran: ${ran.map(e => e.item).join(', ')}`); return exp }
@@ -2146,13 +2164,13 @@ Review (read-only) the post-merge fix: git -C "${INTWT}" diff ${preFix}..HEAD. B
     const named = ac => human.some(h => !ranHuman(h) && new RegExp(`(?<![A-Za-z0-9])${String(ac).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9])`).test(String(h.what || '')))
     const critPending = (out.acOpen || []).filter(x => !named(x.ac)).map(x => fitCell(phrases(LANG).critNoEvidence(E, x.ac, x.kind, x.blq), pendRoom, planTxt(), LANG).text)
     const docsRc = skipStatus => recordCommands({ cli: A.trackerCli, folder: absFolder, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedBy: null,
-      evidence: [mergeCommit, `gates ${GATES.map(d => d.name).join(', ')}`, specTxt(), planTxt(), reviewsTxt()], statusEvidence: [mergeCommit], decisions: rulingDecisions(lost), skipStatus,
-      pending: [...out.acceptedRisks.map(fmtRisk), ...human.filter(h => !ranHuman(h)).map(h => h.what), ...critPending], inflight: { remove: br },
+      evidence: [mergeCommit, `gates ${GATES.map(d => d.name).join(', ')}`, specTxt(), planTxt(), reviewsTxt()], statusEvidence: [mergeCommit], decisions: recSafe(rulingDecisions(lost)), skipStatus,
+      pending: recSafe([...out.acceptedRisks.map(fmtRisk), ...human.filter(h => !ranHuman(h)).map(h => h.what), ...critPending]), inflight: { remove: br },
       lang: LANG, cellChars: CELL_CHARS, source: reviewsTxt(), blockedStatus: STATUSES.blocked })
     const docsAll = docsRc(false).commands
     const docsFirst = docsRc(lastWord.get(E) === STATUS_AFTER_MERGE).commands
     const docsMaybe = recordCommands({ cli: A.trackerCli, folder: absFolder, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedBy: null, evidence: [], decisions: [], skipStatus: true,
-      pending: human.filter(ranHuman).map(h => h.what), lang: LANG, cellChars: CELL_CHARS, source: reviewsTxt(), blockedStatus: STATUSES.blocked }).commands
+      pending: recSafe(human.filter(ranHuman).map(h => h.what)), lang: LANG, cellChars: CELL_CHARS, source: reviewsTxt(), blockedStatus: STATUSES.blocked }).commands
     if (recovered && !CHECK_BASE) {  // a recovered merge may reach the docs with no record read-back yet: measure before they write
       const before = checkerOf(await readBack(E, `${E}:docs-base-read`, 'Docs', INTWT, absFolder, docPiece))
       CHECK_BASE = CHECK_BASE || before  // another record may have set it during the read
@@ -2893,7 +2911,7 @@ order.forEach((id, idx) => {
           if (r.failKind === 'decisao') op('decision', id, r.error, r.doNow || DECIDE, { ...A, deliverables: [id], notes: { ...(A.notes || {}), [id]: '<DEC recorded by the roadmap-tracker, or keep the current one>' } })
           if (MODE !== 'plan-only') {
             const canLog = typeof r.logPath === 'function' && typeof r.persistLog === 'function'
-            const rec = await safe(() => recordStatus(id, STATUSES.blocked, [r.branch ? 'branch ' + r.branch : RM + 'state.md'], { rulings: r.rulings, reason: `automatic execution stopped (${r.failKind}): ${String(r.error).slice(0, 400)}; branch ${r.branch} kept at ${r.worktree}`, source: canLog ? r.logPath() : artifactPaths(disc.roadmapSlug, id).reviews }))
+            const rec = await safe(() => recordStatus(id, STATUSES.blocked, [r.branch ? 'branch ' + r.branch : RM + 'state.md'], { rulings: r.rulings, reason: `automatic execution stopped (${r.failKind}): ${recSafe(String(r.error)).slice(0, 400)}; branch ${r.branch} kept at ${r.worktree}`, source: canLog ? r.logPath() : artifactPaths(disc.roadmapSlug, id).reviews }))
             if (rec && rec.cuts && rec.cuts.length) {
               r.recordCuts = [...(r.recordCuts || []), ...rec.cuts]
               if (canLog) await safe(() => r.persistLog('blocked-record'))
