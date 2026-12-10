@@ -312,6 +312,25 @@ test('E148 timeout: implementer e revisores usam o timeout do Bash em comando lo
   }
 });
 
+test('E148 config: os autores dizem onde está o release.config.json e o que fazer sem ele', () => {
+  for (const n of ['spec-author.md', 'plan-author.md']) {
+    assert.ok(read(n).includes('or take them from the brief. `release.config.json` is the one of the roadmap folder (never the repository root); without it, the gate names are the `ID` column of the `roadmap:gates` table of the strategy.'), n);
+  }
+  assert.ok(section('spec-author.md', '## Process', '## Fixed rules')
+    .includes('it goes in needsPerson with a human criterion. When the card has no human criterion for that act, add none: the criteria stay the card\'s, and the needsPerson item (blocking false) stands alone.'), 'spec-author.md');
+});
+
+test('E148 limits: os autores trazem os tipos, os limites e o caminho do exemplo de formato', () => {
+  assert.ok(section('spec-author.md', '\n5. Write `output`', '\n6. ')
+    .includes('needsPerson `kind` is data, credential, acceptance or decision; the `{verify: ...}` kind is test, smoke, integration, human or blocked; at most 5 `edgeCases`.'), 'spec-author.md');
+  assert.ok(section('plan-author.md', '\n3. ', '\n4. ')
+    .includes('with the same mark as the spec. A task has at most 4 distinct files, 5 `covers` and 5 `checks` (`check` warns above that: split the task); the keys of `files` are create, modify and test.'), 'plan-author.md');
+  assert.ok(read('spec-author.md').includes('the format example `scripts/fixtures/spec-tool/spec.md` (the `fixtures` folder beside `specTool`)'), 'spec-author.md');
+  assert.ok(read('plan-author.md').includes('the format example `scripts/fixtures/plan-tool/plan.md` (the `fixtures` folder beside `planTool`)'), 'plan-author.md');
+  assert.ok(read('plan-author.md').includes('`scripts/fixtures/spec-tool/spec.md`'), 'plan-author.md');
+  for (const n of ['spec-author.md', 'plan-author.md']) assert.ok(!read(n).includes('`fixtures/'), n);
+});
+
 test('E116 AC1: implementer reads by passage, reads the capture file, edits before writing and points to the capture line', () => {
   const t = read('implementer.md');
   const fix = t.indexOf('## Fix mode');
