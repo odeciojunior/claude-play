@@ -3225,3 +3225,16 @@ test('E149 block-open: block-open accepts a --what that fits the blocker cell', 
   refused(cli(r.dir, ...releaseArgs(r.shas.main, { pkg: 'p2' }), '--what', 'y'.repeat(301)), 'cell-too-long');
   assert.deepEqual(snapshot(r.dir), released);
 });
+
+test('E149 unknown-id: an unknown id refusal says how to cite another roadmap', (t) => {
+  const f = makeFolder(t);
+  const log = (what) => cli(f.dir, 'log', '--deliverable', '-', '--what', what, '--evidence', 'a.md');
+  const before = snapshot(f.dir);
+  const r = log('see DEC-999');
+  refused(r, 'checker-errors');
+  const { message } = r.output.errors[0];
+  assert.ok(message.includes('unknown-id'), message);
+  assert.ok(message.includes('; if it belongs to another roadmap, cite it without the hyphen and with its folder, as in "DEC 152 of roadmap-<folder>"'), message);
+  assert.deepEqual(snapshot(f.dir), before);
+  okRun(log('see DEC 999 of roadmap-x'));
+});

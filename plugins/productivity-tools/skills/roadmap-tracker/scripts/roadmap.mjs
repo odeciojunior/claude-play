@@ -329,7 +329,10 @@ function commitWrites(ctx, changes) {
   if (freshErrors.length > 0) {
     const unpackaged = [...new Set(freshErrors.filter((p) => p.code === 'released-no-package').flatMap((p) => p.message.match(/^E\d+\b/) || []))];
     const hint = unpackaged.length ? `; run release for ${unpackaged.join(', ')} first (events/12-package-published.md)` : '';
-    throw new Refusal('checker-errors', `${freshErrors.map(problemText).join('; ')}${hint}`, 1);
+    const foreign = freshErrors.some((p) => p.code === 'unknown-id')
+      ? '; if it belongs to another roadmap, cite it without the hyphen and with its folder, as in "DEC 152 of roadmap-<folder>"'
+      : '';
+    throw new Refusal('checker-errors', `${freshErrors.map(problemText).join('; ')}${hint}${foreign}`, 1);
   }
   // (c) re-read and compare byte by byte
   for (const p of pending) {
