@@ -349,6 +349,7 @@ function gateFromCapture(def, g, expect) {
   if (!Number.isInteger(o.exit)) return null
   const r = { name: def.name, ran: true, exit: o.exit }
   if (typeof o.path === 'string') r.log = o.path
+  if (typeof o.sha256 === 'string') r.logSha = o.sha256
   if (def.kind !== 'tests') return r
   const e = o.extract
   if (e && e.format !== 'unknown' && !def.ignoreFailuresWhenChanged && Number.isInteger(e.total) && Array.isArray(e.failedNames)) {
@@ -389,6 +390,15 @@ function normSha(x) {
 function fullRef(x) { const s = normSha(x); return fullSha(s) ? s : null }
 function gateResult(m, name) {
   return ((m && m.gates) || []).find(g => g && g.name === name)
+}
+// E146: each measured gate log as a committed record cites it; one without a sha or outside pt-evidence is left out.
+function gateLogRefs(defs, m) {
+  return (defs || []).flatMap(d => {
+    const r = gateResult(m, d.name)
+    const p = r && r.ran !== false && r.logSha ? String(r.log || '').replace(/\\/g, '/') : ''
+    const at = ('/' + p).lastIndexOf('/pt-evidence/')
+    return at < 0 ? [] : [{ gate: d.name, sha256: r.logSha, path: p.slice(at) }]
+  })
 }
 function gateCoherent(def, r) {
   if (!r) return false
@@ -2031,7 +2041,7 @@ Never write or quote a credential, token or key from the owner instruction in an
     const run = [stages && recAt(stages, tip, at), tag === 'failed' && out.staleCmd].filter(Boolean).join(' (ignore a failure), then, as a separate command: ')
     const w = await agent(`${Cs()}
 
-${run ? `Run first: ${run} (ignore a failure).\n\n` : ''}Write ${AP.reviews} on the branch ${br}, in the language of the roadmap, with the review log (if that file already exists, keep all it holds and add this run; never remove or rewrite an earlier record): per stage or task, the rounds (round number, reviewer model, tier of the fix that preceded it), the critical/important issues with category and description, the count of minor ones, unresolved items and accepted risks, plus concerns, gates and the human inputs (what, blq, workaround, blocking)${ranTxt}${cutsTxt}. Transcribe faithfully; do not summarize blocking issues. Paths in the data use <repo> and <wt>, and gate logs are cited by sha256 and a path relative to the git dir (gateLogs): keep them so and never write an absolute path in the file. Data: ${JSON.stringify(recSafe({ reviews: out.reviews, acceptedRisks: out.acceptedRisks, concerns: out.concerns, gates: out.gates, tasks: out.tasks, humanInputs: human, failure: out.error || null, ...(out.externalRun.length ? { externalRun: out.externalRun } : {}), ...(out.recordCuts.length ? { recordCuts: out.recordCuts } : {}) }))}
+${run ? `Run first: ${run} (ignore a failure).\n\n` : ''}Write ${AP.reviews} on the branch ${br}, in the language of the roadmap, with the review log (if that file already exists, keep all it holds and add this run; never remove or rewrite an earlier record): per stage or task, the rounds (round number, reviewer model, tier of the fix that preceded it), the critical/important issues with category and description, the count of minor ones, unresolved items and accepted risks, plus concerns, gates and the human inputs (what, blq, workaround, blocking)${ranTxt}${cutsTxt}. Transcribe faithfully; do not summarize blocking issues. Paths in the data use <repo> and <wt>, and gate logs are cited by sha256 and a path relative to the git dir (gateLogs): keep them so and never write an absolute path in the file. Data: ${JSON.stringify(recSafe({ reviews: out.reviews, acceptedRisks: out.acceptedRisks, concerns: out.concerns, gates: out.gates, gateLogs: out.gateLogs, tasks: out.tasks, humanInputs: human, failure: out.error || null, ...(out.externalRun.length ? { externalRun: out.externalRun } : {}), ...(out.recordCuts.length ? { recordCuts: out.recordCuts } : {}) }))}
 Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from ? ` Return head (git rev-parse HEAD) and files (git diff --name-only ${from}..HEAD).` : ''}`,
       { agentType: STEP, label: `${E}:review-log${tag ? '-' + tag : ''}`, phase: 'Plan', model: 'sonnet', effort: 'medium', ...(from && { schema: S_LOGHEAD }) })
     if (w == null) out.concerns.push(`review log${tag ? ' (' + tag + ')' : ''} not written: null agent`), op('docs', E, 'review log not written', `Write it on ${br}`, null)
@@ -2733,6 +2743,7 @@ ${rows.map((p, i) => `${p.ac}: ${p.command}\n  ${capCmd(nonceFor(label, i), task
     for (let k = 0; ; k++) {
       let g = await gates(wt, `${E}:${tag}gates${k + 1}`, 'Gates', myBase, exp)
       out.gates = g.summary
+      out.gateLogs = gateLogRefs(GATES, g.m)
       out.removedN = {}
       if (g.nullAgent) return { ok: false, kind: 'infra', msg: `gates: ${g.summary}` }
       if (!g.ok && g.failures.every(n => totalOnlyGates(GATES, g.m, myBase, g.m.changedFiles).includes(n))) {

@@ -6022,7 +6022,7 @@ test('E86 AC3: with the spec and plan reviews skipped, progress records the base
   assert.equal(pay.targetHead, 'abc1234'); // the head reread after the record that precedes progress
   assert.equal(pay.gatesKey, gatesKeyOf());
   assert.equal(pay.baseline.clean, true);
-  assert.deepEqual(pay.baseline.gates, [{ name: 'lint', ran: true, exit: 0, log: 'p' }, { name: 'unit', ran: true, exit: 0, log: 'p', total: 10, skipped: 0, failedNames: [], outPath: 'p', outSha: '0' }]);
+  assert.deepEqual(pay.baseline.gates, [{ name: 'lint', ran: true, exit: 0, log: 'p', logSha: '0' }, { name: 'unit', ran: true, exit: 0, log: 'p', logSha: '0', total: 10, skipped: 0, failedNames: [], outPath: 'p', outSha: '0' }]);
 });
 
 test('E86 AC3: the docs stage carries no prep command; the baseline refreshed after the merge reaches the next record', async () => {
@@ -9612,4 +9612,37 @@ test('E146: recordSafe swaps the known roots only at path boundaries and leaves 
   const copy = structuredClone(input);
   assert.deepEqual(s(input), { a: ['<repo>/x', { b: '<wt>/y', n: 3, z: null, t: true }], u: undefined });
   assert.deepEqual(input, copy);
+});
+
+test('E146 sha256: the review log cites each gate log by sha256 and a path relative to the git dir', async () => {
+  const shaOf = { lint: 'a'.repeat(64), unit: 'b'.repeat(64) };
+  const taskOf = {};
+  const measure = (prompt) => {
+    const m = gm('a2');
+    const gates = [...prompt.matchAll(CAP_LINE)].map((x) => {
+      const l = { nonce: x[1], task: x[2], tests: !!x[3], bash: unshq(x[4]) };
+      const g = m.gates.find((y) => y.name === GATES.find((d) => d.cmd === l.bash).name);
+      const { digest, ...o } = JSON.parse(captureLine(l, null, g));
+      taskOf[g.name] = l.task;
+      return { ...g, capture: signedOut({ ...o, sha256: shaOf[g.name], path: `${E146_WT}/E1/pt-evidence/${l.task}/${g.name}.txt` }) };
+    });
+    return { ...m, gates };
+  };
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: E146_ARGS,
+    over: e146Over((l, p) => (/^E1:gates1-\d+$/.test(l) ? measure(p) : undefined)) });
+  const data = e146Data(callOf(calls, 'E1:review-log').prompt);
+  const { gateLogs, gates } = JSON.parse(data.slice('Data: '.length).split('\n')[0]);
+  assert.deepEqual(gateLogs, GATES.map((d) => ({ gate: d.name, sha256: shaOf[d.name], path: `pt-evidence/${taskOf[d.name]}/${d.name}.txt` })));
+  assert.ok(gates.includes(`log pt-evidence/${taskOf.lint}/lint.txt`), gates);
+  e146NoRoots(data);
+});
+
+test('E146 sha256: gateLogRefs leaves out a gate it cannot cite and accepts a null measure', () => {
+  const { gateLogRefs } = loadReleasePure();
+  const defs = ['ok', 'win', 'notRun', 'noLog', 'noSha', 'outside', 'absent'].map((name) => ({ name }));
+  const gate = (name, over) => ({ name, ran: true, exit: 0, log: '/g/.git/pt-evidence/T/1.txt', logSha: 's', ...over });
+  const m = { gates: [gate('ok'), gate('win', { log: 'C:\\g\\.git\\pt-evidence\\T\\2.txt' }), gate('notRun', { ran: false }),
+    gate('noLog', { log: undefined }), gate('noSha', { logSha: undefined }), gate('outside', { log: '/g/logs/1.txt' })] };
+  assert.deepEqual(gateLogRefs(defs, m), [{ gate: 'ok', sha256: 's', path: 'pt-evidence/T/1.txt' }, { gate: 'win', sha256: 's', path: 'pt-evidence/T/2.txt' }]);  // C4
+  assert.deepEqual(gateLogRefs(defs, null), []);  // C5
 });
