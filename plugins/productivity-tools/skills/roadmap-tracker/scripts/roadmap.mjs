@@ -1795,6 +1795,8 @@ export function run(argv, io = {}) {
       return finish(output, 0);
     }
     if (!COMMAND_NAMES.includes(command) || !COMMANDS[command]) throw usage(`unknown command "${command}" (see --help)`);
+    // refused before the folder is read: every other command would ignore the flag and write
+    if (flags['dry-run'] && command !== 'close-from-state') throw usage('--dry-run is accepted only by close-from-state; nothing was written');
     if (positional.length < 2) throw usage(`${command} needs a roadmap folder`);
     folderArg = positional[1];
     const folder = path.resolve(cwd, folderArg);
@@ -1846,16 +1848,20 @@ export function run(argv, io = {}) {
   }
 }
 
+const errorLine = (e) => `ERROR ${e.code}: ${e.message}`;
+
 export function formatText(output) {
   const lines = [];
   if (output.command === 'help' && output.result && output.result.text) lines.push(output.result.text);
   for (const f of output.changed) lines.push(`changed ${f}`);
-  for (const e of output.errors) lines.push(`ERROR ${e.code}: ${e.message}`);
+  for (const e of output.errors) lines.push(errorLine(e));
   for (const w of output.warnings) lines.push(`WARN ${w.code}: ${w.message}`);
   const { id, ids, existing } = output.result || {};
   if (id) lines.push(`id ${id}${existing === true ? ' (existing)' : ''}`);
   if (ids && ids.length > 1) lines.push(`ids ${ids.join(', ')}`);
-  lines.push(`roadmap ${output.command}: changed ${output.changed.length} file(s), ${output.errors.length} error(s), ${output.warnings.length} warning(s)`);
+  // the codes go in the last line too, so they survive a caller that keeps only that one
+  const codes = output.errors.length ? ` [${[...new Set(output.errors.map((e) => e.code))].join(', ')}]` : '';
+  lines.push(`roadmap ${output.command}: changed ${output.changed.length} file(s), ${output.errors.length} error(s)${codes}, ${output.warnings.length} warning(s)`);
   return lines.join('\n');
 }
 
@@ -1878,6 +1884,7 @@ if (isMain()) {
       && output.result && Object.keys(output.result).length > 0;
     if (readResult) console.log(JSON.stringify(output.result, null, 2));
     console.log(formatText(output));
+    if (exitCode !== 0) for (const e of output.errors) console.error(errorLine(e));
   }
   process.exitCode = exitCode;
 }

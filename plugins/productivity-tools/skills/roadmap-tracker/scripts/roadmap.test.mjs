@@ -3133,3 +3133,44 @@ test('pos-2.15.0 T3.4: EPERM sempre no segundo arquivo mantém already written',
   assert.deepEqual(tmpLeft(f.dir), []);
   assert.equal(mock.mock.callCount(), 4);
 });
+
+// ---------- E149: refusals say why, and a dry run never writes ----------
+
+test('E149 dry-run: log --dry-run exits 2 and writes nothing', (t) => {
+  const f = makeFolder(t);
+  const before = snapshot(f.dir);
+  const r = cli(f.dir, 'log', '--deliverable', 'E1', '--what', 'x', '--evidence', 'a.md', '--dry-run');
+  refused(r, 'usage', 2);
+  assert.equal(r.output.errors[0].message, '--dry-run is accepted only by close-from-state; nothing was written');
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
+test('E149 stderr: a refusal names its code in the summary and on stderr', (t) => {
+  const f = makeFolder(t);
+  const args = ['log', f.dir, '--deliverable', 'E1', '--what', 'x'];
+  const message = 'a log row needs evidence (--evidence <ref>)';
+
+  const txt = spawnCli(...args);
+  assert.equal(txt.status, 1, txt.stderr);
+  const stdout = txt.stdout.trim().split('\n');
+  assert.match(stdout.at(-1), /1 error\(s\) \[evidence-missing\]/);
+  assert.ok(stdout.includes(`ERROR evidence-missing: ${message}`), txt.stdout);
+  assert.ok(txt.stderr.includes(`ERROR evidence-missing: ${message}`), txt.stderr);
+
+  const js = spawnCli(...args, '--json');
+  assert.equal(js.status, 1);
+  const out = JSON.parse(js.stdout);
+  assert.equal(out.summary.exitCode, 1);
+  assert.deepEqual(out.errors, [{ code: 'evidence-missing', message }]);
+  assert.equal(js.stderr, '');
+
+  // two different codes, in order of appearance and without repetition
+  const errors = ['b-code', 'a-code', 'b-code'].map((code) => ({ code, message: 'm' }));
+  const summary = formatText({ command: 'x', changed: [], result: {}, errors, warnings: [] }).split('\n').at(-1);
+  assert.equal(summary, 'roadmap x: changed 0 file(s), 3 error(s) [b-code, a-code], 0 warning(s)');
+
+  // a call without error writes nothing to stderr
+  const ok = spawnCli('status', f.dir);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.stderr, '');
+});
