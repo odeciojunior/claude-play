@@ -35,6 +35,8 @@ What the person gave goes in:
     | `stopped` | `done`, `no`, `rerun` (external step only) |
     | `skip-manual` | `done`, `no`, `value` (with `text`) |
 
+    Each `manual` entry of an `ask` stop carries these values in `accepts`, and a refused `answer` names them.
+
     `rerun` creates a new step that reuses the brief of the step it replaces. The code appends the `text` of a `value` or `rerun` answer to that brief under a fixed heading, so pass what the person said in `text`.
   - Never edit a file in `briefs/` by hand. A brief changed outside the CLI stops the run with `ask`, and only `progress.mjs brief <progress.json> --step <n> --accept` releases it, after the person checked the text; on an external step this voids the pre-launch review and the authorization, which are done again. The command refuses when the brief file does not exist, and when an external step that is `waiting-manual` already has a review or an authorization (restore the text of the brief, or accept it when the step is `pending`). Then relaunch without `answers`.
   - A stop of the run itself (a failed wave gate, a baseline whose tests fail or run 0 tests, a lost reviewer, the final gate asking) has no step: answer it with `{ "event": "unblock" }` after the person decided (for a baseline, fix the command and recreate the state with `progress.mjs init <plan> --restart`, since nothing has launched yet, or answer `unblock` to accept that baseline); the run goes back to `in-progress` and the workflow continues.

@@ -1997,3 +1997,30 @@ test('E163: a fix without concerns keeps the concern of the step', () => withSan
   assert.ok(r.stop.items[0].concerns?.startsWith('T1 CONCERNS: ONE-CONCERN'), JSON.stringify(r.stop));
   assert.match(noteOf(sb, 1), /^CONCERNS: ONE-CONCERN \| T1 done: /);
 }, { plan: readFileSync(EXTERNAL_PLAN, 'utf8').replace('{ "ambiguity": 0, "reasoning": 1, "blast": 0, "verifiability": 0 }', GATED_SCORE) }));
+
+test('E164: an ask stop lists the accepted answer values of each step', async () => {
+  await withExternal(async (sb) => {
+    const item = `plan:T3@${readState(sb).plan.digest}`;
+    const sim = makeSim(sb, { impl: (n) => (n === 3 ? dieAfterWriting(sb, 3) : undefined) });
+    await assert.rejects(sim.go(launchArgs(sb, { authorizeExternal: [item] })), /killed/);
+    const r = await makeSim(sb).go(launchArgs(sb));
+    assert.equal(r.stop?.kind, 'ask', JSON.stringify(r));
+    assert.deepEqual(r.stop.manual.find((m) => m.step === 3).accepts, ['done', 'no', 'rerun']);
+    const st = readState(sb);
+    st.manual.push({ kind: 'open-question', step: 99, text: 'orphan', open: true });
+    writeFileSync(sb.stateFile, JSON.stringify(st, null, 2) + '\n');
+    const r2 = await makeSim(sb).go(launchArgs(sb));
+    assert.equal(r2.stop?.kind, 'ask', JSON.stringify(r2));
+    assert.deepEqual(r2.stop.manual.find((m) => m.step === 99).accepts, []);
+  });
+  await withExternal(async (sb) => {
+    const sim = makeSim(sb, { review: (rec) => (/T3:prelaunch/.test(rec.o.label) ? DEFECT : undefined) });
+    const r = await sim.go(launchArgs(sb, { authorizeExternal: undefined }));
+    assert.equal(r.stop?.kind, 'ask', JSON.stringify(r));
+    const st = readState(sb);
+    assert.equal(st.steps[2].status, 'skip-manual');
+    assert.deepEqual(r.stop.manual.find((m) => m.step === 3).accepts, ['done', 'no', 'value']);
+    assert.equal(preLaunch(sim).length, 1);
+    assert.ok(st.manual.length && st.manual.every((m) => !('accepts' in m)), JSON.stringify(st.manual));
+  });
+});
