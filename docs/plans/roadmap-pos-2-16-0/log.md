@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | E167 | CI verde nos quatro ambientes na candidata (6e50cf72) e na volta (877a4e37): critério 4 atendido. | `https://github.com/odeciojunior/claude-play/actions/runs/48654799828` |
+| 2026-12-10 | E159, E160, E161, E162, E163, E164, E165, E166, E167, E168 | pacote productivity-tools-2.17.0 publicado em marketplace claude-play (GitHub) | `docs/releases/2026-12-10-productivity-tools-2.17.0.md` |
+| 2026-12-10 | E159, E160, E161, E162, E163, E164, E165, E166, E167, E168 | E159, E160, E161, E162, E163, E164, E165, E166, E167, E168 integrada(s) em main via release/pos-2.16.0 | `6e50cf72` |
 | 2026-12-10 | E167 | Primeira execução da CI falhou nos quatro jobs: pasta temporária em nome curto no Windows (ajuste no workflow, 90b0c8b6) e git 2.56 recusando um caso do teste E131 (ajuste no teste, 7a675ac1). | `7a675ac1` |
 | 2026-12-10 | E168 | Aceite humano do critério 2: o dono aceitou o arquivo de seguimentos (19 corrigidos, 5 recusados). | `docs/plans/2026-12-10-seguimentos-2-16-0.md` |
 | 2026-12-10 | - | Estratégia v1.2 aprovada pelo dono: absorve DEC-012, DEC-013 e DEC-014; sai da lista de proibições o G7 e o G8, e fica a medição paga. | `docs/plans/2026-12-10-roadmap-pos-2-16-0.md` |

@@ -1,21 +1,21 @@
 Estratégia v1.2 -- 2026-12-10
 
 <!-- roadmap:now -->
-1. Executar a primeira onda: E159, E161, E166 e E167. Runs: roadmap-release. Approves: dono. Depends on: -.
+1. Retirar o Docker do repositório (E167 critério 6, DEC-017). Runs: agentes. Approves: dono (DEC-020). Depends on: publicação da 2.17.0.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E159 | na-branch | `19e6f582` | release/pos-2.16.0 entra na main na publicação |
-| E160 | na-branch | `9ca53c99` | release/pos-2.16.0 entra na main na publicação |
-| E161 | na-branch | `4e07b1ef` | release/pos-2.16.0 entra na main na publicação |
-| E162 | na-branch | `019a4504` | release/pos-2.16.0 entra na main na publicação |
-| E163 | na-branch | `973013d1` | release/pos-2.16.0 entra na main na publicação |
-| E164 | na-branch | `91110faa` | release/pos-2.16.0 entra na main na publicação |
-| E165 | na-branch | `9edb8c8f` | release/pos-2.16.0 entra na main na publicação |
-| E166 | na-branch | `b5d7326d` | release/pos-2.16.0 entra na main na publicação |
-| E167 | na-branch | `90f353cc` | release/pos-2.16.0 entra na main na publicação |
-| E168 | na-branch | `145633fc` | release/pos-2.16.0 entra na main na publicação |
+| E159 | publicado | `19e6f582`, `6e50cf72` | - |
+| E160 | publicado | `9ca53c99`, `6e50cf72` | - |
+| E161 | publicado | `4e07b1ef`, `6e50cf72` | - |
+| E162 | publicado | `019a4504`, `6e50cf72` | - |
+| E163 | publicado | `973013d1`, `6e50cf72` | - |
+| E164 | publicado | `91110faa`, `6e50cf72` | - |
+| E165 | publicado | `9edb8c8f`, `6e50cf72` | - |
+| E166 | publicado | `b5d7326d`, `6e50cf72` | - |
+| E167 | publicado | `90f353cc`, `6e50cf72` | retirar o Docker (DEC-017) |
+| E168 | publicado | `145633fc`, `6e50cf72` | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
@@ -34,3 +34,9 @@ Estratégia v1.2 -- 2026-12-10
 - Não subir o orçamento de 95.000 do coordinator.js nem o teto de 120.000 (DEC-002).
 - Não rodar medição paga sem o dono em pessoa (DEC-006).
 <!-- /roadmap:donot -->
+
+<!-- roadmap:releases -->
+| Pacote | Entregáveis | Estado | SHA carimbado | Data | Ambiente |
+|---|---|---|---|---|---|
+| productivity-tools-2.17.0 | E159 E160 E161 E162 E163 E164 E165 E166 E167 E168 | - | `6e50cf72` | 2026-12-10 | marketplace claude-play (GitHub) |
+<!-- /roadmap:releases -->
