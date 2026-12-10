@@ -1,7 +1,7 @@
 Estratégia v1.1 -- 2026-12-10
 
 <!-- roadmap:now -->
-1. Executar a primeira onda: E143, E144, E150, E152 e E156. Runs: roadmap-release. Approves: dono. Depends on: -.
+1. Publicar a 2.16.0: G7 (Docker) com autorização do dono, G8 no Windows, depois push, tag e publicação. Runs: sessão principal. Approves: dono. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -29,7 +29,6 @@ Estratégia v1.1 -- 2026-12-10
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
 - (dono) Sincronizar o relógio do WSL, ação de ambiente (SRC-01).
-- (executor) Errata na nota da próxima versão: a nota 2.15.0 cita lote-gate.mjs:36 em vez de :37.
 - (executor) Na primeira execução real depois da publicação, conferir que os reviews.md novos não têm caminho pessoal e que nenhum comando anexa o redirecionamento depois de heredoc.
 - (owner) ratify DEC-011: release-specplan.js acima de 78.000 LF depois do E145 (AC5 do E144 passa a sair 1)
 - (owner) ratify DEC-012: como registrar gasto depois do E151 (a CLI recusa origem dono; confirmar se o dono pode editar decisions.md à mão para isso)
