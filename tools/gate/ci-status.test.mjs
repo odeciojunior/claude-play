@@ -6,10 +6,16 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { REQUIRED_JOBS, run } from './ci-status.mjs';
 
 const URL_BASE = 'https://github.com/example/repo/actions/runs';
+const WORKFLOW = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '.github', 'workflows', 'tests.yml');
+const ACTIONS = [
+  'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+  'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
+];
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-status-test-'));
@@ -156,4 +162,54 @@ test('E167 AC3: argumento comecado por - sai com 2, sem chamar o gh', async (t) 
   const result = await status(t, {}, { sha: '--all' });
   assert.equal(result.code, 2, result.text);
   assert.deepEqual(result.calls, []);
+});
+
+const workflow = () => fs.readFileSync(WORKFLOW, 'utf8').replace(/\r\n/g, '\n');
+
+/** O texto de um job: da linha `  <id>:` ate o proximo job. */
+function job(id) {
+  const body = workflow().split(/^jobs:\n/m)[1];
+  const found = body.split(/^(?=  [\w-]+:\n)/m).find((block) => block.startsWith(`  ${id}:\n`));
+  assert.ok(found, `job ${id} ausente`);
+  return found;
+}
+
+test('E167 AC3: o workflow so le o repositorio, sem segredos nem o gatilho com permissao de escrita', () => {
+  assert.match(workflow(), /^permissions:\n  contents: read$/m);
+  assert.equal(workflow().match(/permissions:/g).length, 1);
+  assert.doesNotMatch(workflow(), /pull_request_target|secrets[.]/);
+});
+
+test('E167 AC3: toda action esta fixada num SHA conhecido', () => {
+  const uses = workflow().split('\n').filter((line) => /\buses:/.test(line));
+  assert.ok(uses.length);
+  const pinned = uses.map((line) => /^\s*(?:- )?uses: (\S+@[0-9a-f]{40})(?: # v\d+\.\d+\.\d+)?$/.exec(line)?.[1]);
+  for (const [i, action] of pinned.entries()) assert.ok(action, `sem SHA fixo: ${uses[i]}`);
+  assert.deepEqual([...new Set(pinned)].sort(), ACTIONS);
+});
+
+test('E167 AC3: os nomes dos jobs com a matriz sao os exigidos pelo ci-status', () => {
+  const names = ['linux', 'windows'].flatMap((id) => {
+    const text = job(id);
+    const name = /^    name: (.+)$/m.exec(text)[1];
+    assert.equal(name, `${id} (node \${{ matrix.node }})`);
+    const versions = [...(/^        node: \[(.+)\]$/m.exec(text)[1]).matchAll(/'(\d+)'/g)].map((found) => found[1]);
+    assert.deepEqual(versions, ['24', '26']);
+    return versions.map((version) => name.replace('${{ matrix.node }}', version));
+  });
+  assert.deepEqual(names, REQUIRED_JOBS);
+});
+
+test('E167 AC3: o checkout dos dois jobs nao guarda o token e traz o historico', () => {
+  for (const id of ['linux', 'windows']) {
+    const step = job(id).split(/^(?=      - )/m).find((block) => block.includes('uses: actions/checkout@'));
+    assert.ok(step, `${id} sem checkout`);
+    assert.match(step, /^          persist-credentials: false$/m, id);
+    assert.match(step, /^          fetch-depth: 0$/m, id);
+  }
+});
+
+test('E167 AC4: o job Linux roda o portao isolado e o Windows a suite inteira', () => {
+  assert.match(job('linux'), /^        run: node tools\/gate\/isolated-run\.mjs$/m);
+  assert.match(job('windows'), /^        run: node --test "plugins\/\*\*\/\*\.test\.mjs" "\.claude\/hooks\/\*\.test\.mjs" "tools\/\*\*\/\*\.test\.mjs"$/m);
 });
