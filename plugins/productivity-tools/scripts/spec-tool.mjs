@@ -102,7 +102,7 @@ export function checkRecords(name, items, { roadmap = null } = {}) {
       if (typeof item.blocking !== 'boolean') err('needs-person-blocking', ref, '"blocking" é obrigatório e booleano');
       need('workaround', (v) => typeof v === 'string', 'uma string');
       if (item.blocking === false && !isStr(item.workaround)) err('needs-person-workaround', ref, 'item não bloqueante precisa de "workaround" não vazio');
-      if ('blq' in item && !(typeof item.blq === 'string' && /^BLQ-\d+$/.test(item.blq))) err('field-type', ref, '"blq" deve ser BLQ-<n>');
+      if (item.blq !== undefined && item.blq !== null && !(typeof item.blq === 'string' && /^BLQ-\d+$/.test(item.blq))) err('field-type', ref, '"blq" deve ser BLQ-<n>');
       else if (roadmap && typeof item.blq === 'string' && !roadmap.openBlockers.has(item.blq)) err('needs-person-blq', ref, `${item.blq} não está aberto no roadmap`);
     } else if (name === 'externalEffects') {
       for (const k of ['what', 'target']) need(k, isStr, 'uma string não vazia');
@@ -439,6 +439,10 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
   };
   const [cmd, ...rest] = argv;
   if (!cmd) return bad(USAGE);
+  if (cmd === '--help' || cmd === '-h') {
+    out(USAGE);
+    return 0;
+  }
   if (!['check', 'emit', 'summary', 'load'].includes(cmd)) return bad(`comando desconhecido: ${cmd}\n${USAGE}`);
   const takesRoadmap = cmd !== 'summary';
   const takesJson = cmd === 'check' || cmd === 'summary';
