@@ -233,6 +233,8 @@ function receivedTexts(state, stateFile) {
   const lines = [];
   const seen = new Set();
   for (const step of state.steps) {
+    // A hand-edited step may lack the brief: it has no text to show, and must not cost the other sections.
+    if (typeof step.brief !== 'string') continue;
     const key = briefKey(step);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -274,7 +276,9 @@ export function reportText(state, stateFile) {
 
   out.push('', '## Passos', '');
   for (const s of state.steps) {
-    out.push(['T' + s.n, s.title, s.status, 'tentativas ' + s.attempts, 'sha ' + (s.sha ?? '-'), stepMark(root, state.plan.id, s, unchecked)].join(' | '));
+    // The gate says whether the step had a per-step review (DEC-008).
+    const route = ['nível ' + (s.tier ?? '-'), ...(s.reviewTier ? ['revisor ' + s.reviewTier] : []), 'portão ' + (s.gate ? 'sim' : 'não')];
+    out.push(['T' + s.n, s.title ?? '-', s.status, ...route, 'tentativas ' + (s.attempts ?? '-'), 'sha ' + (s.sha ?? '-'), stepMark(root, state.plan.id, s, unchecked)].join(' | '));
   }
 
   out.push('', '## Commits fora dos passos', '', ...foreignCommits(root, state, unchecked));

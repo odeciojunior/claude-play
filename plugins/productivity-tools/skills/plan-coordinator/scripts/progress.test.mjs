@@ -2603,6 +2603,37 @@ test('E159: report refuses an unreadable or foreign state and writes nothing', (
   assert.equal(fs.readFileSync(sb.state, 'utf8'), foreign);
 }));
 
+// ---- E159 T4: review gate and tier per step (DEC-008), and a hand-edited step ----
+test('E159 T4: report shows the review gate, the tier and the reviewer tier of each step', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 1: { tier: 'sonnet', reviewTier: 'opus', gate: true }, 2: { tier: 'haiku', reviewTier: null, gate: false } });
+  const out = report(sb);
+  const gated = stepLine(out, 1).split(' | ');
+  for (const part of ['nível sonnet', 'revisor opus', 'portão sim']) assert.ok(gated.includes(part), part + ' in ' + gated.join(' | '));
+  const free = stepLine(out, 2).split(' | ');
+  for (const part of ['nível haiku', 'portão não']) assert.ok(free.includes(part), part + ' in ' + free.join(' | '));
+  assert.ok(!stepLine(out, 2).includes('revisor'), stepLine(out, 2));
+}));
+
+test('E159 T4: report survives a step without brief, title or attempts', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 2: { status: 'skip-manual' } });
+  assert.equal(answerCli(sb, 2, 'value', 'texto do passo dois').code, 0);
+  const st = readJson(sb.state);
+  const step = st.steps.find((x) => x.n === 1);
+  delete step.brief;
+  delete step.title;
+  delete step.attempts;
+  writeJson(sb.state, st);
+  const out = report(sb);
+  const parts = stepLine(out, 1).split(' | ');
+  assert.equal(parts[1], '-', stepLine(out, 1));
+  assert.ok(parts.includes('tentativas -'), stepLine(out, 1));
+  assert.doesNotMatch(section(out, 'Passos'), /undefined/);
+  assert.ok(section(out, 'Briefs que receberam texto ou aceite').includes('texto do passo dois'), out);
+  assert.ok(section(out, 'Respostas gravadas').includes('- answer, T2'), out);
+}));
+
 // ---- E159 T2: briefs with appended text or accept, and recorded answers ----
 const briefsSection = (sb) => section(report(sb), 'Briefs que receberam texto ou aceite');
 const answersSection = (sb) => section(report(sb), 'Respostas gravadas');
