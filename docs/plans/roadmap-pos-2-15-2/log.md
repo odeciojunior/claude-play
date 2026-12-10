@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | - | Candidata 2.16.0 e volta 2.16.1 preparadas; portões locais da candidata passaram | `4bdc320b` |
+| 2026-12-10 | - | Errata da nota da 2.15.0 incluída na nota da 2.16.0 | `docs/releases/2026-12-10-productivity-tools-2.16.0.md` |
 | 2026-12-10 | - | Revisão opus da candidata inteira: publicar; 4 achados menores, nenhum bloqueante | `state.md` |
 | 2026-12-10 | - | Avaliador independente rodou os 62 critérios na candidata: 61 passam e o AC5 do E144 falha como a DEC-011 prevê | `state.md` |
 | 2026-12-10 | E153 | E153 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = cfbbed675bfb81e5e3e12c7c2f8185b7d249d4e4 | `9859e6c5` |
