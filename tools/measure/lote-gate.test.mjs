@@ -1,14 +1,15 @@
 // Offline and free: the batch folders are built by hand (or by runBatch with a fake exec that never forwards claude).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, cpSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, cpSync, copyFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { LIMITS, checkAuthorization, costOfTranscripts, checkSums, gate, main } from './lote-gate.mjs';
+import { LIMITS, checkAuthorization, costOfTranscripts, checkSums } from './lote-gate.mjs';
 import * as lotGate from './lote-gate.mjs';
+import * as tracker from '../../plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs';
 import { runBatch } from './run-batch.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -31,6 +32,31 @@ const row = ({ id = 'DEC-100', entregavel = 'E53', decision = SENTENCE, origin =
 
 const decisionsText = (...rows) =>
   ['# Decisões', '', '<!-- roadmap:decisions -->', HEADER, '|---|---|---|---|---|---|---|---|---|', ...(rows.length ? rows : [row()]), '<!-- /roadmap:decisions -->', ''].join('\n');
+
+// The gate reads only docs/plans/<folder of the entry>/decisions.md under its root. The tests of everything else keep
+// one table per lot: gate and main below copy it to that place, with the lot's temporary folder as the injected root.
+// The tests of the path rule itself call lotGate.gate and lotGate.main directly.
+function placed(decisions, entregavel) {
+  const root = dirname(decisions);
+  const folder = Object.hasOwn(lotGate.BATCHES, entregavel) ? lotGate.BATCHES[entregavel].folder : undefined;
+  if (!folder || !existsSync(decisions)) return { root, decisions };
+  const file = join(root, 'docs', 'plans', folder, 'decisions.md');
+  mkdirSync(dirname(file), { recursive: true });
+  copyFileSync(decisions, file);
+  return { root, decisions: file };
+}
+
+function gate(opts) {
+  const { root, decisions } = placed(opts.decisions, opts.entregavel);
+  return lotGate.gate({ ...opts, decisions }, { root });
+}
+
+function main(argv) {
+  const at = argv.indexOf('--decisions') + 1;
+  if (at === 0 || argv[at] === undefined) return lotGate.main(argv);
+  const { root, decisions } = placed(argv[at], argv[argv.indexOf('--entregavel') + 1]);
+  return lotGate.main(argv.with(at, decisions), { root });
+}
 
 // An empty batch folder beside a valid decisions.md.
 function lot(t, text = decisionsText()) {
@@ -108,7 +134,7 @@ const denied = (out, usd = 0.5, extra = {}) =>
 // ---- authorization ----
 
 test('LIMITS holds the constants of DEC-017', () => {
-  assert.deepEqual(LIMITS, { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 });
+  assert.deepEqual(LIMITS, { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2, spent: ['DEC-025', 'DEC-031', 'DEC-040'], folder: 'roadmap-pos-2-10-4' });
 });
 
 test('authorization is accepted from the two origins and with the cap at the end of a sentence', () => {
@@ -697,16 +723,16 @@ function lot121(t, cap = 'US$ 12') {
 }
 
 test('BATCHES is frozen; E53 and E104 keep the limits, E121, E128 and E131 have their own, and LIMITS stays the E104 set', () => {
-  const old = { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 };
+  const old = { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2, spent: ['DEC-025', 'DEC-031', 'DEC-040'] };
   assert.deepEqual(lotGate.BATCHES, {
-    E53: old,
-    E104: old,
-    E121: { capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2 },
-    E128: { capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2 },
-    E131: { capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 } },
-    E12: { capUsd: 22, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 }, origins: ['dono', 'dono (delegado, opus)', 'user'] },
+    E53: { ...old, folder: 'roadmap-pos-2-6-0' },
+    E104: { ...old, folder: 'roadmap-pos-2-10-4' },
+    E121: { capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2, spent: ['DEC-041'], folder: 'roadmap-pos-2-10-4' },
+    E128: { capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2, spent: ['DEC-053', 'DEC-056'], folder: 'roadmap-pos-2-10-4' },
+    E131: { capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 }, spent: ['DEC-064'], folder: 'roadmap-pos-2-10-4' },
+    E12: { capUsd: 22, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 }, spent: ['DEC-022', 'DEC-024'], folder: 'roadmap-correcoes-p0-p3' },
   });
-  assert.ok(Object.isFrozen(lotGate.BATCHES.E12.origins));
+  assert.ok(Object.values(lotGate.BATCHES).every((o) => Object.isFrozen(o.spent)));
   assert.ok([lotGate.BATCHES, ...Object.values(lotGate.BATCHES)].every((o) => Object.isFrozen(o)));
   assert.ok(Object.isFrozen(lotGate.BATCHES.E131.phases));
   assert.ok(Object.isFrozen(lotGate.BATCHES.E131.phaseBudgetUsd));
@@ -804,13 +830,18 @@ const ROW_DEC_056 = '| DEC-056 | 2026-12-04 | E128 | Gasto do lote da 2.13.0 (co
 
 test('E128: the DEC-056 row (verbatim copy) authorizes only the candidate commit under E128; DEC-053 (origin user) does not', () => {
   const candidate = 'cff3d7160b5f65f2abe9b14123789d5ecd48e270';
-  const text = decisionsText(ROW_DEC_053, ROW_DEC_056);
-  const ask = ({ id = 'DEC-056', commit = candidate, entregavel = 'E128' } = {}) => checkAuthorization({ decisionsText: text, id, commit, entregavel });
+  // the real ids are spent, so the same rows are judged under unused ids (DEC-101 for DEC-053, DEC-100 for DEC-056)
+  const text = decisionsText(ROW_DEC_053.replace('| DEC-053 |', '| DEC-101 |'), ROW_DEC_056.replace('| DEC-056 |', '| DEC-100 |'));
+  const ask = ({ id = 'DEC-100', commit = candidate, entregavel = 'E128' } = {}) => checkAuthorization({ decisionsText: text, id, commit, entregavel });
   assert.deepEqual(ask(), { ok: true, why: 'ok' });
-  assert.deepEqual(ask({ id: 'DEC-053' }), { ok: false, why: 'DEC-053: origem diferente de dono ou dono (delegado, opus)' });
-  assert.deepEqual(ask({ commit: 'cff3d716' + '0'.repeat(32) }), { ok: false, why: 'DEC-056: a decisão não cita o SHA do candidato' });
+  assert.deepEqual(ask({ id: 'DEC-101' }), { ok: false, why: 'DEC-101: origem diferente de dono ou dono (delegado, opus)' });
+  assert.deepEqual(ask({ commit: 'cff3d716' + '0'.repeat(32) }), { ok: false, why: 'DEC-100: a decisão não cita o SHA do candidato' });
   for (const e of ['E53', 'E104', 'E121']) {
-    assert.deepEqual(ask({ entregavel: e }), { ok: false, why: `DEC-056: entregável diferente de ${e}` });
+    assert.deepEqual(ask({ entregavel: e }), { ok: false, why: `DEC-100: entregável diferente de ${e}` });
+  }
+  for (const id of ['DEC-053', 'DEC-056']) {
+    const real = checkAuthorization({ decisionsText: decisionsText(ROW_DEC_053, ROW_DEC_056), id, commit: candidate, entregavel: 'E128' });
+    assert.deepEqual(real, { ok: false, why: `${id}: autorização já consumida` });
   }
 });
 
@@ -903,13 +934,13 @@ test('E131: the authorization cites the candidate SHA and US$ 21; other amounts 
 });
 
 test('E131: a row like DEC-064 (origin dono, bc26712d, US$ 21) is accepted for E131 only; origin user and other amounts are not', () => {
-  const like = (over = {}) => row({ id: 'DEC-064', entregavel: 'E131', decision: 'Gasto do lote no commit bc26712d, aprovado pelo dono: "até US$ 21"', origin: 'dono', ...over });
-  const ask = (r, entregavel = 'E131') => checkAuthorization({ decisionsText: decisionsText(r), id: 'DEC-064', commit: CANDIDATE_214, entregavel });
+  const like = (over = {}) => row({ id: 'DEC-100', entregavel: 'E131', decision: 'Gasto do lote no commit bc26712d, aprovado pelo dono: "até US$ 21"', origin: 'dono', ...over });
+  const ask = (r, entregavel = 'E131') => checkAuthorization({ decisionsText: decisionsText(r), id: 'DEC-100', commit: CANDIDATE_214, entregavel });
   assert.deepEqual(ask(like()), { ok: true, why: 'ok' });
-  assert.deepEqual(ask(like({ origin: 'user' })), { ok: false, why: 'DEC-064: origem diferente de dono ou dono (delegado, opus)' });
-  assert.deepEqual(ask(like({ decision: 'Gasto do lote no commit bc26712d: até US$ 18' })), { ok: false, why: 'DEC-064: a decisão não cita o teto US$ 21' });
+  assert.deepEqual(ask(like({ origin: 'user' })), { ok: false, why: 'DEC-100: origem diferente de dono ou dono (delegado, opus)' });
+  assert.deepEqual(ask(like({ decision: 'Gasto do lote no commit bc26712d: até US$ 18' })), { ok: false, why: 'DEC-100: a decisão não cita o teto US$ 21' });
   for (const e of ['E53', 'E104', 'E121', 'E128']) {
-    assert.deepEqual(ask(like(), e), { ok: false, why: `DEC-064: entregável diferente de ${e}` });
+    assert.deepEqual(ask(like(), e), { ok: false, why: `DEC-100: entregável diferente de ${e}` });
     // the same text filed under the other deliverable does not cite its cap
     assert.match(ask(like({ entregavel: e }), e).why, /a decisão não cita o teto US\$ (18|12)$/);
   }
@@ -919,27 +950,134 @@ test('E131: a row like DEC-064 (origin dono, bc26712d, US$ 21) is accepted for E
 const ROW_DEC_064 = '| DEC-064 | 2026-12-05 | E131 | Gasto do lote da 2.14.0, commit bc26712d, aprovado pelo dono em pessoa: "Medir E130 e E131, até US$ 21 (Recomendado)"; três válidas, uma por vez, até US$ 7 cada, reserva US$ 10,50, duas inválidas fecham | Só o cenário atual até US$ 18; não gastar | - | O candidato mudar ou o lote fechar | dono | vigente |';
 
 test('E131: the DEC-064 row (verbatim copy) authorizes the candidate commit', () => {
-  const text = decisionsText(ROW_DEC_064);
-  const ask = ({ commit = CANDIDATE_214, entregavel = 'E131' } = {}) => checkAuthorization({ decisionsText: text, id: 'DEC-064', commit, entregavel });
+  // the real id is spent, so the same row is judged under an unused id
+  const text = decisionsText(ROW_DEC_064.replace('| DEC-064 |', '| DEC-100 |'));
+  const ask = ({ commit = CANDIDATE_214, entregavel = 'E131' } = {}) => checkAuthorization({ decisionsText: text, id: 'DEC-100', commit, entregavel });
   assert.deepEqual(ask(), { ok: true, why: 'ok' });
-  assert.deepEqual(ask({ commit: 'bc26712e' + '0'.repeat(32) }), { ok: false, why: 'DEC-064: a decisão não cita o SHA do candidato' });
-  assert.deepEqual(ask({ entregavel: 'E128' }), { ok: false, why: 'DEC-064: entregável diferente de E128' });
+  assert.deepEqual(ask({ commit: 'bc26712e' + '0'.repeat(32) }), { ok: false, why: 'DEC-100: a decisão não cita o SHA do candidato' });
+  assert.deepEqual(ask({ entregavel: 'E128' }), { ok: false, why: 'DEC-100: entregável diferente de E128' });
+  const real = checkAuthorization({ decisionsText: decisionsText(ROW_DEC_064), id: 'DEC-064', commit: CANDIDATE_214, entregavel: 'E131' });
+  assert.deepEqual(real, { ok: false, why: 'DEC-064: autorização já consumida' });
 });
 
-// ---- E12: batch of the 2.15.0 measurement, the only one that accepts origin user ----
+test('E151: every authorization consumed by a closed batch is refused', () => {
+  const consumed = {
+    E53: ['DEC-025', 'DEC-031', 'DEC-040'],
+    E104: ['DEC-025', 'DEC-031', 'DEC-040'],
+    E121: ['DEC-041'],
+    E128: ['DEC-053', 'DEC-056'],
+    E131: ['DEC-064'],
+    E12: ['DEC-022', 'DEC-024'],
+  };
+  assert.deepEqual(Object.keys(consumed).sort(), Object.keys(lotGate.BATCHES).sort());
+  for (const [entregavel, ids] of Object.entries(consumed)) {
+    for (const id of ids) {
+      // a row that would authorize in every other respect
+      const text = decisionsText(row({ id, entregavel, decision: `Lote no commit ${COMMIT.slice(0, 7)}, teto US$ ${lotGate.BATCHES[entregavel].capUsd}.` }));
+      assert.deepEqual(checkAuthorization({ decisionsText: text, id, commit: COMMIT, entregavel }), { ok: false, why: `${id}: autorização já consumida` }, `${entregavel} ${id}`);
+    }
+  }
+});
+
+// Where each entry's authorization lives.
+const FOLDERS = {
+  E53: 'roadmap-pos-2-6-0',
+  E104: 'roadmap-pos-2-10-4',
+  E121: 'roadmap-pos-2-10-4',
+  E128: 'roadmap-pos-2-10-4',
+  E131: 'roadmap-pos-2-10-4',
+  E12: 'roadmap-correcoes-p0-p3',
+};
+
+// A decisions.md at `parts` under `base` whose DEC-100 row authorizes the entry in every other respect, and an empty batch.
+function authorized(t, entregavel, base, ...parts) {
+  const file = join(base, ...parts, 'decisions.md');
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, decisionsText(row({ entregavel, decision: `Lote no commit ${COMMIT.slice(0, 7)}, teto US$ ${lotGate.BATCHES[entregavel].capUsd}.` })));
+  return { out: tmp(t), commit: COMMIT, autorizacao: 'DEC-100', entregavel, decisions: file };
+}
+
+const wrongFile = (entregavel) => `autorização: arquivo de decisões diferente de docs/plans/${FOLDERS[entregavel]}/decisions.md do repositório do lote-gate`;
+
+test('E151: the gate accepts the decisions.md of the roadmap folder of each entry under its root', (t) => {
+  assert.deepEqual(Object.keys(FOLDERS).sort(), Object.keys(lotGate.BATCHES).sort());
+  for (const [entregavel, folder] of Object.entries(FOLDERS)) {
+    const root = tmp(t);
+    const opts = authorized(t, entregavel, root, 'docs', 'plans', folder);
+    const r = lotGate.gate(opts, { root });
+    assert.equal(r.verdict, 'pode-seguir', `${entregavel}: ${r.reason}`);
+    t.mock.method(console, 'log', () => {});
+    assert.equal(lotGate.main(argvOf(opts), { root }), 0, entregavel);
+    t.mock.restoreAll();
+  }
+});
+
+test('E151: a valid row in a decisions.md anywhere else is refused, naming the expected file', (t) => {
+  for (const [entregavel, folder] of Object.entries(FOLDERS)) {
+    const root = tmp(t);
+    authorized(t, entregavel, root, 'docs', 'plans', folder);
+    const other = tmp(t);
+    const elsewhere = {
+      'a scaffolded folder of another name': authorized(t, entregavel, root, 'docs', 'plans', 'roadmap-novo'),
+      'a copy beside the repository root': authorized(t, entregavel, root),
+      'the same folder name under another root': authorized(t, entregavel, other, 'docs', 'plans', folder),
+      'the same suffix deeper in the repository': authorized(t, entregavel, root, 'tmp', 'docs', 'plans', folder),
+    };
+    for (const [name, opts] of Object.entries(elsewhere)) {
+      const r = lotGate.gate(opts, { root });
+      assert.equal(r.verdict, 'parar', `${entregavel}, ${name}`);
+      assert.equal(r.reason, wrongFile(entregavel), `${entregavel}, ${name}`);
+    }
+  }
+});
+
+test('E151: the expected path is judged by its real path, so a linked roadmap folder is refused', (t) => {
+  const root = tmp(t);
+  const other = tmp(t);
+  const opts = authorized(t, 'E131', other, FOLDERS.E131);
+  mkdirSync(join(root, 'docs', 'plans'), { recursive: true });
+  // a junction on Windows needs no privilege; elsewhere the type is ignored
+  symlinkSync(join(other, FOLDERS.E131), join(root, 'docs', 'plans', FOLDERS.E131), 'junction');
+  const r = lotGate.gate({ ...opts, decisions: join(root, 'docs', 'plans', FOLDERS.E131, 'decisions.md') }, { root });
+  assert.equal(r.verdict, 'parar');
+  assert.equal(r.reason, wrongFile('E131'));
+});
+
+test('E151: without an injected root the gate takes only the roadmap folders of its own repository', (t) => {
+  const repo = join(here, '..', '..');
+  const fake = tmp(t);
+  const copy = authorized(t, 'E131', fake, 'docs', 'plans', FOLDERS.E131);
+  assert.equal(lotGate.gate(copy).reason, wrongFile('E131'));
+  t.mock.method(console, 'log', () => {});
+  assert.equal(lotGate.main(argvOf(copy)), 4);
+  // the repository's own file passes the path rule and is judged by its content (a spent authorization, empty batch)
+  const real = lotGate.gate({ ...copy, autorizacao: 'DEC-064', decisions: join(repo, 'docs', 'plans', FOLDERS.E131, 'decisions.md') });
+  assert.equal(real.reason, 'autorização: DEC-064: autorização já consumida');
+  // each folder is the one that holds the authorization of its entry
+  for (const [entregavel, id] of [['E53', 'DEC-040'], ['E104', 'DEC-031'], ['E121', 'DEC-041'], ['E128', 'DEC-056'], ['E131', 'DEC-064'], ['E12', 'DEC-024']]) {
+    const text = readFileSync(join(repo, 'docs', 'plans', FOLDERS[entregavel], 'decisions.md'), 'utf8');
+    assert.match(text, new RegExp(`^\\| ${id} \\| [0-9-]+ \\| ${entregavel} \\|`, 'm'), `${entregavel} ${id}`);
+  }
+});
+
+test('E151: the origins the gate accepts are the ones the tracker CLI refuses', () => {
+  assert.deepEqual(lotGate.ORIGINS, ['dono', 'dono (delegado, opus)']);
+  assert.deepEqual(tracker.SPEND_ORIGINS, lotGate.ORIGINS);
+});
+
+// ---- E12: batch of the 2.15.0 measurement, whose authorizations are already spent ----
 
 const SHA_E12 = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
-const e12Row = (over = {}) => row({ id: 'DEC-200', entregavel: 'E12', decision: `Gasto do lote da 2.15.0, commit ${SHA_E12}, aprovado pelo dono em pessoa: até US$ 22`, origin: 'user', ...over });
+const e12Row = (over = {}) => row({ id: 'DEC-200', entregavel: 'E12', decision: `Gasto do lote da 2.15.0, commit ${SHA_E12}, aprovado pelo dono em pessoa: até US$ 22`, origin: 'dono', ...over });
 const askE12 = (r, { commit = SHA_E12, entregavel = 'E12' } = {}) => checkAuthorization({ decisionsText: decisionsText(r), id: 'DEC-200', commit, entregavel });
 
-test('E12 accepts an authorization row with origin user', () => {
+test('E12 accepts an authorization row with origin dono', () => {
   assert.deepEqual(askE12(e12Row()), { ok: true, why: 'ok' });
-  assert.deepEqual(askE12(e12Row({ origin: 'dono' })), { ok: true, why: 'ok' });
   assert.deepEqual(askE12(e12Row({ origin: 'dono (delegado, opus)' })), { ok: true, why: 'ok' });
 });
 
 test('E12 refuses an executor row and a pendente row', () => {
-  assert.deepEqual(askE12(e12Row({ origin: 'executor' })), { ok: false, why: 'DEC-200: origem diferente de dono ou dono (delegado, opus) ou user' });
+  assert.deepEqual(askE12(e12Row({ origin: 'executor' })), { ok: false, why: 'DEC-200: origem diferente de dono ou dono (delegado, opus)' });
   assert.deepEqual(askE12(e12Row({ status: 'pendente' })), { ok: false, why: 'DEC-200: status diferente de vigente' });
 });
 
@@ -955,7 +1093,26 @@ test('user is still refused for E128 and E131', () => {
   }
 });
 
-test('E12: gate on an empty batch with a user row is pode-seguir and offers the budgets 2/3/2', (t) => {
+// Verbatim copy of a row of the roadmap decisions table (roadmap correcoes-p0-p3): an authorization already spent.
+const ROW_DEC_024 = '| DEC-024 | 2026-12-06 | E12 | Emenda do dono a DEC-023, ao ratificá-la: Aprovado pelo dono em pessoa: "terceira execução da medição com teto de US$ 22" e "Copiar o token"; commit 3047834aabe6fba8937912c657e1f4bf3cab2511; teto US$ 22 dentro dos US$ 600; uma execução, até US$ 7, opus | O texto original de DEC-023. | - | - | user | vigente |';
+const CANDIDATE_215 = '3047834aabe6fba8937912c657e1f4bf3cab2511';
+
+test('E151: lote-gate refuses DEC-024 for E12', (t) => {
+  const text = decisionsText(ROW_DEC_024);
+  const why = 'DEC-024: autorização já consumida';
+  assert.deepEqual(checkAuthorization({ decisionsText: text, id: 'DEC-024', commit: CANDIDATE_215, entregavel: 'E12' }), { ok: false, why });
+  const l = lot(t, text);
+  const r = gate({ ...l.opts, commit: CANDIDATE_215, autorizacao: 'DEC-024', entregavel: 'E12' });
+  assert.equal(r.verdict, 'parar');
+  assert.match(r.reason, /DEC-024: autorização já consumida/);
+});
+
+test('E151: a new E12 row of origin dono still authorizes; a new row of origin user is refused by origin', () => {
+  assert.deepEqual(askE12(e12Row({ origin: 'dono' })), { ok: true, why: 'ok' });
+  assert.deepEqual(askE12(e12Row({ origin: 'user' })), { ok: false, why: 'DEC-200: origem diferente de dono ou dono (delegado, opus)' });
+});
+
+test('E12: gate on an empty batch with a dono row is pode-seguir and offers the budgets 2/3/2', (t) => {
   const l = lot(t, decisionsText(e12Row()));
   const r = gate({ ...l.opts, commit: SHA_E12, autorizacao: 'DEC-200', entregavel: 'E12' });
   assert.equal(r.verdict, 'pode-seguir');
@@ -965,9 +1122,11 @@ test('E12: gate on an empty batch with a user row is pode-seguir and offers the 
 test('E12 with two valid runs of about US$ 5,6 each: closed at cap 21 and pode-seguir at cap 22', (t) => {
   // E131 has the same limits as E12 except the cap, so the same fixture judged as E131 shows the old cap 21 result
   assert.equal(lotGate.BATCHES.E12.capUsd, 22);
-  const { origins, ...e12Limits } = lotGate.BATCHES.E12;
-  assert.ok(origins.includes('user'));
-  assert.deepEqual({ ...lotGate.BATCHES.E131, capUsd: 22 }, e12Limits, 'same limits as E131 but the cap and origins');
+  const { spent, folder, ...e12Limits } = lotGate.BATCHES.E12;
+  const { spent: spent131, folder: folder131, ...e131Limits } = lotGate.BATCHES.E131;
+  assert.deepEqual([spent, spent131], [['DEC-022', 'DEC-024'], ['DEC-064']]);
+  assert.deepEqual([folder, folder131], ['roadmap-correcoes-p0-p3', 'roadmap-pos-2-10-4']);
+  assert.deepEqual({ ...e131Limits, capUsd: 22 }, e12Limits, 'same limits as E131 but the cap, spent and the folder');
   const l = lot(t, decisionsText(e12Row({ decision: `Lote da 2.15.0, commit ${COMMIT}, aprovado pelo dono em pessoa: até US$ 22` })));
   run131(l.out, { costUsd: 5.607453 });
   run131(l.out, { costUsd: 5.641891 });
