@@ -373,7 +373,8 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
     tasks.forEach((t, i) => {
       const pos = i + 1;
       if (!headings.has(pos)) return err('task-heading-missing', `T${pos}`, `a prosa não tem a seção "### Tarefa ${pos}: <título>"`);
-      if (isObj(t) && isStr(t.title) && collapse(t.title) !== collapse(headings.get(pos))) {
+      const titleKey = (s) => collapse(s.replace(/`/g, ''));
+      if (isObj(t) && isStr(t.title) && titleKey(t.title) !== titleKey(headings.get(pos))) {
         err('task-title-differs', `T${pos}`, `título do bloco "${collapse(t.title)}" difere do da seção "${collapse(headings.get(pos))}"`);
       }
     });

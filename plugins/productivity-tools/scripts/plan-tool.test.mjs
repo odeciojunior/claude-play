@@ -318,6 +318,20 @@ test('prose: task-title-differs (whitespace is collapsed)', () => {
   assert.deepEqual(same.errors, []);
 });
 
+test('E147: backticks in a task heading are not a title difference', () => {
+  const heading = check(PLAN_TEXT.replace('### Tarefa 2: Rejeitar item vazio', '### Tarefa 2: Rejeitar `item` vazio'));
+  assert.deepEqual(heading.errors, []);
+  const block = check(mutate((d) => { d.tasks[1].title = 'Rejeitar `item` vazio'; }));
+  assert.deepEqual(block.errors, []);
+});
+
+test('E147: titles that differ beyond backticks are still task-title-differs', () => {
+  const r = check(PLAN_TEXT.replace('### Tarefa 2: Rejeitar item vazio', '### Tarefa 2: Rejeitar `item` nulo'));
+  const e = find(r, 'task-title-differs');
+  assert.equal(e.ref, 'T2');
+  assert.match(e.message, /Rejeitar `item` nulo/);
+});
+
 test('ruling-incomplete via checkRecords in the plan', () => {
   const r = check(mutate((d) => delete d.rulings[0].basis));
   const e = find(r, 'ruling-incomplete');
