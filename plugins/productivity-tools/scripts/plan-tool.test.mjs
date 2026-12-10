@@ -696,6 +696,11 @@ test('E144 C4: git show <ref>:path and a quoted ./ path are refused', () => {
   assertRoadmapReadRefused('grep -c x "./docs/plans/roadmap-exemplo/log.md"');
 });
 
+test('E144 checker: running the roadmap folder checker is not refused', () => {
+  assertRoadmapReadRefused('grep -c x docs/plans/roadmap-exemplo/log.md');
+  assertRoadmapReadAccepted(evidenceRow('node docs/plans/roadmap-exemplo/check-roadmap.mjs docs/plans/roadmap-exemplo'));
+});
+
 test('task-too-wide is a warning', () => {
   const r = check(mutate((d) => d.tasks[5].files.modify.push('a.md', 'b.md', 'c.md', 'd.md')));
   assert.equal(r.errors.length, 0);
