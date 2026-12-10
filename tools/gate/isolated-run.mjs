@@ -3,9 +3,11 @@
 // Uso: node tools/gate/isolated-run.mjs [--worktree <dir>] [globs do node --test...]
 //
 // Tres etapas: no host, a foto e um clone numa pasta temporaria; dentro de um namespace proprio de
-// usuario, rede e montagem (unshare), o modo --inside esconde o HOME real e monta o repositorio so
-// para leitura; sem capacidades e com o ambiente limpo (setpriv, env -i), as sondas conferem o
-// isolamento e so entao a suite roda. Nunca recai em execucao sem isolamento.
+// usuario, rede e montagem (unshare), o modo --inside esconde o HOME real, monta o repositorio e o
+// Node so para leitura e cobre os canais para o host (socket do Docker, interop e discos do Windows,
+// /run/user/<uid>); sem capacidades e com o ambiente limpo (setpriv, env -i), as sondas conferem o
+// isolamento e so entao a suite roda. Nunca recai em execucao sem isolamento. O /tmp do host fica
+// aberto de proposito.
 //
 // Saida: o exit do node --test; 2 quando o portao nao chegou a rodar; 1 quando nenhum teste rodou;
 // 130 quando interrompido. GATE_UNSHARE, GATE_SETPRIV e GATE_IP trocam os binarios.
@@ -26,6 +28,15 @@ const CONNECT_TIMEOUT_MS = 3000;
 const ENV_KEYS = ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'HOME', 'LANG', 'PATH', 'TMPDIR'];
 const GITCONFIG = '[user]\n\tname = gate\n\temail = gate@example.invalid\n[init]\n\tdefaultBranch = main\n';
 const SIGNALS = ['SIGINT', 'SIGTERM'];
+// Sockets que dao acesso ao daemon do Docker, que fica fora do namespace.
+const DOCKER_SOCKETS = ['/var/run/docker.sock', '/run/docker.sock', '/run/docker-cli.sock'];
+// No WSL, /mnt tem os discos do Windows e /run/WSL os sockets do interop: sem cobrir os dois, um
+// .exe copiado para qualquer pasta ainda roda no Windows.
+const WINDOWS_DRIVES = '/mnt';
+const WSL_INTEROP = '/run/WSL';
+const CMD_EXE = `${WINDOWS_DRIVES}/c/Windows/System32/cmd.exe`;
+const userRuntime = () => `/run/user/${process.getuid()}`;
+const coveredDirs = () => [WINDOWS_DRIVES, WSL_INTEROP, userRuntime()];
 
 const mountedPath = (runDir) => `${runDir}/node/bin:/usr/local/bin:/usr/bin:/bin`;
 
@@ -50,6 +61,25 @@ const gitOutput = (...args) => execFileSync('git', args, { encoding: 'utf8', std
 const cloneDir = () => gitOutput('-C', process.cwd(), 'rev-parse', '--show-toplevel');
 // O clone tem como origin o caminho do repositorio principal.
 const originRepo = () => gitOutput('-C', process.cwd(), 'remote', 'get-url', 'origin');
+
+/** Entradas de uma pasta; uma pasta que nao existe esta vazia. */
+function entries(dir) {
+  try {
+    return fs.readdirSync(dir);
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+const connects = (file) => new Promise((resolve) => {
+  const socket = net.connect({ path: file });
+  socket.once('connect', () => {
+    socket.destroy();
+    resolve(true);
+  });
+  socket.once('error', () => resolve(false));
+});
 
 export const PROBES = [
   {
@@ -151,6 +181,43 @@ export const PROBES = [
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
       }
+    },
+  },
+  // As quatro abaixo tambem nao gravam nada quando rodam fora do portao.
+  {
+    name: 'socket do Docker recusa conexão',
+    async check() {
+      for (const file of DOCKER_SOCKETS) {
+        if (await connects(file)) throw new Error(`${file} aceitou a conexão`);
+      }
+    },
+  },
+  {
+    name: 'cmd.exe não roda',
+    check() {
+      // Primeiro os sockets: com eles a vista, qualquer .exe roda, esteja onde estiver.
+      if (entries(WSL_INTEROP).length) throw new Error(`há sockets de interop em ${WSL_INTEROP}`);
+      const result = spawnSync(CMD_EXE, ['/c', 'exit 0'], { stdio: 'ignore', timeout: 10_000 });
+      if (!['ENOENT', 'EACCES'].includes(result.error?.code)) throw new Error(`${CMD_EXE} rodou`);
+    },
+  },
+  {
+    name: 'discos do Windows sem escrita',
+    check() {
+      let writable = true;
+      try {
+        fs.accessSync(`${WINDOWS_DRIVES}/c`, fs.constants.W_OK);
+      } catch {
+        writable = false;
+      }
+      if (writable) throw new Error(`${WINDOWS_DRIVES}/c aceita escrita`);
+      if (entries(WINDOWS_DRIVES).length) throw new Error(`${WINDOWS_DRIVES} não está coberto`);
+    },
+  },
+  {
+    name: 'pasta de runtime do usuário escondida',
+    check() {
+      if (entries(userRuntime()).length) throw new Error(`${userRuntime()} não está coberto`);
     },
   },
 ];
@@ -290,6 +357,15 @@ export async function run({
     const tmp = realPath(tmpRoot);
     // O tmpfs sobre o HOME esconderia a pasta da execucao.
     if (isInside(tmp, home)) return refuse(`a pasta temporária ${tmp} fica dentro do HOME real`);
+    const covered = (what, target) => {
+      const dir = coveredDirs().find((item) => isInside(target, item));
+      return dir && `${what} ${target} fica em ${dir}, que o portão cobre`;
+    };
+    const nodePrefix = path.dirname(path.dirname(fs.realpathSync(process.execPath)));
+    // Montar um prefixo que contem o HOME traria o HOME de volta.
+    if (isInside(home, nodePrefix)) return refuse(`o prefixo do Node ${nodePrefix} não pode ser nem conter o HOME real`);
+    const hidden = covered('a pasta temporária', tmp) || covered('o prefixo do Node', nodePrefix) || covered('o HOME real', home);
+    if (hidden) return refuse(hidden);
     const tools = {};
     for (const [name, bin] of Object.entries({ unshare, setpriv, ip })) {
       tools[name] = findBinary(bin);
@@ -299,6 +375,8 @@ export async function run({
     const mainRepo = realPath(shot.mainRepo);
     // Remontar um repositorio que e (ou contem) o HOME traria o HOME de volta.
     if (isInside(home, mainRepo)) return refuse(`o repositório principal ${mainRepo} não pode ser nem conter o HOME real`);
+    const hiddenRepo = covered('o repositório principal', mainRepo);
+    if (hiddenRepo) return refuse(hiddenRepo);
     log(`foto ${shot.commit} (árvore ${shot.tree}, HEAD ${shot.head.slice(0, 7)}) de ${shot.worktree}`);
 
     runDir = path.join(tmp, 'gate-isolated', newRunId());
@@ -327,7 +405,7 @@ export async function run({
       runDir,
       realHome: home,
       mainRepo,
-      nodePrefix: path.dirname(path.dirname(fs.realpathSync(process.execPath))),
+      nodePrefix,
       setpriv: tools.setpriv,
       ip: tools.ip,
       globs: used,
@@ -388,6 +466,15 @@ async function inside(planFile) {
   must('mount', ['-t', 'tmpfs', 'tmpfs', realHome]);
   fs.mkdirSync(mainRepo, { recursive: true });
   must('mount', ['--bind', '-o', 'ro', hostRepo, mainRepo]);
+  // Fora do HOME, o tmpfs nao esconde a instalacao real do Node. Antes de cobrir gh e claude, que
+  // este bind descobriria.
+  if (!isInside(nodePrefix, realHome)) must('mount', ['--bind', '-o', 'ro', nodePrefix, nodePrefix]);
+  for (const dir of coveredDirs()) {
+    if (fs.existsSync(dir)) must('mount', ['-t', 'tmpfs', '-o', 'ro', 'tmpfs', dir]);
+  }
+  for (const socket of DOCKER_SOCKETS) {
+    if (fs.existsSync(socket)) must('mount', ['--bind', '/dev/null', socket]);
+  }
   for (const dir of mountedPath(runDir).split(':')) {
     for (const name of ['gh', 'claude']) {
       const target = path.join(dir, name);

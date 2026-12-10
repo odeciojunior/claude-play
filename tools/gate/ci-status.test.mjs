@@ -105,6 +105,22 @@ test('E167 AC3: um job faltando sai com 1', async (t) => {
   assert.ok(result.text.includes('linux (node 24): faltando'), result.text);
 });
 
+test('E167 AC3: execucao que nao terminou em success sai com 1 mesmo com os quatro jobs verdes', async (t) => {
+  for (const conclusion of ['failure', 'cancelled']) {
+    const result = await status(t, { runs: [ciRun(10, { conclusion })] });
+    assert.equal(result.code, 1, result.text);
+    assert.ok(result.text.includes(`a execução terminou com ${conclusion}`), result.text);
+  }
+});
+
+test('E167 AC3: um nome de job exigido que aparece duas vezes sai com 1', async (t) => {
+  const result = await status(t, {
+    views: { 10: [...jobs(), { name: 'linux (node 24)', status: 'completed', conclusion: 'failure' }] },
+  });
+  assert.equal(result.code, 1, result.text);
+  assert.ok(result.text.includes('linux (node 24): duplicado (2 jobs)'), result.text);
+});
+
 test('E167 AC3: execucao nao terminada sai com 3', async (t) => {
   const result = await status(t, { runs: [ciRun(10, { status: 'in_progress', conclusion: '' })] });
   assert.equal(result.code, 3, result.text);

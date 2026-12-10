@@ -2,8 +2,9 @@
 // Le o resultado da CI (.github/workflows/tests.yml) para um commit (E167). So le o GitHub.
 // Uso: node tools/gate/ci-status.mjs [<commit>]   (padrao: HEAD)
 //
-// Saida: 0 so com os quatro jobs em success; 1 quando um falhou, foi cancelado ou falta, ou nao ha
-// execucao para o SHA; 3 quando a execucao ainda nao terminou; 2 quando o git ou o gh falham.
+// Saida: 0 so com a execucao e os quatro jobs em success; 1 quando ela ou um deles falhou ou foi
+// cancelado, um job falta ou aparece duas vezes, ou nao ha execucao para o SHA; 3 quando a execucao
+// ainda nao terminou; 2 quando o git ou o gh falham.
 // GATE_GH troca o binario gh.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -47,7 +48,8 @@ export async function run({
     }
     const { jobs } = JSON.parse(output(gh, ['run', 'view', String(latest.databaseId), '--json', 'jobs'], cwd));
     const results = REQUIRED_JOBS.map((name) => {
-      const job = jobs.find((item) => item.name === name);
+      const [job, ...others] = jobs.filter((item) => item.name === name);
+      if (others.length) return { name, result: `duplicado (${others.length + 1} jobs)` };
       return { name, result: job ? job.conclusion || job.status : 'faltando' };
     });
     for (const { name, result } of results) log(`${name}: ${result}`);
@@ -55,6 +57,11 @@ export async function run({
     if (latest.status !== 'completed') {
       log('a execução ainda não terminou');
       return 3;
+    }
+    // Um job fora dos quatro pode reprovar a execucao inteira.
+    if (latest.conclusion !== 'success') {
+      log(`a execução terminou com ${latest.conclusion}`);
+      return 1;
     }
     return results.every((item) => item.result === 'success') ? 0 : 1;
   } catch (error) {
