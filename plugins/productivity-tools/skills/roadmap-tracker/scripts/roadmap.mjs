@@ -654,6 +654,9 @@ const withPeriod = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
 const LIST_MARKER_RE = /^\s*(?:\d+[.)]|[-*+])\s+/;
 const itemText = (it) => collapse(it.text.replace(LIST_MARKER_RE, ''));
 
+// The origins a paid-spend gate accepts: the CLI never writes them, so that a spend row is the owner's own act.
+export const SPEND_ORIGINS = Object.freeze(['dono', 'dono (delegado, opus)']);
+
 // --origin says who decided, written as given in the Origin cell. `command` names the caller that requires it; falsy makes it optional.
 function originArg(opts, command) {
   if (opts.origin === undefined) {
@@ -663,6 +666,7 @@ function originArg(opts, command) {
   const origin = collapse(opts.origin);
   if (origin === '') throw usage('--origin is empty');
   if (origin === 'executor') throw usage('--origin cannot be "executor": add-decision without --origin writes that row');
+  if (SPEND_ORIGINS.includes(origin.toLowerCase())) throw usage(`--origin cannot be "${origin}": spend rows are recorded by the owner in person`);
   return origin;
 }
 
@@ -1400,8 +1404,10 @@ const COMMANDS = {
     const { bl, rows } = decisionRows(ctx);
     const mine = rows.filter((r) => r.cells[7] === 'executor' && r.cells[2] === deliverable);
     const sameText = (r) => withPeriod(stripScope(r.cells[3])) === base;
+    const v = ctx.roadmap.config.vocab;
     let dup;
-    if (origin !== undefined) dup = rows.find((r) => r.cells[7] === origin && r.cells[2] === deliverable && sameText(r));
+    // with --origin only a row still in force is a repeat: deciding again what was superseded is a new decision
+    if (origin !== undefined) dup = rows.find((r) => r.cells[7] === origin && r.cells[2] === deliverable && r.cells[8] === v.decisionInForce && sameText(r));
     else if (act === undefined) dup = mine.find(sameText);
     else {
       // An unmarked row, in any position, is the same ruling when the text is the same, or when it is a cut one (<body> [...] <source>)
@@ -1425,7 +1431,6 @@ const COMMANDS = {
       commitWrites(ctx, new Map());
       return;
     }
-    const v = ctx.roadmap.config.vocab;
     // A new text for an act whose row is still pending rewrites that row; a decided row stays and the text gets its own DEC.
     const open = act !== undefined && mine.find((r) => r.cells[8] === v.decisionPending && stripScope(r.cells[3]).endsWith(marker));
     if (open) {

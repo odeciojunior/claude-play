@@ -27,16 +27,18 @@ const here = dirname(fileURLToPath(import.meta.url));
 // the reserve rule (11.25 spent + 10.50 reserve); same other limits as E131. A deliverable outside the table is refused,
 // and no command-line option sets or raises a limit: a change goes back to the delegate.
 // `spent` lists the authorizations already consumed: when a batch closes, its DEC goes into the list of its entry, with a
-// test. It is keyed by the DEC id inside the roadmap folder of the entry (E12: roadmap-correcoes-p0-p3); ids restart in
-// each folder, so a collision refuses the authorization, which is the safe side. The tracker CLI can now write a row of
-// origin `dono` that this gate accepts, so only the owner in person records spend rows with `--origin dono`.
-const E104_LIMITS = Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2, spent: Object.freeze([]) });
+// test. It is keyed by the DEC id inside the roadmap folder of the entry (E53: roadmap-pos-2-6-0; E104, E121, E128 and
+// E131: roadmap-pos-2-10-4; E12: roadmap-correcoes-p0-p3); ids restart in each folder, so a collision refuses the
+// authorization, which is the safe side. E53 and E104 share one limits object, hence one list. The tracker CLI cannot
+// write the two origins this gate accepts (ORIGINS below): its --origin refuses them, ignoring case, so spend rows are
+// recorded by the owner in person.
+const E104_LIMITS = Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2, spent: Object.freeze(['DEC-025', 'DEC-031', 'DEC-040']) });
 export const BATCHES = Object.freeze({
   E53: E104_LIMITS,
   E104: E104_LIMITS,
-  E121: Object.freeze({ capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2, spent: Object.freeze([]) }),
-  E128: Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2, spent: Object.freeze([]) }),
-  E131: Object.freeze({ capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }), spent: Object.freeze([]) }),
+  E121: Object.freeze({ capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2, spent: Object.freeze(['DEC-041']) }),
+  E128: Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2, spent: Object.freeze(['DEC-053', 'DEC-056']) }),
+  E131: Object.freeze({ capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }), spent: Object.freeze(['DEC-064']) }),
   E12: Object.freeze({ capUsd: 22, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }), spent: Object.freeze(['DEC-022', 'DEC-024']) }),
 });
 export const LIMITS = BATCHES.E104;
@@ -46,7 +48,7 @@ const limitsOf = (entregavel) => (Object.hasOwn(BATCHES, entregavel) ? BATCHES[e
 // left of the batch and the cap of one run, each divided by that number, bound it too. The budgets per phase are fixed:
 // pode-seguir already keeps the reserve, which is above their sum plus the slack.
 export const SESSION_BUDGET_USD = 3;
-const ORIGINS = ['dono', 'dono (delegado, opus)'];
+export const ORIGINS = Object.freeze(['dono', 'dono (delegado, opus)']);
 const FOLDER_PREFIX = 'parada-retomada-';
 const PHASES = ['parada', 'retomada'];
 const phasesOf = (limits) => limits?.phases ?? PHASES;

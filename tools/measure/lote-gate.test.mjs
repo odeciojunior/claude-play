@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { LIMITS, checkAuthorization, costOfTranscripts, checkSums, gate, main } from './lote-gate.mjs';
 import * as lotGate from './lote-gate.mjs';
+import * as tracker from '../../plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs';
 import { runBatch } from './run-batch.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -108,7 +109,7 @@ const denied = (out, usd = 0.5, extra = {}) =>
 // ---- authorization ----
 
 test('LIMITS holds the constants of DEC-017', () => {
-  assert.deepEqual(LIMITS, { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2, spent: [] });
+  assert.deepEqual(LIMITS, { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2, spent: ['DEC-025', 'DEC-031', 'DEC-040'] });
 });
 
 test('authorization is accepted from the two origins and with the cap at the end of a sentence', () => {
@@ -697,13 +698,13 @@ function lot121(t, cap = 'US$ 12') {
 }
 
 test('BATCHES is frozen; E53 and E104 keep the limits, E121, E128 and E131 have their own, and LIMITS stays the E104 set', () => {
-  const old = { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2, spent: [] };
+  const old = { capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2, spent: ['DEC-025', 'DEC-031', 'DEC-040'] };
   assert.deepEqual(lotGate.BATCHES, {
     E53: old,
     E104: old,
-    E121: { capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2, spent: [] },
-    E128: { capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2, spent: [] },
-    E131: { capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 }, spent: [] },
+    E121: { capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2, spent: ['DEC-041'] },
+    E128: { capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2, spent: ['DEC-053', 'DEC-056'] },
+    E131: { capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 }, spent: ['DEC-064'] },
     E12: { capUsd: 22, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: ['parada', 'retomada', 'retomada2'], fault: 'merge-after-review', phaseBudgetUsd: { parada: 2, retomada: 3, retomada2: 2 }, spent: ['DEC-022', 'DEC-024'] },
   });
   assert.ok(Object.values(lotGate.BATCHES).every((o) => Object.isFrozen(o.spent)));
@@ -804,13 +805,18 @@ const ROW_DEC_056 = '| DEC-056 | 2026-12-04 | E128 | Gasto do lote da 2.13.0 (co
 
 test('E128: the DEC-056 row (verbatim copy) authorizes only the candidate commit under E128; DEC-053 (origin user) does not', () => {
   const candidate = 'cff3d7160b5f65f2abe9b14123789d5ecd48e270';
-  const text = decisionsText(ROW_DEC_053, ROW_DEC_056);
-  const ask = ({ id = 'DEC-056', commit = candidate, entregavel = 'E128' } = {}) => checkAuthorization({ decisionsText: text, id, commit, entregavel });
+  // the real ids are spent, so the same rows are judged under unused ids (DEC-101 for DEC-053, DEC-100 for DEC-056)
+  const text = decisionsText(ROW_DEC_053.replace('| DEC-053 |', '| DEC-101 |'), ROW_DEC_056.replace('| DEC-056 |', '| DEC-100 |'));
+  const ask = ({ id = 'DEC-100', commit = candidate, entregavel = 'E128' } = {}) => checkAuthorization({ decisionsText: text, id, commit, entregavel });
   assert.deepEqual(ask(), { ok: true, why: 'ok' });
-  assert.deepEqual(ask({ id: 'DEC-053' }), { ok: false, why: 'DEC-053: origem diferente de dono ou dono (delegado, opus)' });
-  assert.deepEqual(ask({ commit: 'cff3d716' + '0'.repeat(32) }), { ok: false, why: 'DEC-056: a decisão não cita o SHA do candidato' });
+  assert.deepEqual(ask({ id: 'DEC-101' }), { ok: false, why: 'DEC-101: origem diferente de dono ou dono (delegado, opus)' });
+  assert.deepEqual(ask({ commit: 'cff3d716' + '0'.repeat(32) }), { ok: false, why: 'DEC-100: a decisão não cita o SHA do candidato' });
   for (const e of ['E53', 'E104', 'E121']) {
-    assert.deepEqual(ask({ entregavel: e }), { ok: false, why: `DEC-056: entregável diferente de ${e}` });
+    assert.deepEqual(ask({ entregavel: e }), { ok: false, why: `DEC-100: entregável diferente de ${e}` });
+  }
+  for (const id of ['DEC-053', 'DEC-056']) {
+    const real = checkAuthorization({ decisionsText: decisionsText(ROW_DEC_053, ROW_DEC_056), id, commit: candidate, entregavel: 'E128' });
+    assert.deepEqual(real, { ok: false, why: `${id}: autorização já consumida` });
   }
 });
 
@@ -903,13 +909,13 @@ test('E131: the authorization cites the candidate SHA and US$ 21; other amounts 
 });
 
 test('E131: a row like DEC-064 (origin dono, bc26712d, US$ 21) is accepted for E131 only; origin user and other amounts are not', () => {
-  const like = (over = {}) => row({ id: 'DEC-064', entregavel: 'E131', decision: 'Gasto do lote no commit bc26712d, aprovado pelo dono: "até US$ 21"', origin: 'dono', ...over });
-  const ask = (r, entregavel = 'E131') => checkAuthorization({ decisionsText: decisionsText(r), id: 'DEC-064', commit: CANDIDATE_214, entregavel });
+  const like = (over = {}) => row({ id: 'DEC-100', entregavel: 'E131', decision: 'Gasto do lote no commit bc26712d, aprovado pelo dono: "até US$ 21"', origin: 'dono', ...over });
+  const ask = (r, entregavel = 'E131') => checkAuthorization({ decisionsText: decisionsText(r), id: 'DEC-100', commit: CANDIDATE_214, entregavel });
   assert.deepEqual(ask(like()), { ok: true, why: 'ok' });
-  assert.deepEqual(ask(like({ origin: 'user' })), { ok: false, why: 'DEC-064: origem diferente de dono ou dono (delegado, opus)' });
-  assert.deepEqual(ask(like({ decision: 'Gasto do lote no commit bc26712d: até US$ 18' })), { ok: false, why: 'DEC-064: a decisão não cita o teto US$ 21' });
+  assert.deepEqual(ask(like({ origin: 'user' })), { ok: false, why: 'DEC-100: origem diferente de dono ou dono (delegado, opus)' });
+  assert.deepEqual(ask(like({ decision: 'Gasto do lote no commit bc26712d: até US$ 18' })), { ok: false, why: 'DEC-100: a decisão não cita o teto US$ 21' });
   for (const e of ['E53', 'E104', 'E121', 'E128']) {
-    assert.deepEqual(ask(like(), e), { ok: false, why: `DEC-064: entregável diferente de ${e}` });
+    assert.deepEqual(ask(like(), e), { ok: false, why: `DEC-100: entregável diferente de ${e}` });
     // the same text filed under the other deliverable does not cite its cap
     assert.match(ask(like({ entregavel: e }), e).why, /a decisão não cita o teto US\$ (18|12)$/);
   }
@@ -919,11 +925,38 @@ test('E131: a row like DEC-064 (origin dono, bc26712d, US$ 21) is accepted for E
 const ROW_DEC_064 = '| DEC-064 | 2026-12-05 | E131 | Gasto do lote da 2.14.0, commit bc26712d, aprovado pelo dono em pessoa: "Medir E130 e E131, até US$ 21 (Recomendado)"; três válidas, uma por vez, até US$ 7 cada, reserva US$ 10,50, duas inválidas fecham | Só o cenário atual até US$ 18; não gastar | - | O candidato mudar ou o lote fechar | dono | vigente |';
 
 test('E131: the DEC-064 row (verbatim copy) authorizes the candidate commit', () => {
-  const text = decisionsText(ROW_DEC_064);
-  const ask = ({ commit = CANDIDATE_214, entregavel = 'E131' } = {}) => checkAuthorization({ decisionsText: text, id: 'DEC-064', commit, entregavel });
+  // the real id is spent, so the same row is judged under an unused id
+  const text = decisionsText(ROW_DEC_064.replace('| DEC-064 |', '| DEC-100 |'));
+  const ask = ({ commit = CANDIDATE_214, entregavel = 'E131' } = {}) => checkAuthorization({ decisionsText: text, id: 'DEC-100', commit, entregavel });
   assert.deepEqual(ask(), { ok: true, why: 'ok' });
-  assert.deepEqual(ask({ commit: 'bc26712e' + '0'.repeat(32) }), { ok: false, why: 'DEC-064: a decisão não cita o SHA do candidato' });
-  assert.deepEqual(ask({ entregavel: 'E128' }), { ok: false, why: 'DEC-064: entregável diferente de E128' });
+  assert.deepEqual(ask({ commit: 'bc26712e' + '0'.repeat(32) }), { ok: false, why: 'DEC-100: a decisão não cita o SHA do candidato' });
+  assert.deepEqual(ask({ entregavel: 'E128' }), { ok: false, why: 'DEC-100: entregável diferente de E128' });
+  const real = checkAuthorization({ decisionsText: decisionsText(ROW_DEC_064), id: 'DEC-064', commit: CANDIDATE_214, entregavel: 'E131' });
+  assert.deepEqual(real, { ok: false, why: 'DEC-064: autorização já consumida' });
+});
+
+test('E151: every authorization consumed by a closed batch is refused', () => {
+  const consumed = {
+    E53: ['DEC-025', 'DEC-031', 'DEC-040'],
+    E104: ['DEC-025', 'DEC-031', 'DEC-040'],
+    E121: ['DEC-041'],
+    E128: ['DEC-053', 'DEC-056'],
+    E131: ['DEC-064'],
+    E12: ['DEC-022', 'DEC-024'],
+  };
+  assert.deepEqual(Object.keys(consumed).sort(), Object.keys(lotGate.BATCHES).sort());
+  for (const [entregavel, ids] of Object.entries(consumed)) {
+    for (const id of ids) {
+      // a row that would authorize in every other respect
+      const text = decisionsText(row({ id, entregavel, decision: `Lote no commit ${COMMIT.slice(0, 7)}, teto US$ ${lotGate.BATCHES[entregavel].capUsd}.` }));
+      assert.deepEqual(checkAuthorization({ decisionsText: text, id, commit: COMMIT, entregavel }), { ok: false, why: `${id}: autorização já consumida` }, `${entregavel} ${id}`);
+    }
+  }
+});
+
+test('E151: the origins the gate accepts are the ones the tracker CLI refuses', () => {
+  assert.deepEqual(lotGate.ORIGINS, ['dono', 'dono (delegado, opus)']);
+  assert.deepEqual(tracker.SPEND_ORIGINS, lotGate.ORIGINS);
 });
 
 // ---- E12: batch of the 2.15.0 measurement, whose authorizations are already spent ----
@@ -985,7 +1018,7 @@ test('E12 with two valid runs of about US$ 5,6 each: closed at cap 21 and pode-s
   assert.equal(lotGate.BATCHES.E12.capUsd, 22);
   const { spent, ...e12Limits } = lotGate.BATCHES.E12;
   const { spent: spent131, ...e131Limits } = lotGate.BATCHES.E131;
-  assert.deepEqual([spent, spent131], [['DEC-022', 'DEC-024'], []]);
+  assert.deepEqual([spent, spent131], [['DEC-022', 'DEC-024'], ['DEC-064']]);
   assert.deepEqual({ ...e131Limits, capUsd: 22 }, e12Limits, 'same limits as E131 but the cap and spent');
   const l = lot(t, decisionsText(e12Row({ decision: `Lote da 2.15.0, commit ${COMMIT}, aprovado pelo dono em pessoa: até US$ 22` })));
   run131(l.out, { costUsd: 5.607453 });

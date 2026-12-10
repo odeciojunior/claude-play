@@ -1717,6 +1717,30 @@ test('E151: ratify --origin without --amend is a usage error (C2)', (t) => {
   assert.deepEqual(snapshot(f.dir), before);
 });
 
+test('E151: --origin dono or dono (delegado, opus) is refused in any case and writes nothing', (t) => {
+  const f = makeFolder(t, { mutate: withDec2() });
+  const before = snapshot(f.dir);
+  for (const origin of ['dono', 'DONO', '  Dono ', 'dono (delegado, opus)', 'Dono  (Delegado,  OPUS)']) {
+    const message = `--origin cannot be "${origin.replace(/\s+/g, ' ').trim()}": spend rows are recorded by the owner in person`;
+    usageRefused(addOrigin(f.dir, origin), message);
+    usageRefused(cli(f.dir, ...REJECT, '--origin', origin), message);
+    usageRefused(cli(f.dir, ...AMEND, '--origin', origin), message);
+  }
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
+test('E151: add-decision --origin writes a new id when the row with the same text is superseded', (t) => {
+  const f = makeFolder(t);
+  const add = (text) => cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', text, '--scope', 'local', '--origin', 'dono em pessoa');
+  assert.deepEqual(add('Use SQLite').output.result, { id: 'DEC-002', existing: false });
+  assert.deepEqual(add('Use Postgres').output.result, { id: 'DEC-003', existing: false });
+  assert.equal(cli(f.dir, 'supersede', 'DEC-002', '--by', 'DEC-003').exitCode, 0);
+  const again = add('Use SQLite');
+  assert.equal(again.exitCode, 0, JSON.stringify(again.output.errors));
+  assert.deepEqual(again.output.result, { id: 'DEC-004', existing: false });
+  assert.equal(cellsOf(decLines(f.read('decisions.md'))[3])[8], 'in-force');
+});
+
 test('E151: add-decision --origin with --act is a usage error (C3)', (t) => {
   const f = makeFolder(t);
   const before = snapshot(f.dir);
