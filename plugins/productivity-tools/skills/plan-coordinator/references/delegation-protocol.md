@@ -18,7 +18,7 @@ A stopped return is `{ status: 'stopped', stop: { kind, ... }, resumeArgs }`. Sh
 - **`ask`**: a question, or the open `manual` entries in one question. Ask it as returned. If it reports an `id-invalid` plan, the person renames the id in `plan.md` and `spec.md`, you run `init --restart` and relaunch without `answers` (the state is `map-ready` again, so `unblock` would be `wrong-status`).
 - **`plan-changed`**: the plan no longer matches the state. Keep the state as it is and ask whether to recreate it; see Restart.
 - **`state-divergence`**: the state or the repository does not match what the workflow expects. Pass the message on; do not repair the state by hand.
-- **`error`**: pass the error verbatim and stop.
+- **`error`**: pass the error verbatim and stop. A "failed at stage files" error names a declared path that was never committed: the person creates or commits the file at that path and you relaunch; if the name has a placeholder, they fix the plan and you run `init --restart`, only when the person asks. A step that writes nothing in the repository should be marked `noCommit` in the plan.
 
 ## Relaunch
 
