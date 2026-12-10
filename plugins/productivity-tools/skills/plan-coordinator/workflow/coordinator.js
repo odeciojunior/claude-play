@@ -1781,7 +1781,7 @@ try {
         for (const n of act.steps) queue({ type: 'hold', step: n, text: `step T${n} waits on a step held for the person` })
         break
       case 'ask':
-        return await finish(stopWith('ask', { question: act.question || S.run.question || (act.manual || []).map((m) => `T${m.step}: ${m.text}`).join(' | '), manual: act.manual || [] }))
+        return await finish(stopWith('ask', { question: act.question || S.run.question || (act.manual || []).map((m) => `T${m.step}: ${m.text}`).join(' | '), manual: (act.manual || []).map((m) => ({ ...m, accepts: psAccepts(stepOf(m.step) || {}) })) }))
       case 'done':
         await runCmd(`node "${CAPTURE}" prune --task-prefix ${shq(taskId() + '-')} --cwd ${shq(ROOT)}`, 'capture-prune', { phase: 'Gate', writes: true, json: true }).catch(() => null) // R12: a failed cleanup never changes done
         const notes = `${minor}\n${concernsOf(S.steps.map((s) => s.n))}`.trim().slice(0, 1200)
