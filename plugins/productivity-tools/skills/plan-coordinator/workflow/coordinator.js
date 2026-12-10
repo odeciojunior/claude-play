@@ -179,11 +179,11 @@ function nextAction(state) {
   const held = pending.filter((s) => psDepHeld(state, s));
   if (held.length) return { action: 'hold', steps: held.map((s) => s.n) };
 
-  const ready = pending.filter((s) => psDepsOk(state, s));
-  const externals = ready.filter((s) => s.external);
-  const unreviewed = externals.filter((s) => s.preLaunchReview !== 'pass');
+  const unreviewed = pendingAll.filter((s) => s.external && s.preLaunchReview !== 'pass' && !psDepHeld(state, s)).sort(psByN);
   if (unreviewed.length) return { action: 'prelaunch-review', steps: unreviewed.map((s) => s.n) };
-  const unauthorized = externals.filter((s) => !s.authorized);
+
+  const ready = pending.filter((s) => psDepsOk(state, s));
+  const unauthorized = ready.filter((s) => s.external && !s.authorized);
   if (unauthorized.length) return { action: 'authorize', steps: unauthorized.map((s) => s.n) };
 
   if (ready.length) {
@@ -1485,7 +1485,7 @@ const reviewPrompt = (s, rep) => {
 const preLaunchPrompt = (s) => [
   'Mode: review',
   `Pre-launch review of external step T${s.n} of plan ${S.plan.id}: ${s.title}, in ${ROOT}. Read-only: never edit, stage, commit or run the step.`,
-  `Brief of the step: ${briefOf(s)}. Read it and check that it names the exact external effect and its target, says how a repeat is avoided (externalDedupe), lists the checks that prove the result and needs nothing that is not written there. Never read the plan file.`,
+  `Brief of the step: ${briefOf(s)}. Read it and check that it names the exact external effect and its target, says how a repeat is avoided (externalDedupe), lists the checks that prove the result and needs nothing that is not written there. Files that earlier steps create may not exist yet. Never read the plan file.`,
   `Files of the step: ${filesOf(s).length ? filesOf(s).join(', ') : 'none'}.`,
   `Measure: headSha = ${gitC()} rev-parse HEAD; clean = ${gitC()} status --porcelain empty; commitsInRange = 0. Set spec to fail when the brief cannot be executed once, as written, without asking anyone.`,
 ].join('\n')
