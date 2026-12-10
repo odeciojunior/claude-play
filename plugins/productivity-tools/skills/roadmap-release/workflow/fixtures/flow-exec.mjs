@@ -211,6 +211,17 @@ export function withCapture(prompt, m, gatesCfg) {
   }
   return { ...m, gates };
 }
+// E143: an evidence result answered without the capture key gets the signed line of the capture line of the prompt with the same command (same position when two share it).
+export function withEvidenceCapture(prompt, v) {
+  const lines = [...prompt.matchAll(CAP_LINE)].map((x) => ({ nonce: x[1], task: x[2], bash: unshq(x[4]) }));
+  const results = v.results.map((r, i) => {
+    if (!r || 'capture' in r) return r;
+    const same = (l) => !!l && l.bash.trim() === String(r.command).trim();
+    const l = same(lines[i]) ? lines[i] : lines.find(same);
+    return l ? { ...r, capture: captureLine(l, null, { exit: r.exit }) } : r;
+  });
+  return { ...v, results };
+}
 // E43: a read-back prompt hands the script-runner `capture.mjs line`; by default the script refuses it with the nonce and the task asked.
 export const LINE_CMD = /capture\.mjs" line --nonce (\S+) --task (\S+) --cwd /;
 export function lineRefusal(prompt) {
@@ -280,7 +291,7 @@ export async function exec({ cards, over, deliverables, config = {}, args = {}, 
     const id = (/^(E\d+):/.exec(o.label) || [])[1];
     if (/:plan(-fix\d+)?$/.test(o.label) && v && typeof v === 'object' && Array.isArray(v.tasks) && v.tasks.length) { planOf[id] = v; return 'plan written'; }
     // The workflow only trusts a full 40-hex headSha on an evidence measure; the fixtures name short commits.
-    if (v && typeof v === 'object' && Array.isArray(v.results) && typeof v.headSha === 'string') return { ...v, headSha: v.headSha.padEnd(40, '0') };
+    if (v && typeof v === 'object' && Array.isArray(v.results) && typeof v.headSha === 'string') return { ...withEvidenceCapture(prompt, v), headSha: v.headSha.padEnd(40, '0') };
     return v;
   };
   const loads = new Map();
