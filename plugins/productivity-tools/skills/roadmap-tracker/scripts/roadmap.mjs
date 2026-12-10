@@ -386,6 +386,13 @@ function refuseMarker(label, text) {
 
 const sizeMessage = (label, max, length) => `${label} accepts up to ${max} characters; it has ${length}`;
 
+function refuseBanned(ctx, label, text) {
+  const lower = text.toLowerCase();
+  for (const phrase of ctx.roadmap.config.vocab.bannedPhrases || []) {
+    if (lower.includes(phrase.toLowerCase())) throw new Refusal('banned-phrase', `${label} contains the banned phrase "${phrase}"`);
+  }
+}
+
 // `label` is the argument `what` came from and `added` the characters the CLI put around it.
 function logRow(ctx, { deliverable, what, evidence, date, label = '--what', added = 0 }) {
   const cfg = ctx.roadmap.config;
@@ -393,10 +400,7 @@ function logRow(ctx, { deliverable, what, evidence, date, label = '--what', adde
   refuseMarker(label, what);
   for (const e of evidence || []) refuseMarker('--evidence', e);
   if (what.length > cfg.limits.cellChars) throw new Refusal('cell-too-long', sizeMessage(label, cfg.limits.cellChars - added, what.length - added));
-  const lower = what.toLowerCase();
-  for (const phrase of cfg.vocab.bannedPhrases || []) {
-    if (lower.includes(phrase.toLowerCase())) throw new Refusal('banned-phrase', `--what contains the banned phrase "${phrase}"`);
-  }
+  refuseBanned(ctx, label, what);
   const ev = (evidence || []).map((e) => e.trim()).filter(Boolean).map(wrapTick).join(', ');
   if (!ev) throw new Refusal('evidence-missing', 'a log row needs evidence (--evidence <ref>)');
   if (ev.length > cfg.limits.cellChars) {
@@ -1152,6 +1156,8 @@ const COMMANDS = {
     if (ctx.args.length) throw usage('block-open takes options only');
     for (const k of ['what', 'affects', 'unblocks']) if (opts[k] === undefined) throw usage(`block-open needs --${k}`);
     checkCell(ctx, '--what', opts.what);
+    // checked whole here: logRow only sees the log copy, which may be cut
+    refuseBanned(ctx, '--what', opts.what);
     refuseMarker('--unblocks', opts.unblocks);
     const since = opts.since === undefined ? ctx.today : opts.since;
     if (!validDate(since)) throw usage(`--since must be a valid YYYY-MM-DD date, got "${opts.since}"`);

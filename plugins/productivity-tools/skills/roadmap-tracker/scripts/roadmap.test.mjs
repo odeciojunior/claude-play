@@ -3226,6 +3226,26 @@ test('E149 block-open: block-open accepts a --what that fits the blocker cell', 
   assert.deepEqual(snapshot(r.dir), released);
 });
 
+test('E149 banned: a banned phrase is refused even where the log copy would be cut, under the argument name', (t) => {
+  const f = makeFolder(t);
+  const open = (what) => cli(f.dir, 'block-open', '--what', what, '--affects', 'E1', '--unblocks', 'ok', '--date', '2026-01-05');
+  // the phrase ends at character 300, past the point where the prefixed log copy is cut
+  const what = `${'abcd '.repeat(57)}ab this commit`;
+  assert.equal(what.length, 299);
+  const before = snapshot(f.dir);
+  const r = open(what);
+  refused(r, 'banned-phrase');
+  assert.equal(r.output.errors[0].message, '--what contains the banned phrase "this commit"');
+  assert.deepEqual(snapshot(f.dir), before);
+
+  okRun(open('Vendor'));
+  const opened = snapshot(f.dir);
+  const closed = cli(f.dir, 'block-close', 'BLQ-1', '--how', 'see this commit');
+  refused(closed, 'banned-phrase');
+  assert.equal(closed.output.errors[0].message, '--how contains the banned phrase "this commit"');
+  assert.deepEqual(snapshot(f.dir), opened);
+});
+
 test('E149 unknown-id: an unknown id refusal says how to cite another roadmap', (t) => {
   const f = makeFolder(t);
   const log = (what) => cli(f.dir, 'log', '--deliverable', '-', '--what', what, '--evidence', 'a.md');
