@@ -723,7 +723,7 @@ const STEP = 'productivity-tools:workflow-step', REVIEWER = 'productivity-tools:
 // ---------------------------------------------------------------- schemas and script runner: the text of the parent (split.test.mjs)
 const STR = { type: 'string' }, INT = { type: 'integer' }, BOOL = { type: 'boolean' }
 const STRS = { type: 'array', items: STR }
-const HUMAN = { type: 'array', items: { type: 'object', properties: { blq: STR, what: STR, workaround: STR, blocking: BOOL }, required: ['what'] } }
+const HUMAN = { type: 'array', items: { type: 'object', properties: { blq: STR, id: STR, what: STR, workaround: STR, blocking: BOOL }, required: ['what'] } }
 const ISSUES = { type: 'array', items: { type: 'object', properties: {
   severity: { type: 'string', enum: ['critical', 'important', 'minor'] },
   category: { type: 'string', enum: ['defeito', 'decisao', 'ambiente', 'fora-do-escopo', 'pelo-plano'] },
@@ -928,7 +928,7 @@ ${NO_ASK}`,
   const specData = specLoad.data
   const rulings = Array.isArray(specData.rulings) ? specData.rulings : []
   const needs = Array.isArray(specData.needsPerson) ? specData.needsPerson : []
-  const specHuman = needs.map(h => ({ blq: h.blq || undefined, what: String(h.what || ''), workaround: h.workaround || undefined, blocking: h.blocking === true }))
+  const specHuman = needs.map(h => ({ id: h.id || undefined, blq: h.blq || undefined, what: String(h.what || ''), workaround: h.workaround || undefined, blocking: h.blocking === true }))
   human.push(...specHuman)
   out.spec = AP.spec
   specRef = AP.spec

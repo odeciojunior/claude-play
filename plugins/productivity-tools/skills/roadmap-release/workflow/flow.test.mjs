@@ -9728,3 +9728,14 @@ test('E146 sha256: gateLogRefs leaves out a gate it cannot cite and accepts a nu
   assert.deepEqual(gateLogRefs(defs, m), [{ gate: 'ok', sha256: 's', path: 'pt-evidence/T/1.txt' }, { gate: 'win', sha256: 's', path: 'pt-evidence/T/2.txt' }]);  // C4
   assert.deepEqual(gateLogRefs(defs, null), []);  // C5
 });
+
+// ---- E153: one pending row per human act
+const e153Spec = () => specWith({ needsPerson: [np({ id: 'H1', what: 'precisa de credencial' })] });
+
+test('E153: the id of a spec needsPerson item reaches the roadmap-release', async () => {
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: e153Spec() });
+  assert.ok(calls.find((c) => c.label === 'E1:review-log').prompt.includes('"id":"H1"'));
+  const resumed = await resumedRun();
+  const read = resumed.calls.find((c) => c.label === 'E1:resume-review-log');
+  assert.ok(read.opts.schema.properties.humanInputs.items.properties.id);
+});
