@@ -3,6 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | - | Dono ratificou DEC-011 e DEC-012 e autorizou a publicação da 2.16.0 condicionada a G7 e G8 | `decisions.md` |
+| 2026-12-10 | E151 | DEC-012 ratificada pelo dono | `decisions.md` |
+| 2026-12-10 | E145 | DEC-011 ratificada pelo dono | `decisions.md` |
 | 2026-12-10 | - | Candidata 2.16.0 e volta 2.16.1 preparadas; portões locais da candidata passaram | `4bdc320b` |
 | 2026-12-10 | - | Errata da nota da 2.15.0 incluída na nota da 2.16.0 | `docs/releases/2026-12-10-productivity-tools-2.16.0.md` |
 | 2026-12-10 | - | Revisão opus da candidata inteira: publicar; 4 achados menores, nenhum bloqueante | `state.md` |
