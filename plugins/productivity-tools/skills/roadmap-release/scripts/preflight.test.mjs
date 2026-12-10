@@ -1126,7 +1126,8 @@ test('E10 AC1: mergeFound, mergeSha of 40 characters and a reverted merge', () =
   assert.match(e1.mergeSha, /^[0-9a-f]{40}$/);
   assert.equal(e1.mergeSha, git(root, 'rev-parse', 'HEAD').trim());
   assert.equal(d.cards.find((c) => c.id === 'E2').mergeFound, false);
-  git(root, 'commit', '-q', '--allow-empty', '-m', 'Revert "merge: E1 in rel"');  d = disc(root, { ref: 'rel' });
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'Revert "merge: E1 in rel"');
+  d = disc(root, { ref: 'rel' });
   const r1 = d.cards.find((c) => c.id === 'E1');
   assert.equal(r1.mergeFound, false);
   assert.equal(r1.onTarget, false);
