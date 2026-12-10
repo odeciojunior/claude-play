@@ -831,7 +831,7 @@ test('E160: init --restart of the same plan still rebuilds the state', () => wit
   assert.equal(readJson(sb.state).plan.path, ownerPath);
 }));
 
-test('init records the default base',() => withSandbox((sb) => {
+test('init records the default base', () => withSandbox((sb) => {
   const head = sh(sb.dir, 'git', ['rev-parse', 'HEAD']);
   assert.equal(cli(['init', sb.plan]).code, 0);
   let state = readJson(sb.state);
