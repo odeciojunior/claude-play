@@ -9728,3 +9728,118 @@ test('E146 sha256: gateLogRefs leaves out a gate it cannot cite and accepts a nu
   assert.deepEqual(gateLogRefs(defs, m), [{ gate: 'ok', sha256: 's', path: 'pt-evidence/T/1.txt' }, { gate: 'win', sha256: 's', path: 'pt-evidence/T/2.txt' }]);  // C4
   assert.deepEqual(gateLogRefs(defs, null), []);  // C5
 });
+
+// ---- E153: one pending row per human act
+const e153Spec = () => specWith({ needsPerson: [np({ id: 'H1', what: 'precisa de credencial' })] });
+
+test('E153: the id of a spec needsPerson item reaches the roadmap-release', async () => {
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: e153Spec() });
+  assert.ok(calls.find((c) => c.label === 'E1:review-log').prompt.includes('"id":"H1"'));
+  const resumed = await resumedRun();
+  const read = resumed.calls.find((c) => c.label === 'E1:resume-review-log');
+  assert.ok(read.opts.schema.properties.humanInputs.items.properties.id);
+});
+
+const e153Impl = (humanInputs, E = 'E1') => (l) => (l === `${E}:t1:impl` ? { status: 'DONE', summary: 's', checks: [{ command: 'x', output: 'y', exit: 0 }], humanInputs } : undefined);
+const e153Pending = (calls, re) => promptCommands(calls.find((c) => c.label === 'E1:docs1').prompt).filter((c) => /add-pending/.test(c) && re.test(c));
+
+test('E153: an implementer item "H1: ..." does not add a second pending', async () => {
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(e153Spec(), e153Impl([{ what: 'H1: same act in other words' }])) });
+  const rows = e153Pending(calls, /precisa de credencial|same act in other words/);
+  assert.equal(rows.length, 1, rows.join('\n'));
+});
+
+test('E153: humanKey joins by id only when the id is a listed one', () => {
+  const { humanKey } = PURE_X;
+  const real = new Set(['H1']);
+  assert.equal(humanKey({ id: 'H1', what: 'a' }, real), humanKey({ what: '  H1: b' }, real));
+  assert.notEqual(humanKey({ what: 'H10: b' }, real), humanKey({ id: 'H1', what: 'a' }, real));  // C1
+  assert.notEqual(humanKey({ what: 'H1: a' }, new Set()), humanKey({ what: 'H1: b' }, new Set()));
+  assert.equal(humanKey({ what: '  do   the\nthing [already authorized and run in this run: x]' }, real), 'do the thing');
+});
+
+test('E153: a resume that logged H1 under another text does not record it twice', async () => {
+  const logged = (l) => (l === 'E1:resume-review-log' ? { found: true, humanInputs: [{ id: 'H1', what: 'outro texto' }], acceptedRisks: [], ac: [] } : undefined);
+  const { calls } = await resumedRun(both(e153Spec(), logged));
+  const rows = e153Pending(calls, /precisa de credencial|outro texto/);
+  assert.equal(rows.length, 1, rows.join('\n'));  // C3
+});
+
+test('E153: two implementer items "H1: a" and "H1: b" with no spec H1 are both recorded', async () => {
+  // regression guard: already true before E153
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: e153Impl([{ what: 'H1: a' }, { what: 'H1: b' }]) });
+  assert.equal(e153Pending(calls, /H1: a/).length, 1);
+  assert.equal(e153Pending(calls, /H1: b/).length, 1);
+});
+
+test('E153: an exact copy of a spec item without the prefix is still dropped', async () => {
+  // regression guard: already true before E153
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(e153Spec(), e153Impl([{ what: 'precisa de credencial' }])) });
+  assert.equal(e153Pending(calls, /precisa de credencial/).length, 1);
+});
+
+const e153Other = { prefix: { what: 'H1: need DNS record' }, 'id field': { id: 'H1', what: 'need DNS record' } };
+const e153BothKept = (calls) => {
+  assert.equal(e153Pending(calls, /need API key/).length, 1);
+  assert.equal(e153Pending(calls, /need DNS record/).length, 1);
+};
+
+for (const [form, other] of Object.entries(e153Other)) {
+  test(`E153: an id set by task 1 with no spec H1 does not drop the act of task 2 (${form})`, async () => {
+    const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(withPlan([tk(1, false), tk(2, false)]),
+      e153Impl([{ id: 'H1', what: 'need API key' }]), (l) => (l === 'E1:t2:impl' ? e153Impl([other])('E1:t1:impl') : undefined)) });
+    assert.ok(calls.some((c) => c.label === 'E1:t2:impl'));
+    e153BothKept(calls);
+  });
+
+  test(`E153: a resumed log with an id the spec does not have keeps both acts (${form})`, async () => {
+    // regression guard: both arrive in one batch, kept before the fix too
+    const logged = (l) => (l === 'E1:resume-review-log' ? { found: true, humanInputs: [{ id: 'H1', what: 'need API key' }, other], acceptedRisks: [], ac: [] } : undefined);
+    const { calls } = await resumedRun(logged);
+    e153BothKept(calls);
+  });
+
+  test(`E153: an id restored from the log with no spec H1 does not drop the act of a later task (${form})`, async () => {
+    const logged = (l) => (l === 'E1:resume-review-log' ? { found: true, humanInputs: [{ id: 'H1', what: 'need API key' }], acceptedRisks: [], ac: [] } : undefined);
+    const { calls } = await resumedRun(both(withPlan([tk(1, false), tk(2, false)]), logged, (l) => (l === 'E1:t2:impl' ? e153Impl([other])('E1:t1:impl') : undefined)));
+    assert.ok(calls.some((c) => c.label === 'E1:t2:impl'));
+    e153BothKept(calls);
+  });
+}
+
+test('E153 report: overlapping pending items are listed with a ready drop-pending command', async () => {
+  const { r, calls } = await exec({ cards: [card('E1'), card('E2')], deliverables: ['E1', 'E2'],
+    over: both(e153Impl([{ what: 'Rotate the API key.' }]), e153Impl([{ what: 'H2: rotate the api key' }], 'E2')) });
+  const prompt = calls.find((c) => c.label === 'report').prompt;
+  const { pendingOverlaps } = JSON.parse(/^Owner review: (.*)$/m.exec(prompt)[1]);
+  assert.equal(pendingOverlaps.length, 1);
+  const [group] = pendingOverlaps;
+  assert.equal(group.keep.id, 'E1');
+  assert.equal(group.drop[0].id, 'E2');
+  const { command } = group.drop[0];
+  assert.ok(command.startsWith('node "<trackerCli>" drop-pending '), command);
+  for (const part of ["--match 'H2: rotate the api key'", '--deliverable E2', '--json']) assert.ok(command.includes(part), command);
+  assert.ok(!('ambiguous' in group));
+  const json = JSON.stringify(pendingOverlaps);
+  assert.ok(!json.includes(TOOL_PATH));
+  assert.doesNotMatch(json, /(^|[\s'"=])\//);
+  assert.ok(prompt.includes('from the repository root'));
+  assert.ok(prompt.includes('cannot be dropped through the CLI); the merge'));
+  assert.deepEqual(r.ownerReview.pendingOverlaps, pendingOverlaps);
+});
+
+test('E153 report: different items form no group', async () => {
+  const { pendingOverlaps } = PURE_X;
+  const of = (a, b) => pendingOverlaps([{ id: 'E1', human: [{ what: a }] }, { id: 'E2', human: [{ what: b }] }], 'docs/plans/roadmap-x/');
+  assert.deepEqual(of('rotate the key', 'create the DNS record'), []);
+  const ran = 'authorize the push [already authorized and run in this run: git push]';
+  assert.deepEqual(of(ran, ran), []);  // C5
+  const long = of('K'.repeat(100), 'k'.repeat(100))[0];
+  assert.ok(long.drop[0].command.includes(`--match ${'k'.repeat(80)} --deliverable E2`), long.drop[0].command);
+  assert.equal(of('rotate the key', 'rotate the key')[0].ambiguous, true);  // C4
+  assert.equal(of('Rotate the key.', 'Rotate the key')[0].ambiguous, true);
+  const three = pendingOverlaps(['rotate the key', 'Rotate the key', 'Rotate the key.'].map((what, i) => ({ id: `E${i + 1}`, human: [{ what }] })), 'docs/plans/roadmap-x/');
+  assert.equal(three[0].ambiguous, true, 'a --match contained in another dropped text');
+  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: e153Impl([{ what: 'Rotate the API key.' }]) });
+  assert.ok(!('pendingOverlaps' in r.ownerReview));
+});

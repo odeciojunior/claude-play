@@ -770,10 +770,15 @@ function annotateAuthorizedHuman(human, ran) {
     return r ? { ...h, what: `${h.what} [${RAN_MARK}: ${r.command || r.item}]` } : h
   })
 }
-function humanKey(h) {
+function humanText(h) {
   const what = String(h.what || '')
   const at = what.indexOf(` [${RAN_MARK}`)
   return (at < 0 ? what : what.slice(0, at)).trim().replace(/\s+/g, ' ')
+}
+const isHumanId = v => /^H\d+$/.test(v || '')
+function humanKey(h, real) {
+  const id = isHumanId(h.id) ? h.id : (/^\s*(H\d+):/.exec(h.what || '') || [])[1]
+  return real?.has(id) ? 'id:' + id : humanText(h)
 }
 function rebindCommitted(items, E, fp, committed, oldFp) {
   const re = RegExp(`^(${E}:T(${committed.join('|')}))@${oldFp}$`)
@@ -782,6 +787,26 @@ function rebindCommitted(items, E, fp, committed, oldFp) {
 function missingFrom(list, items, key) {
   const seen = new Set((list || []).map(key))
   return (items || []).filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true })
+}
+// real: ids of the spec needsPerson items only; an id set by any other source never joins two items.
+function missingHuman(list, items, real) {
+  return missingFrom(list, missingFrom(list, items, humanText), h => humanKey(h, real))
+}
+function pendingOverlaps(results, rm) {
+  const by = new Map()
+  for (const r of results) for (const h of r.human || []) {
+    const what = String(h.what || '')
+    const key = what.replace(/^\s*H\d+:/, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    if (key && !what.includes('[' + RAN_MARK + ':')) by.set(key, [...(by.get(key) || []), { id: r.id, text: collapseWs(what) }])
+  }
+  const match = x => x.text.slice(0, 80).trim()
+  return [...by.values()].filter(g => g.length > 1).map(g => {
+    const [keep, ...rest] = g
+    return {
+      keep, drop: rest.map(x => ({ ...x, command: cliCmd('<trackerCli>', 'drop-pending', rm, ['--match ' + shq(match(x)), '--deliverable ' + shq(x.id)]) })),
+      ...(rest.some(x => g.some(y => y !== x && y.text.includes(match(x)))) ? { ambiguous: true } : {}),
+    }
+  })
 }
 function dropConsumedNotes(args, consumed) {
   if (!args || !args.notes) return args
@@ -1483,7 +1508,7 @@ const S_PRE = { type: 'object', properties: {
   integrationWorktree: STR, targetHead: STR, clean: BOOL, envFacts: STR, baseline: S_MEASURE, recorded: STR,
 }, required: ['ok'] }
 const S_SETUP = { type: 'object', properties: { ok: BOOL, error: STR, worktree: STR, branch: STR, baseCommit: STR, head: STR, reused: BOOL, clean: BOOL, taskCommits: INT, committedTasks: { type: 'array', items: INT }, nativeSpec: BOOL, nativePlan: BOOL, record: STR }, required: ['ok', 'taskCommits', 'committedTasks', 'nativeSpec', 'nativePlan'] }
-const HUMAN = { type: 'array', items: { type: 'object', properties: { blq: STR, what: STR, workaround: STR, blocking: BOOL }, required: ['what'] } }
+const HUMAN = { type: 'array', items: { type: 'object', properties: { blq: STR, id: STR, what: STR, workaround: STR, blocking: BOOL }, required: ['what'] } }
 const ISSUES = { type: 'array', items: { type: 'object', properties: {
   severity: { type: 'string', enum: ['critical', 'important', 'minor'] },
   category: { type: 'string', enum: ['defeito', 'decisao', 'ambiente', 'fora-do-escopo', 'pelo-plano'] },
@@ -1775,7 +1800,7 @@ const COMMON_BASE = `
 FIXED RULES:
 - Tracked roadmap in ${RM} (strategy: ${STRAT}). Registered decisions (${RM}decisions.md, as committed on ${TARGET}, and those cited in the PROJECT block, or the file it points to) are NEVER reopened or contradicted.
 - The owner PRE-APPROVED: when a skill asks for confirmation or a choice, take the recommended option, record it and go on, except a strategy revision or migration and any external effect. Asking the user is FORBIDDEN (do not use AskUserQuestion).
-- Inputs only humans can provide: do not invent the data; use a configurable placeholder or a marked synthetic fixture and report it in humanInputs. Authorization of an external effect is never a humanInput: the workflow asks the person for it when it reaches a plan task or an acceptance-evidence row declared external. Open roadmap blockers:
+- Inputs only humans can provide: do not invent the data; use a configurable placeholder or a marked synthetic fixture and report it in humanInputs; start one that repeats a spec needsPerson item with its id (H1: ...). Authorization of an external effect is never a humanInput: the workflow asks the person for it when it reaches a plan task or an acceptance-evidence row declared external. Open roadmap blockers:
 ${blockersTxt}
   Human acts also include: sessions with users, acceptances, owner approvals, go/no-go, credentials and external accounts. Produce the artifacts; never record a fictional acceptance.
 - Roadmap "do not" restrictions (violating any is category decisao, severity critical):
@@ -2010,6 +2035,7 @@ async function runDeliverable(E, idx) {
   const br = `${PREFIX}${E}`
   const port = 5200 + idx * 10
   const human = []
+  const specIds = new Set()  // filled only from the items of the spec and plan child
   let lost
   const out = { id: E, merged: false, ok: false, human, concerns: [], acceptedRisks: [], reviews: [], externalRun: [], recordCuts: [] }
   const annotateHuman = () => { const kept = annotateAuthorizedHuman(human, out.externalRun); human.length = 0; human.push(...kept) }
@@ -2059,7 +2085,7 @@ Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from 
     { agentType: STEP, label: `${E}:resume-review-log`, phase: ph, schema: S_RESUMELOG, model: 'sonnet', effort: 'medium' })
   const restoreFromLog = (rl, unsettled = []) => {
     const strip = h => unsettled.reduce((x, item) => ({ ...x, what: String(x.what || '').replace(` [${RAN_MARK}: ${item}]`, '') }), h)
-    human.push(...missingFrom(human, (rl.humanInputs || []).map(strip), humanKey))
+    human.push(...missingHuman(human, (rl.humanInputs || []).map(strip), specIds))
     out.acceptedRisks.push(...missingFrom(out.acceptedRisks, rl.acceptedRisks, x => `${x.stage}|${x.description}`))
     out.externalRun.push(...missingFrom(out.externalRun, (rl.externalRun || []).filter(e => !unsettled.includes(e.item)), x => `${x.item}|${x.command || ''}`))
     annotateHuman()  // what an earlier run already did must not come back as a request
@@ -2371,7 +2397,8 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
   } catch (e) { return fail('infra', `spec and plan: ${(e && e.message) || e}`) }
   if (!sp) return fail('infra', 'spec and plan: null child workflow')
   for (const a of sp.ops) op(...a)
-  out.reviews.push(...sp.reviews); out.concerns.push(...sp.concerns); out.acceptedRisks.push(...sp.acceptedRisks); human.push(...sp.human)
+  out.reviews.push(...sp.reviews); out.concerns.push(...sp.concerns); out.acceptedRisks.push(...sp.acceptedRisks); human.push(...missingHuman(human, sp.human))
+  for (const h of human) if (isHumanId(h.id)) specIds.add(h.id)
   ;({ spec, plan } = sp)
   if (sp.specRef) out.spec = specRef = sp.specRef
   if (sp.doNow) out.doNow = sp.doNow
@@ -2472,7 +2499,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     return fail('externo', `committed task ${lateExternal[0].x.n} is now declared external and awaits authorization (${lateExternal[0].item})`)
   }
   const stopForPerson = async (t, res, fromFix = false) => {
-    human.push(...missingFrom(human, res.humanInputs, humanKey))
+    human.push(...missingHuman(human, res.humanInputs, specIds))
     const needed = (res.humanInputs || []).map(h => `${h.blq ? h.blq + ': ' : ''}${h.what}`).join('; ') || res.summary
     const subject = fromFix ? `${mayHaveRunMark(t.n)}: a fix round needs a person` : `${E} T${t.n} awaiting person (effect unknown): the implementer needs a person`
     const mark = await safe(() => agent(`Only in the worktree ${wt} (branch ${br}): git -C "${wt}" reset -q; git -C "${wt}" commit --allow-empty -m "${subject}". Change nothing else. Return ok = true only if that commit is now HEAD.`,
@@ -2544,7 +2571,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
         impl = await runImpl(`${E}:t${t.n}:impl-lock`)
       }
       if (!impl) return fail('infra', `task ${t.n}: null implementer`)
-      human.push(...missingFrom(human, impl.humanInputs, humanKey))
+      human.push(...missingHuman(human, impl.humanInputs, specIds))
       if (impl.concerns) out.concerns.push(`T${t.n}: ${impl.concerns}`)
       if (authorizedExt && impl.status === 'BLOCKED') recordRun(t, 'BLOCKED')
       if (impl.status === 'BLOCKED') return fail('conteudo', `${[...out.concerns.filter(c => /: name:/.test(c)), ''].join('; ')}task ${t.n} BLOCKED: ${impl.summary}${authorizedExt ? `; its launch mark stays open: before running again add \`${confirmedNotRun(t.n)}\` if the effect did not start` : ''}`)
@@ -2948,6 +2975,8 @@ const ownerReview = {
   decisionsPending: RESULTS.flatMap(r => (r.decisions || []).map(decision => ({ id: r.id, decision }))),
   criteriaOpen: RESULTS.flatMap(r => (r.acOpen || []).map(x => ({ id: r.id, ...x }))),
 }
+const dups = pendingOverlaps(recSafe(RESULTS.map(r => ({ id: r.id, human: r.human }))), RM)
+if (dups.length) ownerReview.pendingOverlaps = dups
 for (const r of RESULTS) {
   const acts = (r.acOpen || []).filter(x => x.kind === 'human')
   if (acts.length && (r.merged || r.planOnly)) op('human-act', r.id, `criteria that need a human act: ${acts.map(x => x.ac).join(', ')}`, 'Perform the act (acceptance, go/no-go, credentials, session with users) and record it yourself; the workflow never records it', null)
@@ -2994,7 +3023,7 @@ Resume args: ${JSON.stringify(withoutConfig(resumeFinal))}
 Owner review: ${JSON.stringify(ownerReview)}
 Authorizations given for this run: ${JSON.stringify(AUTH.items)}
 External effects authorized and run: ${JSON.stringify(ranList)}${ranList.some(e => e.reviewed === false) ?'\nAn entry with reviewed=false ran, or its implementer reported it done, but its task has not passed review in this run (it may not have been reviewed yet): say so, and still never ask for that effect again.' : ''}
-Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs; the merge of ${TARGET} into ${INTEG} and the push ${disc.mergePush ? `follow ${disc.mergePush} (this run did neither)` : 'are only for the owner to decide'}; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated && !CFG.locks?.length ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
+Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs, pendingOverlaps commands verbatim (from the repository root; ambiguous ones cannot be dropped through the CLI); the merge of ${TARGET} into ${INTEG} and the push ${disc.mergePush ? `follow ${disc.mergePush} (this run did neither)` : 'are only for the owner to decide'}; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated && !CFG.locks?.length ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
 Be factual. List an action to take only from Operator actions and the open human items of the results (human, criteria left open): never invent an action or resume args. An effect listed as authorized and run already happened: never ask for it again. A human item marked "[${RAN_MARK}: ...]" names such an effect: report it as already done and never offer that authorization as an action; any other need the item states stays open. Never state where an external effect came from (this run, an earlier run, a given task) unless the data above or a file you read proves it; otherwise say the origin of an external effect is unknown. Return the report text.`,
   { agentType: STEP, label: 'report', phase: 'Report', schema: { type: 'object', properties: { report: STR, truthStdout: STR }, required: checkCmd ? ['report', 'truthStdout'] : ['report'] }, model: 'sonnet', effort: 'medium' })))
 const report = rep && typeof rep === 'object' ? rep.report : rep
