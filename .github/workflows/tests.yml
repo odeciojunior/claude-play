@@ -75,5 +75,10 @@ jobs:
           git config --global user.name gate
           git config --global user.email gate@example.invalid
           git config --global init.defaultBranch main
+      # O TEMP do runner e o nome curto 8.3 (C:\Users\RUNNER~1\...), e o git devolve o nome longo;
+      # os testes comparam os dois. A pasta temporaria do runner (D:\a\_temp) nao tem nome curto.
       - name: Test suite
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: node --test "plugins/**/*.test.mjs" ".claude/hooks/*.test.mjs" "tools/**/*.test.mjs"

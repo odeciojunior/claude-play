@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | E167 | Primeira execução da CI falhou nos quatro jobs: pasta temporária em nome curto no Windows (ajuste no workflow, 90b0c8b6) e git 2.56 recusando um caso do teste E131 (ajuste no teste, 7a675ac1). | `7a675ac1` |
 | 2026-12-10 | E168 | Aceite humano do critério 2: o dono aceitou o arquivo de seguimentos (19 corrigidos, 5 recusados). | `docs/plans/2026-12-10-seguimentos-2-16-0.md` |
 | 2026-12-10 | - | Estratégia v1.2 aprovada pelo dono: absorve DEC-012, DEC-013 e DEC-014; sai da lista de proibições o G7 e o G8, e fica a medição paga. | `docs/plans/2026-12-10-roadmap-pos-2-16-0.md` |
 | 2026-12-10 | E161 | Avaliador independente na candidata: 21 critérios passam e 3 são humanos. O critério 2 do E161 (até 85.500) vale no merge do E161, quando mediu 85.431; o teto do estado final é 90.392 e a candidata mede 87.461 (delegado opus). | `9351b43a` |
