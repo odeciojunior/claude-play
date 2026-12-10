@@ -24,17 +24,20 @@ const here = dirname(fileURLToPath(import.meta.url));
 // three sessions of US$ 3.00 plus the same slack. Its sessions do not spend the same, so each phase has its own budget
 // (phaseBudgetUsd, in sum the US$ 7 of one run). E12 is the batch of the 2.15.0 measurement: first decided with a cap of
 // US$ 21 (DEC-022 of the roadmap correcoes-p0-p3), raised by the owner in person to US$ 22 so that a third valid run fits
-// the reserve rule (11.25 spent + 10.50 reserve); same other limits as E131. It alone accepts `user`, the origin the roadmap tracker writes when a person's decision is recorded with `ratify --amend` (the
-// tracker cannot write `dono`); the field `origins` replaces the global ORIGINS for that entry only. A deliverable outside
-// the table is refused, and no command-line option sets or raises a limit: a change goes back to the delegate.
-const E104_LIMITS = Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2 });
+// the reserve rule (11.25 spent + 10.50 reserve); same other limits as E131. A deliverable outside the table is refused,
+// and no command-line option sets or raises a limit: a change goes back to the delegate.
+// `spent` lists the authorizations already consumed: when a batch closes, its DEC goes into the list of its entry, with a
+// test. It is keyed by the DEC id inside the roadmap folder of the entry (E12: roadmap-correcoes-p0-p3); ids restart in
+// each folder, so a collision refuses the authorization, which is the safe side. The tracker CLI can now write a row of
+// origin `dono` that this gate accepts, so only the owner in person records spend rows with `--origin dono`.
+const E104_LIMITS = Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 5.5, validGoal: 3, invalidLimit: 2, spent: Object.freeze([]) });
 export const BATCHES = Object.freeze({
   E53: E104_LIMITS,
   E104: E104_LIMITS,
-  E121: Object.freeze({ capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2 }),
-  E128: Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2 }),
-  E131: Object.freeze({ capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }) }),
-  E12: Object.freeze({ capUsd: 22, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }), origins: Object.freeze(['dono', 'dono (delegado, opus)', 'user']) }),
+  E121: Object.freeze({ capUsd: 12, perRunUsd: 6, reserveUsd: 7, validGoal: 2, invalidLimit: 2, spent: Object.freeze([]) }),
+  E128: Object.freeze({ capUsd: 18, perRunUsd: 6, reserveUsd: 7, validGoal: 3, invalidLimit: 2, spent: Object.freeze([]) }),
+  E131: Object.freeze({ capUsd: 21, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }), spent: Object.freeze([]) }),
+  E12: Object.freeze({ capUsd: 22, perRunUsd: 7, reserveUsd: 10.5, validGoal: 3, invalidLimit: 2, phases: Object.freeze(['parada', 'retomada', 'retomada2']), fault: 'merge-after-review', phaseBudgetUsd: Object.freeze({ parada: 2, retomada: 3, retomada2: 2 }), spent: Object.freeze(['DEC-022', 'DEC-024']) }),
 });
 export const LIMITS = BATCHES.E104;
 const limitsOf = (entregavel) => (Object.hasOwn(BATCHES, entregavel) ? BATCHES[entregavel] : null);
@@ -96,6 +99,7 @@ export function checkAuthorization({ decisionsText, id, commit, entregavel }) {
   const no = (why) => ({ ok: false, why });
   const limits = limitsOf(entregavel);
   if (!limits) return no(`entregável sem limites de lote: ${entregavel}`);
+  if (limits.spent.includes(id)) return no(`${id}: autorização já consumida`);
   const rows = decisionRows(decisionsText);
   if (!rows) return no('tabela de decisões ausente ou sem as colunas esperadas');
   const found = rows.filter((r) => r.ID === id);
@@ -103,8 +107,7 @@ export function checkAuthorization({ decisionsText, id, commit, entregavel }) {
   const [row] = found;
   if (row.Entregável !== entregavel) return no(`${id}: entregável diferente de ${entregavel}`);
   if (row.Status !== 'vigente') return no(`${id}: status diferente de vigente`);
-  const origins = limits.origins ?? ORIGINS;
-  if (!origins.includes(row.Origem)) return no(`${id}: origem diferente de ${origins.join(' ou ')}`);
+  if (!ORIGINS.includes(row.Origem)) return no(`${id}: origem diferente de ${ORIGINS.join(' ou ')}`);
   const sha = String(commit).toLowerCase();
   const tokens = row.Decisão.match(/(?<![\p{L}\p{N}_])[0-9a-fA-F]{7,40}(?![\p{L}\p{N}_])/gu) ?? [];
   if (!tokens.some((t) => sha.startsWith(t.toLowerCase()))) return no(`${id}: a decisão não cita o SHA do candidato`);
