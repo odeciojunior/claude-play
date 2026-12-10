@@ -821,6 +821,7 @@ ${ONE_CMD} ${NO_ASK}`,
 - Parts that are human acts: produce the artifacts and leave the acceptance to the human; invent no human data.
 - Delivery: there is no other delivery stage, so an external effect the card or the spec requires is performed by an external task of the plan (an external evidence row may check that effect, never replaces the task).
 - Record every external effect in externalEffects; never perform it.
+- An act the card reserves to the person (merge into the integration branch, tag, push, publication) is never an externalEffects entry: it goes in needsPerson with a human criterion.
 - A ruling against a registered decision or a canonical gate keeps contradicts filled. Only an owner instruction citing a DEC recorded by the roadmap-tracker resolves it; that DEC may exist only on ${TARGET} (git -C "${wt}" show ${TARGET}:${RM}decisions.md). Then cite it in the prose as the basis and drop the ruling of that choice, even one with an id. No ruling records a decision as the owner's, and no needsPerson item asks to ratify it.
 - ${R_WT}
 - ${R_NOCOMMIT}`

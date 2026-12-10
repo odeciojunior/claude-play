@@ -129,6 +129,54 @@ test('item 3: parity with the checker', () => {
   assert.deepEqual(checker, rows.map((r) => r.Command));
 });
 
+const PROSE = /carries its environment in prose/;
+const withCmd = (cmd) => ({ ...good(), gates: [{ name: 'G1', cmd, kind: 'exit' }] });
+
+test('E152: a gate command that carries its Environment in prose is an error', () => {
+  const cmd = 'node --test "a.test.mjs" no Git Bash do Windows';
+  const rows = parseGatesTable(gatesMd([`| G8 | \`${cmd}\` | Windows, Git Bash | candidata | verde |`]));
+  const derived = validateReleaseConfig(deriveConfig({ gatesBlockRows: rows }));
+  assert.ok(derived.some((e) => PROSE.test(e) && e.includes('("Windows" outside quotes)')), JSON.stringify(derived));
+  const written = validateReleaseConfig(withCmd(cmd));
+  assert.ok(written.some((e) => e.startsWith('gates[0].cmd ') && PROSE.test(e) && e.includes('"Windows"')), JSON.stringify(written));
+  for (const [line, word] of [['npm test on macOS', 'macOS'], ['npm test no linux', 'linux'], ['npm test\ton\tLinux', 'Linux'], ['npm test\nLINUX', 'LINUX']]) {
+    const errors = validateReleaseConfig(withCmd(line));
+    assert.ok(errors.some((e) => PROSE.test(e) && e.includes(`("${word}" outside quotes)`)), `${JSON.stringify(line)}: ${JSON.stringify(errors)}`);
+  }
+});
+
+// The gates table of docs/plans/2026-12-07-roadmap-pos-2-15-2.md, copied literally.
+const REAL_GATES = [
+  '<!-- roadmap:gates -->',
+  '| ID | Comando | Ambiente | Quando | Linha de base |',
+  '|---|---|---|---|---|',
+  '| G1 | `node --test "plugins/**/*.test.mjs" ".claude/hooks/*.test.mjs" "tools/**/*.test.mjs"` | local | antes de cada merge na release e na candidata; nunca junto com G7 ou G8 (porta 48731) | não medido nesta revisão |',
+  '| G2 | `node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/productivity-tools` | local | antes de cada merge que toca o plugin | não medido nesta revisão |',
+  '| G3 | `node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/marketplace-tools` | local | sempre, na candidata e na volta | não medido nesta revisão |',
+  '| G4 | `claude plugin validate .` | local | antes de cada merge que toca o plugin | não medido nesta revisão |',
+  '| G5 | `node plugins/productivity-tools/scripts/embed.mjs --check plugins/productivity-tools/skills/roadmap-tracker/scripts/check-roadmap.mjs plugins/productivity-tools/skills/roadmap-release/workflow/roadmap-release.js plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator.js plugins/productivity-tools/scripts/fixtures/plan-tool/workflow-copy.js plugins/productivity-tools/skills/roadmap-release/workflow/release-specplan.js` | local | antes de cada merge que toca lib ou os workflows | não medido nesta revisão |',
+  '| G6 | `claude plugin validate plugins/productivity-tools` | local | antes de cada merge que toca o plugin | não medido nesta revisão |',
+  '| G7 | `node tools/gate/linux-run.mjs` | Docker, autorizado pelo dono | candidata e volta; nunca junto com G1 ou G8 | não medido nesta revisão |',
+  '| G8 | `node --test "plugins/**/*.test.mjs" ".claude/hooks/*.test.mjs" "tools/**/*.test.mjs"` | Windows, Git Bash, pelo dono | candidata e volta; nunca junto com G1 ou G7 | não medido nesta revisão |',
+  '| G9 | `node --test plugins/productivity-tools/skills/roadmap-release/workflow/size.test.mjs plugins/productivity-tools/skills/plan-coordinator/workflow/flow.test.mjs` | local | antes de cada merge que toca os workflows | não medido nesta revisão |',
+  '| G10 | `node docs/plans/roadmap-pos-2-15-2/check-roadmap.mjs` | local | sempre, depois de escrita pela CLI nesta pasta | não medido nesta revisão |',
+  '<!-- /roadmap:gates -->',
+].join('\n');
+
+test('E152 quoted: a system name inside quotes or inside a path is accepted', () => {
+  const accepted = [
+    'node -e "console.log(\'Windows\')"',
+    "node --test 'Windows tests/a.test.mjs'",
+    'node tools/gate/linux-run.mjs',
+    'docker run --platform linux/amd64 img',
+  ];
+  for (const cmd of accepted) assert.deepEqual(validateReleaseConfig(withCmd(cmd)), [], cmd);
+  const rows = parseGatesTable(REAL_GATES);
+  assert.equal(rows.length, 10);
+  const errors = validateReleaseConfig(deriveConfig({ gatesBlockRows: rows }));
+  assert.deepEqual(errors.filter((e) => PROSE.test(e)), []);
+});
+
 test('deriveConfig marks generated and classifies lint/build as exit, others tests', () => {
   const cfg = deriveConfig({
     gatesBlockRows: [

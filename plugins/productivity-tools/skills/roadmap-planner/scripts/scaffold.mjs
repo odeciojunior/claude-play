@@ -432,7 +432,7 @@ const TEXT = {
       branch: ['A branch is integrated or deleted', '"in flight" in `state.md` and `log.md`'],
       measure: ['A paid run or measurement', '`measurements.md` and `log.md`'],
       blocker: ['A blocker opens or closes', '`state.md` and `critical-path.md`'],
-      release: ['A package is published', 'the `releases` block in `state.md` (only if the folder has one), and `log.md`'],
+      release: ['A package is published', 'the `releases` block in `state.md`, and `log.md`'],
       donot: ['The "do not do now" list changes', 'the `donot` block in `state.md` (only if the folder has one)'],
       revision: ['A piece or phase ends', 'propose a strategy revision'],
     },
@@ -461,7 +461,7 @@ const TEXT = {
       branch: ['Uma branch é integrada ou removida', '"em andamento" em `state.md` e `log.md`'],
       measure: ['Uma execução paga ou medição', '`measurements.md` e `log.md`'],
       blocker: ['Um bloqueio abre ou fecha', '`state.md` e `critical-path.md`'],
-      release: ['Um pacote é publicado', 'o bloco `releases` em `state.md` (só se a pasta tiver um) e `log.md`'],
+      release: ['Um pacote é publicado', 'o bloco `releases` em `state.md` e `log.md`'],
       donot: ['A lista "não fazer agora" muda', 'o bloco `donot` em `state.md` (só se a pasta tiver um)'],
       revision: ['Uma peça ou fase termina', 'propor uma revisão da estratégia'],
     },
@@ -566,15 +566,13 @@ function renderState(model, t) {
   lines.push(...block('pending', arr(model.pending).map((p) => (isObj(p) ? `- (${p.owner}) ${p.text}` : `- ${p}`))));
   lines.push(...block('inflight', table(t.cols.inflight, [])));
   if (arr(model.donot).length) lines.push(...block('donot', model.donot.map((x) => `- ${x}`)));
-  if (arr(model.releases).length) {
-    const rows = model.releases.map((r, i) => {
-      const at = `releases[${i}]`;
-      const deliverables = Array.isArray(r.deliverables) ? r.deliverables.join(' ') : r.deliverables;
-      return [cell(r.package, `${at}.package`), cell(deliverables, `${at}.deliverables`), cell(r.state, `${at}.state`),
-        isText(r.sha) ? `\`${cell(r.sha, `${at}.sha`)}\`` : '-', cell(r.date, `${at}.date`), cell(dash(r.environment), `${at}.environment`)];
-    });
-    lines.push(...block('releases', table(t.cols.releases, rows)));
-  }
+  const releases = arr(model.releases).map((r, i) => {
+    const at = `releases[${i}]`;
+    const deliverables = Array.isArray(r.deliverables) ? r.deliverables.join(' ') : r.deliverables;
+    return [cell(r.package, `${at}.package`), cell(deliverables, `${at}.deliverables`), cell(r.state, `${at}.state`),
+      isText(r.sha) ? `\`${cell(r.sha, `${at}.sha`)}\`` : '-', cell(r.date, `${at}.date`), cell(dash(r.environment), `${at}.environment`)];
+  });
+  lines.push(...block('releases', table(t.cols.releases, releases)));
   return lines.join('\n') + '\n';
 }
 
@@ -659,12 +657,10 @@ function renderReadme(model, t, config) {
   }
   fileRows.push(['`roadmap.config.json`', t.nature_.config]);
   const hasDonot = arr(model.donot).length > 0;
-  const hasReleases = arr(model.releases).length > 0;
   const r = t.rows;
   const events = [r.decision, r.step, r.branch];
   if (config.files.measurements) events.push(r.measure);
-  events.push(r.blocker);
-  if (hasReleases) events.push(r.release);
+  events.push(r.blocker, r.release);
   if (hasDonot) events.push(r.donot);
   events.push(r.revision);
   const lines = [`# ${t.readmeTitle(model.title)}`, '', t.readmeIntro(model.strategyPath), '',

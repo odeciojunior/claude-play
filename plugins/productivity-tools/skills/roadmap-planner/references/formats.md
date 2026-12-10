@@ -100,7 +100,7 @@ Tables inside a block are **position-mapped**: the checker ignores header text a
 | state | `pending` | list; each item "(owner) item" |
 | state | `inflight` | Branch, Kind (`branchLive` / `branchDeleted` word), Note |
 | state | `donot` (optional) | list "Do not do now"; each item cites at least one `BLQ-n` or `DEC-NNN` |
-| state | `releases` (optional) | Package, Deliverables, State, Stamped SHA, Date, Environment |
+| state | `releases` (optional; scaffolded empty, `release` creates it) | Package, Deliverables, State, Stamped SHA, Date, Environment |
 | decisions | `decisions` | ID, Date, Deliverable, Decision, Discarded alternative, Contradicts, Revisit when, Origin, Status |
 | log | `log` | Date, Deliverable, What happened, Evidence |
 | sources | `sources` | ID, Source (path or URL), What it is, Read on, Reliability |
@@ -197,7 +197,7 @@ Strategy skeleton (headings translated into the project's language):
 <!-- roadmap:gates -->
 | ID | Command | Environment | When | Baseline |
 |---|---|---|---|---|
-| G1 | `<exact command, copied from the project CLAUDE.md or a source>` | <local, staging or prod> | <every task, before merge, ...> | <expected result today> |
+| G1 | `<the exact command only, copied from the project CLAUDE.md or a source; the system goes in Environment>` | <local, staging or prod> | <every task, before merge, ...> | <expected result today> |
 <!-- /roadmap:gates -->
 
 ## Metrics and targets
@@ -265,7 +265,7 @@ The template is the first card; for later cards change `id`, list earlier cards 
 
 ## 6. State, decisions, log
 
-`state.md` is overwritten on every update: a header line with the strategy version and date (checked: `state-header` warns when the text before the first anchor lacks `v<version>`), then `now` (at most five items), `panel`, `blockers`, `pending` and `inflight`, plus the optional `donot` and `releases` blocks. Conventions (not checked unless noted): code ready with acceptance pending is written as panel segments, `code: on-branch; acceptance: blocked (BLQ-2)`; a merge into `releaseBranch` sets the on-branch word, cites the merge SHA in Evidence and names the branch in Next step; the `pending` block holds at most `limits.pendingItems` items. Shape of a `now` item (guidance, not checked): `<action>. Runs: <who>. Approves: <who>. Depends on: <ids>.` Template:
+`state.md` is overwritten on every update: a header line with the strategy version and date (checked: `state-header` warns when the text before the first anchor lacks `v<version>`), then `now` (at most five items), `panel`, `blockers`, `pending` and `inflight`, plus the optional `donot` block and `releases` (scaffolded empty; `release` creates it if missing). Conventions (not checked unless noted): code ready with acceptance pending is written as panel segments, `code: on-branch; acceptance: blocked (BLQ-2)`; a merge into `releaseBranch` sets the on-branch word, cites the merge SHA in Evidence and names the branch in Next step; the `pending` block holds at most `limits.pendingItems` items. Shape of a `now` item (guidance, not checked): `<action>. Runs: <who>. Approves: <who>. Depends on: <ids>.` Template:
 
 ```markdown
 Strategy v<version> -- <ISO date>
@@ -402,11 +402,11 @@ The generated `README.md` must state the check command, `node <roadmap-folder>/c
 | A branch is integrated or deleted | "in flight" in `state.md` and `log.md` |
 | A paid run or measurement | `measurements.md` and `log.md` |
 | A blocker opens or closes | `state.md` and `critical-path.md` |
-| A package is published | the `releases` block in `state.md` (only if the folder has one), and `log.md` |
+| A package is published | the `releases` block in `state.md`, and `log.md` |
 | The "do not do now" list changes | the `donot` block in `state.md` (only if the folder has one) |
 | A piece or phase ends | propose a strategy revision |
 
-The "paid run or measurement" row is dropped when `files.measurements` is `null`; the "package is published" and "do not do now" rows are dropped when `state.md` has no `releases` / `donot` block. README template:
+The "paid run or measurement" row is dropped when `files.measurements` is `null`; the "do not do now" row is dropped when `state.md` has no `donot` block. README template:
 
 ```markdown
 # <Topic> roadmap -- tracking folder
