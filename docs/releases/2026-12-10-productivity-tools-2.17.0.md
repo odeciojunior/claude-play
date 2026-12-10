@@ -81,7 +81,7 @@ Nenhum lote pago foi rodado sobre a 2.17.0 (decisão DEC-006 do [roadmap](../pla
 
 ## Como voltar (volta 2.17.1)
 
-Prefira corrigir adiante numa `2.17.x`. Em último caso, a volta é a branch `volta/productivity-tools-2.17.1`, com o conteúdo da 2.16.0 fora de `docs/`, numerado 2.17.1 (só `.github/` e `tools/gate/` continuam os da 2.17.0, para os portões novos rodarem nela); **publicá-la pede autorização explícita do dono**. Depois de publicada, atualize com `claude plugin marketplace update claude-play`, `claude plugin update productivity-tools@claude-play` e `/reload-plugins` (ou reinicie).
+Prefira corrigir adiante numa `2.17.x`. Em último caso, a volta é a branch `volta/productivity-tools-2.17.1`, com o conteúdo da 2.16.0 fora de `docs/`, numerado 2.17.1 (`.github/` e `tools/gate/` continuam os da 2.17.0, para os portões novos rodarem nela, e um teste do `run-record` leva o ajuste para o git novo da CI); **publicá-la pede autorização explícita do dono**. Depois de publicada, atualize com `claude plugin marketplace update claude-play`, `claude plugin update productivity-tools@claude-play` e `/reload-plugins` (ou reinicie).
 
 Ao voltar, perdem-se as mudanças listadas em "O que muda". Uma entrega do `roadmap-release` em andamento que retoma numa versão nova repete a revisão final.
 
