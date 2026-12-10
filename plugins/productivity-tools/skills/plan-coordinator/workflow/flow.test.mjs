@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { canon, fnv1a } from '../../../lib/plan-digest.mjs';
 import { stateDigest } from '../scripts/progress.mjs';
 import { registeredWorkflows } from '../../../../marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs';
+import { loadPure } from '../../roadmap-release/workflow/load-pure.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN = join(HERE, '..', '..', '..');
@@ -1813,3 +1814,86 @@ test('E127 AC3: a slice job that parallel() returns as null fails the read as "n
   assert.equal(r.status, 'error', JSON.stringify(r));
   assert.match(JSON.stringify(r), /slice 2: no answer/);
 }, { plan: widePlan(40) }));
+
+// ---- E162: each finding of the final review goes to the step that can fix it
+
+const finding = (file, description) => ({ severity: 'important', ...(file && { file }), description });
+// The first final review returns the findings; the next ones approve.
+const finalOnce = (issues) => {
+  let first = true;
+  return { final: () => { if (!first) return undefined; first = false; return { issues, headSha: 'abc', clean: true, commitsInRange: 0 }; } };
+};
+const fixes = (sim) => {
+  const seq = byAgent(sim, FINAL)[0].seq;
+  return byAgent(sim, IMPL).filter((c) => c.seq > seq);
+};
+const finalDefects = (st) => st.history.filter((h) => h.event === 'final-gate' && h.value === 'defects');
+
+test('E162: findings in files of two steps go back to each step with only its own findings', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb, finalOnce([finding('src/a.mjs', 'ALPHA-DEFECT'), finding('src/c.mjs', 'GAMMA-DEFECT')]));
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  const got = fixes(sim);
+  assert.deepEqual(got.map((c) => c.step), [1, 3]);
+  assert.match(got[0].prompt, /ALPHA-DEFECT/);
+  assert.doesNotMatch(got[0].prompt, /GAMMA-DEFECT/);
+  assert.match(got[1].prompt, /GAMMA-DEFECT/);
+  assert.doesNotMatch(got[1].prompt, /ALPHA-DEFECT/);
+  const st = readState(sb);
+  assert.deepEqual(finalDefects(st).map((h) => h.steps), [[1, 3]]);
+  assert.equal(st.finalGate.rounds, 2);
+}));
+
+// C1: T3 also modifies the file T1 creates.
+const sharedFilePlan = readFileSync(FIXTURE_PLAN, 'utf8').replace(/\r\n/g, '\n')
+  .replace('"create": ["src/c.mjs"], "modify": []', '"create": ["src/c.mjs"], "modify": ["src/a.mjs"]');
+
+test('E162: a file listed by two passed steps goes to the step with the highest number', () => withSandbox(async (sb) => {
+  assert.ok(readState(sb).steps[2].files.includes('src/a.mjs'));
+  const sim = makeSim(sb, finalOnce([finding('src/a.mjs', 'ALPHA-DEFECT'), finding('src/a.mjs', 'BETA-DEFECT')]));
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'done', JSON.stringify(r));
+  const got = fixes(sim);
+  assert.deepEqual(got.map((c) => c.step), [3]);
+  assert.match(got[0].prompt, /ALPHA-DEFECT/);
+  assert.match(got[0].prompt, /BETA-DEFECT/);
+}, { plan: sharedFilePlan }));
+
+test('E162: a finding that no step owns stops at once and dispatches no fix', () => withSandbox(async (sb) => {
+  const sim = makeSim(sb, finalOnce([finding(null, 'NOFILE-DEFECT'), finding('src/nobody.mjs', 'STRAY-DEFECT'), finding('src/a.mjs', 'ALPHA-DEFECT')]));
+  const r = await sim.go(launchArgs(sb));
+  assert.equal(r.status, 'stopped', JSON.stringify(r));
+  assert.equal(r.stop.kind, 'ask');
+  assert.match(r.stop.question, /that no passed step owns/);
+  assert.equal(byAgent(sim, FINAL).length, 1);
+  assert.deepEqual(fixes(sim), []);
+  assert.match(r.stop.findings, /no owner: [^]*NOFILE-DEFECT[^]*STRAY-DEFECT/);
+  assert.match(r.stop.findings, /T1: [^\n]*ALPHA-DEFECT/);
+  assert.equal(readState(sb).finalGate.rounds, 0);
+}));
+
+test('E162: a finding owned by an external step stops at once', () => withExternal(async (sb) => {
+  const item = `plan:T3@${readState(sb).plan.digest}`;
+  const sim = makeSim(sb, finalOnce([finding('src/c.mjs', 'GAMMA-DEFECT')]));
+  const r = await sim.go(launchArgs(sb, { authorizeExternal: [item] }));
+  assert.equal(r.status, 'stopped', JSON.stringify(r));
+  assert.equal(r.stop.kind, 'ask');
+  assert.match(r.stop.question, /in files of an external step/);
+  assert.equal(byAgent(sim, FINAL).length, 1);
+  assert.deepEqual(fixes(sim), []);
+  assert.match(r.stop.findings, /T3 \(external\): [^\n]*GAMMA-DEFECT/);
+  assert.equal(readState(sb).steps[2].status, 'pass');
+}));
+
+test('E162: a file listed only by a stopped or skipped step has no owner', () => {
+  const { findingGroups } = loadPure(join(HERE, 'coordinator.js'));
+  const state = { steps: [
+    { n: 1, status: 'pass', files: ['src/a.mjs'] },
+    { n: 2, status: 'stopped', external: true, files: ['src/b.mjs'] },
+    { n: 3, status: 'skip', files: ['src/c.mjs', 'src/a.mjs'] },
+  ] };
+  const got = findingGroups(state, [finding('src/b.mjs', 'BETA-DEFECT'), finding('src/c.mjs', 'GAMMA-DEFECT'), finding('src/a.mjs', 'ALPHA-DEFECT')]);
+  assert.deepEqual(got.map((g) => [g.n, g.external]), [[null, false], [1, false]]);
+  assert.match(got[0].text, /BETA-DEFECT[^]*GAMMA-DEFECT/);
+  assert.doesNotMatch(got[0].text, /ALPHA-DEFECT/);
+});

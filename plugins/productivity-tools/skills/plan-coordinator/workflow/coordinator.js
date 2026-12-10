@@ -1233,14 +1233,15 @@ function reviewVerdict(out) {
   return { verdict: 'defects', text: blocking.length ? issuesText(blocking) : 'the review marked spec or quality as fail without a finding' }
 }
 
-function owningStep(state, issues) {
-  const hits = []
+// Findings by owner, the highest passed step that lists the file; n null: no owner.
+function findingGroups(state, issues) {
+  const by = new Map()
   for (const i of issues) {
-    if (!i.file) continue
-    const f = slash(i.file)
-    for (const s of state.steps) if ((s.files || []).some((x) => f === x || f.endsWith('/' + x))) hits.push(s.n)
+    const f = i.file && slash(i.file)
+    const s = state.steps.filter((s) => f && s.status === 'pass' && (s.files || []).some((x) => f === x || f.endsWith('/' + x))).sort((a, b) => b.n - a.n)[0]
+    by.set(s, [...(by.get(s) || []), i])
   }
-  return hits.length ? Math.min(...hits) : null
+  return [...by].map(([s, list]) => ({ n: s ? s.n : null, external: !!(s && s.external), text: issuesText(list) })).sort((a, b) => a.n - b.n)
 }
 // </pure>
 
@@ -1759,15 +1760,17 @@ try {
           queue({ type: 'final-gate', value: 'pass' })
           break
         }
-        const owner = owningStep(S, blocking)
-        if (owner !== null && S.finalGate.rounds < 3) { // the step that owns the finding goes back to be fixed, then the gate runs again
-          carry.set(owner, issuesText(blocking))
-          queue({ type: 'final-gate', value: 'defects', step: owner, text: issuesText(blocking).slice(0, 600) })
-          break
+        const groups = findingGroups(S, blocking)
+        const findings = groups.map((g) => `${g.n === null ? 'no owner' : `T${g.n}${g.external ? ' (external)' : ''}`}: ${g.text}`).join('\n')
+        const why = groups.some((g) => g.n === null) ? 'that no passed step owns' : groups.some((g) => g.external) ? 'in files of an external step' : S.finalGate.rounds >= 3 ? 'that survived 3 rounds' : ''
+        if (why) {
+          const question = `the final review found problems ${why}; no fix was dispatched; the person decides`
+          queue({ type: 'block', text: question })
+          return await finish(stopWith('ask', { question, findings }))
         }
-        const question = 'the final review found problems that no step owns or that survived 3 rounds; the person decides'
-        queue({ type: 'block', text: question })
-        return await finish(stopWith('ask', { question, findings: issuesText(blocking) }))
+        for (const g of groups) carry.set(g.n, g.text) // each owner is fixed with its own findings, then the gate runs again
+        queue({ type: 'final-gate', value: 'defects', steps: groups.map((g) => g.n), text: findings.slice(0, 600) })
+        break
       }
       case 'hold': // pending steps that wait on a held dependency
         for (const n of act.steps) queue({ type: 'hold', step: n, text: `step T${n} waits on a step held for the person` })
