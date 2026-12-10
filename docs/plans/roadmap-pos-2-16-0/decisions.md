@@ -21,4 +21,5 @@
 | DEC-016 | 2026-12-10 | E167 | D5 do plano: não instalar o Node 26 no WSL; a CI cobre as versões 24 e 26. Alcance: local. | Instalar o Node 26 no WSL | - | - | dono em pessoa, 2026-12-10: "seguir recomendações" | vigente |
 | DEC-017 | 2026-12-10 | E167 | D6 do plano: o Docker sai depois de uma publicação verde com o rito novo; na mesma ocasião, as DEC 037 e 038 de roadmap-pos-2-8-0 são marcadas como substituídas. Alcance: contrato. | Manter o Docker | - | - | dono em pessoa, 2026-12-10: "seguir recomendações" | vigente |
 | DEC-018 | 2026-12-10 | - | D7 do plano: o texto da REQ-017 (portões G2 a G8) continua; G7 e G8 mudam de ambiente quando o E167 entregar. Alcance: local. | none stated | - | - | dono em pessoa, 2026-12-10: "seguir recomendações" | vigente |
+| DEC-019 | 2026-12-10 | E168 | O item sobre a recusa de evidência na pasta do roadmap (A2 do E168) é recusado: a exceção para git diff, log e status deixava a evidência ler e gravar os arquivos do roadmap; a guarda volta ao que o E144 entregou. Alcance: local. | Lista de opções permitidas do git | - | - | delegado opus (DEC-006), 2026-12-10 | vigente |
 <!-- /roadmap:decisions -->
