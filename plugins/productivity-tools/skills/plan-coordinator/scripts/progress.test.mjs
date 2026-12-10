@@ -1021,6 +1021,42 @@ test('plan refused by a new check rule after init (test-first-no-test): next and
   assert.ok(fs.readFileSync(sb.state).equals(before));
 }));
 
+test('E157: an old state whose plan has a placeholder gets the new-rule question, not plan-changed', () => withSandbox((sb) => {
+  assert.equal(cli(['init', sb.plan]).code, 0);
+  const t = fs.readFileSync(sb.plan, 'utf8');
+  const own = /"create": \[[^\]]*"src\/store\.mjs"/.exec(t);
+  assert.ok(own);
+  fs.writeFileSync(sb.plan, t.replace(own[0], own[0].replace('src/store.mjs', 'src/store-<AAAAMMDD>.mjs')));
+  const before = fs.readFileSync(sb.state);
+  const n = JSON.parse(cli(['next', sb.state, '--json']).out).action;
+  assert.equal(n.action, 'ask');
+  assert.match(n.question, /regra nova do check \(file-placeholder: /);
+  assert.match(n.question, /corrija plan\.md \(ou spec\.md\), rode init --restart e relance sem answers/);
+  const j = JSON.parse(cli(['read', sb.state, '--nonce', 'N', '--json']).out);
+  assert.equal(j.planChanged, true);
+  assert.match(j.planAsk, /file-placeholder/);
+  assert.ok(j.planAsk.length < 600);
+  assert.ok(fs.readFileSync(sb.state).equals(before));
+}));
+
+test('E157: an old state whose plan reads the roadmap folder gets the new-rule question (evidence-roadmap-folder)', () => withSandbox((sb) => {
+  assert.equal(cli(['init', sb.plan]).code, 0);
+  const t = fs.readFileSync(sb.plan, 'utf8');
+  const own = '"command": "node --test tests/e1.test.mjs"';
+  assert.ok(t.includes(own));
+  fs.writeFileSync(sb.plan, t.replace(own, '"command": "grep -c x docs/plans/roadmap-exemplo/log.md"'));
+  const before = fs.readFileSync(sb.state);
+  const n = JSON.parse(cli(['next', sb.state, '--json']).out).action;
+  assert.equal(n.action, 'ask');
+  assert.match(n.question, /regra nova do check \(evidence-roadmap-folder: /);
+  assert.match(n.question, /corrija plan\.md \(ou spec\.md\), rode init --restart e relance sem answers/);
+  const j = JSON.parse(cli(['read', sb.state, '--nonce', 'N', '--json']).out);
+  assert.equal(j.planChanged, true);
+  assert.match(j.planAsk, /evidence-roadmap-folder/);
+  assert.ok(j.planAsk.length < 600);
+  assert.ok(fs.readFileSync(sb.state).equals(before));
+}));
+
 test('next and apply refuse state-schema', () => withSandbox((sb) => {
   assert.equal(cli(['init', sb.plan]).code, 0);
   const state = readJson(sb.state);
