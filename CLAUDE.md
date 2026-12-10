@@ -34,7 +34,7 @@ Claude Code plugin marketplace (`claude-play`). Install plugins with `claude plu
 Explicit owner authorization, given in person, is required before pushing or tagging; delegated agents never push, tag or publish (DEC-015 of `docs/plans/roadmap-pos-2-10-4/decisions.md`). Full procedure, gates and order: `.claude/rules/release.md`.
 
 1. On the current release branch (now `release/pos-2.16.0`; 2.16.0 is published), prepare the candidate: both version places, `check-roadmap.mjs` line 1 only if the checker changed, and the note `docs/releases/<date>-<plugin>-<version>.md`. Prepare a verified rollback branch `volta/<plugin>-<n>`: content of the previously published version, next free patch above the candidate.
-2. Local gates G2 to G7 on the candidate and on the rollback branch (G7 = `node tools/gate/isolated-run.mjs`, native, no Docker) and an opus review of the whole candidate. Then the privacy scan, the owner pushes only the release and rollback branches, and `node tools/gate/ci-status.mjs <sha>` must exit 0 on both SHAs.
+2. Local gates G2 to G7 on the candidate and on the rollback branch (G7 = `node tools/gate/isolated-run.mjs`, native) and an opus review of the whole candidate. Then the privacy scan, the owner pushes only the release and rollback branches, and `node tools/gate/ci-status.mjs <sha>` must exit 0 on both SHAs.
 3. With the owner's authorization: `git merge --ff-only` the candidate into `main`, annotated tag `<plugin>--v<version>`, `git push --atomic origin main refs/tags/<plugin>--v<version>`.
 4. Update locally: `claude plugin marketplace update claude-play`, `claude plugin update <plugin>@claude-play`, `/reload-plugins` (or restart).
 5. Verify `~/.claude/plugins/cache/claude-play/<plugin>/<new version>/` equals the tag (only `.in_use` may differ; old folders linger 14 days, don't debug against them).
@@ -49,7 +49,7 @@ Commits: `type(scope): description` (`feat`, `fix`, `docs`, `chore`).
 - `.claude/agents/plugin-reviewer.md`: repo-local reviewer ("review plugin X"); hooks in `.claude/rules/hooks.md`.
 - `.claude/agents/decision-delegate.md`: opus, read-only; delegated decisions go to it (never `general-purpose`) with the decision package its body defines.
 - `docs/claude-code-extensibility-reference.md`: spec digest of plugin, skill, hook and agent formats.
-- `tools/measure/`: paid-measurement harness, not shipped; rules in `.claude/rules/measure.md`. `tools/gate/isolated-run.mjs` is gate G7 (native Linux isolation, no Docker) and `tools/gate/ci-status.mjs` reads G8; `tools/gate/Dockerfile` stays only as a fallback until the first green publication with this procedure; `tools/test-support/` holds test helpers (not shipped).
+- `tools/measure/`: paid-measurement harness, not shipped; rules in `.claude/rules/measure.md`. `tools/gate/isolated-run.mjs` is gate G7 (native Linux isolation) and `tools/gate/ci-status.mjs` reads G8; `tools/test-support/` holds test helpers (not shipped).
 - `docs/plans/roadmap-*/`: tracking folders written by `plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs`; never hand-edit the marked blocks of `state.md`, `log.md` or `decisions.md` (exit 1 means refused, not "edit by hand"). The one ratified exception: the owner, in person, records a spend authorization by editing `decisions.md` by hand (DEC-013 of `docs/plans/roadmap-pos-2-15-2/decisions.md`); an agent never writes or relays that spend row. DEC, E and REQ ids restart in each roadmap, so a DEC id cited in a rule belongs to the roadmap folder that defines it.
 
 ## Per-folder instructions
