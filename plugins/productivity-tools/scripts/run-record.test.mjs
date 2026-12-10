@@ -1132,9 +1132,40 @@ test('E131 C3: a replace of a blob of the delivered tree: nothing is carried', (
   noCarry(c, 'replaced blob');
 }));
 
+// git novo (2.56.1) morre com BUG numa base sem barra final; qualquer outra falha reprova o teste
+const gitRefusesBase = (repo, base) => {
+  const r = spawnSync('git', ['-C', repo, 'rev-parse', 'HEAD:code.txt'], { encoding: 'utf8', env: { ...process.env, GIT_REPLACE_REF_BASE: base } });
+  if (r.status === 0) return false;
+  assert.match(r.stderr, /trailing slash/);
+  return true;
+};
+// com a base recusada, key falha pela mesma recusa sem imprimir nada, ou responde sem transportar;
+// a ref de substituicao e criada sem a variavel, e run.json fica como estava
+const noCarryRefused = (c, base) => {
+  writeFileSync(join(c.repo, 'evil.txt'), 'unreviewed\n');
+  const evil = git(c.repo, 'hash-object', '-w', 'evil.txt');
+  rmSync(join(c.repo, 'evil.txt'));
+  git(c.repo, 'update-ref', `${base}${head(c.repo, 'HEAD:code.txt')}`, evil);
+  const file = join(c.repo, DIR, 'run.json');
+  const before = readFileSync(file, 'utf8');
+  withEnv('GIT_REPLACE_REF_BASE', base, () => {
+    const r = run('key', c.repo, DIR, c.T1);
+    if (r.status === 0) noCarry(c, `replace ref under ${base}`);
+    else {
+      assert.match(r.stderr, /trailing slash/);
+      assert.equal(r.stdout, '');
+    }
+  });
+  assert.equal(readFileSync(file, 'utf8'), before);
+};
+
 test('E131 C3: a replace ref under GIT_REPLACE_REF_BASE: nothing is carried', () => carried({}, (c) => {
   // base sem barra final: o git a usa como prefixo cru do nome da ref
   for (const base of ['refs/outra/', 'refs/outra-']) {
+    if (!base.endsWith('/') && gitRefusesBase(c.repo, base)) {
+      noCarryRefused(c, base);
+      continue;
+    }
     withEnv('GIT_REPLACE_REF_BASE', base, () => {
       replaceBlob(c.repo);
       assert.equal(git(c.repo, 'show', 'HEAD:code.txt'), 'unreviewed');
