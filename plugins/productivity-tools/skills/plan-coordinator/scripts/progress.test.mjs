@@ -630,16 +630,66 @@ test('card-changed clears review and authorization', () => {
   refused(wave2(), { type: 'card-changed', step: 2 }, 'wrong-status');
 });
 
-test('prelaunch defects twice holds the step as prelaunch-failed', () => {
+test('E164: the first pre-launch review with defects holds the step', () => {
   const one = ok(wave2(), { type: 'prelaunch-review', step: 5, value: 'defects' });
-  assert.equal(step(one, 5).status, 'pending');
+  assert.equal(step(one, 5).status, 'skip-manual');
   assert.equal(step(one, 5).rounds, 1);
   assert.equal(step(one, 5).preLaunchReview, null);
-  const two = ok(one, { type: 'prelaunch-review', step: 5, value: 'defects' });
-  assert.equal(step(two, 5).status, 'skip-manual');
-  assert.deepEqual(two.manual.map((m) => [m.kind, m.step, m.open]), [['prelaunch-failed', 5, true]]);
-  assert.equal(step(two, 6).status, 'waiting-manual');
-  refused(two, { type: 'prelaunch-review', step: 5, value: 'pass' }, 'wrong-status');
+  assert.deepEqual(one.manual.map((m) => [m.kind, m.step, m.open]), [['prelaunch-failed', 5, true]]);
+  assert.equal(step(one, 6).status, 'waiting-manual');
+  assert.notEqual(nextAction(one).action, 'prelaunch-review');
+  refused(one, { type: 'prelaunch-review', step: 5, value: 'pass' }, 'wrong-status');
+});
+
+const refusal = (s, ev, tail) => {
+  const r = applyEvent(s, ev, T1);
+  assert.equal(r.code, 'wrong-status', JSON.stringify(r));
+  assert.ok(r.message.endsWith(tail), r.message);
+};
+
+test('E164: a state left with one defect round by 2.15.2 holds at the next one', () => {
+  // Only the fields 2.15.2 writes.
+  const old = {
+    schema: 'progress/1',
+    plan: { path: 'plan.md', id: 'E1', digest: 'd', maxWidth: 4, roadmap: null, spec: null },
+    piece: null,
+    run: { status: 'in-progress', wave: 1, worktree: null, branch: null, base: null, test: null, waveTest: null, baseline: null, commits: 'none', waveGateOwed: null, question: null, updated: NOW },
+    waves: [{ n: 1, tasks: [1], tests: [] }],
+    steps: [{
+      n: 1, title: 't1', wave: 1, deps: [], tier: 'sonnet', effort: 'medium', reviewTier: 'opus', gate: true, external: true,
+      files: [], noCommit: true, mode: 'delegated', agent: 'general-purpose', status: 'pending', attempts: 0,
+      rounds: 1, agentId: null, preLaunchReview: null, authorized: null, handoff: null, sha: null, replacedBy: null, note: null,
+      outputs: null, brief: 'briefs/T1.md',
+    }],
+    finalGate: { status: 'pending', rounds: 0, lastVerdict: null },
+    manual: [],
+    history: [{ event: 'init', at: NOW }, { event: 'prelaunch-review', step: 1, value: 'defects', at: NOW }],
+  };
+  assert.deepEqual(nextAction(old), { action: 'prelaunch-review', steps: [1] });
+  assert.deepEqual(nextAction(ok(old, { type: 'prelaunch-review', step: 1, value: 'pass' })), { action: 'authorize', steps: [1] });
+  const held = ok(old, { type: 'prelaunch-review', step: 1, value: 'defects' });
+  assert.equal(step(held, 1).status, 'skip-manual');
+  assert.equal(step(held, 1).rounds, 2);
+  assert.deepEqual(held.manual.map((m) => [m.kind, m.step, m.open]), [['prelaunch-failed', 1, true]]);
+  assert.ok(!held.manual[0].text.includes('após duas rodadas'), held.manual[0].text);
+  refusal(held, { type: 'answer', step: 1, value: 'rerun' }, 'aceitos: done, no, value');
+  const oldHeld = structuredClone(old);
+  Object.assign(oldHeld.steps[0], { status: 'skip-manual', rounds: 2 });
+  oldHeld.manual.push({ kind: 'prelaunch-failed', step: 1, text: 'revisão prévia do passo 1 com defeitos após duas rodadas', open: true });
+  const back = ok(oldHeld, { type: 'answer', step: 1, value: 'value', text: 'novo brief' });
+  assert.equal(step(back, 1).status, 'pending');
+  assert.equal(back.manual[0].open, false);
+});
+
+test('E164: a refused answer names the accepted values', () => {
+  const answer = (n, value) => ({ type: 'answer', step: n, value });
+  refusal(stopped5(), answer(5, 'value'), 'aceitos: done, no, rerun');
+  refusal(withSteps(wave2(), { 2: { status: 'stopped' } }), answer(2, 'rerun'), 'aceitos: done, no');
+  const held = ok(reviewed5(), { type: 'refuse', step: 5, value: 'refused' });
+  refusal(held, answer(5, 'rerun'), 'aceitos: done, no, value');
+  refusal(wave2(), answer(5, 'done'), 'aceitos: nenhum');
+  refusal(wave2(), answer(1, 'done'), 'aceitos: nenhum');
+  refusal(reviewed5(), { type: 'refuse', step: 5, value: 'no' }, 'aceitos: refused, not-named');
 });
 
 test('refuse not-named then authorize returns to pending', () => {

@@ -209,6 +209,10 @@ const PS_TIER_RANK = { haiku: 0, sonnet: 1, opus: 2 };
 
 const psRefuse = (code, message) => ({ ok: false, code, message });
 
+// Valores que o answer aceita para o passo.
+const psAccepts = (s) => (s.status === 'stopped' ? ['done', 'no', ...(s.external ? ['rerun'] : [])]
+  : s.status === 'skip-manual' ? ['done', 'no', 'value'] : []);
+
 const psOpenSteps = (state, wave) => state.steps.filter((s) => s.wave === wave && ['pending', 'launched', 'review-owed'].includes(s.status));
 
 const psAnyOf = (state, statuses) => state.steps.some((s) => statuses.includes(s.status));
@@ -579,7 +583,7 @@ const psHandlers = {
     } else if (ev.value === 'defects') {
       s.rounds += 1;
       s.preLaunchReview = null;
-      if (s.rounds >= 2) psHoldStep(state, s, 'prelaunch-failed', ev.text ?? 'revisão prévia do passo ' + s.n + ' com defeitos após duas rodadas');
+      psHoldStep(state, s, 'prelaunch-failed', ev.text ?? 'revisão prévia do passo ' + s.n + ' com defeitos');
     } else {
       return psRefuse('wrong-status', 'valor inválido: ' + ev.value);
     }
@@ -611,7 +615,7 @@ const psHandlers = {
     if (!s.external || s.status !== 'pending' || s.preLaunchReview !== 'pass') {
       return psRefuse('wrong-status', 'passo ' + s.n + ' não é externo pending revisado');
     }
-    if (ev.value !== 'refused' && ev.value !== 'not-named') return psRefuse('wrong-status', 'valor inválido: ' + ev.value);
+    if (ev.value !== 'refused' && ev.value !== 'not-named') return psRefuse('wrong-status', 'valor inválido: ' + ev.value + '; aceitos: refused, not-named');
     psHoldStep(state, s, ev.value, ev.text ?? 'autorização do passo externo ' + s.n + ' não concedida');
     return null;
   },
@@ -647,14 +651,17 @@ const psHandlers = {
     if (r.ok === false) return r;
     const s = r.list[0];
     const v = ev.value;
+    const accepts = psAccepts(s);
+    if (!accepts.includes(v)) {
+      return psRefuse('wrong-status', 'valor inválido para passo ' + s.status + ': ' + v + '; aceitos: ' + (accepts.join(', ') || 'nenhum'));
+    }
     if (s.status === 'stopped') {
       if (v === 'done') {
         s.status = 'pass';
         psCloseManual(state, s.n);
       } else if (v === 'no') {
         psCloseManual(state, s.n, 'refused');
-      } else if (v === 'rerun') {
-        if (!s.external) return psRefuse('wrong-status', 'passo ' + s.n + ' não é externo');
+      } else {
         const n2 = Math.max(...state.steps.map((x) => x.n)) + 1;
         psCloseManual(state, s.n, 'refused');
         s.replacedBy = n2;
@@ -679,16 +686,14 @@ const psHandlers = {
         }
         for (const w of state.waves) w.tasks = w.tasks.map((t) => (t === s.n ? n2 : t)).sort((a, b) => a - b);
         if (s.wave < state.run.wave) state.run.wave = s.wave; // portão final: o passo novo nasce numa onda anterior
-      } else {
-        return psRefuse('wrong-status', 'valor inválido para passo stopped: ' + v);
       }
-    } else if (s.status === 'skip-manual') {
+    } else {
       if (v === 'done') {
         s.status = 'pass';
         psCloseManual(state, s.n);
       } else if (v === 'no') {
         psCloseManual(state, s.n, 'refused');
-      } else if (v === 'value') {
+      } else {
         s.note = ev.text ?? null;
         s.status = 'pending';
         psCloseManual(state, s.n);
@@ -697,11 +702,7 @@ const psHandlers = {
           s.preLaunchReview = null;
           s.authorized = null;
         }
-      } else {
-        return psRefuse('wrong-status', 'valor inválido para passo skip-manual: ' + v);
       }
-    } else {
-      return psRefuse('wrong-status', 'passo ' + s.n + ' não está stopped nem skip-manual');
     }
     return null;
   },
