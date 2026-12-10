@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | E160 | E160 entrou em release/pos-2.16.0 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = 4f96910f46ee37a45972365b7de5982f663eed1c | `9ca53c99` |
+| 2026-12-10 | E159 | E159 entrou em release/pos-2.16.0 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = 2f7303db9ae8f8a5a32fc8b4e02f068c4381154e | `19e6f582` |
+| 2026-12-10 | E161 | E161 entrou em release/pos-2.16.0 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = bdafe605c02651d0ee17f130bbd82159bcd37614 | `4e07b1ef` |
+| 2026-12-10 | E166 | E166 entrou em release/pos-2.16.0 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = ab729f9983f786b7a6cb6ca2a7e47337e055d949 | `b5d7326d` |
 | 2026-12-10 | - | Dono confirmou as recomendações de D4 a D7; G7 e G8 mudam de ambiente quando o E167 entregar | `decisions.md` |
 | 2026-12-10 | - | Dono aprovou D1, D2 e D3 do plano sem Docker nem Windows | `decisions.md` |
 | 2026-12-10 | - | coordinator.js medido em release/pos-2.16.0: 90.392 caracteres LF, premissa confirmada | `696181c0` |

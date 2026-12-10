@@ -426,3 +426,8 @@ test('E124 AC2: workflow-reviewer only reads and depends on no CLAUDE.md rule', 
   assert.ok(parts('workflow-reviewer.md').front.some((l) => l.startsWith('description:') && l.includes('Not for per-task or final-branch reviews')));
   assert.ok(parts('workflow-reviewer.md').front.some((l) => l.startsWith('description:') && l.includes('Use when a workflow stage, or the plan review of Agent mode, dispatches one of these reviews.')));
 });
+
+test('E166: plan-author says an external task proves its effect after it is done', () => {
+  assert.ok(section('plan-author.md', '## Fixed rules')
+    .includes('An external task lists in its `checks` at least one command that reads the effect after it is done (a dry-run or a rehearsal does not count). An effect that happens later or that a third party performs is not an external task: it goes in `needsPerson`.'));
+});
