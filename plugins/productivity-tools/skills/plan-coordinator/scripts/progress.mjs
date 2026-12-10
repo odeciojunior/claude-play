@@ -705,7 +705,8 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     const sharing = state.steps.filter((s) => s.external && briefKey(s) === key);
     const held = sharing.filter((s) => !VOIDABLE.includes(s.status) && !NEVER_RELAUNCH.includes(s.status) && (s.preLaunchReview || s.authorized));
     if (held.length) {
-      return refuse('external-not-voidable', 'revisão prévia ou autorização não podem ser anuladas agora em ' + held.map((s) => 'T' + s.n + ' (' + s.status + ')').join(', ') + '; restaure o texto do brief ou aceite-o quando o passo estiver pending; nada foi gravado');
+      return refuse('external-not-voidable', 'revisão prévia ou autorização não podem ser anuladas agora em ' + held.map((s) => 'T' + s.n + ' (' + s.status + ')').join(', ') + '; restaure o texto do brief, ou devolva o passo a pending com '
+        + held.map((s) => 'progress.mjs apply <progress.json> release --step ' + s.n).join(' e ') + ' e aceite o brief de novo; nada foi gravado');
     }
     const voided = sharing.filter((s) => VOIDABLE.includes(s.status)).map((s) => s.n);
     let expected = bytes;
@@ -771,7 +772,8 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
       return bad('não foi possível gravar ' + file + ': ' + e.message);
     }
     const lost = appendAnswers(file, r.state, rest.events);
-    if (lost) return bad(lost);
+    // Resposta assinada, para a execução em curso parar: o estado já foi gravado e o próximo read pergunta.
+    if (lost) return reply(false, 'answer-not-appended', { message: lost.slice(0, 300), finalState: r.state });
     return reply(true, null, { finalState: r.state });
   }
 

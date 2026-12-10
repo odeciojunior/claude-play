@@ -1066,6 +1066,38 @@ test('E156: the run stops at the step whose declared file was never written, nam
   assert.ok(!t1.sha, `T1 has no sha: ${t1.sha}`);
 }));
 
+test('E168 C1: the error cuts a declared path at 120 characters', () => withSandbox((sb) => {
+  // regression guard: numbered pieces, so that the first 121 characters appear nowhere else by chance
+  const declared = `out/${Array.from({ length: 50 }, (_, i) => `${i}-`).join('')}end.txt`;
+  assert.ok(declared.length > 121, `${declared.length}`);
+  const r = commitStep(sb, [declared]);
+  assert.equal(r.exit, 1, r.stderr + JSON.stringify(r.out));
+  assert.equal(r.out.stage, 'files');
+  assert.ok(r.out.error.includes(declared.slice(0, 120)), r.out.error);
+  assert.ok(!r.out.error.includes(declared.slice(0, 121)), r.out.error);
+}));
+
+test('E168 C5: a run whose answer does not reach the brief ends as an error naming answer-not-appended', () => withSandbox(async (sb) => {
+  const held = makeSim(sb, { impl: (n) => (n === 1 ? { status: 'BLOCKED', summary: 'cannot do it', checks: [] } : undefined) });
+  await held.go(launchArgs(sb));
+  assert.equal(readState(sb).steps[0].status, 'skip-manual');
+  const brief = join(dirname(sb.stateFile), 'briefs', 'T1.md');
+  assert.ok(existsSync(brief), brief);
+  // the brief turns into a folder once the last slice of the read is out, so only the append fails
+  let slices = 0;
+  let reads = 0;
+  const sim = makeSim(sb, { runner: (rec, res) => {
+    if (!rec.o.label.startsWith('read-slice')) return undefined;
+    slices ||= JSON.parse(res.stdout).slices;
+    if (++reads === slices) { rmSync(brief); mkdirSync(brief); }
+    return undefined;
+  } });
+  const r = await sim.go(launchArgs(sb, { answers: [{ type: 'answer', step: 1, value: 'value', text: 'use the south region' }] }));
+  assert.equal(r.status, 'error', JSON.stringify(r));
+  assert.match(r.error, /answer-not-appended/);
+  assert.equal(byAgent(sim, IMPL).length, 0, 'no step is launched without the text');
+}));
+
 test('E127 AC1: --body of the single step mode reaches the commit, and without it the body stays empty', () => withSandbox((sb) => {
   put(sb, 'src/a.mjs', 'a\n');
   const r = runCommitStep(['--root', sb.dir, '--subject', 'FX T1: passo', '--grep', '^FX T1:', '--body', BODY, '--', 'src/a.mjs']);

@@ -53,7 +53,7 @@ Step: `pending`, `launched`, `review-owed`, `pass`, `skip`, `skip-manual` (held,
 
 ## Briefs (`brief <progress.json> --step <n> --accept [--json]`)
 
-Accepts the current text of the step's brief and records its new digest (without `briefs/digests.json`, it creates the file from every brief). Every external step that uses that brief file and is `pending` or `skip-manual` gets `card-changed`, so its review and authorization are done again; with no such step they are not touched, and the output says which happened. Refused, writing nothing: `unknown-step`, `brief-missing` (the brief file cannot be read) and `external-not-voidable` (an external step that uses the brief has a review or an authorization and is in a status that can still launch but cannot be voided, such as `waiting-manual`: restore the text of the brief, or accept it when the step is `pending`). If `progress.json` changes while the command runs, it is refused as `concurrent-change` and the digest is not written.
+Accepts the current text of the step's brief and records its new digest (without `briefs/digests.json`, it creates the file from every brief). Every external step that uses that brief file and is `pending` or `skip-manual` gets `card-changed`, so its review and authorization are done again; with no such step they are not touched, and the output says which happened. Refused, writing nothing: `unknown-step`, `brief-missing` (the brief file cannot be read) and `external-not-voidable` (an external step that uses the brief has a review or an authorization and is in a status that can still launch but cannot be voided, such as `waiting-manual`: restore the text of the brief, or put the step back to `pending` with `progress.mjs apply <progress.json> release --step <n>` and accept the brief again). If `progress.json` changes while the command runs, it is refused as `concurrent-change` and the digest is not written.
 
 ## Signed commands
 
@@ -76,7 +76,7 @@ With the plan unchanged, `next` also returns `ask` and the signed `read` carries
 
 ## Refusal codes
 
-`plan-no-data-block`, `plan-invalid`, `state-exists`, `state-other-plan`, `state-schema`, `concurrent-change` (the file changed since the read; read again), `unknown-step`, `unknown-event`, `blocked`, `wrong-status`, `wave-order`, `dependency-not-passed`, `dependency-held`, `tier-down`, `inline-not-allowed`, `external-relaunch`, `external-unauthorized`, `gate-owed`, `steps-open`, `brief-missing`, `external-not-voidable`.
+`plan-no-data-block`, `plan-invalid`, `state-exists`, `state-other-plan`, `state-schema`, `concurrent-change` (the file changed since the read; read again), `unknown-step`, `unknown-event`, `blocked`, `wrong-status`, `wave-order`, `dependency-not-passed`, `dependency-held`, `tier-down`, `inline-not-allowed`, `external-relaunch`, `external-unauthorized`, `gate-owed`, `steps-open`, `brief-missing`, `external-not-voidable` (to get out: `progress.mjs apply <progress.json> release --step <n>` puts the step back to `pending`, then accept the brief again), `answer-not-appended` (`apply --events` only: the state was saved but the text of an answer did not reach the brief; the reply carries the `message` and the next `read` asks).
 
 `init` refuses `state-other-plan` when `progress.json` records another `plan.path`, even with `--restart`; each plan needs its own folder.
 
