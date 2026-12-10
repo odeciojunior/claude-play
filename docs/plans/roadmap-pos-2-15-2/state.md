@@ -9,10 +9,10 @@ Estratégia v1.1 -- 2026-12-10
 | E143 | na-branch | `81f9a73a` | release/pos-2.15.2 entra na main na publicação |
 | E144 | na-branch | `c78f1a91` | release/pos-2.15.2 entra na main na publicação |
 | E145 | na-branch | `fabe5977` | release/pos-2.15.2 entra na main na publicação |
-| E146 | nao-iniciado | - | - |
+| E146 | na-branch | `4638073f` | release/pos-2.15.2 entra na main na publicação |
 | E147 | na-branch | `2b20bcc1` | release/pos-2.15.2 entra na main na publicação |
 | E148 | nao-iniciado | - | - |
-| E149 | nao-iniciado | - | - |
+| E149 | na-branch | `47f2748d` | release/pos-2.15.2 entra na main na publicação |
 | E150 | na-branch | `25fe23d9` | release/pos-2.15.2 entra na main na publicação |
 | E151 | nao-iniciado | - | - |
 | E152 | na-branch | `5bc5357a` | release/pos-2.15.2 entra na main na publicação |
@@ -20,7 +20,7 @@ Estratégia v1.1 -- 2026-12-10
 | E154 | na-branch | `59fc502c` | release/pos-2.15.2 entra na main na publicação |
 | E155 | nao-iniciado | - | - |
 | E156 | na-branch | `b107cbfe` | release/pos-2.15.2 entra na main na publicação |
-| E157 | nao-iniciado | - | - |
+| E157 | na-branch | `4a96daed` | release/pos-2.15.2 entra na main na publicação |
 | E158 | nao-iniciado | - | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->

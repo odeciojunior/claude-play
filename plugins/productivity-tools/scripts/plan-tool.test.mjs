@@ -715,6 +715,44 @@ test('E144 checker: running the roadmap folder checker is not refused', () => {
   assertRoadmapReadAccepted(evidenceRow('node docs/plans/roadmap-exemplo/check-roadmap.mjs docs/plans/roadmap-exemplo'));
 });
 
+// E157: o commit do passo usa os nomes de files como caminhos literais
+const withFile = (kind, file) => check(mutate((d) => d.tasks[5].files[kind].push(file)));
+// controle positivo dos casos aceitos: sem ele, a regra ausente passaria por aceitação
+const assertPlaceholderRefused = () => {
+  assert.equal(find(withFile('create', 'docs/relatorio-<AAAAMMDD>.md'), 'file-placeholder')?.ref, 'T6');
+};
+
+test('E157: plan-tool check rejects a placeholder or a glob in files', () => {
+  for (const char of ['<', '>', '*', '?']) {
+    for (const kind of ['create', 'modify', 'test']) {
+      const file = `docs/nota-${char}.md`;
+      const r = withFile(kind, file);
+      assert.deepEqual(codes(r), ['file-placeholder'], `${kind} ${char}`);
+      const e = find(r, 'file-placeholder');
+      assert.equal(e.ref, 'T6');
+      assert.ok(e.message.startsWith(`files.${kind}: "${file}"`), e.message);
+    }
+  }
+});
+
+test('E157: brackets, parentheses and $ in a file name are accepted', () => {
+  assertPlaceholderRefused();
+  for (const kind of ['create', 'modify', 'test']) {
+    for (const file of ['src/[id]/page.tsx', 'app/(grupo)/a.ts', 'a$b.md']) {
+      const r = withFile(kind, file);
+      for (const code of ['file-placeholder', 'field-type', 'field-missing']) {
+        assert.equal(find(r, code), undefined, `${kind} ${file} ${code}`);
+      }
+    }
+  }
+});
+
+test('E157 C2: a placeholder in writes is accepted', () => {
+  assertPlaceholderRefused();
+  const r = check(mutate((d) => d.tasks[5].writes.push('docs/relatorio-<AAAAMMDD>.md')));
+  assert.equal(find(r, 'file-placeholder'), undefined);
+});
+
 test('task-too-wide is a warning', () => {
   const r = check(mutate((d) => d.tasks[5].files.modify.push('a.md', 'b.md', 'c.md', 'd.md')));
   assert.equal(r.errors.length, 0);

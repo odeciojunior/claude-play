@@ -109,6 +109,11 @@ function checkTaskSchema(t, pos, err, warn) {
       } else if (!isStrList(t.files[k])) {
         filesOk = false;
         err('field-type', ref, `"files.${k}" deve ser uma lista de caminhos`);
+      } else {
+        // E157: o commit do passo usa o nome literal; writes não passa por aqui
+        for (const p of t.files[k].filter((f) => /[<>*?]/.test(f))) {
+          err('file-placeholder', ref, `files.${k}: "${p}" tem marcador ou curinga; o commit usa o nome literal e nunca casa. Use um nome fixo (a data vai no conteúdo do arquivo)`);
+        }
       }
     }
     for (const k of Object.keys(t.files)) {
