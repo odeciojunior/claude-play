@@ -34,7 +34,7 @@ function recordSafe(value, roots) {
     s = s.replace(new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_.~-])${body}(?!\\.*[\\p{L}\\p{M}\\p{N}_~-])`, /^[A-Za-z]:/.test(p) ? 'giu' : 'gu'), () => mark)
   }
   const cut = (_, tail) => 'pt-evidence/' + tail.replace(/\\+/g, '/')
-  return s.replace(/<(?:repo|wt)>(?:[\\/]+[^\\/\s<>"'|,;:](?:[^\\/\n<>"'|,;:]*[^\\/\s<>"'|,;:])?)*?[\\/]+pt-evidence[\\/]+([^\s<>"'|,;)]*)/g, cut)
+  return s.replace(/<(?:repo|wt)>(?:[\\/]+[^\\/\s<>"'|,;:]+)*?[\\/]+pt-evidence[\\/]+([^\s<>"'|,;)]*)/g, cut)
     .replace(/(?<![\p{L}\p{M}\p{N}_.~\\/>-])(?:[A-Za-z]:)?[\\/](?:[^\s<>"'|]*?[\\/])?pt-evidence[\\/]+([^\s<>"'|,;)]*)/gu, cut)
 }
 // <embed src="../../../lib/release-shared.mjs" exports="strip">
@@ -779,15 +779,15 @@ function missingFrom(list, items, key) {
   const seen = new Set((list || []).map(key))
   return (items || []).filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true })
 }
-function missingHuman(list, items, real) {
-  return missingFrom(list, missingFrom(list, items, humanText), h => humanKey(h, real))
+function missingHuman(list, items, real, as = h => h) {
+  return missingFrom(list, missingFrom(list, items, h => humanText(as(h))), h => humanKey(as(h), real))
 }
 function pendingOverlaps(results, rm) {
   const by = new Map()
   for (const r of results) for (const h of r.human || []) {
     const what = String(h.what || '')
     const key = what.replace(/^\s*H\d+:/, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-    if (key && !what.includes('[' + RAN_MARK + ':')) by.set(key, [...(by.get(key) || []), { id: r.id, text: collapseWs(what) }])
+    if (key && h.blocking !== true && !what.includes('[' + RAN_MARK + ':')) by.set(key, [...(by.get(key) || []), { id: r.id, text: collapseWs(what) }])
   }
   const match = x => x.text.slice(0, 80).trim()
   return [...by.values()].filter(g => g.length > 1).map(g => {
@@ -1923,7 +1923,7 @@ const revAgent = (p, o) => agent(p, { agentType: 'productivity-tools:task-review
 const LANG = disc.language || ''
 const CELL_CHARS = Number.isInteger(disc.cellChars) && disc.cellChars > 0 ? disc.cellChars : 300
 const absFolder = INTWT.replace(/\/+$/, '') + '/' + RM.replace(/\/+$/, '')
-const OWNER_DEC = `first record the owner's decision with the roadmap-tracker in ${RM}decisions.md on ${TARGET} and commit it: a DEC of origin user, its Contradicts field naming any DEC it goes against, the replaced DEC marked as superseded by it. Then run again citing that DEC in notes. This run records only executor decisions: one given only in notes would be recorded as the executor's, pending ratification.`
+const OWNER_DEC = `first record the owner's decision with the roadmap-tracker in ${RM}decisions.md on ${TARGET} and commit it: a DEC whose --origin says the owner decided it in person, with the date and the owner's words, its Contradicts field naming any DEC it goes against, the replaced DEC marked as superseded by it. Then run again citing that DEC in notes. This run records only executor decisions: one given only in notes would be recorded as the executor's, pending ratification.`
 const DECIDE = `To keep the registered decision, cite its DEC id in notes. To change it, ${OWNER_DEC}`
 const pieceOf = c => (statusSegments(c.cell).some(sg => sg.label) ? 'code' : '')
 const lastWord = new Map(disc.cards.map(c => {
@@ -2047,13 +2047,13 @@ Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from 
     await persistReviews('failed', finalOk && 'final', finalOk?.tip, undefined, finalOk?.at)
     return out
   }
-  const readPersistedLog = (dir, ph) => agent(`Read-only. In "${dir}" read ${AP.reviews} (the review log), ${AP.spec} (the spec) and ${AP.plan} (the plan). found = true only if at least one of those files was read. acceptedRisks = every accepted risk listed in the review log (stage, severity, category, description, file when given); an accepted risk is an item the log lists as accepted, never a finding that was fixed or that only appears as an issue of a round; empty list when none. humanInputs = every item of the "Depends on human input" section of the spec plus every human input listed in the review log (what, blq when named, workaround, blocking), one entry per distinct item; empty list when there are none. ac = every row of the "Acceptance criteria evidence" section of the plan (ac = the criterion id alone; kind = test, smoke, integration, human or blocked; blq when named); empty list when the plan or the section is absent. externalRun = every line of the "External effects run" section of the review log (item, title, command, status, exit, reviewed, each only when written), one entry per distinct item and command; empty list when the section is absent. Transcribe faithfully, do not invent.`,
+  const readPersistedLog = (dir, ph) => agent(`Read-only. In "${dir}" read ${AP.reviews} (the review log), ${AP.spec} (the spec) and ${AP.plan} (the plan). found = true only if at least one of those files was read. acceptedRisks = every accepted risk listed in the review log (stage, severity, category, description, file when given); an accepted risk is an item the log lists as accepted, never a finding that was fixed or that only appears as an issue of a round; empty list when none. humanInputs = every item of the "Depends on human input" section of the spec plus every human input listed in the review log (id when the item has an id H<n>, what, blq when named, workaround, blocking), one entry per distinct item; empty list when there are none. ac = every row of the "Acceptance criteria evidence" section of the plan (ac = the criterion id alone; kind = test, smoke, integration, human or blocked; blq when named); empty list when the plan or the section is absent. externalRun = every line of the "External effects run" section of the review log (item, title, command, status, exit, reviewed, each only when written), one entry per distinct item and command; empty list when the section is absent. Transcribe faithfully, do not invent.`,
     { agentType: STEP, label: `${E}:resume-review-log`, phase: ph, schema: S_RESUMELOG, model: 'sonnet', effort: 'medium' })
   const restoreFromLog = (rl, unsettled = []) => {
     const strip = h => unsettled.reduce((x, item) => ({ ...x, what: String(x.what || '').replace(` [${RAN_MARK}: ${item}]`, '') }), h)
-    human.push(...missingHuman(human, (rl.humanInputs || []).map(strip), specIds))
-    out.acceptedRisks.push(...missingFrom(out.acceptedRisks, rl.acceptedRisks, x => `${x.stage}|${x.description}`))
-    out.externalRun.push(...missingFrom(out.externalRun, (rl.externalRun || []).filter(e => !unsettled.includes(e.item)), x => `${x.item}|${x.command || ''}`))
+    human.push(...missingHuman(human, (rl.humanInputs || []).map(strip), specIds, recSafe))  // keys in the recorded form: the log holds <repo> and <wt>
+    out.acceptedRisks.push(...missingFrom(out.acceptedRisks, rl.acceptedRisks, x => recSafe(`${x.stage}|${x.description}`)))
+    out.externalRun.push(...missingFrom(out.externalRun, (rl.externalRun || []).filter(e => !unsettled.includes(e.item)), x => recSafe(`${x.item}|${x.command || ''}`)))
     annotateHuman()  // what an earlier run already did must not come back as a request
   }
   if (FOREIGN && !authorized(FOREIGN_ITEM)) {
@@ -2345,7 +2345,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     return fail('externo', 'stale evidence, see the action')
   }
 
-  if (!pluginRoot) return fail('infra', `args.trackerCli (${A.trackerCli}) does not end with skills/roadmap-tracker/scripts/roadmap.mjs, so the plugin root and the path of spec-tool cannot be derived`)
+  if (!pluginRoot) return fail('infra', `the path passed as args.trackerCli does not end with skills/roadmap-tracker/scripts/roadmap.mjs, so the plugin root and the path of spec-tool cannot be derived`)
   const CAP = `node "${pluginRoot}/scripts/capture.mjs"`
   const capOf = (n, task) => `\nCAPTURE: ${CAP} run --nonce ${RUN_TAG}:${E}:${n}:<k> --task ${task} --cwd ${shq(wt)} --brief -- <command>`
   const specAbs = `${wt}/${AP.spec}`
@@ -2975,7 +2975,7 @@ Resume args: ${JSON.stringify(withoutConfig(resumeFinal))}
 Owner review: ${JSON.stringify(ownerReview)}
 Authorizations given for this run: ${JSON.stringify(AUTH.items)}
 External effects authorized and run: ${JSON.stringify(ranList)}${ranList.some(e => e.reviewed === false) ?'\nAn entry with reviewed=false ran, or its implementer reported it done, but its task has not passed review in this run (it may not have been reviewed yet): say so, and still never ask for that effect again.' : ''}
-Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs, pendingOverlaps commands verbatim (from the repository root; ambiguous ones cannot be dropped through the CLI); the merge of ${TARGET} into ${INTEG} and the push ${disc.mergePush ? `follow ${disc.mergePush} (this run did neither)` : 'are only for the owner to decide'}; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated && !CFG.locks?.length ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
+Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs, pendingOverlaps commands verbatim (<trackerCli> = the path of the installed plugin's tracker CLI, the one passed in trackerCli;from the repository root;ambiguous ones cannot be dropped through the CLI); the merge of ${TARGET} into ${INTEG} and the push ${disc.mergePush ? `follow ${disc.mergePush} (this run did neither)` : 'are only for the owner to decide'}; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated && !CFG.locks?.length ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
 Be factual. List an action to take only from Operator actions and the open human items of the results (human, criteria left open): never invent an action or resume args. An effect listed as authorized and run already happened: never ask for it again. A human item marked "[${RAN_MARK}: ...]" names such an effect: report it as already done and never offer that authorization as an action; any other need the item states stays open. Never state where an external effect came from (this run, an earlier run, a given task) unless the data above or a file you read proves it; otherwise say the origin of an external effect is unknown. Return the report text.`,
   { agentType: STEP, label: 'report', phase: 'Report', schema: { type: 'object', properties: { report: STR, truthStdout: STR }, required: checkCmd ? ['report', 'truthStdout'] : ['report'] }, model: 'sonnet', effort: 'medium' })))
 const report = rep && typeof rep === 'object' ? rep.report : rep
