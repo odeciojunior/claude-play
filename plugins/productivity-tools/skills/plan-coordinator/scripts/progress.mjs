@@ -569,7 +569,18 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
       return 1;
     }
     const stateFile = path.join(dir, 'progress.json');
-    if (fs.existsSync(stateFile) && !opts.restart) return refuse('state-exists', 'já existe ' + stateFile + '; use --restart para recriar');
+    if (fs.existsSync(stateFile)) {
+      // Unreadable or other-schema state: owner unknown, so --restart may rebuild it.
+      let owner = null;
+      try {
+        const found = readState(stateFile).state.plan?.path;
+        if (typeof found === 'string') owner = found;
+      } catch {}
+      if (owner !== null && owner !== rel(planAbs)) {
+        return refuse('state-other-plan', stateFile + ' é do plano ' + owner + ', não de ' + rel(planAbs) + '; cada plano precisa de pasta própria');
+      }
+      if (!opts.restart) return refuse('state-exists', 'já existe ' + stateFile + (owner === null ? '' : ' do plano ' + owner) + '; use --restart para recriar');
+    }
 
     const now = new Date().toISOString();
     const defaults = [];
