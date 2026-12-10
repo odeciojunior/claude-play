@@ -1,7 +1,7 @@
 Estratégia v1.2 -- 2026-12-10
 
 <!-- roadmap:now -->
-1. Retirar o Docker do repositório (E167 critério 6, DEC-017). Runs: agentes. Approves: dono (DEC-020). Depends on: publicação da 2.17.0.
+1. Roadmap encerrado: nada a executar. Runs: -. Approves: dono. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -14,7 +14,7 @@ Estratégia v1.2 -- 2026-12-10
 | E164 | publicado | `91110faa`, `6e50cf72` | - |
 | E165 | publicado | `9edb8c8f`, `6e50cf72` | - |
 | E166 | publicado | `b5d7326d`, `6e50cf72` | - |
-| E167 | publicado | `90f353cc`, `6e50cf72` | retirar o Docker (DEC-017) |
+| E167 | publicado | `90f353cc`, `6e50cf72`, `2af777b9` | - |
 | E168 | publicado | `145633fc`, `6e50cf72` | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
@@ -24,6 +24,7 @@ Estratégia v1.2 -- 2026-12-10
 <!-- roadmap:pending -->
 - (executor) Na próxima entrega real, acompanhar relançamentos, idas à pessoa, rodadas de revisão final, SHAs alheios e briefs editados fora da CLI (REQ-019).
 - (executor) Depois de 2 ou 3 execuções reais, levar ao opus o portão de revisão por passo de raciocínio 2 com os dados do report (DEC-008).
+- (dono) Conferir a retirada do Docker (E167 critério 6): git ls-files tools/gate não lista Dockerfile nem linux-run.
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |

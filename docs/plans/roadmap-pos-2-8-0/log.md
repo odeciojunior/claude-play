@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | E100 | DEC-038 substituída por DEC-073 | `decisions.md` |
+| 2026-12-10 | E100 | DEC-037 substituída por DEC-073 | `decisions.md` |
 | 2026-12-03 | - | DEC-072 recorded: 9fc1006 e a v1.12 vão ao main por push fast-forward de e08340c, sem tag | `decisions.md` |
 | 2026-12-03 | - | strategy v1.12: fecha a fase F e o roadmap; absorve DEC-070 e DEC-071; aprovada pelo delegado (opus) | `docs/plans/2026-11-30-roadmap-pos-2-8-0.md` |
 | 2026-12-03 | E102 | E102 criteria compared: none changed (AC1 e AC2 pelos testes no G1 de 344 s e no G10, AC3 README, AC4 cache 2.10.4) | `e08340c` |

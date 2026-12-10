@@ -3,6 +3,8 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | E167 | Docker retirado (DEC-017): Dockerfile e linux-run apagados, revisão sem bloqueios, CI verde nos quatro ambientes e main atualizada. As DEC 037 e 038 de roadmap-pos-2-8-0 ficaram substituídas pela DEC 073 de lá. | `2af777b9` |
+| 2026-12-10 | - | Roadmap encerrado: 10 entregas publicadas na 2.17.0; seguimentos menores guardados para o próximo. | `docs/plans/2026-12-10-seguimentos-2-17-0.md` |
 | 2026-12-10 | E167 | CI verde nos quatro ambientes na candidata (6e50cf72) e na volta (877a4e37): critério 4 atendido. | `https://github.com/odeciojunior/claude-play/actions/runs/48654799828` |
 | 2026-12-10 | E159, E160, E161, E162, E163, E164, E165, E166, E167, E168 | pacote productivity-tools-2.17.0 publicado em marketplace claude-play (GitHub) | `docs/releases/2026-12-10-productivity-tools-2.17.0.md` |
 | 2026-12-10 | E159, E160, E161, E162, E163, E164, E165, E166, E167, E168 | E159, E160, E161, E162, E163, E164, E165, E166, E167, E168 integrada(s) em main via release/pos-2.16.0 | `6e50cf72` |
