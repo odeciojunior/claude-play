@@ -270,7 +270,7 @@ test('E110 AC2: implementer roda o teste direcionado no vermelho-verde e a suite
     .includes('- In the red-green cycle run only the targeted test of the task (its test file or test name), red and green with the identical command; run the full suite once, after the last change, through the `CAPTURE:` line when the prompt has one.'));
 });
 
-const STDIN_RULE = '- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`, or wrap a compound command as `{ ...; } < /dev/null`), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. A throwaway script or helper file that is not one of the task\'s files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.';
+const STDIN_RULE = '- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`; wrap a compound command, or one with a heredoc or a pipe, as `{ ...; } < /dev/null`; never append the redirect after a heredoc or to a pipeline), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. A throwaway script or helper file that is not one of the task\'s files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.';
 
 test('E110 AC3: os agentes com Bash trazem a regra de stdin', () => {
   const withBash = readdirSync(join(here, '..', 'agents'))
@@ -284,6 +284,31 @@ test('E110 AC3: os agentes com Bash trazem a regra de stdin', () => {
   }
   for (const n of ['script-runner.md', 'test-integrity.md', 'workflow-step.md']) {
     assert.ok(read(n).includes('except the stdin redirect of the rule below'), n);
+  }
+});
+
+test('E148 stdin: os agentes com Bash agrupam heredoc e pipe e nunca anexam o redirect depois deles', () => {
+  const withBash = readdirSync(join(here, '..', 'agents'))
+    .filter((n) => n.endsWith('.md'))
+    .filter((n) => /^tools:.*\bBash\b/m.test(read(n).match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? ''));
+  assert.ok(withBash.length > 0);
+  for (const n of withBash) {
+    const t = read(n);
+    assert.ok(t.includes('(append `< /dev/null`; wrap a compound command, or one with a heredoc or a pipe, as `{ ...; } < /dev/null`; never append the redirect after a heredoc or to a pipeline)'), n);
+    assert.ok(!t.includes('or wrap a compound command as'), n);
+  }
+  assert.ok(read('script-runner.md').includes('a compound command, or one with a heredoc or a pipe, is wrapped as `{ <command>; } < /dev/null`'), 'script-runner.md');
+});
+
+test('E148 timeout: implementer e revisores usam o timeout do Bash em comando longo', () => {
+  const line = '- A long command (a suite): set the Bash `timeout` to 600000 in the first call; never `sleep`, never `run_in_background`; there is no Monitor nor TaskStop.';
+  for (const [n, from, to] of [
+    ['implementer.md', '## Working directory', '## Choosing the mode'],
+    ['task-reviewer.md', '## Rules for every mode', '## Reading a range'],
+    ['final-reviewer.md', '## Rules for every mode', '## Reading a range'],
+  ]) {
+    assert.equal(read(n).split(line).length - 1, 1, n);
+    assert.ok(section(n, from, to).includes(line), n);
   }
 });
 
