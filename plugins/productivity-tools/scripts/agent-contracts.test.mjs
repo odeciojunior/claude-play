@@ -198,6 +198,11 @@ test('E82 AC2: spec-author checks the field list of the source item by item', ()
     .includes('When the source lists fields (a table, a schema, an enumeration), check that list item by item and say in the Design where each item lands.'));
 });
 
+test('E144: spec-author keeps reserved acts out of externalEffects', () => {
+  assert.ok(section('spec-author.md', '## Process', '## Fixed rules')
+    .includes('An act the card reserves to the person (merge into the integration branch, tag, push, publication) is never an externalEffects entry: it goes in needsPerson with a human criterion.'));
+});
+
 test('E76 qualificador: the rule against re-reading is limited to the code of the repository', () => {
   for (const n of ['spec-author.md', 'plan-author.md']) {
     assert.ok(read(n).includes('never re-read a file already read in this call (code of the repository; your own `output` may be re-read to fix a `check` error)'), n);

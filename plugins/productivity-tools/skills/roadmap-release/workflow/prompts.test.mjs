@@ -673,3 +673,7 @@ test('E36 T6: the plan review and the final review carry the removedTests clause
   assert.ok(slice("await reviewLoop('final',", '${E}:final-${li + 1}-r${round}').includes('${RM_CLAUSE()}'), 'final review prompt');
   assert.ok(!slice("await reviewLoop('plan',", '${E}:plan-review${round}', child).includes('${RM_CLAUSE()}}'));
 });
+
+test('E144: spec prompt keeps reserved acts out of externalEffects', () => {
+  assert.ok(childText().includes('- An act the card reserves to the person (merge into the integration branch, tag, push, publication) is never an externalEffects entry: it goes in needsPerson with a human criterion.'));
+});
