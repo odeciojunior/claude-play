@@ -18,7 +18,7 @@ Estratégia v1.1 -- 2026-12-10
 | E152 | na-branch | `5bc5357a` | release/pos-2.15.2 entra na main na publicação |
 | E153 | nao-iniciado | - | - |
 | E154 | na-branch | `59fc502c` | release/pos-2.15.2 entra na main na publicação |
-| E155 | nao-iniciado | - | - |
+| E155 | na-branch | `7cb02fe5` | release/pos-2.15.2 entra na main na publicação |
 | E156 | na-branch | `b107cbfe` | release/pos-2.15.2 entra na main na publicação |
 | E157 | na-branch | `4a96daed` | release/pos-2.15.2 entra na main na publicação |
 | E158 | nao-iniciado | - | - |
