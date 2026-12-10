@@ -1919,3 +1919,248 @@ test('dropStaleBoundCommitted keeps committed task fingerprints and unbound deli
   );
   assert.deepEqual(kept, ['E1:T1@11111111', 'E2:T1@33333333', 'gate:unit']);
 });
+
+// ---------------------------------------------------------------------------
+// E158: resumos dos briefs, pergunta em read e next, comando brief --accept
+// ---------------------------------------------------------------------------
+import { createHash } from 'node:crypto';
+
+const briefFile = (sb, name) => path.join(path.dirname(sb.state), 'briefs', name);
+const digestsFile = (sb) => briefFile(sb, 'digests.json');
+const shaLF = (text) => createHash('sha256').update(text.replace(/\r\n?/g, '\n')).digest('hex');
+const briefNames = [1, 2, 3, 4, 5, 6].map((n) => 'T' + n + '.md');
+const editBrief = (sb, name) => fs.appendFileSync(briefFile(sb, name), '\nlinha acrescentada por fora\n');
+const driftQuestion = (list) => 'briefs mudados fora da CLI: ' + list + '; confira o texto e rode progress.mjs brief <progress.json> --step <n> --accept para cada um (passo externo refaz revisão prévia e autorização), depois relance sem answers';
+const bytesOf = (...files) => files.map((f) => fs.readFileSync(f, 'utf8'));
+
+function assertDigestsFile(sb) {
+  assert.ok(fs.existsSync(digestsFile(sb)), 'briefs/digests.json exists');
+  const d = readJson(digestsFile(sb));
+  assert.equal(d.algorithm, 'sha256-lf');
+  assert.deepEqual(Object.keys(d.briefs).sort(), briefNames);
+  for (const name of briefNames) assert.equal(d.briefs[name], shaLF(fs.readFileSync(briefFile(sb, name), 'utf8')), name);
+}
+
+// The question as the three readers see it: paged read, sliced read and next.
+function asks(sb) {
+  const paged = cli(['read', sb.state, '--nonce', 'N', '--json']);
+  assert.equal(paged.code, 0, paged.err);
+  const joined = joinSlices(readAllSlices(sb, 'E'));
+  assert.equal(joined.ok, true, joined.why);
+  const next = cli(['next', sb.state, '--json']);
+  assert.equal(next.code, 0, next.err);
+  return { read: JSON.parse(paged.out), slice: JSON.parse(joined.text), next: JSON.parse(next.out).action };
+}
+
+function assertAsks(sb, question) {
+  const a = asks(sb);
+  assert.equal(a.read.planAsk, question);
+  assert.equal(a.slice.planAsk, question);
+  assert.deepEqual(a.next, { action: 'ask', question });
+}
+
+function assertQuiet(sb) {
+  const a = asks(sb);
+  assert.equal(a.read.planAsk, undefined);
+  assert.equal(a.slice.planAsk, undefined);
+  assert.deepEqual(a.next, nextAction(readJson(sb.state)));
+}
+
+function patchSteps(sb, patches) {
+  const st = readJson(sb.state);
+  for (const [n, patch] of Object.entries(patches)) Object.assign(st.steps.find((x) => x.n === Number(n)), patch);
+  writeJson(sb.state, st);
+}
+
+const reviewedAndAuthorized = { preLaunchReview: 'pass', authorized: NOW };
+const stepOf = (sb, n) => readJson(sb.state).steps.find((x) => x.n === n);
+const accept = (sb, n) => cli(['brief', sb.state, '--step', String(n), '--accept', '--json']);
+
+// Step 5 stopped and replaced by a new pending step that inherits briefs/T5.md.
+function rerunStep5(sb) {
+  patchSteps(sb, { 5: { status: 'stopped', ...reviewedAndAuthorized } });
+  const r = cli(['apply', sb.state, 'answer', '--step', '5', '--value', 'rerun']);
+  assert.equal(r.code, 0, r.err);
+  const n = stepOf(sb, 5).replacedBy;
+  assert.equal(stepOf(sb, n).brief, 'briefs/T5.md');
+  return n;
+}
+
+test('E158: a brief changed outside the CLI makes read ask before anything runs', () => withSandbox((sb) => {
+  initSandbox(sb);
+  assertDigestsFile(sb);
+  assertQuiet(sb);
+
+  const original = fs.readFileSync(briefFile(sb, 'T1.md'), 'utf8');
+  editBrief(sb, 'T1.md');
+  assertAsks(sb, driftQuestion('T1'));
+
+  fs.writeFileSync(briefFile(sb, 'T1.md'), original.replace(/\n/g, '\r\n'));
+  assertQuiet(sb);
+
+  fs.rmSync(briefFile(sb, 'T1.md'));
+  assertAsks(sb, driftQuestion('T1'));
+  fs.writeFileSync(briefFile(sb, 'T1.md'), original);
+
+  const digests = readJson(digestsFile(sb));
+  const without = { ...digests, briefs: { ...digests.briefs } };
+  delete without.briefs['T2.md'];
+  writeJson(digestsFile(sb), without);
+  assertAsks(sb, driftQuestion('T2'));
+  writeJson(digestsFile(sb), digests);
+
+  editBrief(sb, 'T1.md');
+  editBrief(sb, 'T2.md');
+  patchSteps(sb, { 1: { status: 'pass' }, 2: { status: 'skip' } });
+  assertQuiet(sb);
+  patchSteps(sb, { 1: { status: 'pending' }, 2: { status: 'pending' } });
+  assertAsks(sb, driftQuestion('T1, T2'));
+
+  for (const name of briefNames.slice(2)) editBrief(sb, name);
+  assertAsks(sb, driftQuestion('T1, T2, T3, T4, T5 (6 no total)'));
+
+  const plan = fs.readFileSync(sb.plan, 'utf8');
+  fs.appendFileSync(sb.plan, '\nmudou\n');
+  const a = asks(sb);
+  assert.equal(a.read.planChanged, true);
+  assert.equal(a.read.planAsk, undefined);
+  assert.equal(a.slice.planAsk, undefined);
+  assert.deepEqual(a.next, { action: 'plan-changed' });
+  fs.writeFileSync(sb.plan, plan);
+
+  for (const broken of ['não é json', '{"algorithm":"outro","briefs":{}}', '{"algorithm":"sha256-lf"}', 'null']) {
+    fs.writeFileSync(digestsFile(sb), broken);
+    assertAsks(sb, driftQuestion('T1, T2, T3, T4, T5 (6 no total)'));
+  }
+}));
+
+test('E158: brief --accept voids the review and the authorization of an external step', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 5: reviewedAndAuthorized });
+  assert.equal(stepOf(sb, 5).external, true);
+  editBrief(sb, 'T5.md');
+  const r = accept(sb, 5);
+  assert.equal(r.code, 0, r.err);
+  const j = JSON.parse(r.out);
+  assert.deepEqual(j.voided, [5]);
+  assert.match(j.message, /anuladas.*T5/);
+  assert.equal(stepOf(sb, 5).preLaunchReview, null);
+  assert.equal(stepOf(sb, 5).authorized, null);
+  assert.equal(readJson(digestsFile(sb)).briefs['T5.md'], shaLF(fs.readFileSync(briefFile(sb, 'T5.md'), 'utf8')));
+  assertQuiet(sb);
+}));
+
+for (const status of ['launched', 'pass']) {
+  test('E158: brief --accept on a ' + status + ' external step only updates the digest', () => withSandbox((sb) => {
+    initSandbox(sb);
+    patchSteps(sb, { 5: { status, ...reviewedAndAuthorized } });
+    editBrief(sb, 'T5.md');
+    const before = fs.readFileSync(sb.state, 'utf8');
+    const r = accept(sb, 5);
+    assert.equal(r.code, 0, r.err);
+    const j = JSON.parse(r.out);
+    assert.deepEqual(j.voided, []);
+    assert.match(j.message, /não foram tocadas/);
+    assert.equal(fs.readFileSync(sb.state, 'utf8'), before);
+    assert.equal(readJson(digestsFile(sb)).briefs['T5.md'], shaLF(fs.readFileSync(briefFile(sb, 'T5.md'), 'utf8')));
+  }));
+}
+
+test('E158: brief --accept by the number of a replaced step voids the review of the step that shares the brief', () => withSandbox((sb) => {
+  initSandbox(sb);
+  const n = rerunStep5(sb);
+  patchSteps(sb, { [n]: reviewedAndAuthorized });
+  editBrief(sb, 'T5.md');
+  const r = accept(sb, 5);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(JSON.parse(r.out).voided, [n]);
+  assert.equal(stepOf(sb, n).preLaunchReview, null);
+  assert.equal(stepOf(sb, n).authorized, null);
+  assertQuiet(sb);
+}));
+
+test('E158: brief without --accept or --step exits 2 and an unknown step exits 1', () => withSandbox((sb) => {
+  initSandbox(sb);
+  const before = bytesOf(sb.state, digestsFile(sb));
+  assert.equal(cli(['brief', sb.state, '--step', '5']).code, 2);
+  assert.equal(cli(['brief', sb.state, '--accept']).code, 2);
+  assert.equal(cli(['brief', sb.state, '--step', 'x', '--accept']).code, 2);
+  const r = accept(sb, 99);
+  assert.equal(r.code, 1, r.err);
+  assert.equal(JSON.parse(r.out).code, 'unknown-step');
+  assert.deepEqual(bytesOf(sb.state, digestsFile(sb)), before);
+}));
+
+test('E158: brief --accept without digests.json creates it from every brief', () => withSandbox((sb) => {
+  initSandbox(sb);
+  fs.rmSync(digestsFile(sb), { force: true });
+  editBrief(sb, 'T1.md');
+  const r = accept(sb, 1);
+  assert.equal(r.code, 0, r.err);
+  assertDigestsFile(sb);
+  assertQuiet(sb);
+}));
+
+test('E158: brief --accept over an unreadable digests.json writes only the accepted entry', () => withSandbox((sb) => {
+  initSandbox(sb);
+  fs.writeFileSync(digestsFile(sb), 'não é json');
+  const r = accept(sb, 1);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(Object.keys(readJson(digestsFile(sb)).briefs), ['T1.md']);
+  assertAsks(sb, driftQuestion('T2, T3, T4, T5, T6'));
+}));
+
+test('E158: brief --accept with the brief missing on disk is refused and writes nothing', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 5: reviewedAndAuthorized });
+  fs.rmSync(briefFile(sb, 'T5.md'));
+  const before = bytesOf(sb.state, digestsFile(sb));
+  const r = accept(sb, 5);
+  assert.equal(r.code, 1, r.err);
+  assert.equal(JSON.parse(r.out).code, 'brief-missing');
+  assert.deepEqual(bytesOf(sb.state, digestsFile(sb)), before);
+}));
+
+test('E158: brief --accept refuses an external step that cannot be voided yet', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 5: { status: 'waiting-manual', ...reviewedAndAuthorized } });
+  editBrief(sb, 'T5.md');
+  const refusedAccept = (n) => {
+    const before = bytesOf(sb.state, digestsFile(sb));
+    const r = accept(sb, n);
+    assert.equal(r.code, 1, r.out + r.err);
+    const j = JSON.parse(r.out);
+    assert.equal(j.code, 'external-not-voidable');
+    assert.match(j.errors[0].message, /restaure o texto do brief/);
+    assert.match(j.errors[0].message, /pending/);
+    assert.deepEqual(bytesOf(sb.state, digestsFile(sb)), before);
+    assert.match(asks(sb).read.planAsk, /briefs mudados fora da CLI/);
+  };
+  refusedAccept(5);
+  // Only one of the two fields filled is enough to refuse.
+  patchSteps(sb, { 5: { preLaunchReview: 'pass', authorized: null } });
+  refusedAccept(5);
+
+  // The named step is another one that shares the brief with the held step.
+  patchSteps(sb, { 5: { status: 'pending', preLaunchReview: null, authorized: null } });
+  const n = rerunStep5(sb);
+  patchSteps(sb, { [n]: { status: 'waiting-manual', ...reviewedAndAuthorized } });
+  refusedAccept(5);
+
+  patchSteps(sb, { [n]: { preLaunchReview: null, authorized: null } });
+  const before = fs.readFileSync(sb.state, 'utf8');
+  const r = accept(sb, n);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(JSON.parse(r.out).voided, []);
+  assert.equal(fs.readFileSync(sb.state, 'utf8'), before);
+  assert.equal(asks(sb).read.planAsk, undefined);
+}));
+
+test('E158: a 2.15.2 state without digests.json reads as before', () => withSandbox((sb) => {
+  initSandbox(sb);
+  assertDigestsFile(sb);
+  fs.rmSync(digestsFile(sb));
+  editBrief(sb, 'T1.md');
+  assertQuiet(sb);
+  assert.equal(fs.existsSync(digestsFile(sb)), false);
+}));
