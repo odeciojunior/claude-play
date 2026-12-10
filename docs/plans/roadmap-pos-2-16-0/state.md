@@ -8,12 +8,12 @@ Estratégia v1.1 -- 2026-12-10
 |---|---|---|---|
 | E159 | nao-iniciado | - | escrever a spec |
 | E160 | nao-iniciado | - | esperar E159 |
-| E161 | nao-iniciado | - | escrever a spec |
+| E161 | na-branch | `4e07b1ef` | release/pos-2.16.0 entra na main na publicação |
 | E162 | nao-iniciado | - | esperar E161 |
 | E163 | nao-iniciado | - | esperar E159, E160 e E162 |
 | E164 | nao-iniciado | - | esperar E163 |
 | E165 | nao-iniciado | - | esperar E164 |
-| E166 | nao-iniciado | - | escrever a spec |
+| E166 | na-branch | `b5d7326d` | release/pos-2.16.0 entra na main na publicação |
 | E167 | nao-iniciado | - | escrever a spec |
 | E168 | nao-iniciado | - | escrever a spec |
 <!-- /roadmap:panel -->

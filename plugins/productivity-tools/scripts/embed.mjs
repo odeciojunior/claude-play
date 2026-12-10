@@ -22,6 +22,48 @@ function attr(attrs, key) {
   return m ? m[1] : null;
 }
 
+// Drops the lines that are only a `//` comment. A minimal reader tracks quotes, template literals
+// (with nested ${}) and block comments; regex literals are not interpreted.
+export function stripCommentLines(body, src) {
+  const out = [];
+  const braces = []; // one brace depth per open ${
+  let mode = 'code'; // 'code', 'block' or the open quote character
+  const lines = body.split('\n');
+  for (let n = 0; n < lines.length; n++) {
+    const line = lines[n];
+    if (/^\s*\/\//.test(line)) {
+      if (mode === 'code') continue;
+      if (mode === '`') throw new Error(`${src}: linha ${n + 1} parece comentário mas está dentro de um template literal`);
+    }
+    out.push(line);
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      const two = line.slice(i, i + 2);
+      if (mode === 'block') {
+        if (two === '*/') { mode = 'code'; i++; }
+      } else if (mode !== 'code') {
+        if (c === '\\') i++;
+        else if (c === mode) mode = 'code';
+        else if (mode === '`' && two === '${') { braces.push(0); mode = 'code'; i++; }
+      } else if (two === '//') {
+        break;
+      } else if (two === '/*') {
+        mode = 'block';
+        i++;
+      } else if (c === "'" || c === '"' || c === '`') {
+        mode = c;
+      } else if (c === '{' && braces.length) {
+        braces[braces.length - 1]++;
+      } else if (c === '}' && braces.length) {
+        if (braces[braces.length - 1] === 0) { braces.pop(); mode = '`'; }
+        else braces[braces.length - 1]--;
+      }
+    }
+  }
+  if (mode !== 'code' || braces.length) throw new Error(`${src}: template literal, string ou comentário de bloco não fechado`);
+  return out.join('\n');
+}
+
 export function embedText(targetText, readSource) {
   const lines = toLf(targetText).split('\n');
   const out = [];
@@ -35,6 +77,8 @@ export function embedText(targetText, readSource) {
     const exp = attr(open.groups.attrs, 'exports');
     if (!src) throw new Error(`marcador sem src na linha ${i + 1}`);
     if (exp !== 'keep' && exp !== 'strip') throw new Error(`${src}: exports deve ser "keep" ou "strip"`);
+    const com = attr(open.groups.attrs, 'comments');
+    if (com !== null && com !== 'strip') throw new Error(`${src}: comments deve ser "strip"`);
     let j = i + 1;
     while (j < lines.length && !CLOSE_RE.test(lines[j])) j++;
     if (j >= lines.length) throw new Error(`${src}: marcador <embed> não fechado`);
@@ -42,6 +86,7 @@ export function embedText(targetText, readSource) {
     const bad = checkPureSource(body, src);
     if (bad) throw new Error(bad);
     if (!body.endsWith('\n')) body += '\n';
+    if (com === 'strip') body = stripCommentLines(body, src);
     if (exp === 'strip') body = body.replace(/^export (?=(?:async\s+)?function\b|const\b|let\b|class\b)/gm, '');
     out.push(lines[i], `// Gerado de ${src} por ${NOTICE}; não editar aqui.`, ...body.slice(0, -1).split('\n'), lines[j]);
     i = j;
