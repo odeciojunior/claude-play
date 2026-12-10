@@ -777,6 +777,34 @@ test('I1: a command that was not run still fails the evidence', async () => {
   assert.match(r.results[0].error, /command not run/);
 });
 
+test('E143 AC1: an evidence agent that reports exit 0 without a valid capture line does not prove the criterion', async () => {
+  const { r, labels } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { maxFixRounds: 0 }, over: (l) => (/:evidence/.test(l) ? { headSha: 'a2', clean: true, results: [{ ac: 'AC1', command: 'npm test -- a', exit: 0, capture: null }] } : undefined) });
+  assert.equal(r.results[0].merged, false);
+  assert.match(r.results[0].error, /no valid capture/);
+  assert.ok(labels.includes('E1:ev1:reread-g0'), labels.join(','));
+});
+
+// The signed line of the k-th capture command of an evidence prompt, with the exit given.
+const evidenceLine = (prompt, exit, over = {}, k = 0) => {
+  const [, nonce, task, , quoted] = [...prompt.matchAll(CAP_LINE)][k];
+  return captureLine({ nonce, task, bash: unshq(quoted), ...over }, null, { exit });
+};
+
+test('E143 red capture: a capture with exit 1 beats the reported exit 0, is recorded and dispatches the fix', async () => {
+  const over = (l, prompt) => {
+    if (l === 'E1:gates-fix1') return { status: 'DONE', summary: 'f', checks: [] };
+    if (l === 'E1:gates-fix1-review') return { issues: [], headSha: 'a2', clean: true, commitsInRange: 1 };
+    if (!/:evidence/.test(l)) return undefined;
+    const row = { ac: 'AC1', command: 'npm test -- a', exit: 0 };
+    return { headSha: /:evidence[12]/.test(l) ? 'a2' : 'a3', clean: true, results: [/:evidence1/.test(l) ? { ...row, capture: evidenceLine(prompt, 1) } : row] };
+  };
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+  const fix = calls.find((c) => c.label === 'E1:gates-fix1');
+  assert.ok(fix, calls.map((c) => c.label).join(','));
+  assert.match(fix.prompt, /exited 1/);
+  assert.equal(r.results[0].merged, true, r.results[0].error);
+});
+
 test('I2: discovery returns the raw cell; blocked, discarded and segmented rows are read by the script', async () => {
   const cards = [card('E1', { status: 'blocked (BLQ-3)' }), card('E2', { status: 'discarded (DEC-007)' }), card('E3', { status: 'code: e; acceptance: blocked (BLQ-2)', onTarget: true, mergeFound: true, mergeSha: 'm' }), card('E4', { status: 'a' })];
   const { r, calls } = await exec({ cards, args: { mode: 'dry-run' }, deliverables: 'next' });
