@@ -449,3 +449,7 @@ Se um teste falhar só dentro do portão, a tarefa não passa: a correção é e
 ## Acréscimos da revisão (tarefa 7)
 
 Os itens abaixo vieram da revisão das tarefas e não estão no bloco de dados, que segue como foi aprovado. De dentro do portão um teste ainda alcançava o host, então o namespace passou a cobrir o socket do Docker (`/var/run/docker.sock`, `/run/docker.sock` e também `/run/docker-cli.sock`), `/mnt` e `/run/WSL` (cobrir só `/mnt` não barra o interop do WSL) e `/run/user/<uid>`; o portão sai com 2 se o repositório principal, o prefixo do Node, o HOME ou a pasta temporária ficam sob um caminho coberto. As sondas passaram de oito para doze. O prefixo do Node fora do HOME também fica só para leitura no caminho original. O teste do `unshare` falso exige a mensagem da guarda do namespace, e o `ci-status` exige que a própria execução esteja em `success` e que cada job exigido apareça uma única vez. O `/tmp` do host continua aberto, de propósito (`.claude/rules/release.md`).
+
+## Ajuste do exemplo do relator (2026-12-10)
+
+O exemplo do teste do relator usa `{ skip: true }` no lugar da forma em tempo de execução citada acima. O conferente de integridade é textual e contava a linha do exemplo (dentro de uma string) como teste desligado. O relator só lê `data.skip`, então as asserções não mudaram. Decisão local, recomendada por um opus.

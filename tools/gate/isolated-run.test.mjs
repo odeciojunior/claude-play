@@ -76,7 +76,7 @@ test('o relator imprime cada teste pulado com o motivo, e nada para o que passa'
   fs.writeFileSync(path.join(dir, 'sample.test.mjs'), `
 import test from 'node:test';
 test('pulado com motivo', { skip: 'motivo' }, () => {});
-test('pulado sem motivo', (t) => { t.skip(); });
+test('pulado sem motivo', { skip: true }, () => {});
 test('passa', () => {});
 `);
   const env = { ...process.env };
