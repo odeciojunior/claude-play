@@ -53,19 +53,6 @@ const isInt = (v) => Number.isInteger(v);
 const isStrList = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const normPath = (p) => String(p).replace(/\\/g, '/').replace(/^(\.\/)+/, '');
 
-// E144: os arquivos de dados do roadmap, que só as etapas de registro escrevem
-const ROADMAP_DATA_FILES = ['state.md', 'log.md', 'decisions.md'];
-
-// Nome do arquivo de dados da pasta `root` que o comando lê, ou null. O pedaço pode vir
-// relativo, absoluto ou como <ref>:<caminho> (git show).
-function roadmapDataRead(command, root) {
-  const pieces = command.split(/[\s"';|&<>()]+/).map(normPath);
-  return ROADMAP_DATA_FILES.find((name) => {
-    const target = root + name;
-    return pieces.some((p) => p === target || p.endsWith('/' + target) || p.endsWith(':' + target));
-  }) ?? null;
-}
-
 // Esquema de uma tarefa. Devolve nada; os erros vao para `err`.
 function checkTaskSchema(t, pos, err, warn) {
   const ref = `T${pos}`;
@@ -109,11 +96,6 @@ function checkTaskSchema(t, pos, err, warn) {
       } else if (!isStrList(t.files[k])) {
         filesOk = false;
         err('field-type', ref, `"files.${k}" deve ser uma lista de caminhos`);
-      } else {
-        // E157: o commit do passo usa o nome literal; writes não passa por aqui
-        for (const p of t.files[k].filter((f) => /[<>*?]/.test(f))) {
-          err('file-placeholder', ref, `files.${k}: "${p}" tem marcador ou curinga; o commit usa o nome literal e nunca casa. Use um nome fixo (a data vai no conteúdo do arquivo)`);
-        }
       }
     }
     for (const k of Object.keys(t.files)) {
@@ -378,8 +360,7 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
     tasks.forEach((t, i) => {
       const pos = i + 1;
       if (!headings.has(pos)) return err('task-heading-missing', `T${pos}`, `a prosa não tem a seção "### Tarefa ${pos}: <título>"`);
-      const titleKey = (s) => collapse(s.replace(/`/g, ''));
-      if (isObj(t) && isStr(t.title) && titleKey(t.title) !== titleKey(headings.get(pos))) {
+      if (isObj(t) && isStr(t.title) && collapse(t.title) !== collapse(headings.get(pos))) {
         err('task-title-differs', `T${pos}`, `título do bloco "${collapse(t.title)}" difere do da seção "${collapse(headings.get(pos))}"`);
       }
     });
@@ -493,10 +474,6 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
           const found = proseConnector(row.command);
           if (found !== null) {
             err('evidence-connector', row.ac, `evidência com o conector "${found}" fora de aspas: o comando depois dele não rodaria; una os comandos com &&; um conector que é argumento vai entre aspas ('or', '+')`);
-          }
-          if (isStr(data.roadmap)) {
-            const name = roadmapDataRead(row.command, normPath(data.roadmap).replace(/\/+$/, '') + '/');
-            if (name) err('evidence-roadmap-folder', row.ac, `a evidência lê ${name} da pasta do roadmap, que a branch da entrega não edita, então o critério nunca passa nela; use a evidência num arquivo da entrega ou kind: human com item H<n> (a correção vai no critério do spec)`);
           }
         }
       }
@@ -793,10 +770,6 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
   };
   const [cmd, ...rest] = argv;
   if (!cmd) return bad(USAGE);
-  if (cmd === '--help' || cmd === '-h') {
-    out(USAGE);
-    return 0;
-  }
   if (!['check', 'emit', 'map', 'brief', 'summary', 'load'].includes(cmd)) return bad(`comando desconhecido: ${cmd}\n${USAGE}`);
   let file = null;
   let json = false;

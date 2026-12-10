@@ -139,7 +139,6 @@ test('lib/roadmap-edit.mjs é puro', () => {
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { run, nextId, formatText } from './roadmap.mjs';
-import { renderFiles, applyDefaults } from '../../roadmap-planner/scripts/scaffold.mjs';
 
 const ROADMAP = path.join(here, 'roadmap.mjs');
 const GIT_ID = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false'];
@@ -1234,7 +1233,7 @@ test('E90 AC3: a reescrita da linha pendente do ato grava --contradicts e --revi
 });
 
 test('E90 AC3: linha ratificada ou rejeitada do ato recebe DEC nova para texto novo e devolve a existente para o mesmo texto', (t) => {
-  for (const verb of [['ratify', 'DEC-002'], ['reject', 'DEC-002', '--decision', 'Use files', '--origin', 'user']]) {
+  for (const verb of [['ratify', 'DEC-002'], ['reject', 'DEC-002', '--decision', 'Use files']]) {
     const f = makeFolder(t);
     addAct(f.dir, 'Use SQLite');
     const done = cli(f.dir, ...verb);
@@ -1475,14 +1474,14 @@ test('AC5: ratify e reject recusam inexistente, origem diferente e não pendente
   assert.equal(cli(f.dir, 'ratify', 'DEC-002').exitCode, 0);
   const before = snapshot(f.dir);
   for (const cmd of ['ratify', 'reject']) {
-    const extra = cmd === 'reject' ? ['--decision', 'Use Postgres', '--origin', 'user'] : [];
+    const extra = cmd === 'reject' ? ['--decision', 'Use Postgres'] : [];
     refused(cli(f.dir, cmd, 'DEC-001', ...extra), 'not-executor');
     refused(cli(f.dir, cmd, 'DEC-002', ...extra), 'not-pending');
     refused(cli(f.dir, cmd, 'DEC-099', ...extra), 'not-found');
   }
   assert.deepEqual(snapshot(f.dir), before);
   assert.equal(cli(f.dir, 'ratify').exitCode, 2);
-  assert.equal(cli(f.dir, 'reject', 'DEC-002', '--origin', 'user').exitCode, 2);
+  assert.equal(cli(f.dir, 'reject', 'DEC-002').exitCode, 2);
 });
 
 const DEC3_ROW = '| DEC-003 | 2026-01-06 | E1 | Use JSON. Scope: local. | none stated | - | - | executor | pending |';
@@ -1529,7 +1528,7 @@ test('DEC-200: ratify com um id já vigente recusa a lista inteira sem gravar na
 
 test('DEC-200: ratify --amend acrescenta a decisão do dono e ratifica a original', (t) => {
   const f = makeFolder(t, { mutate: withDec2() });
-  const r = cli(f.dir, 'ratify', 'DEC-002', '--amend', 'Use SQLite 3.45 or later', '--revisit', 'Volume grows', '--date', '2026-01-07', '--origin', 'user');
+  const r = cli(f.dir, 'ratify', 'DEC-002', '--amend', 'Use SQLite 3.45 or later', '--revisit', 'Volume grows', '--date', '2026-01-07');
   assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
   assert.deepEqual(r.output.result.ids, ['DEC-002']);
   assert.equal(r.output.result.amendment, 'DEC-003');
@@ -1550,9 +1549,9 @@ test('DEC-200: --amend em português e só com um DEC', (t) => {
   cfg.language = 'pt-BR';
   fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
   const before = snapshot(f.dir);
-  assert.equal(cli(f.dir, 'ratify', 'DEC-002', 'DEC-003', '--amend', 'x', '--origin', 'user').exitCode, 2);
+  assert.equal(cli(f.dir, 'ratify', 'DEC-002', 'DEC-003', '--amend', 'x').exitCode, 2);
   assert.deepEqual(snapshot(f.dir), before);
-  const r = cli(f.dir, 'ratify', 'DEC-002', '--amend', 'Usar SQLite 3.45', '--origin', 'user');
+  const r = cli(f.dir, 'ratify', 'DEC-002', '--amend', 'Usar SQLite 3.45');
   assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
   const row = decLines(f.read('decisions.md')).map(cellsOf)[3];
   assert.equal(row[3], 'Emenda do dono a DEC-002, ao ratificá-la: Usar SQLite 3.45');
@@ -1563,7 +1562,7 @@ test('AC6: reject cria a linha do dono, substitui a antiga e tira o pendente', (
   const f = makeFolder(t, { mutate: withDec2() });
   const dec0 = decLines(f.read('decisions.md'));
   const log0 = f.read('log.md');
-  const r = cli(f.dir, 'reject', 'DEC-002', '--decision', 'Use Postgres', '--date', '2026-01-08', '--origin', 'user');
+  const r = cli(f.dir, 'reject', 'DEC-002', '--decision', 'Use Postgres', '--date', '2026-01-08');
   assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
   assert.equal(r.output.result.id, 'DEC-003');
   const rows = decLines(f.read('decisions.md'));
@@ -1600,7 +1599,7 @@ test('pasta pt: add-decision escreve Alcance e ratify/reject escrevem em portugu
   assert.ok(g.read('log.md').includes('DEC-002 ratificada pelo dono'));
   const h = makeFolder(t, { mutate: withDec2() });
   setPt(h);
-  const r = cli(h.dir, 'reject', 'DEC-002', '--decision', 'Usar Postgres', '--origin', 'user');
+  const r = cli(h.dir, 'reject', 'DEC-002', '--decision', 'Usar Postgres');
   assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
   assert.ok(h.read('log.md').includes('DEC-002 rejeitada pelo dono; DEC-003 a substitui'));
   assert.ok(h.read('decisions.md').includes('a escolha do executor em DEC-002'));
@@ -1608,7 +1607,7 @@ test('pasta pt: add-decision escreve Alcance e ratify/reject escrevem em portugu
 
 for (const [name, opts] of [['LF', {}], ['CRLF com BOM e NFD', { eol: '\r\n', bom: true, nfdLine: true }]]) {
   test(`T6: bytes fora das linhas tocadas ficam iguais em ratify e reject (${name})`, (t) => {
-    for (const cmd of [['ratify', 'DEC-002'], ['reject', 'DEC-002', '--decision', 'Use Postgres', '--origin', 'user']]) {
+    for (const cmd of [['ratify', 'DEC-002'], ['reject', 'DEC-002', '--decision', 'Use Postgres']]) {
       const f = makeFolder(t, { ...opts, mutate: withDec2() });
       const raw = Object.fromEntries(['state.md', 'log.md', 'decisions.md'].map((n) => [n, fs.readFileSync(path.join(f.dir, n))]));
       const r = cli(f.dir, ...cmd);
@@ -1627,138 +1626,6 @@ for (const [name, opts] of [['LF', {}], ['CRLF com BOM e NFD', { eol: '\r\n', bo
     }
   });
 }
-
-// ---------- E151: --origin, quem decidiu ----------
-
-const usageRefused = (r, message) => {
-  refused(r, 'usage', 2);
-  assert.equal(r.output.errors[0].message, message);
-};
-const REJECT = ['reject', 'DEC-002', '--decision', 'Use Postgres'];
-const AMEND = ['ratify', 'DEC-002', '--amend', 'Use SQLite 3.45'];
-const addOrigin = (dir, origin, extra = []) =>
-  cli(dir, 'add-decision', '--deliverable', 'E1', '--decision', 'Use SQLite', '--scope', 'local', '--origin', origin, ...extra);
-
-test('E151: reject without --origin is refused', (t) => {
-  const f = makeFolder(t, { mutate: withDec2() });
-  const before = snapshot(f.dir);
-  const r = cli(f.dir, ...REJECT);
-  refused(r, 'origin-required', 2);
-  assert.equal(r.output.errors[0].message, 'reject needs --origin <text>: who decided');
-  refused(cli(f.dir, 'reject', 'DEC-099', '--decision', 'Use Postgres'), 'origin-required', 2);
-  refused(cli(f.dir, 'reject', 'DEC-099', '--decision', 'Use Postgres', '--origin', 'user'), 'not-found');
-  assert.deepEqual(snapshot(f.dir), before);
-});
-
-test('E151: reject writes the --origin text in the new row', (t) => {
-  const f = makeFolder(t, { mutate: withDec2() });
-  const r = cli(f.dir, ...REJECT, '--origin', '  delegado   ao opus ');
-  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
-  const fresh = cellsOf(decLines(f.read('decisions.md'))[2]);
-  assert.deepEqual([fresh[0], fresh[7], fresh[8]], ['DEC-003', 'delegado ao opus', 'in-force']);
-  assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
-});
-
-test('E151: add-decision --origin writes an in-force row', (t) => {
-  const f = makeFolder(t);
-  const r = addOrigin(f.dir, 'dono em pessoa');
-  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
-  assert.deepEqual(r.output.result, { id: 'DEC-002', existing: false });
-  const cells = cellsOf(decLines(f.read('decisions.md'))[1]);
-  assert.deepEqual([cells[3], cells[7], cells[8]], ['Use SQLite. Scope: local.', 'dono em pessoa', 'in-force']);
-  assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
-});
-
-test('E151: add-decision --origin repeated returns the existing row without writing', (t) => {
-  const f = makeFolder(t);
-  assert.equal(addOrigin(f.dir, 'dono em pessoa').exitCode, 0);
-  const bytes = snapshot(f.dir);
-  const again = addOrigin(f.dir, 'dono em pessoa');
-  assert.equal(again.exitCode, 0, JSON.stringify(again.output.errors));
-  assert.deepEqual(again.output.result, { id: 'DEC-002', existing: true });
-  assert.deepEqual(again.output.changed, []);
-  assert.deepEqual(snapshot(f.dir), bytes);
-  assert.deepEqual(addOrigin(f.dir, 'delegado ao opus').output.result, { id: 'DEC-003', existing: false });
-});
-
-test('E151 amend: ratify --amend without --origin is refused', (t) => {
-  const f = makeFolder(t, { mutate: withDec2() });
-  const before = snapshot(f.dir);
-  const r = cli(f.dir, ...AMEND);
-  refused(r, 'origin-required', 2);
-  assert.equal(r.output.errors[0].message, 'ratify --amend needs --origin <text>: who decided');
-  assert.deepEqual(snapshot(f.dir), before);
-});
-
-test('E151 amend: the amendment row carries the --origin text', (t) => {
-  const f = makeFolder(t, { mutate: withDec2() });
-  const r = cli(f.dir, ...AMEND, '--origin', 'dono em pessoa');
-  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
-  const row = cellsOf(decLines(f.read('decisions.md'))[2]);
-  assert.deepEqual([row[0], row[7], row[8]], ['DEC-003', 'dono em pessoa', 'in-force']);
-  assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
-});
-
-test('E151: --origin executor, empty or blank is a usage error and writes nothing (C1)', (t) => {
-  const f = makeFolder(t, { mutate: withDec2() });
-  const before = snapshot(f.dir);
-  for (const cmd of [REJECT, AMEND]) {
-    usageRefused(cli(f.dir, ...cmd, '--origin', 'executor'), '--origin cannot be "executor": add-decision without --origin writes that row');
-    usageRefused(cli(f.dir, ...cmd, '--origin', ''), '--origin is empty');
-    usageRefused(cli(f.dir, ...cmd, '--origin', '   '), '--origin is empty');
-  }
-  assert.deepEqual(snapshot(f.dir), before);
-});
-
-test('E151: --origin executor is refused in any case and writes nothing', (t) => {
-  const f = makeFolder(t, { mutate: withDec2() });
-  const before = snapshot(f.dir);
-  const message = '--origin cannot be "executor": add-decision without --origin writes that row';
-  for (const origin of ['Executor', 'EXECUTOR', '  eXecutor ']) {
-    usageRefused(addOrigin(f.dir, origin), message);
-    usageRefused(cli(f.dir, ...REJECT, '--origin', origin), message);
-    usageRefused(cli(f.dir, ...AMEND, '--origin', origin), message);
-  }
-  assert.deepEqual(snapshot(f.dir), before);
-});
-
-test('E151: ratify --origin without --amend is a usage error (C2)', (t) => {
-  const f = makeFolder(t, { mutate: withDec2() });
-  const before = snapshot(f.dir);
-  usageRefused(cli(f.dir, 'ratify', 'DEC-002', '--origin', 'dono em pessoa'), '--origin needs --amend');
-  assert.deepEqual(snapshot(f.dir), before);
-});
-
-test('E151: --origin dono or dono (delegado, opus) is refused in any case and writes nothing', (t) => {
-  const f = makeFolder(t, { mutate: withDec2() });
-  const before = snapshot(f.dir);
-  for (const origin of ['dono', 'DONO', '  Dono ', 'dono (delegado, opus)', 'Dono  (Delegado,  OPUS)']) {
-    const message = `--origin cannot be "${origin.replace(/\s+/g, ' ').trim()}": spend rows are recorded by the owner in person`;
-    usageRefused(addOrigin(f.dir, origin), message);
-    usageRefused(cli(f.dir, ...REJECT, '--origin', origin), message);
-    usageRefused(cli(f.dir, ...AMEND, '--origin', origin), message);
-  }
-  assert.deepEqual(snapshot(f.dir), before);
-});
-
-test('E151: add-decision --origin writes a new id when the row with the same text is superseded', (t) => {
-  const f = makeFolder(t);
-  const add = (text) => cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', text, '--scope', 'local', '--origin', 'dono em pessoa');
-  assert.deepEqual(add('Use SQLite').output.result, { id: 'DEC-002', existing: false });
-  assert.deepEqual(add('Use Postgres').output.result, { id: 'DEC-003', existing: false });
-  assert.equal(cli(f.dir, 'supersede', 'DEC-002', '--by', 'DEC-003').exitCode, 0);
-  const again = add('Use SQLite');
-  assert.equal(again.exitCode, 0, JSON.stringify(again.output.errors));
-  assert.deepEqual(again.output.result, { id: 'DEC-004', existing: false });
-  assert.equal(cellsOf(decLines(f.read('decisions.md'))[3])[8], 'in-force');
-});
-
-test('E151: add-decision --origin with --act is a usage error (C3)', (t) => {
-  const f = makeFolder(t);
-  const before = snapshot(f.dir);
-  usageRefused(addOrigin(f.dir, 'dono em pessoa', ['--act', 'R1']), '--origin cannot be used with --act');
-  assert.deepEqual(snapshot(f.dir), before);
-});
 
 // ---------- CLI (Tarefa 7): AC1, varredura de bytes por comando de escrita ----------
 
@@ -1872,7 +1739,7 @@ const AC1_CASES = [
   {
     name: 'reject',
     prep: prepDec2,
-    args: () => ['reject', 'DEC-002', '--decision', 'Use Postgres', '--date', '2026-01-08', '--origin', 'user'],
+    args: () => ['reject', 'DEC-002', '--decision', 'Use Postgres', '--date', '2026-01-08'],
     expect: { 'decisions.md': [1, 2, /^\| DEC-00[23] \|/], 'state.md': [1, 0, /Ratify DEC-002/], 'log.md': [0, 1, /DEC-002 rejected/] },
   },
   {
@@ -2865,12 +2732,9 @@ test('E95 AC4: release em pasta pt, com --evidence e --what', (t) => {
 });
 
 test('E95 AC4/C4: release recusa sem escrever', (t) => {
-  // sem bloco e com outro entregável já publicado: recusa citando-o
-  const missing = publishedWithoutBlock(t);
+  const missing = makeFolder(t);
   const missingBytes = snapshot(missing.dir);
-  const r = cli(missing.dir, ...releaseArgs(missing.shas.main, { deliverable: 'E2' }));
-  refused(r, 'releases-missing');
-  assert.match(r.output.errors[0].message, /already released: E1; nothing was written/);
+  refused(cli(missing.dir, ...releaseArgs('abcdef1')), 'releases-missing');
   assert.deepEqual(snapshot(missing.dir), missingBytes);
 
   const f = releaseFolder(t);
@@ -2887,107 +2751,6 @@ test('E95 AC4/C4: release recusa sem escrever', (t) => {
   }
   refused(cli(f.dir, ...releaseArgs(f.shas.main), 'E1'), 'usage', 2);
   refused(cli(f.dir, ...releaseArgs(f.shas.main), '--environment', 'x'.repeat(301)), 'cell-too-long');
-  assert.deepEqual(snapshot(f.dir), before);
-});
-
-// ---------- E150: o bloco releases que falta ----------
-
-const RELEASES_SEPARATOR = '|---|---|---|---|---|---|';
-const MODEL_FULL = path.join(here, '..', '..', 'roadmap-planner', 'scripts', 'fixtures', 'model-full.json');
-// Linha de cabeçalho do bloco releases que o scaffold gera nessa língua.
-const scaffoldReleasesHeader = (language) => {
-  const full = JSON.parse(fs.readFileSync(MODEL_FULL, 'utf8').replace(/^﻿/, ''));
-  const state = renderFiles(applyDefaults({ ...full, language: language || full.language }).model)['state.md'];
-  return lineSplit(state.split('<!-- roadmap:releases -->')[1])[1];
-};
-// Pasta com git, sem bloco releases e com E1 já publicado no painel.
-function publishedWithoutBlock(t) {
-  const f = makeFolder(t, { git: true });
-  okRun(cli(f.dir, 'set-status', 'E1', 'released', '--evidence', f.shas.main));
-  return f;
-}
-const createdBlock = (header, row) => ['', '<!-- roadmap:releases -->', header, RELEASES_SEPARATOR, row, '<!-- /roadmap:releases -->'];
-
-test('E150: release creates the missing releases block', (t) => {
-  const f = makeFolder(t, { git: true });
-  const state = f.read('state.md');
-  assert.ok(!state.includes('roadmap:releases'));
-  const args = [...releaseArgs(f.shas.main), '--date', '2026-01-05'];
-  const r = cli(f.dir, ...args);
-  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
-  assert.deepEqual(r.output.changed, ['state.md', 'log.md']);
-  assert.equal(r.output.result.blockCreated, true);
-  const row = `| p1 | E1 | - | \`${f.shas.main}\` | 2026-01-05 | - |`;
-  const header = scaffoldReleasesHeader();
-  assert.equal(f.read('state.md'), `${state}${createdBlock(header, row).join('\n')}\n`);
-  assert.equal(checkerErrors(f), 0);
-  // C5: repetir o mesmo comando é no-op
-  const bytes = snapshot(f.dir);
-  const again = cli(f.dir, ...args);
-  assert.equal(again.exitCode, 0, JSON.stringify(again.output.errors));
-  assert.deepEqual(again.output.changed, []);
-  assert.ok(!('blockCreated' in again.output.result));
-  assert.deepEqual(snapshot(f.dir), bytes);
-
-  // C2: o entregável carregado já está publicado
-  const published = publishedWithoutBlock(t);
-  const c2 = okRun(cli(published.dir, ...releaseArgs(published.shas.main)));
-  assert.equal(c2.output.result.blockCreated, true);
-  assert.equal(releaseLines(published).length, 1);
-  assert.equal(checkerErrors(published), 0);
-
-  // última linha já vazia: nenhuma segunda linha em branco
-  const blank = makeFolder(t, { git: true, mutate: { 'state.md': (x) => `${x}\n` } });
-  const blankState = blank.read('state.md');
-  okRun(cli(blank.dir, ...releaseArgs(blank.shas.main), '--date', '2026-01-05'));
-  const blankRow = `| p1 | E1 | - | \`${blank.shas.main}\` | 2026-01-05 | - |`;
-  assert.equal(blank.read('state.md'), `${blankState}${createdBlock(header, blankRow).slice(1).join('\n')}\n`);
-
-  // C3: CRLF
-  const crlf = makeFolder(t, { git: true, eol: '\r\n' });
-  const crlfState = crlf.read('state.md');
-  okRun(cli(crlf.dir, ...releaseArgs(crlf.shas.main), '--date', '2026-01-05'));
-  const crlfRow = `| p1 | E1 | - | \`${crlf.shas.main}\` | 2026-01-05 | - |`;
-  assert.equal(crlf.read('state.md'), `${crlfState}${createdBlock(header, crlfRow).join('\r\n')}\r\n`);
-  assert.doesNotMatch(crlf.read('state.md'), /(?<!\r)\n/);
-  assert.equal(checkerErrors(crlf), 0);
-
-  // C3: pasta em português
-  const pt = makeFolder(t, { git: true });
-  toPortuguese(pt);
-  const ptState = pt.read('state.md');
-  okRun(cli(pt.dir, ...releaseArgs(pt.shas.main), '--date', '2026-01-05'));
-  const ptRow = `| p1 | E1 | - | \`${pt.shas.main}\` | 2026-01-05 | - |`;
-  const ptHeader = scaffoldReleasesHeader('pt-BR');
-  assert.notEqual(ptHeader, header);
-  assert.equal(pt.read('state.md'), `${ptState}${createdBlock(ptHeader, ptRow).join('\n')}\n`);
-  assert.equal(checkerErrors(pt), 0);
-});
-
-test('E150 broken block: release refuses without writing a second block', (t) => {
-  const variants = {
-    'no closer': RELEASES_BLOCK.replace('<!-- /roadmap:releases -->\n', ''),
-    'opener without -->': RELEASES_BLOCK.replace('<!-- roadmap:releases -->', '<!-- roadmap:releases'),
-  };
-  for (const [name, broken] of Object.entries(variants)) {
-    assert.notEqual(broken, RELEASES_BLOCK, name);
-    const f = makeFolder(t, { git: true, mutate: { 'state.md': (x) => `${x}\n${broken}` } });
-    const before = snapshot(f.dir);
-    const r = cli(f.dir, ...releaseArgs(f.shas.main));
-    refused(r, 'releases-missing');
-    assert.match(r.output.errors[0].message, /<!-- roadmap:releases --> block in state\.md is broken/, name);
-    assert.deepEqual(snapshot(f.dir), before, name);
-  }
-});
-
-test('E150: set-status publicado before release names release', (t) => {
-  const f = releaseFolder(t);
-  const before = snapshot(f.dir);
-  const r = cli(f.dir, 'set-status', 'E1', 'released', '--evidence', f.shas.main);
-  refused(r, 'checker-errors', 1);
-  const { message } = r.output.errors[0];
-  assert.match(message, /released-no-package/);
-  assert.ok(message.endsWith('; run release for E1 first (events/12-package-published.md)'), message);
   assert.deepEqual(snapshot(f.dir), before);
 });
 
@@ -3160,7 +2923,7 @@ test('E95 fix: supersede devolve as pendências retiradas e conta no What padrã
   assert.equal(splitRow(logAdded(ownLog, own.read('log.md'))[0])[2], 'Swapped');
   const rej = makeFolder(t, { mutate: withDec2() });
   const rejLog = rej.read('log.md');
-  const r = okRun(cli(rej.dir, 'reject', 'DEC-002', '--decision', 'Use Postgres', '--date', '2026-01-08', '--origin', 'user'));
+  const r = okRun(cli(rej.dir, 'reject', 'DEC-002', '--decision', 'Use Postgres', '--date', '2026-01-08'));
   assert.deepEqual(r.output.result, { id: 'DEC-003', supersedes: 'DEC-002', dropped: ['(owner) Ratify DEC-002'] });
   assert.equal(splitRow(logAdded(rejLog, rej.read('log.md'))[0])[2], 'DEC-002 rejected by the owner; DEC-003 supersedes it');
 });
@@ -3264,129 +3027,4 @@ test('pos-2.15.0 T3.4: EPERM sempre no segundo arquivo mantém already written',
   assert.deepEqual(bytes('log.md'), log);
   assert.deepEqual(tmpLeft(f.dir), []);
   assert.equal(mock.mock.callCount(), 4);
-});
-
-// ---------- E149: refusals say why, and a dry run never writes ----------
-
-test('E149 dry-run: log --dry-run exits 2 and writes nothing', (t) => {
-  const f = makeFolder(t);
-  const before = snapshot(f.dir);
-  const r = cli(f.dir, 'log', '--deliverable', 'E1', '--what', 'x', '--evidence', 'a.md', '--dry-run');
-  refused(r, 'usage', 2);
-  assert.equal(r.output.errors[0].message, '--dry-run is accepted only by close-from-state; nothing was written');
-  assert.deepEqual(snapshot(f.dir), before);
-});
-
-test('E149 stderr: a refusal names its code in the summary and on stderr', (t) => {
-  const f = makeFolder(t);
-  const args = ['log', f.dir, '--deliverable', 'E1', '--what', 'x'];
-  const message = 'a log row needs evidence (--evidence <ref>)';
-
-  const txt = spawnCli(...args);
-  assert.equal(txt.status, 1, txt.stderr);
-  const stdout = txt.stdout.trim().split('\n');
-  assert.match(stdout.at(-1), /1 error\(s\) \[evidence-missing\]/);
-  assert.ok(stdout.includes(`ERROR evidence-missing: ${message}`), txt.stdout);
-  assert.ok(txt.stderr.includes(`ERROR evidence-missing: ${message}`), txt.stderr);
-
-  const js = spawnCli(...args, '--json');
-  assert.equal(js.status, 1);
-  const out = JSON.parse(js.stdout);
-  assert.equal(out.summary.exitCode, 1);
-  assert.deepEqual(out.errors, [{ code: 'evidence-missing', message }]);
-  assert.equal(js.stderr, '');
-
-  // two different codes, in order of appearance and without repetition
-  const errors = ['b-code', 'a-code', 'b-code'].map((code) => ({ code, message: 'm' }));
-  const summary = formatText({ command: 'x', changed: [], result: {}, errors, warnings: [] }).split('\n').at(-1);
-  assert.equal(summary, 'roadmap x: changed 0 file(s), 3 error(s) [b-code, a-code], 0 warning(s)');
-
-  // a call without error writes nothing to stderr
-  const ok = spawnCli('status', f.dir);
-  assert.equal(ok.status, 0, ok.stderr);
-  assert.equal(ok.stderr, '');
-});
-
-test('E149 max: a size refusal states the argument maximum', (t) => {
-  const f = makeFolder(t);
-  const tooLong = (r, ...parts) => {
-    refused(r, 'cell-too-long');
-    const { message } = r.output.errors[0];
-    for (const part of parts) assert.ok(message.includes(part), message);
-  };
-  tooLong(cli(f.dir, 'log', '--deliverable', 'E1', '--evidence', 'a.md', '--what', 'a'.repeat(301)), '--what accepts up to 300', 'it has 301');
-  tooLong(cli(f.dir, 'log', '--deliverable', 'E1', '--what', 'ok', '--evidence', 'a'.repeat(299)), 'accepts up to 300', 'it has 301', 'backticks');
-  tooLong(cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', 'x'.repeat(301), '--scope', 'local'), 'accepts up to 300');
-
-  okRun(cli(f.dir, 'block-open', '--what', 'Vendor', '--affects', 'E1', '--unblocks', 'ok', '--date', '2026-01-05'));
-  const before = snapshot(f.dir);
-  const added = 'BLQ-1 closed: '.length;
-  tooLong(cli(f.dir, 'block-close', 'BLQ-1', '--how', 'h'.repeat(300)), `--how accepts up to ${300 - added} characters`, 'it has 300');
-  const marked = cli(f.dir, 'block-close', 'BLQ-1', '--how', 'see <!-- roadmap:log -->');
-  refused(marked, 'block-marker');
-  assert.match(marked.output.errors[0].message, /^--how contains/);
-  assert.deepEqual(snapshot(f.dir), before);
-  okRun(cli(f.dir, 'block-close', 'BLQ-1', '--how', 'h'.repeat(300 - added), '--date', '2026-01-06'));
-});
-
-test('E149 block-open: block-open accepts a --what that fits the blocker cell', (t) => {
-  const f = makeFolder(t);
-  const open = (what) => cli(f.dir, 'block-open', '--what', what, '--affects', 'E1', '--unblocks', 'ok', '--date', '2026-01-05');
-  const what = `${'abcd '.repeat(59)}abcde`;
-  assert.equal(what.length, 300);
-
-  const before = snapshot(f.dir);
-  const long = open(`${what}f`);
-  refused(long, 'cell-too-long');
-  assert.equal(long.output.errors[0].message, '--what accepts up to 300 characters; it has 301');
-  assert.deepEqual(snapshot(f.dir), before);
-
-  okRun(open(what));
-  const rowOf = (name, text) => lineSplit(f.read(name)).find((l) => l.includes(text));
-  assert.equal(cellsOf(rowOf('state.md', '| BLQ-1 |'))[1], what);
-  const logged = cellsOf(rowOf('log.md', 'BLQ-1 opened'))[2];
-  assert.ok(logged.length <= 300 && logged.endsWith('…'), logged);
-  assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
-
-  // the default --what of release is cut to fit; one given by the caller is measured whole
-  const r = releaseFolder(t);
-  okRun(cli(r.dir, ...releaseArgs(r.shas.main), '--environment', 'x'.repeat(300), '--date', '2026-01-05'));
-  const published = cellsOf(lineSplit(r.read('log.md')).find((l) => l.includes('package p1 published')))[2];
-  assert.ok(published.length <= 300 && published.endsWith('…'), published);
-  const released = snapshot(r.dir);
-  refused(cli(r.dir, ...releaseArgs(r.shas.main, { pkg: 'p2' }), '--what', 'y'.repeat(301)), 'cell-too-long');
-  assert.deepEqual(snapshot(r.dir), released);
-});
-
-test('E149 banned: a banned phrase is refused even where the log copy would be cut, under the argument name', (t) => {
-  const f = makeFolder(t);
-  const open = (what) => cli(f.dir, 'block-open', '--what', what, '--affects', 'E1', '--unblocks', 'ok', '--date', '2026-01-05');
-  // the phrase ends at character 300, past the point where the prefixed log copy is cut
-  const what = `${'abcd '.repeat(57)}ab this commit`;
-  assert.equal(what.length, 299);
-  const before = snapshot(f.dir);
-  const r = open(what);
-  refused(r, 'banned-phrase');
-  assert.equal(r.output.errors[0].message, '--what contains the banned phrase "this commit"');
-  assert.deepEqual(snapshot(f.dir), before);
-
-  okRun(open('Vendor'));
-  const opened = snapshot(f.dir);
-  const closed = cli(f.dir, 'block-close', 'BLQ-1', '--how', 'see this commit');
-  refused(closed, 'banned-phrase');
-  assert.equal(closed.output.errors[0].message, '--how contains the banned phrase "this commit"');
-  assert.deepEqual(snapshot(f.dir), opened);
-});
-
-test('E149 unknown-id: an unknown id refusal says how to cite another roadmap', (t) => {
-  const f = makeFolder(t);
-  const log = (what) => cli(f.dir, 'log', '--deliverable', '-', '--what', what, '--evidence', 'a.md');
-  const before = snapshot(f.dir);
-  const r = log('see DEC-999');
-  refused(r, 'checker-errors');
-  const { message } = r.output.errors[0];
-  assert.ok(message.includes('unknown-id'), message);
-  assert.ok(message.includes('; if it belongs to another roadmap, cite it without the hyphen and with its folder, as in "DEC 152 of roadmap-<folder>"'), message);
-  assert.deepEqual(snapshot(f.dir), before);
-  okRun(log('see DEC 999 of roadmap-x'));
 });

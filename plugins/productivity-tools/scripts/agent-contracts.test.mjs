@@ -198,11 +198,6 @@ test('E82 AC2: spec-author checks the field list of the source item by item', ()
     .includes('When the source lists fields (a table, a schema, an enumeration), check that list item by item and say in the Design where each item lands.'));
 });
 
-test('E144: spec-author keeps reserved acts out of externalEffects', () => {
-  assert.ok(section('spec-author.md', '## Process', '## Fixed rules')
-    .includes('An act the card reserves to the person (merge into the integration branch, tag, push, publication) is never an externalEffects entry: it goes in needsPerson with a human criterion.'));
-});
-
 test('E76 qualificador: the rule against re-reading is limited to the code of the repository', () => {
   for (const n of ['spec-author.md', 'plan-author.md']) {
     assert.ok(read(n).includes('never re-read a file already read in this call (code of the repository; your own `output` may be re-read to fix a `check` error)'), n);
@@ -270,7 +265,7 @@ test('E110 AC2: implementer roda o teste direcionado no vermelho-verde e a suite
     .includes('- In the red-green cycle run only the targeted test of the task (its test file or test name), red and green with the identical command; run the full suite once, after the last change, through the `CAPTURE:` line when the prompt has one.'));
 });
 
-const STDIN_RULE = '- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`; wrap a compound command, or one with a heredoc or a pipe, as `{ ...; } < /dev/null`; never append the redirect after a heredoc or to a pipeline), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. In a wrapped heredoc, the terminator stays alone on its line and `} < /dev/null` goes on the next line. A throwaway script or helper file that is not one of the task\'s files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.';
+const STDIN_RULE = '- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`, or wrap a compound command as `{ ...; } < /dev/null`), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. A throwaway script or helper file that is not one of the task\'s files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.';
 
 test('E110 AC3: os agentes com Bash trazem a regra de stdin', () => {
   const withBash = readdirSync(join(here, '..', 'agents'))
@@ -284,67 +279,6 @@ test('E110 AC3: os agentes com Bash trazem a regra de stdin', () => {
   }
   for (const n of ['script-runner.md', 'test-integrity.md', 'workflow-step.md']) {
     assert.ok(read(n).includes('except the stdin redirect of the rule below'), n);
-  }
-});
-
-test('E148 stdin: os agentes com Bash agrupam heredoc e pipe e nunca anexam o redirect depois deles', () => {
-  const withBash = readdirSync(join(here, '..', 'agents'))
-    .filter((n) => n.endsWith('.md'))
-    .filter((n) => /^tools:.*\bBash\b/m.test(read(n).match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? ''));
-  assert.ok(withBash.length > 0);
-  for (const n of withBash) {
-    const t = read(n);
-    assert.ok(t.includes('(append `< /dev/null`; wrap a compound command, or one with a heredoc or a pipe, as `{ ...; } < /dev/null`; never append the redirect after a heredoc or to a pipeline)'), n);
-    assert.ok(!t.includes('or wrap a compound command as'), n);
-  }
-  assert.ok(read('script-runner.md').includes('a compound command, or one with a heredoc or a pipe, is wrapped as `{ <command>; } < /dev/null`'), 'script-runner.md');
-});
-
-test('E148 timeout: implementer e revisores usam o timeout do Bash em comando longo', () => {
-  const line = '- A long command (a suite): set the Bash `timeout` to 600000 in the first call; never `sleep`, never `run_in_background`; there is no Monitor nor TaskStop.';
-  for (const [n, from, to] of [
-    ['implementer.md', '## Working directory', '## Choosing the mode'],
-    ['task-reviewer.md', '## Rules for every mode', '## Reading a range'],
-    ['final-reviewer.md', '## Rules for every mode', '## Reading a range'],
-  ]) {
-    assert.equal(read(n).split(line).length - 1, 1, n);
-    assert.ok(section(n, from, to).includes(line), n);
-  }
-});
-
-test('E148 config: os autores dizem onde está o release.config.json e o que fazer sem ele', () => {
-  for (const n of ['spec-author.md', 'plan-author.md']) {
-    assert.ok(read(n).includes('or take them from the brief. `release.config.json` is the one of the roadmap folder (never the repository root); without it, the gate names are the `ID` column of the `roadmap:gates` table of the strategy.'), n);
-  }
-  assert.ok(section('spec-author.md', '## Process', '## Fixed rules')
-    .includes('it goes in needsPerson with a human criterion. When the card has no human criterion for that act, add none: the criteria stay the card\'s, and the needsPerson item (blocking false) stands alone.'), 'spec-author.md');
-});
-
-test('E148 limits: os autores trazem os tipos, os limites e o caminho do exemplo de formato', () => {
-  assert.ok(section('spec-author.md', '\n5. Write `output`', '\n6. ')
-    .includes('needsPerson `kind` is data, credential, acceptance or decision; the `{verify: ...}` kind is test, smoke, integration, human or blocked; at most 5 `edgeCases`.'), 'spec-author.md');
-  assert.ok(section('plan-author.md', '\n3. ', '\n4. ')
-    .includes('with the same mark as the spec. A task has at most 4 distinct files, 5 `covers` and 5 `checks` (`check` warns above that: split the task); the keys of `files` are create, modify and test.'), 'plan-author.md');
-  assert.ok(read('spec-author.md').includes('the format example `scripts/fixtures/spec-tool/spec.md` (the `fixtures` folder beside `specTool`)'), 'spec-author.md');
-  assert.ok(read('plan-author.md').includes('the format example `scripts/fixtures/plan-tool/plan.md` (the `fixtures` folder beside `planTool`)'), 'plan-author.md');
-  assert.ok(read('plan-author.md').includes('`scripts/fixtures/spec-tool/spec.md`'), 'plan-author.md');
-  for (const n of ['spec-author.md', 'plan-author.md']) assert.ok(!read(n).includes('`fixtures/'), n);
-});
-
-test('E148 heredoc: o terminador fica sozinho na linha e o fecha-chaves vai na linha seguinte', () => {
-  const withBash = readdirSync(join(here, '..', 'agents'))
-    .filter((n) => n.endsWith('.md'))
-    .filter((n) => /^tools:.*\bBash\b/m.test(read(n).match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? ''));
-  assert.ok(withBash.length > 0);
-  for (const n of withBash) {
-    assert.ok(read(n).includes('In a wrapped heredoc, the terminator stays alone on its line and `} < /dev/null` goes on the next line.'), n);
-  }
-  assert.ok(read('script-runner.md').includes('is wrapped as `{ <command>; } < /dev/null` (with a heredoc, the terminator stays alone on its line and `} < /dev/null` goes on the next line).'), 'script-runner.md');
-});
-
-test('E148 heredoc: sem o release.config.json os autores sempre preenchem gate', () => {
-  for (const n of ['spec-author.md', 'plan-author.md']) {
-    assert.ok(read(n).includes('the `ID` column of the `roadmap:gates` table of the strategy. Without the config, always set `gate`.'), n);
   }
 });
 

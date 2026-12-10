@@ -18,7 +18,7 @@ A stopped return is `{ status: 'stopped', stop: { kind, ... }, resumeArgs }`. Sh
 - **`ask`**: a question, or the open `manual` entries in one question. Ask it as returned. If it reports an `id-invalid` plan, the person renames the id in `plan.md` and `spec.md`, you run `init --restart` and relaunch without `answers` (the state is `map-ready` again, so `unblock` would be `wrong-status`).
 - **`plan-changed`**: the plan no longer matches the state. Keep the state as it is and ask whether to recreate it; see Restart.
 - **`state-divergence`**: the state or the repository does not match what the workflow expects. Pass the message on; do not repair the state by hand.
-- **`error`**: pass the error verbatim and stop. A "failed at stage files" error names a declared path that was never committed: the person creates or commits the file at that path and you relaunch; if the name has a placeholder, they fix the plan and you run `init --restart`, only when the person asks. A step that writes nothing in the repository should be marked `noCommit` in the plan.
+- **`error`**: pass the error verbatim and stop.
 
 ## Relaunch
 
@@ -28,15 +28,7 @@ What the person gave goes in:
 
 - `authorizeExternal`: the authorized items, copied exactly from the `authorize` stop.
 - `answers`: a list of objects `{ event, step, value, text }`, one per answer; `event` is `answer`, `unblock`, `release`, `hold` or `refuse` (`type` is accepted as a synonym), and `step`, `value` and `text` are the fields the state reference (linked from `SKILL.md`) lists for that event (the CLI flags `--step`, `--value`, `--text`). Example: `{ "event": "answer", "step": 3, "value": "done" }`.
-  - A stop that names a step (an open `manual` entry of an external step left `stopped`, held or skipped) is answered with `answer` and that `step`. The values it takes depend on the status of the step:
-
-    | Step status | `answer` values |
-    |-------------|-----------------|
-    | `stopped` | `done`, `no`, `rerun` (external step only) |
-    | `skip-manual` | `done`, `no`, `value` (with `text`) |
-
-    `rerun` creates a new step that reuses the brief of the step it replaces. The code appends the `text` of a `value` or `rerun` answer to that brief under a fixed heading, so pass what the person said in `text`.
-  - Never edit a file in `briefs/` by hand. A brief changed outside the CLI stops the run with `ask`, and only `progress.mjs brief <progress.json> --step <n> --accept` releases it, after the person checked the text; on an external step this voids the pre-launch review and the authorization, which are done again. The command refuses when the brief file does not exist, and when an external step that is `waiting-manual` already has a review or an authorization (restore the text of the brief, or accept it when the step is `pending`). Then relaunch without `answers`.
+  - A stop that names a step (an open `manual` entry of an external step left `stopped`, held or skipped) is answered with `answer` and that `step`: `value` is `done`, `no`, `rerun` or `value` (with `text`). `rerun` creates a new step that reuses the brief of the step it replaces.
   - A stop of the run itself (a failed wave gate, a baseline whose tests fail or run 0 tests, a lost reviewer, the final gate asking) has no step: answer it with `{ "event": "unblock" }` after the person decided (for a baseline, fix the command and recreate the state with `progress.mjs init <plan> --restart`, since nothing has launched yet, or answer `unblock` to accept that baseline); the run goes back to `in-progress` and the workflow continues.
   - An `authorize` stop is answered by `authorizeExternal`, not by `answers`; `refuse` (`step`, `value` `refused` or `not-named`), `hold` and `release` (`step`) act on one step.
 

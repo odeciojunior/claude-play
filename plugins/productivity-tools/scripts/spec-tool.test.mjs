@@ -410,21 +410,6 @@ test('AC2: closed blq -> needs-person-blq', () => {
   assert.equal(e.ref, 'H1');
 });
 
-test('E147: needsPerson with blq null is not an error', () => {
-  const text = mutate((d) => { d.needsPerson[0].blq = null; });
-  assert.deepEqual(checkSpec(text).errors, []);
-  assert.deepEqual(checkSpec(text, { roadmap: loadRoadmap(FIXTURE_ROADMAP) }).errors, []);
-});
-
-test('E147: empty or malformed blq is still field-type', () => {
-  for (const blq of ['', 'X-1']) {
-    const r = checkSpec(mutate((d) => { d.needsPerson[0].blq = blq; }));
-    const e = find(r, 'field-type');
-    assert.ok(e, JSON.stringify(r.errors));
-    assert.equal(e.ref, 'H1');
-  }
-});
-
 test('card id not in roadmap -> card-not-found', () => {
   const r = checkSpec(mutate((d) => { d.id = 'E9'; }), { roadmap: loadRoadmap(FIXTURE_ROADMAP) });
   assert.ok(find(r, 'card-not-found'));
@@ -522,14 +507,6 @@ function runMain(args) {
   const status = main(args, { stdout: { write: (s) => { stdout += s; } }, stderr: { write: (s) => { stderr += s; } } });
   return { status, stdout, stderr };
 }
-
-test('E147: --help exits 0', () => {
-  for (const flag of ['--help', '-h']) {
-    const r = runMain([flag]);
-    assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /uso: node spec-tool\.mjs/);
-  }
-});
 
 test('E20: summary without --lang is byte-identical to --lang pt and keeps the Portuguese headers', () => {
   const a = runMain(['summary', FIXTURE_SPEC]);

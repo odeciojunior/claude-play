@@ -334,7 +334,7 @@ test('E42 AC1: an exit gate with a real --brief capture enters the measure and i
   const line = realCapture(def, nonce, {}, { brief: true });
   assert.equal('tail' in JSON.parse(line), false);
   const m = capturedMeasure([def], meas([{ name: 'lint', ran: true, exit: 5, capture: line }]), () => nonce);
-  assert.deepEqual(m.gates, [{ name: 'lint', ran: true, exit: 0, log: JSON.parse(line).path, logSha: JSON.parse(line).sha256 }]);
+  assert.deepEqual(m.gates, [{ name: 'lint', ran: true, exit: 0, log: JSON.parse(line).path }]);
   assert.equal(validMeasure(m, null, [def]), true);
   assert.deepEqual(measureProblems(m, null, [def]), []);
 });

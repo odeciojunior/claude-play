@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   parseRoadmapTexts, parseStatusSegments, decisionScope, releasedDeliverable, norm, idsIn, shasIn, blockLines, splitRow, stripNote, scanComments,
 } from '../../../lib/roadmap-format.mjs';
-import { applyEdits, serializeRow, splitLines } from '../../../lib/roadmap-edit.mjs';
+import { applyEdits, serializeRow } from '../../../lib/roadmap-edit.mjs';
 import {
   loadRoadmap, createGitAdapter, checkRoadmap, compareVersions, FORMAT_VERSION, CHECKER_VERSION,
 } from './check-roadmap.mjs';
@@ -42,7 +42,7 @@ const VALUE_OPTIONS = {
   affects: false, unblocks: false, piece: false, since: false, how: false, note: false, owner: false,
   text: false, decision: false, scope: false, discarded: false, revisit: false, contradicts: false, amend: false, state: false, act: false,
   match: true, by: false, kind: false, detail: false, recorded: false, billed: false, status: false,
-  package: false, 'package-state': false, environment: false, item: true, origin: false,
+  package: false, 'package-state': false, environment: false, item: true,
 };
 const FLAGS = ['json', 'help', 'dry-run'];
 
@@ -65,12 +65,12 @@ Write commands:
   block-close <BLQ-n> --how <text> [--evidence <ref>] [--next E<n>=<text>]...
   prune
   refresh-checker [--date]
-  add-decision --deliverable <E<n>|-> --decision <text> --scope <local|contrato> [--discarded <t>] [--revisit <t>] [--contradicts <t>] [--act <id> | --origin <text>] [--date]
+  add-decision --deliverable <E<n>|-> --decision <text> --scope <local|contrato> [--discarded <t>] [--revisit <t>] [--contradicts <t>] [--act <id>] [--date]
   add-pending --owner <owner> --text <text>
   inflight-add <branch> [--note <text>]
   inflight-remove <branch>
-  ratify <DEC-NNN>... [--amend <text> --origin <text> [--revisit <t>]] [--date] [--what]   one log row per call; --amend only with one DEC
-  reject <DEC-NNN> --decision <text> --origin <text> [--discarded <t>] [--revisit <t>] [--date] [--what]
+  ratify <DEC-NNN>... [--amend <text> [--revisit <t>]] [--date] [--what]   one log row per call; --amend only with one DEC
+  reject <DEC-NNN> --decision <text> [--discarded <t>] [--revisit <t>] [--date] [--what]
   close-from-state <folder> --state <progress.json> [--dry-run]   close the deliverable of a completed coordinator state (on-branch), else lift it to plan
   drop-pending --match <text>... [--deliverable <E<n>|->] [--evidence <ref>]... [--what] [--date]   each --match is part of exactly one pending item
   supersede <DEC-NNN> --by <DEC-NNN> [--what] [--date]   mark an in-force decision superseded by a newer in-force one
@@ -326,14 +326,7 @@ function commitWrites(ctx, changes) {
   const fresh = checkRoadmap({ ...roadmap, files }, git, opts).filter((p) => !before.has(problemKey(p)));
   const freshErrors = fresh.filter((p) => p.severity === 'error');
   for (const p of fresh) if (p.severity !== 'error') ctx.warnings.push({ code: 'checker-warning', message: problemText(p) });
-  if (freshErrors.length > 0) {
-    const unpackaged = [...new Set(freshErrors.filter((p) => p.code === 'released-no-package').flatMap((p) => p.message.match(/^E\d+\b/) || []))];
-    const hint = unpackaged.length ? `; run release for ${unpackaged.join(', ')} first (events/12-package-published.md)` : '';
-    const foreign = freshErrors.some((p) => p.code === 'unknown-id')
-      ? '; if it belongs to another roadmap, cite it without the hyphen and with its folder, as in "DEC 152 of roadmap-<folder>"'
-      : '';
-    throw new Refusal('checker-errors', `${freshErrors.map(problemText).join('; ')}${hint}${foreign}`, 1);
-  }
+  if (freshErrors.length > 0) throw new Refusal('checker-errors', freshErrors.map(problemText).join('; '), 1);
   // (c) re-read and compare byte by byte
   for (const p of pending) {
     if (ctx.hooks.beforeWrite) ctx.hooks.beforeWrite(p.file);
@@ -384,28 +377,19 @@ function refuseMarker(label, text) {
   }
 }
 
-const sizeMessage = (label, max, length) => `${label} accepts up to ${max} characters; it has ${length}`;
-
-function refuseBanned(ctx, label, text) {
-  const lower = text.toLowerCase();
-  for (const phrase of ctx.roadmap.config.vocab.bannedPhrases || []) {
-    if (lower.includes(phrase.toLowerCase())) throw new Refusal('banned-phrase', `${label} contains the banned phrase "${phrase}"`);
-  }
-}
-
-// `label` is the argument `what` came from and `added` the characters the CLI put around it.
-function logRow(ctx, { deliverable, what, evidence, date, label = '--what', added = 0 }) {
+function logRow(ctx, { deliverable, what, evidence, date }) {
   const cfg = ctx.roadmap.config;
   if (!/^(?:E\d+(?:,\s*E\d+)*|-)$/.test(deliverable)) throw usage(`--deliverable must be E<n> or "-", got "${deliverable}"`);
-  refuseMarker(label, what);
+  refuseMarker('--what', what);
   for (const e of evidence || []) refuseMarker('--evidence', e);
-  if (what.length > cfg.limits.cellChars) throw new Refusal('cell-too-long', sizeMessage(label, cfg.limits.cellChars - added, what.length - added));
-  refuseBanned(ctx, label, what);
+  if (what.length > cfg.limits.cellChars) throw new Refusal('cell-too-long', `--what has ${what.length} characters, limit ${cfg.limits.cellChars}`);
+  const lower = what.toLowerCase();
+  for (const phrase of cfg.vocab.bannedPhrases || []) {
+    if (lower.includes(phrase.toLowerCase())) throw new Refusal('banned-phrase', `--what contains the banned phrase "${phrase}"`);
+  }
   const ev = (evidence || []).map((e) => e.trim()).filter(Boolean).map(wrapTick).join(', ');
   if (!ev) throw new Refusal('evidence-missing', 'a log row needs evidence (--evidence <ref>)');
-  if (ev.length > cfg.limits.cellChars) {
-    throw new Refusal('cell-too-long', `${sizeMessage('--evidence', cfg.limits.cellChars, ev.length)} (counted with each reference in backticks, separated by commas)`);
-  }
+  if (ev.length > cfg.limits.cellChars) throw new Refusal('cell-too-long', `evidence has ${ev.length} characters, limit ${cfg.limits.cellChars}`);
   const text = serializeRow([date, deliverable, what, ev]);
   const logText = rawText(ctx, 'log');
   const bl = blockLines(logText, 'log');
@@ -536,22 +520,6 @@ function appendTableRow(ctx, role, name, text) {
   throw unreadable();
 }
 
-// Same columns, per language, as the releases block the roadmap-planner scaffold writes.
-const RELEASES_COLUMNS = {
-  en: ['Package', 'Deliverables', 'State', 'Stamped SHA', 'Date', 'Environment'],
-  pt: ['Pacote', 'Entregáveis', 'Estado', 'SHA carimbado', 'Data', 'Ambiente'],
-};
-
-// Edits that create the releases block at the end of state.md with its first row, after one blank line.
-function newReleasesBlock(ctx, row) {
-  const { lines } = splitLines(rawText(ctx, 'state'));
-  const line = lines.length - 1;
-  const cols = RELEASES_COLUMNS[ctx.lang];
-  const block = ['<!-- roadmap:releases -->', serializeRow(cols), `|${cols.map(() => '---').join('|')}|`, row, '<!-- /roadmap:releases -->'];
-  if (lines[line].text.trim() !== '') block.unshift('');
-  return block.map((text) => ({ op: 'insertAfter', line, text }));
-}
-
 // The items of a state.md list block, with raw line range and text; null when the block is absent.
 function listItems(ctx, name) {
   const bl = blockLines(rawText(ctx, 'state'), name);
@@ -654,23 +622,6 @@ const withPeriod = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
 const LIST_MARKER_RE = /^\s*(?:\d+[.)]|[-*+])\s+/;
 const itemText = (it) => collapse(it.text.replace(LIST_MARKER_RE, ''));
 
-// The origins a paid-spend gate accepts: the CLI never writes them, so that a spend row is the owner's own act.
-export const SPEND_ORIGINS = Object.freeze(['dono', 'dono (delegado, opus)']);
-
-// --origin says who decided, written as given in the Origin cell. `command` names the caller that requires it; falsy makes it optional.
-function originArg(opts, command) {
-  if (opts.origin === undefined) {
-    if (command) throw new Refusal('origin-required', `${command} needs --origin <text>: who decided`, 2);
-    return undefined;
-  }
-  const origin = collapse(opts.origin);
-  if (origin === '') throw usage('--origin is empty');
-  const lower = origin.toLowerCase();
-  if (lower === 'executor') throw usage('--origin cannot be "executor": add-decision without --origin writes that row');
-  if (SPEND_ORIGINS.includes(lower)) throw usage(`--origin cannot be "${origin}": spend rows are recorded by the owner in person`);
-  return origin;
-}
-
 // A default --what too long for a cell is cut at the last space that leaves room for the ellipsis, so no id is split.
 function fitWhat(ctx, text) {
   const max = ctx.roadmap.config.limits.cellChars;
@@ -682,7 +633,7 @@ function fitWhat(ctx, text) {
 function checkCell(ctx, label, text) {
   refuseMarker(label, text);
   const max = ctx.roadmap.config.limits.cellChars;
-  if (text.length > max) throw new Refusal('cell-too-long', sizeMessage(label, max, text.length));
+  if (text.length > max) throw new Refusal('cell-too-long', `${label} has ${text.length} characters, limit ${max}`);
 }
 
 function scopePhrase(ctx, scope) {
@@ -1163,7 +1114,7 @@ const COMMANDS = {
     const list = ids.join(', ');
     const what = opts.what !== undefined
       ? opts.what
-      : fitWhat(ctx, ctx.lang === 'pt' ? `${list} integrada(s) em ${cfg.integrationBranch}${via}` : `${list} integrated into ${cfg.integrationBranch}${via}`);
+      : (ctx.lang === 'pt' ? `${list} integrada(s) em ${cfg.integrationBranch}${via}` : `${list} integrated into ${cfg.integrationBranch}${via}`);
     const logEdit = logRow(ctx, { deliverable: list, what, evidence: [work], date: ctx.today });
     commitEdits(ctx, new Map([['state', edits], ['log', [logEdit]]]));
   },
@@ -1172,9 +1123,7 @@ const COMMANDS = {
     const { opts } = ctx;
     if (ctx.args.length) throw usage('block-open takes options only');
     for (const k of ['what', 'affects', 'unblocks']) if (opts[k] === undefined) throw usage(`block-open needs --${k}`);
-    checkCell(ctx, '--what', opts.what);
-    // checked whole here: logRow only sees the log copy, which may be cut
-    refuseBanned(ctx, '--what', opts.what);
+    refuseMarker('--what', opts.what);
     refuseMarker('--unblocks', opts.unblocks);
     const since = opts.since === undefined ? ctx.today : opts.since;
     if (!validDate(since)) throw usage(`--since must be a valid YYYY-MM-DD date, got "${opts.since}"`);
@@ -1219,8 +1168,7 @@ const COMMANDS = {
     }
     const unblocks = `${opts.unblocks.replace(/[\s;.]+$/, '')}; ${phrases.join('; ')}`;
     stateEdits.push(appendRowEdit(ctx, 'blockers', serializeRow([blq, opts.what, ids.join(', '), since, unblocks])));
-    // the blocker cell keeps the whole text; only the prefixed copy in the log is cut
-    const what = fitWhat(ctx, ctx.lang === 'pt' ? `${blq} aberto: ${opts.what}` : `${blq} opened: ${opts.what}`);
+    const what = ctx.lang === 'pt' ? `${blq} aberto: ${opts.what}` : `${blq} opened: ${opts.what}`;
     const evidence = opts.evidence && opts.evidence.length ? opts.evidence : ['state.md'];
     const logEdit = logRow(ctx, { deliverable: ids.join(', '), what, evidence, date: ctx.today });
     commitEdits(ctx, new Map([['state', stateEdits], ['log', [logEdit]]]));
@@ -1291,11 +1239,9 @@ const COMMANDS = {
       });
     }
     if (cited.length) throw new Refusal('blocker-cited', `${blq} is still cited in ${cited.join(', ')}; rewrite that text and run block-close again`);
-    const prefix = ctx.lang === 'pt' ? `${blq} resolvido: ` : `${blq} closed: `;
+    const what = ctx.lang === 'pt' ? `${blq} resolvido: ${opts.how}` : `${blq} closed: ${opts.how}`;
     const evidence = opts.evidence && opts.evidence.length ? opts.evidence : ['state.md'];
-    const logEdit = logRow(ctx, {
-      deliverable: affected.length ? affected.join(', ') : '-', what: `${prefix}${opts.how}`, evidence, date: ctx.today, label: '--how', added: prefix.length,
-    });
+    const logEdit = logRow(ctx, { deliverable: affected.length ? affected.join(', ') : '-', what, evidence, date: ctx.today });
     commitEdits(ctx, new Map([['state', stateEdits], ['log', [logEdit]]]));
     ctx.result = { id: blq, restored: affected };
   },
@@ -1397,19 +1343,14 @@ const COMMANDS = {
     // --act names the act (a ruling) the row records; its marker sits before the scope phrase, so SCOPE_TAIL_RE still matches.
     const { act } = opts;
     if (act !== undefined && !/^[A-Za-z0-9_.-]+$/.test(act)) throw usage(`--act takes letters, digits, ".", "_" and "-", got "${act}"`);
-    if (act !== undefined && opts.origin !== undefined) throw usage('--origin cannot be used with --act');
-    const origin = originArg(opts, false);
     const marker = act === undefined ? '' : ` [${act}]`;
     const text = `${base}${marker} ${scopePhrase(ctx, opts.scope)}`;
     const discarded = opts.discarded !== undefined ? collapse(opts.discarded) : 'none stated';
     const { bl, rows } = decisionRows(ctx);
     const mine = rows.filter((r) => r.cells[7] === 'executor' && r.cells[2] === deliverable);
     const sameText = (r) => withPeriod(stripScope(r.cells[3])) === base;
-    const v = ctx.roadmap.config.vocab;
     let dup;
-    // with --origin only a row still in force is a repeat: deciding again what was superseded is a new decision
-    if (origin !== undefined) dup = rows.find((r) => r.cells[7] === origin && r.cells[2] === deliverable && r.cells[8] === v.decisionInForce && sameText(r));
-    else if (act === undefined) dup = mine.find(sameText);
+    if (act === undefined) dup = mine.find(sameText);
     else {
       // An unmarked row, in any position, is the same ruling when the text is the same, or when it is a cut one (<body> [...] <source>)
       // with the same suffix whose body starts with the new body (40+ characters) up to a word boundary. It stays unmarked.
@@ -1432,6 +1373,7 @@ const COMMANDS = {
       commitWrites(ctx, new Map());
       return;
     }
+    const v = ctx.roadmap.config.vocab;
     // A new text for an act whose row is still pending rewrites that row; a decided row stays and the text gets its own DEC.
     const open = act !== undefined && mine.find((r) => r.cells[8] === v.decisionPending && stripScope(r.cells[3]).endsWith(marker));
     if (open) {
@@ -1450,7 +1392,7 @@ const COMMANDS = {
       id, ctx.today, deliverable, text, discarded,
       opts.contradicts !== undefined ? collapse(opts.contradicts) : '-',
       opts.revisit !== undefined ? collapse(opts.revisit) : '-',
-      ...(origin === undefined ? ['executor', v.decisionPending] : [origin, v.decisionInForce]),
+      'executor', v.decisionPending,
     ];
     cells.forEach((c, i) => checkCell(ctx, `decision cell ${i + 1}`, c));
     commitEdits(ctx, new Map([['decisions', [appendDecisionEdit(bl, serializeRow(cells))]]]));
@@ -1534,8 +1476,6 @@ const COMMANDS = {
     if (new Set(decs).size !== decs.length) throw usage('ratify got a repeated DEC-<NNN>');
     if (opts.amend !== undefined && decs.length !== 1) throw usage('--amend works with exactly one DEC-<NNN>');
     if (opts.revisit !== undefined && opts.amend === undefined) throw usage('--revisit needs --amend');
-    if (opts.origin !== undefined && opts.amend === undefined) throw usage('--origin needs --amend');
-    const origin = opts.amend === undefined ? undefined : originArg(opts, 'ratify --amend');
     const v = ctx.roadmap.config.vocab;
     const pt = ctx.lang === 'pt';
     const found = decs.map((dec) => ({ dec, ...executorPending(ctx, dec) })); // any refusal here writes nothing
@@ -1558,7 +1498,7 @@ const COMMANDS = {
         pt ? `O texto original de ${dec}.` : `The original text of ${dec}.`,
         '-',
         opts.revisit !== undefined ? collapse(opts.revisit) : '-',
-        origin, v.decisionInForce,
+        'user', v.decisionInForce,
       ];
       fresh.forEach((c, i) => checkCell(ctx, `decision cell ${i + 1}`, c));
       decisionEdits.push(appendDecisionEdit(bl, serializeRow(fresh)));
@@ -1568,7 +1508,7 @@ const COMMANDS = {
     const consecutive = decs.length > 2 && nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
     const cite = decs.length === 1 ? decs[0] : consecutive ? `${decs[0]} ${pt ? 'a' : 'to'} ${decs[decs.length - 1]}` : decs.join(', ');
     const what = opts.what !== undefined ? opts.what
-      : fitWhat(ctx, pt ? `${cite} ${decs.length === 1 ? 'ratificada' : 'ratificadas'} pelo dono` : `${cite} ratified by the owner`);
+      : (pt ? `${cite} ${decs.length === 1 ? 'ratificada' : 'ratificadas'} pelo dono` : `${cite} ratified by the owner`);
     const ds = [...new Set(found.flatMap(({ row }) => idsIn(row.cells[2], /\bE\d+\b/g)))];
     const deliverable = ds.length ? ds.join(', ') : '-';
     edits.set('log', [logRow(ctx, { deliverable: logDeliverable(deliverable), what, evidence: [ctx.roadmap.paths.decisions], date: ctx.today })]);
@@ -1582,7 +1522,6 @@ const COMMANDS = {
     const { opts } = ctx;
     if (ctx.args.length !== 1) throw usage('reject needs exactly one DEC-<NNN>');
     if (opts.decision === undefined) throw usage('reject needs --decision <text>');
-    const origin = originArg(opts, 'reject');
     const dec = ctx.args[0];
     const { bl, row } = executorPending(ctx, dec);
     const text = collapse(opts.decision);
@@ -1595,7 +1534,7 @@ const COMMANDS = {
       opts.discarded !== undefined ? collapse(opts.discarded) : (pt ? `a escolha do executor em ${dec}` : `the executor's choice in ${dec}`),
       '-',
       opts.revisit !== undefined ? collapse(opts.revisit) : '-',
-      origin, v.decisionInForce,
+      'user', v.decisionInForce,
     ];
     fresh.forEach((c, i) => checkCell(ctx, `decision cell ${i + 1}`, c));
     const old = [...row.cells];
@@ -1672,7 +1611,7 @@ const COMMANDS = {
     if (next.cells[8] !== v.decisionInForce) throw new Refusal('superseding-not-in-force', `${by} has status "${next.cells[8]}", expected "${v.decisionInForce}"`);
     if (status.startsWith(v.decisionSupersededBy)) throw new Refusal('already-superseded', `${dec} already has status "${status}"`);
     if (status !== v.decisionInForce) {
-      const hint = old.cells[7] === 'executor' && status === v.decisionPending ? `; reject a pending executor decision with: reject <folder> ${dec} --decision <text> --origin <text>` : '';
+      const hint = old.cells[7] === 'executor' && status === v.decisionPending ? `; reject a pending executor decision with: reject <folder> ${dec} --decision <text>` : '';
       throw new Refusal('not-in-force', `${dec} has status "${status}", expected "${v.decisionInForce}"${hint}`);
     }
     const cells = [...old.cells];
@@ -1683,7 +1622,7 @@ const COMMANDS = {
     const pt = ctx.lang === 'pt';
     const n = dropped.length;
     const count = n === 0 ? '' : `; ${n} ${pt ? (n === 1 ? 'pendência retirada' : 'pendências retiradas') : `pending item${n === 1 ? '' : 's'} dropped`}`;
-    const what = opts.what !== undefined ? opts.what : fitWhat(ctx, `${pt ? `${dec} substituída por ${by}` : `${dec} superseded by ${by}`}${count}`);
+    const what = opts.what !== undefined ? opts.what : `${pt ? `${dec} substituída por ${by}` : `${dec} superseded by ${by}`}${count}`;
     const logEdit = logRow(ctx, { deliverable: logDeliverable(old.cells[2]), what, evidence: [ctx.roadmap.paths.decisions], date: ctx.today });
     const edits = new Map([['decisions', [{ op: 'replace', line: old.line, text: serializeRow(cells) }]], ['log', [logEdit]]]);
     if (stateEdits.length) edits.set('state', stateEdits);
@@ -1727,34 +1666,20 @@ const COMMANDS = {
     const sha = opts.sha.toLowerCase(); // the checker only reads lowercase SHAs
     // shasIn is the checker's reading of the cell (7 to 40 hex): a SHA it skips would never be verified
     if (shasIn(`\`${sha}\``)[0] !== sha) throw usage(`"${opts.sha}" is not a commit sha of 7 to 40 hexadecimal characters`);
-    if (gitUsable(git) && !git.commitExists(sha)) throw new Refusal('sha-unknown', `commit ${sha} does not exist in this repository`);
-    const panelRows = readPanel(ctx.roadmap, ctx.parsed);
-    const panel = new Set(panelRows.map((p) => p.id));
-    for (const id of ids) if (!panel.has(id)) throw new Refusal('deliverable-unknown', `${id} is not in the panel`);
-    const hasBlock = Boolean(blockLines(rawText(ctx, 'state'), 'releases'));
-    if (!hasBlock) {
-      // an opener that cannot be read is not a missing block: creating one would leave two
-      const { present, malformed } = ctx.parsed.blocks.state.releases;
-      if (present || malformed) {
-        throw new Refusal('releases-missing', 'the <!-- roadmap:releases --> block in state.md is broken (no closer, or a malformed marker); nothing was written. Repair the block, then run release again');
-      }
-      // a new block starts with this package only: any other released deliverable would need a row nobody can invent
-      const releasedWords = ctx.roadmap.config.vocab.releasedStatuses || ['released', 'measured'];
-      const others = panelRows
-        .filter((p) => !ids.includes(p.id) && p.segments.some((s) => releasedWords.includes(s.word)))
-        .map((p) => p.id);
-      if (others.length) {
-        throw new Refusal('releases-missing', `state.md has no releases block and these deliverables are already released: ${others.join(', ')}; nothing was written. Add the block by hand with one row per released deliverable, citing the evidence (events/12-package-published.md), then run release again`);
-      }
+    if (!blockLines(rawText(ctx, 'state'), 'releases')) {
+      throw new Refusal('releases-missing', 'state.md has no releases block; add it, with one row per deliverable already released, before running release');
     }
+    if (gitUsable(git) && !git.commitExists(sha)) throw new Refusal('sha-unknown', `commit ${sha} does not exist in this repository`);
+    const panel = new Set(readPanel(ctx.roadmap, ctx.parsed).map((p) => p.id));
+    for (const id of ids) if (!panel.has(id)) throw new Refusal('deliverable-unknown', `${id} is not in the panel`);
     const environment = opts.environment === undefined ? '' : collapse(opts.environment);
     const state = opts['package-state'] === undefined ? '' : collapse(opts['package-state']);
     const row = [pkg, ids.join(' '), state || '-', `\`${sha}\``, ctx.today, environment || '-'];
     row.forEach((c, i) => checkCell(ctx, `releases cell ${i + 1}`, c));
     const text = serializeRow(row);
     const bare = (cell) => (cell || '').replace(/`/g, '').trim();
-    const existing = hasBlock ? ctx.parsed.blocks.state.releases.rows.filter((r) => bare(r[0]) === bare(pkg)) : [];
-    ctx.result = hasBlock ? { row } : { row, blockCreated: true };
+    const existing = ctx.parsed.blocks.state.releases.rows.filter((r) => bare(r[0]) === bare(pkg));
+    ctx.result = { row };
     if (existing.length) {
       if (!existing.some((r) => serializeRow(r) === text)) {
         throw new Refusal('package-exists', `package ${pkg} is already in the releases block with a different row: ${serializeRow(existing[0])}`);
@@ -1762,14 +1687,14 @@ const COMMANDS = {
       commitWrites(ctx, new Map());
       return;
     }
-    const stateEdits = hasBlock ? [appendTableRow(ctx, 'state', 'releases', text)] : newReleasesBlock(ctx, text);
+    const edit = appendTableRow(ctx, 'state', 'releases', text);
     const pt = ctx.lang === 'pt';
     const published = pt ? `pacote ${pkg} publicado` : `package ${pkg} published`;
     const what = opts.what !== undefined ? opts.what
-      : fitWhat(ctx, `${published}${environment ? ` ${pt ? 'em' : 'to'} ${environment}` : ''}`);
+      : `${published}${environment ? ` ${pt ? 'em' : 'to'} ${environment}` : ''}`;
     const evidence = opts.evidence && opts.evidence.length ? opts.evidence : [sha];
     const logEdit = logRow(ctx, { deliverable: ids.join(', '), what, evidence, date: ctx.today });
-    commitEdits(ctx, new Map([['state', stateEdits], ['log', [logEdit]]]));
+    commitEdits(ctx, new Map([['state', [edit]], ['log', [logEdit]]]));
   },
 
   now(ctx) {
@@ -1836,8 +1761,6 @@ export function run(argv, io = {}) {
       return finish(output, 0);
     }
     if (!COMMAND_NAMES.includes(command) || !COMMANDS[command]) throw usage(`unknown command "${command}" (see --help)`);
-    // refused before the folder is read: every other command would ignore the flag and write
-    if (flags['dry-run'] && command !== 'close-from-state') throw usage('--dry-run is accepted only by close-from-state; nothing was written');
     if (positional.length < 2) throw usage(`${command} needs a roadmap folder`);
     folderArg = positional[1];
     const folder = path.resolve(cwd, folderArg);
@@ -1889,20 +1812,16 @@ export function run(argv, io = {}) {
   }
 }
 
-const errorLine = (e) => `ERROR ${e.code}: ${e.message}`;
-
 export function formatText(output) {
   const lines = [];
   if (output.command === 'help' && output.result && output.result.text) lines.push(output.result.text);
   for (const f of output.changed) lines.push(`changed ${f}`);
-  for (const e of output.errors) lines.push(errorLine(e));
+  for (const e of output.errors) lines.push(`ERROR ${e.code}: ${e.message}`);
   for (const w of output.warnings) lines.push(`WARN ${w.code}: ${w.message}`);
   const { id, ids, existing } = output.result || {};
   if (id) lines.push(`id ${id}${existing === true ? ' (existing)' : ''}`);
   if (ids && ids.length > 1) lines.push(`ids ${ids.join(', ')}`);
-  // the codes go in the last line too, so they survive a caller that keeps only that one
-  const codes = output.errors.length ? ` [${[...new Set(output.errors.map((e) => e.code))].join(', ')}]` : '';
-  lines.push(`roadmap ${output.command}: changed ${output.changed.length} file(s), ${output.errors.length} error(s)${codes}, ${output.warnings.length} warning(s)`);
+  lines.push(`roadmap ${output.command}: changed ${output.changed.length} file(s), ${output.errors.length} error(s), ${output.warnings.length} warning(s)`);
   return lines.join('\n');
 }
 
@@ -1925,7 +1844,6 @@ if (isMain()) {
       && output.result && Object.keys(output.result).length > 0;
     if (readResult) console.log(JSON.stringify(output.result, null, 2));
     console.log(formatText(output));
-    if (exitCode !== 0) for (const e of output.errors) console.error(errorLine(e));
   }
   process.exitCode = exitCode;
 }

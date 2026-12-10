@@ -1974,14 +1974,6 @@ function handJob(ctx, id, fields, task = 'E111-T1') {
   return dir;
 }
 
-// A wait that cannot read /proc (procRoot is an empty folder), on a job written by the test; it records no state.
-function waitBlind(ctx, { procRoot, worker, command, id, deadlineAt, now }) {
-  const dir = handJob(ctx, id, { deadlineAt, worker, command });
-  const res = runCapture(['wait', '--nonce', 'E111', '--task', 'E111-T1', '--id', id, '--cwd', fwd(ctx.repo), '--wait-max', '1'], { env: detachEnv(), procRoot, now });
-  assert.equal(jobOf(dir).state, undefined);
-  return { code: res.code, stdout: res.line, stderr: '' };
-}
-
 test('E111 AC2: with nobody waiting, the worker ends the command at the total deadline', { skip: NO_DETACH }, async () => {
   await withJobs(async ({ repo }) => {
     // The command also leaves a descendant outside its group holding the pipes: the worker still has to end.
@@ -2116,32 +2108,14 @@ test('E111 AC2: without a readable /proc wait signals nothing and gives the job 
     fs.mkdirSync(empty);
     const command = identityOf(decoyLeader(ctx, 'blind'));
     const worker = { pid: reapedPid(), start: '1' };
-    // The clock of the capture stays at t: a jump of the wall clock cannot use up the 10 s of grace.
-    const t = Date.now();
-    const blind = (id, deadlineAt) => waitBlind(ctx, { procRoot: empty, worker, command, id, deadlineAt, now: () => t });
-    assert.equal(refusedEnvelope(blind('0000000000e1', t - 1000), 3).running, true);
-    endedBy(blind('0000000000e2', t - 30000), LOST);
-    await sleep(200);
-    assert.equal(isGone(command.pid), false);
-  });
-});
-
-test('E155: wait without a readable /proc keeps the job running when the wall clock jumps 9.5 s after the deadline was taken', { skip: NO_DETACH }, async () => {
-  await withJobs(async (ctx) => {
-    const empty = path.join(ctx.repo, '.git', 'no-proc');
-    fs.mkdirSync(empty);
-    const command = identityOf(decoyLeader(ctx, 'blind'));
-    const worker = { pid: reapedPid(), start: '1' };
-    const t = Date.now();
-    const blind = (id, deadlineAt) => waitBlind(ctx, { procRoot: empty, worker, command, id, deadlineAt, now: () => t });
-    const real = Date.now;
-    try {
-      Date.now = () => real() + 9500;
-      assert.equal(refusedEnvelope(blind('0000000000e1', t - 1000), 3).running, true);
-      endedBy(blind('0000000000e2', t - 30000), LOST);
-    } finally {
-      Date.now = real;
-    }
+    const waitBlind = (id, deadlineAt) => {
+      const dir = handJob(ctx, id, { deadlineAt, worker, command });
+      const res = runCapture(['wait', '--nonce', 'E111', '--task', 'E111-T1', '--id', id, '--cwd', fwd(ctx.repo), '--wait-max', '1'], { env: detachEnv(), procRoot: empty });
+      assert.equal(jobOf(dir).state, undefined);
+      return { code: res.code, stdout: res.line, stderr: '' };
+    };
+    assert.equal(refusedEnvelope(waitBlind('0000000000e1', Date.now() - 1000), 3).running, true);
+    endedBy(waitBlind('0000000000e2', Date.now() - 30000), LOST);
     await sleep(200);
     assert.equal(isGone(command.pid), false);
   });
@@ -2353,25 +2327,5 @@ test('capture entry runs the synchronous path', async () => {
     assert.equal(w.code, 0, w.stderr);
     assert.equal(w.stdout.split('\n').filter(Boolean).length, 1);
     assert.equal(checkCapture(w.stdout.trim(), { nonce: 'E7-SYNC' }).ok, true);
-  });
-});
-
-test('E147: --help exits 0', () => {
-  for (const flag of ['--help', '-h']) {
-    const r = runCapture([flag]);
-    assert.equal(r.code, 0, r.line);
-    for (const sub of ['run', 'wait', 'line', 'pairs', 'prune', 'slice', 'list']) {
-      assert.match(r.line, new RegExp(`node capture\\.mjs ${sub} `), sub);
-    }
-  }
-});
-
-test('E147: --help after -- goes to the program, not to capture', () => {
-  withRepo((repo) => {
-    const r = runCli(['run', '--nonce', 'n', '--task', 't', '--cwd', fwd(repo), '--', 'node', '--help']);
-    assert.equal(r.code, 0, r.stderr);
-    assert.doesNotMatch(r.stdout, /uso: node capture\.mjs/);
-    const o = JSON.parse(r.stdout);
-    assert.match(fs.readFileSync(o.path, 'utf8'), /Usage: node/);
   });
 });

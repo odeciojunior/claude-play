@@ -723,7 +723,7 @@ const STEP = 'productivity-tools:workflow-step', REVIEWER = 'productivity-tools:
 // ---------------------------------------------------------------- schemas and script runner: the text of the parent (split.test.mjs)
 const STR = { type: 'string' }, INT = { type: 'integer' }, BOOL = { type: 'boolean' }
 const STRS = { type: 'array', items: STR }
-const HUMAN = { type: 'array', items: { type: 'object', properties: { blq: STR, id: STR, what: STR, workaround: STR, blocking: BOOL }, required: ['what'] } }
+const HUMAN = { type: 'array', items: { type: 'object', properties: { blq: STR, what: STR, workaround: STR, blocking: BOOL }, required: ['what'] } }
 const ISSUES = { type: 'array', items: { type: 'object', properties: {
   severity: { type: 'string', enum: ['critical', 'important', 'minor'] },
   category: { type: 'string', enum: ['defeito', 'decisao', 'ambiente', 'fora-do-escopo', 'pelo-plano'] },
@@ -821,7 +821,6 @@ ${ONE_CMD} ${NO_ASK}`,
 - Parts that are human acts: produce the artifacts and leave the acceptance to the human; invent no human data.
 - Delivery: there is no other delivery stage, so an external effect the card or the spec requires is performed by an external task of the plan (an external evidence row may check that effect, never replaces the task).
 - Record every external effect in externalEffects; never perform it.
-- An act the card reserves to the person (merge into the integration branch, tag, push, publication) is never an externalEffects entry: it goes in needsPerson with a human criterion. When the card has no human criterion for that act, add none: the criteria stay the card's, and the needsPerson item (blocking false) stands alone.
 - A ruling against a registered decision or a canonical gate keeps contradicts filled. Only an owner instruction citing a DEC recorded by the roadmap-tracker resolves it; that DEC may exist only on ${TARGET} (git -C "${wt}" show ${TARGET}:${RM}decisions.md). Then cite it in the prose as the basis and drop the ruling of that choice, even one with an id. No ruling records a decision as the owner's, and no needsPerson item asks to ratify it.
 - ${R_WT}
 - ${R_NOCOMMIT}`
@@ -862,11 +861,6 @@ ${ONE_CMD} ${NO_ASK}`,
     return { ok: false, why }
   }
   const loadSpec = () => load3(specLoadOnce, t => ({ ...checkSpecLoad(t, E, card), head: t && t.head, blob: t && /^[0-9a-f]{40,64}$/.test(t.blob) ? t.blob : '' }))
-  // The committed spec (its blob in HEAD) and that HEAD, with no check against the card: a changed spec must still be measured.
-  const specMeasure = () => load3(specLoadOnce, t => {
-    const blob = t && /^[0-9a-f]{40,64}$/.test(t.blob) ? t.blob : '', head = String((t && t.head) || '').trim()
-    return blob && head ? { ok: true, blob, head } : { ok: false, why: 'the blob or the head of the spec was not measured' }
-  })
   const planOnlyNote = /^\s*(plan-only|task:\d+):/i.test(noteE || '')
   const reusedAsIs = setup.nativeSpec === true && (!noteE || execNote || planOnlyNote)
   if (!reusedAsIs) {
@@ -928,7 +922,7 @@ ${NO_ASK}`,
   const specData = specLoad.data
   const rulings = Array.isArray(specData.rulings) ? specData.rulings : []
   const needs = Array.isArray(specData.needsPerson) ? specData.needsPerson : []
-  const specHuman = needs.map(h => ({ id: h.id || undefined, blq: h.blq || undefined, what: String(h.what || ''), workaround: h.workaround || undefined, blocking: h.blocking === true }))
+  const specHuman = needs.map(h => ({ blq: h.blq || undefined, what: String(h.what || ''), workaround: h.workaround || undefined, blocking: h.blocking === true }))
   human.push(...specHuman)
   out.spec = AP.spec
   specRef = AP.spec
@@ -973,7 +967,7 @@ ${NO_ASK}`,
 - The header of the prose of the plan carries this exact line:
 **Roadmap:** ${RM}
 - Each task lists the locks it needs (locks: names from ${TASK_LOCKS.join(', ') || '(none configured)'}, only the ones the task really uses).
-- Evidence: for EACH criterion of the card, a row with kind test, smoke or integration and the exact command that exits 0 only if that criterion holds, or kind human (a human act listed in the rules), or kind blocked (with blq, a registered blocker id). A criterion with a {verify: ...} tag MANDATORILY keeps the tag's command: you may add evidence, never replace it, and you create the test that the command references. The ac of each evidence row is ONLY the criterion id (e.g. AC1).
+- Evidence: for EACH criterion of the card, a row with kind test, smoke or integration and the exact command that exits 0 only if that criterion holds (plus testRef), or kind human (a human act listed in the rules), or kind blocked (with blq, a registered blocker id). A criterion with a {verify: ...} tag MANDATORILY keeps the tag's command: you may add evidence, never replace it, and you create the test that the command references. The ac of each evidence row is ONLY the criterion id (e.g. AC1).
 - Delivery: there is no other delivery stage, so an external effect the card or the spec requires is performed by an external task of the plan (an external evidence row may check that effect, never replaces the task).
 - Per task declare external (true when the task changes or sends anything outside the branch, or reads production: production, deploy, push, e-mail or message, writing shared data, someone's checkout; a command that only reads a local file outside the branch, such as counting the lines of ../outbox.log, is not external; when in doubt, true). An external task also declares externalDedupe: how running it twice avoids a duplicate effect (idempotency key or an existence check before acting). Every external effect the card or the spec requires is a task of the plan with \`external: true\`, except merging the target into the integration branch and pushing it, which are the owner's (a criterion that needs them is a human act); "not a task of this plan" does not apply to it. Order an external task after every task whose code it ships.
 - ${R_WT}
@@ -1055,8 +1049,6 @@ ${Cn()}`,
   if (!plan.tasks.length) return fail('infra', 'plan: no tasks')
   let planLoadErr = ''
   let fixDiffs
-  // The plan fix must leave the spec alone: its last measure, the change found, or why it was not measured.
-  let specSeen, specMoved, specUnread = ''
   const base = hasPlanFile && committedTasks.length ? planLoad.plan : null
   const planGaps = () => {
     const gap = description => ({ severity: 'critical', category: 'defeito', description })
@@ -1089,28 +1081,17 @@ Measure: headSha, clean, ${R_COUNT}, measuredPlanBlob = the output of git -C "${
 ${NO_ASK}`,
       { agentType: REVIEWER, label: `${E}:plan-review${round}`, phase: 'Plan', schema: S_PLANREVIEW, model: 'opus', effort: 'medium' }),
     async (iss, k, tier) => {
-      if (!specSeen) {
-        const first = await specMeasure()
-        if (!first.ok) { specUnread = first.why; return null }
-        specSeen = first
-      }
       const fx = await agent(`${C()}
 
 Fix the plan ${plan.planPath} according to the review below and commit. Stop after the commit.
 ${fmt(iss)}${base ? '\n' + frozenRule.trim() : ''}
 Every ac of the evidence list is ONLY the criterion id (e.g. AC1), nothing else; if the review reports an ac mismatch, use exactly the expected id.
 Return planPath, planBlob (output of git rev-parse HEAD:<planPath>, measured after the commit), roadmapHeader, ac (full list, each command copied verbatim from the file with a table-escaped \\| written as |, with external and externalDedupe) and tasks (full list, with files copied from the plan, noCommit (same rule as the plan stage), tier, reviewTier, needsLock, external and externalDedupe).
-Never edit the spec ${spec.specPath}, and never stage or commit it (commit only the plan file): if a finding needs a spec change, leave the spec as it is and say so in your answer; the workflow stops the run when the committed spec changes.
 The plan ends with a json data block in the plan/1 schema, which must stay valid: run node "${planTool}" check "${planAbs}" --spec "${specAbs}" before the commit, one simple command per call. Tasks and evidence rows are read from that block, never from your answer.
 ${NO_ASK}`,
         { agentType: STEP, label: `${E}:plan-fix${k}`, phase: 'Plan', model: tier, effort: effortFor(tier) })
       if (!fx) return null
       const again = await loadPlan()
-      // Before the plan load is judged: a changed spec can be what makes it fail.
-      const now = await specMeasure()
-      if (!now.ok) { specUnread = now.why; return null }
-      if (now.blob !== specSeen.blob) { specMoved = { from: specSeen.blob, to: now.blob, head: specSeen.head }; return null }
-      specSeen = now
       if (!again.ok) { planLoadErr = again; return null }
       const diffs = base ? frozenTaskDiffs(base, again.plan, committedTasks) : []
       if (diffs.length) { fixDiffs = diffs; return null }
@@ -1120,13 +1101,6 @@ ${NO_ASK}`,
     },
     r => [...reviewTruth(r, plan.reused ? 0 : spec.reused ? 1 : 2, `${TARGET}..HEAD (spec + plan)`), ...planBlobGaps(r), ...planGaps()],
     { tier: 'sonnet', reviewModel: 'opus' })
-  if (specMoved) {
-    out.rulings = out.decisions = null  // taken from the spec before the change: none is recorded
-    const what = `the plan fix changed the spec ${AP.spec} (blob ${specMoved.from} -> ${specMoved.to})`
-    out.doNow = `In ${E}, ${what}; no task ran. To restore it, run: git -C "${wt}" checkout ${specMoved.head} -- ${AP.spec} and then: git -C "${wt}" commit -m "${E}: spec restore"${TRAILER ? ` -m "${TRAILER}"` : ''} -- ${AP.spec}`
-    return fail('decisao', `${what}. ${out.doNow}`)
-  }
-  if (specUnread) return fail('infra', `spec load: ${specUnread}`)
   if (fixDiffs) return stopFrozen(fixDiffs, 'the plan fix', '',
     hd(planLoad.head) && `Run: git -C "${wt}" checkout ${hd(planLoad.head)} -- ${AP.plan} and then: git -C "${wt}" commit -m "${E}: plan restore"${TRAILER ? ` -m "${TRAILER}"` : ''} -- ${AP.plan}`,
     'Answer the plan review in notes')

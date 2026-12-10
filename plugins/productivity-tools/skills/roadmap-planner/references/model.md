@@ -65,7 +65,7 @@ Example card (the worked example of `decompose.md`):
 
 ## 7. State
 
-`now[]`, `pending[]` (`{owner, text}`), `blockers[]` (`{id, text, blocks[], since?, unblocksWhen?}`), `donot[]`, `releases[]`, `measurements[]` (the last three optional; no `releases` gives an empty block).
+`now[]`, `pending[]` (`{owner, text}`), `blockers[]` (`{id, text, blocks[], since?, unblocksWhen?}`), `donot[]`, `releases[]`, `measurements[]` (the last three optional).
 
 ## 8. Required to generate
 

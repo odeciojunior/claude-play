@@ -777,77 +777,6 @@ test('I1: a command that was not run still fails the evidence', async () => {
   assert.match(r.results[0].error, /command not run/);
 });
 
-test('E143 AC1: an evidence agent that reports exit 0 without a valid capture line does not prove the criterion', async () => {
-  const { r, labels } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { maxFixRounds: 0 }, over: (l) => (/:evidence/.test(l) ? { headSha: 'a2', clean: true, results: [{ ac: 'AC1', command: 'npm test -- a', exit: 0, capture: null }] } : undefined) });
-  assert.equal(r.results[0].merged, false);
-  assert.match(r.results[0].error, /no valid capture/);
-  assert.ok(labels.includes('E1:ev1:reread-g0'), labels.join(','));
-});
-
-// The signed line of the k-th capture command of an evidence prompt, with the exit given.
-const evidenceLine = (prompt, exit, over = {}, k = 0) => {
-  const [, nonce, task, , quoted] = [...prompt.matchAll(CAP_LINE)][k];
-  return captureLine({ nonce, task, bash: unshq(quoted), ...over }, null, { exit });
-};
-
-test('E143 red capture: a capture with exit 1 beats the reported exit 0, is recorded and dispatches the fix', async () => {
-  const over = (l, prompt) => {
-    if (l === 'E1:gates-fix1') return { status: 'DONE', summary: 'f', checks: [] };
-    if (l === 'E1:gates-fix1-review') return { issues: [], headSha: 'a2', clean: true, commitsInRange: 1 };
-    if (!/:evidence/.test(l)) return undefined;
-    const row = { ac: 'AC1', command: 'npm test -- a', exit: 0 };
-    return { headSha: /:evidence[12]/.test(l) ? 'a2' : 'a3', clean: true, results: [/:evidence1/.test(l) ? { ...row, capture: evidenceLine(prompt, 1) } : row] };
-  };
-  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
-  const fix = calls.find((c) => c.label === 'E1:gates-fix1');
-  assert.ok(fix, calls.map((c) => c.label).join(','));
-  assert.match(fix.prompt, /exited 1/);
-  assert.equal(r.results[0].merged, true, r.results[0].error);
-});
-
-test('E143 C1: a line that is not one shell command, returned with exit 2 and no capture, fails as not captured', async () => {
-  const command = 'npm test -- a e npm test -- b';
-  const cards = [card('E1', { acceptance: [{ id: 'AC1', text: `works {verify: test; evidence: ${command}}` }] })];
-  const { r } = await exec({ cards, deliverables: ['E1'], args: { maxFixRounds: 0 }, over: both(planAc('AC1', command), (l) => (/:evidence/.test(l) ? { headSha: 'a2', clean: true, results: [{ ac: 'AC1', command, exit: 2, capture: null }] } : undefined)) });
-  assert.equal(r.results[0].merged, false);
-  assert.match(r.results[0].error, /exited 2 \(not captured\)/);
-});
-
-test('E143 C2: a signed capture of another nonce or of another command is refused, read back and does not prove the criterion', async () => {
-  for (const [other, why] of [[{ nonce: 'other:run:a0' }, /no valid capture line \([^;]*nonce/], [{ bash: 'true' }, /no valid capture line \([^;]*not from the expected command/]]) {
-    const over = (l, prompt) => (/:evidence/.test(l) ? { headSha: 'a2', clean: true, results: [{ ac: 'AC1', command: 'npm test -- a', exit: 0, capture: evidenceLine(prompt, 0, other) }] } : undefined);
-    const { r, labels } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { maxFixRounds: 0 }, over });
-    assert.ok(labels.includes('E1:ev1:reread-g0'), labels.join(','));
-    assert.equal(r.results[0].merged, false);
-    assert.match(r.results[0].error, /no valid capture line/);
-    assert.match(r.results[0].error, why);
-  }
-});
-
-test('E143 C3: a line joined by && goes whole into one --bash, and its captured exit 1 dispatches the fix', async () => {
-  const command = 'grep -c x f && npm test -- a';
-  const cards = [card('E1', { acceptance: [{ id: 'AC1', text: `works {verify: test; evidence: ${command}}` }] })];
-  const evidence = (l, prompt) => (/:evidence/.test(l) ? { headSha: 'a2', clean: true, results: [{ ac: 'AC1', command, exit: 0, capture: evidenceLine(prompt, 1) }] } : undefined);
-  const { calls } = await exec({ cards, deliverables: ['E1'], over: both(planAc('AC1', command), both(fixBlocked(), evidence)) });
-  const lines = [...calls.find((c) => c.label === 'E1:evidence1').prompt.matchAll(CAP_LINE)];
-  assert.equal(lines.length, 1);
-  assert.equal(unshq(lines[0][4]), command);
-  const fix = calls.find((c) => c.label === 'E1:gates-fix1');
-  assert.ok(fix, calls.map((c) => c.label).join(','));
-  assert.match(fix.prompt, /"grep -c x f && npm test -- a" exited 1/);
-});
-
-test('E143 reread: a missing capture is read back by capture.mjs line and the signed exit 0 proves the criterion', async () => {
-  const over = (l, prompt) => {
-    if (/^E1:ev\d+:reread-g0$/.test(l)) return reread(prompt, { cmd: 'npm test -- a', kind: 'exit' });
-    return /:evidence/.test(l) ? { headSha: /:evidence1/.test(l) ? 'a2' : 'a3', clean: true, results: [{ ac: 'AC1', command: 'npm test -- a', exit: 0, capture: null }] } : undefined;
-  };
-  const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
-  assert.equal(r.results[0].merged, true, r.results[0].error);
-  assert.ok(!labels.includes('E1:gates-fix1'), labels.join(','));
-  assert.match(calls.find((c) => c.label === 'E1:ev1:reread-g0').prompt, /capture\.mjs" line --nonce \S+:a0 --task E1-evidence --cwd /);
-});
-
 test('I2: discovery returns the raw cell; blocked, discarded and segmented rows are read by the script', async () => {
   const cards = [card('E1', { status: 'blocked (BLQ-3)' }), card('E2', { status: 'discarded (DEC-007)' }), card('E3', { status: 'code: e; acceptance: blocked (BLQ-2)', onTarget: true, mergeFound: true, mergeSha: 'm' }), card('E4', { status: 'a' })];
   const { r, calls } = await exec({ cards, args: { mode: 'dry-run' }, deliverables: 'next' });
@@ -4308,7 +4237,7 @@ test('E25 AC3: plugin.json registers the release workflow file', () => {
   assert.ok(Array.isArray(p.workflows));
   assert.ok(p.workflows.includes('./skills/roadmap-release/workflow/roadmap-release.js'));
   assert.ok(existsSync(join(PLUGIN_ROOT3, 'skills/roadmap-release/workflow/roadmap-release.js')));
-  assert.equal(p.version, '2.16.0');
+  assert.equal(p.version, '2.16.1');
 });
 
 test('E119 T4: plugin.json registers the child of spec and plan, which says it is never called directly', () => {
@@ -5366,81 +5295,6 @@ test('E77 AC3: a plan fix that touches only the tasks not yet committed goes on'
   assert.ok(!x.labels.includes('E1:plan-commit'));
 });
 
-// E145: the spec has one ruling; after(fixes) is what the spec load measures once that many plan fixes have run.
-const e145Run = ({ after, more = () => undefined, args = {} }) => {
-  let fixes = 0;
-  const spec = () => specLoadOk('E1', { acceptance: [{ id: 'AC1', text: 'works' }], rulings: [ruling({})] });
-  return e77Run({ P1: E77_P0, args, more: (l) => {
-    if (/^E1:plan-fix\d$/.test(l)) fixes++;
-    const own = more(l, fixes);
-    if (own !== undefined) return own;
-    return /^E1:spec-load\d$/.test(l) ? { ...spec(), ...after(fixes) } : undefined;
-  } });
-};
-const E145_SPEC = 'docs/plans/x-E1/spec.md';
-const e145Changed = (fixes) => (fixes ? { blob: B2, head: 'b2' } : {});
-const e145NoDecision = ({ labels, calls }) => {
-  assert.ok(!labels.some((l) => /:t\d+:impl/.test(l)), 'no task runs');
-  for (const c of calls) assert.ok(!plain(c.prompt).includes('add-decision'), c.label);
-};
-
-test('E145: a plan fix that changes the spec blob stops before any ruling is recorded', async () => {
-  const x = await e145Run({ after: e145Changed });
-  const restore = `checkout a1 -- ${E145_SPEC}`;
-  assert.equal(x.r.results[0].failKind, 'decisao');
-  assert.ok(x.r.results[0].error.includes(`the plan fix changed the spec ${E145_SPEC} (blob ${SB} -> ${B2})`), x.r.results[0].error);
-  assert.ok(x.r.results[0].error.includes(restore), x.r.results[0].error);
-  assert.ok(x.r.operatorActions.some((o) => o.kind === 'decision' && JSON.stringify(o).includes(restore)));
-  e145NoDecision(x);
-});
-
-test('E145: the restore command of a changed spec carries the trailer of the run', async () => {
-  const trailer = 'Co-Authored-By: Harness Model <harness@example.invalid>';
-  const x = await e145Run({ after: e145Changed, args: { trailer } });
-  assert.ok(x.r.results[0].error.includes(`commit -m "E1: spec restore" -m "${trailer}" -- ${E145_SPEC}`), x.r.results[0].error);
-});
-
-test('E145: a spec changed by the second plan fix is restored from the head measured after the first', async () => {
-  const x = await e145Run({ after: (fixes) => (fixes === 0 ? {} : fixes === 1 ? { head: 'b2' } : { blob: B2, head: 'c3' }), more: (l) => {
-    if (l === 'E1:plan-review2') return { issues: [{ severity: 'critical', category: 'defeito', description: 'still rejected' }], headSha: 'b2', clean: true, commitsInRange: 3, measuredPlanBlob: B1 };
-    return l === 'E1:plan-fix2' ? 'plan fixed' : undefined;
-  } });
-  assert.ok(x.labels.includes('E1:plan-fix2'));
-  assert.equal(x.r.results[0].failKind, 'decisao');
-  assert.ok(x.r.results[0].error.includes(`checkout b2 -- ${E145_SPEC}`), x.r.results[0].error);
-  e145NoDecision(x);
-});
-
-test('E145: a plan fix that leaves the spec blob alone goes on', async () => {
-  const x = await e145Run({ after: () => ({}), more: (l) => (l === 'E1:progress' ? { head: 'c1', clean: true, done: [{ n: 1, firstParent: 'h0', last: 'c1' }] } : undefined) });
-  assert.ok(x.labels.includes('E1:plan-fix1'));
-  assert.ok(!x.r.results[0].failKind, x.r.results[0].error);
-  assert.ok(x.labels.includes('E1:t2:impl'));
-});
-
-test('E145: a spec not measured after the plan fix stops with infra', async () => {
-  const x = await e145Run({ after: (fixes) => (fixes ? { blob: '' } : {}) });
-  assert.ok(x.labels.includes('E1:plan-fix1'));
-  assert.equal(x.r.results[0].failKind, 'infra');
-  assert.match(x.r.results[0].error, /spec load/);
-  e145NoDecision(x);
-});
-
-test('E145: a spec change is reported even when the plan load after the fix fails', async () => {
-  const x = await e145Run({ after: e145Changed, more: (l, fixes) => (fixes && /^E1:plan-load\d$/.test(l) ? { ...planLoadOf(E77_P0, 'E1'), emitStdout: 'not json' } : undefined) });
-  assert.equal(x.r.results[0].failKind, 'decisao');
-  e145NoDecision(x);
-});
-
-test('E145: a spec not measured before the first plan fix stops with infra and the plan fix does not run', async () => {
-  let reviewed = false;
-  const x = await e145Run({ after: () => (reviewed ? { blob: '' } : {}), more: (l) => { if (l === 'E1:plan-review1') reviewed = true; return undefined; } });
-  assert.equal(x.r.results[0].failKind, 'infra');
-  assert.match(x.r.results[0].error, /spec load/);
-  assert.ok(!x.labels.includes('E1:plan-fix1'));
-  e145NoDecision(x);
-});
-
 test('E88 AC3 C4: a two-line trailer of the harness reaches every commit of the workflow instead of the fixed one', async () => {
   const trailer = 'Co-Authored-By: Harness Model <harness@example.invalid>\nHarness-Ref: abc';
   const noFixed = ({ r, calls }) => {
@@ -5563,13 +5417,6 @@ test('the plan fixer keeps its text and adds the block sentence', async () => {
   assert.ok(labels.indexOf('E1:plan-fix1') < labels.lastIndexOf('E1:plan-review2'));
   assert.ok(labels.indexOf('E1:plan-fix1') < labels.indexOf('E1:plan-load2') || labels.includes('E1:plan-load1'));
   assert.equal(modelOf(calls, 'E1:plan-fix1').schema, undefined);
-});
-
-test('E145: the plan fix prompt forbids editing the spec', async () => {
-  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: noHeader });
-  const p = calls.find((c) => c.label === 'E1:plan-fix1').prompt;
-  assert.ok(p.includes('Never edit the spec docs/plans/x-E1/spec.md'));
-  assert.ok(p.includes('never stage or commit it (commit only the plan file)'));
 });
 
 test('the plan review no longer asks for evidence rows and the plan stage no longer reads the transcribed header', async () => {
@@ -6104,7 +5951,7 @@ test('E86 AC3: with the spec and plan reviews skipped, progress records the base
   assert.equal(pay.targetHead, 'abc1234'); // the head reread after the record that precedes progress
   assert.equal(pay.gatesKey, gatesKeyOf());
   assert.equal(pay.baseline.clean, true);
-  assert.deepEqual(pay.baseline.gates, [{ name: 'lint', ran: true, exit: 0, log: 'p', logSha: '0' }, { name: 'unit', ran: true, exit: 0, log: 'p', logSha: '0', total: 10, skipped: 0, failedNames: [], outPath: 'p', outSha: '0' }]);
+  assert.deepEqual(pay.baseline.gates, [{ name: 'lint', ran: true, exit: 0, log: 'p' }, { name: 'unit', ran: true, exit: 0, log: 'p', total: 10, skipped: 0, failedNames: [], outPath: 'p', outSha: '0' }]);
 });
 
 test('E86 AC3: the docs stage carries no prep command; the baseline refreshed after the merge reaches the next record', async () => {
@@ -9624,222 +9471,4 @@ test('pos-2.15.0 T3.3: leaving reviewLogs out of the check command is reported a
 
   const one = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   assert.deepEqual(notChecked(one), []);
-});
-
-// ---- E146: committed records carry <repo> and <wt>, never the absolute roots
-const E146_REPO = '/srv/made-up/proj-e146';
-const E146_WT = '/srv/made-up/proj-e146-wt';  // starts with the text of the repo
-const E146_ARGS = { repo: E146_REPO, wtRoot: E146_WT };
-const e146Over = (more) => (l, p) => {
-  if (l === 'preflight') return { ok: true, integrationWorktree: `${E146_WT}/_integracao`, targetHead: FULL('abc1234'), clean: true, envFacts: 'x', baseline: gm('abc1234') };
-  if (l === 'E1:setup') return { ok: true, worktree: `${E146_WT}/E1`, baseCommit: 'b1', head: 'a1', clean: true, taskCommits: 0, committedTasks: [], nativeSpec: false, nativePlan: false };
-  return more ? more(l, p) : undefined;
-};
-const e146Data = (prompt) => prompt.slice(prompt.indexOf('Data: '));
-const e146NoRoots = (text) => { assert.ok(!text.includes(E146_REPO), text); assert.ok(!text.includes(E146_WT), text); };
-
-test('E146: the review-log prompt never contains the repo or worktree root', async () => {
-  const concerns = [`see ${E146_REPO}/src/a.js and ${E146_WT}/E1/src/b.js`];
-  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: E146_ARGS,
-    over: e146Over((l) => (l === 'E1:t1:impl' ? { status: 'DONE_WITH_CONCERNS', summary: 's', concerns, checks: [{ command: 'x', output: 'y', exit: 0 }] } : undefined)) });
-  const data = e146Data(callOf(calls, 'E1:review-log').prompt);
-  e146NoRoots(data);
-  assert.ok(data.includes('<repo>/src/a.js'), data);
-  assert.ok(data.includes('<wt>/E1/src/b.js'), data);
-});
-
-test('E146: accepted risks reach the roadmap record without the worktree root', async () => {
-  const leak = `${E146_WT}/E1/leak.js`;
-  const issue = { severity: 'important', category: 'fora-do-escopo', description: `bad ${leak}` };
-  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: E146_ARGS, over: e146Over((l) => {
-    if (/:merge$/.test(l)) return { mergeCommit: FULL('e1'), firstParent: 'abc1234', secondParent: 'a3', conflicts: 1, clean: true };
-    if (l === 'E1:merge-review') return { issues: [issue], headSha: 'e1', clean: true, commitsInRange: 1 };
-    return undefined;
-  }) });
-  const docs = callOf(calls, 'E1:docs1').prompt;
-  assert.ok(!docs.includes(leak), docs);
-  assert.ok(docs.includes('<wt>/E1/leak.js'), docs);
-  const risks = callOf(calls, 'E1:merge-risks').prompt;
-  const list = risks.split('keeping everything the file holds: ')[1].split('\n')[0];
-  e146NoRoots(list);
-  assert.ok(list.includes('<wt>/E1/leak.js'), list);
-});
-
-test('E146: the blocked reason reaches the roadmap record without the roots', async () => {
-  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: E146_ARGS,
-    over: e146Over(withPlan([tk(1, false)], (l) => (l === 'E1:t1:impl' ? { status: 'BLOCKED', summary: `at ${E146_REPO}/a`, checks: [] } : undefined))) });
-  const what = shqValue(plain(callOf(calls, 'E1:status-blocked').prompt), '--what');
-  e146NoRoots(what);
-  assert.ok(what.includes('<repo>/a'), what);
-  assert.ok(what.includes('<wt>/E1'), what);
-});
-
-test('E146: recordSafe swaps the known roots only at path boundaries and leaves the input alone', () => {
-  const { recordSafe } = loadReleasePure();
-  const roots = [['/srv/p', '<repo>'], ['/srv/p-wt', '<wt>']];
-  const s = (v, r = roots) => recordSafe(v, r);
-  assert.equal(s('/srv/p-wt/E1/a.js and /srv/p/a.js'), '<wt>/E1/a.js and <repo>/a.js');  // C1
-  assert.equal(s('/srv/p2/file /srv/p.bak/x /other/srv/p/x'), '/srv/p2/file /srv/p.bak/x /other/srv/p/x');  // C2
-  assert.equal(s('in /srv/p. Then "/srv/p" or /srv/p-wt'), 'in <repo>. Then "<repo>" or <wt>');
-  const win = [['C:\\work\\proj', '<repo>'], ['C:/work/proj-wt/', '<wt>']];
-  assert.equal(s('c:\\work\\proj\\a.js C:/Work/Proj/b.js C:\\work\\proj-wt\\E1', win), '<repo>\\a.js <repo>/b.js <wt>\\E1');  // C3
-  assert.equal(s('./a /x . src', [['', '<repo>'], ['.', '<wt>'], ['src', '<wt>'], ['/', '<repo>'], [undefined, '<wt>']]), './a /x . src');
-  const home = [['C:\\Users\\Ana Conceição\\proj', '<repo>']];
-  assert.equal(s('log C:\\Users\\Ana Conceição\\proj\\.git\\worktrees\\E1\\pt-evidence\\E1-gates\\0001.txt', home), 'log pt-evidence/E1-gates/0001.txt');
-  assert.equal(s('log /srv/p/.git/worktrees/my tree/pt-evidence/T/1.txt'), 'log pt-evidence/T/1.txt');
-  assert.equal(s('log /elsewhere/.git/pt-evidence/T/1.txt)'), 'log pt-evidence/T/1.txt)');
-  assert.equal(s('/srv/p/a.js failed, log /srv/p-wt/E1/pt-evidence/T/1.txt'), '<repo>/a.js failed, log pt-evidence/T/1.txt');
-  assert.equal(s('src/pt-evidence/x and pt-evidence/y'), 'src/pt-evidence/x and pt-evidence/y');
-  const input = { a: ['/srv/p/x', { b: '/srv/p-wt/y', n: 3, z: null, t: true }], u: undefined };
-  const copy = structuredClone(input);
-  assert.deepEqual(s(input), { a: ['<repo>/x', { b: '<wt>/y', n: 3, z: null, t: true }], u: undefined });
-  assert.deepEqual(input, copy);
-});
-
-test('E146 sha256: the review log cites each gate log by sha256 and a path relative to the git dir', async () => {
-  const shaOf = { lint: 'a'.repeat(64), unit: 'b'.repeat(64) };
-  const taskOf = {};
-  const measure = (prompt) => {
-    const m = gm('a2');
-    const gates = [...prompt.matchAll(CAP_LINE)].map((x) => {
-      const l = { nonce: x[1], task: x[2], tests: !!x[3], bash: unshq(x[4]) };
-      const g = m.gates.find((y) => y.name === GATES.find((d) => d.cmd === l.bash).name);
-      const { digest, ...o } = JSON.parse(captureLine(l, null, g));
-      taskOf[g.name] = l.task;
-      return { ...g, capture: signedOut({ ...o, sha256: shaOf[g.name], path: `${E146_WT}/E1/pt-evidence/${l.task}/${g.name}.txt` }) };
-    });
-    return { ...m, gates };
-  };
-  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: E146_ARGS,
-    over: e146Over((l, p) => (/^E1:gates1-\d+$/.test(l) ? measure(p) : undefined)) });
-  const data = e146Data(callOf(calls, 'E1:review-log').prompt);
-  const { gateLogs, gates } = JSON.parse(data.slice('Data: '.length).split('\n')[0]);
-  assert.deepEqual(gateLogs, GATES.map((d) => ({ gate: d.name, sha256: shaOf[d.name], path: `pt-evidence/${taskOf[d.name]}/${d.name}.txt` })));
-  assert.ok(gates.includes(`log pt-evidence/${taskOf.lint}/lint.txt`), gates);
-  e146NoRoots(data);
-});
-
-test('E146 sha256: gateLogRefs leaves out a gate it cannot cite and accepts a null measure', () => {
-  const { gateLogRefs } = loadReleasePure();
-  const defs = ['ok', 'win', 'notRun', 'noLog', 'noSha', 'outside', 'absent'].map((name) => ({ name }));
-  const gate = (name, over) => ({ name, ran: true, exit: 0, log: '/g/.git/pt-evidence/T/1.txt', logSha: 's', ...over });
-  const m = { gates: [gate('ok'), gate('win', { log: 'C:\\g\\.git\\pt-evidence\\T\\2.txt' }), gate('notRun', { ran: false }),
-    gate('noLog', { log: undefined }), gate('noSha', { logSha: undefined }), gate('outside', { log: '/g/logs/1.txt' })] };
-  assert.deepEqual(gateLogRefs(defs, m), [{ gate: 'ok', sha256: 's', path: 'pt-evidence/T/1.txt' }, { gate: 'win', sha256: 's', path: 'pt-evidence/T/2.txt' }]);  // C4
-  assert.deepEqual(gateLogRefs(defs, null), []);  // C5
-});
-
-// ---- E153: one pending row per human act
-const e153Spec = () => specWith({ needsPerson: [np({ id: 'H1', what: 'precisa de credencial' })] });
-
-test('E153: the id of a spec needsPerson item reaches the roadmap-release', async () => {
-  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: e153Spec() });
-  assert.ok(calls.find((c) => c.label === 'E1:review-log').prompt.includes('"id":"H1"'));
-  const resumed = await resumedRun();
-  const read = resumed.calls.find((c) => c.label === 'E1:resume-review-log');
-  assert.ok(read.opts.schema.properties.humanInputs.items.properties.id);
-});
-
-const e153Impl = (humanInputs, E = 'E1') => (l) => (l === `${E}:t1:impl` ? { status: 'DONE', summary: 's', checks: [{ command: 'x', output: 'y', exit: 0 }], humanInputs } : undefined);
-const e153Pending = (calls, re) => promptCommands(calls.find((c) => c.label === 'E1:docs1').prompt).filter((c) => /add-pending/.test(c) && re.test(c));
-
-test('E153: an implementer item "H1: ..." does not add a second pending', async () => {
-  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(e153Spec(), e153Impl([{ what: 'H1: same act in other words' }])) });
-  const rows = e153Pending(calls, /precisa de credencial|same act in other words/);
-  assert.equal(rows.length, 1, rows.join('\n'));
-});
-
-test('E153: humanKey joins by id only when the id is a listed one', () => {
-  const { humanKey } = PURE_X;
-  const real = new Set(['H1']);
-  assert.equal(humanKey({ id: 'H1', what: 'a' }, real), humanKey({ what: '  H1: b' }, real));
-  assert.notEqual(humanKey({ what: 'H10: b' }, real), humanKey({ id: 'H1', what: 'a' }, real));  // C1
-  assert.notEqual(humanKey({ what: 'H1: a' }, new Set()), humanKey({ what: 'H1: b' }, new Set()));
-  assert.equal(humanKey({ what: '  do   the\nthing [already authorized and run in this run: x]' }, real), 'do the thing');
-});
-
-test('E153: a resume that logged H1 under another text does not record it twice', async () => {
-  const logged = (l) => (l === 'E1:resume-review-log' ? { found: true, humanInputs: [{ id: 'H1', what: 'outro texto' }], acceptedRisks: [], ac: [] } : undefined);
-  const { calls } = await resumedRun(both(e153Spec(), logged));
-  const rows = e153Pending(calls, /precisa de credencial|outro texto/);
-  assert.equal(rows.length, 1, rows.join('\n'));  // C3
-});
-
-test('E153: two implementer items "H1: a" and "H1: b" with no spec H1 are both recorded', async () => {
-  // regression guard: already true before E153
-  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: e153Impl([{ what: 'H1: a' }, { what: 'H1: b' }]) });
-  assert.equal(e153Pending(calls, /H1: a/).length, 1);
-  assert.equal(e153Pending(calls, /H1: b/).length, 1);
-});
-
-test('E153: an exact copy of a spec item without the prefix is still dropped', async () => {
-  // regression guard: already true before E153
-  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(e153Spec(), e153Impl([{ what: 'precisa de credencial' }])) });
-  assert.equal(e153Pending(calls, /precisa de credencial/).length, 1);
-});
-
-const e153Other = { prefix: { what: 'H1: need DNS record' }, 'id field': { id: 'H1', what: 'need DNS record' } };
-const e153BothKept = (calls) => {
-  assert.equal(e153Pending(calls, /need API key/).length, 1);
-  assert.equal(e153Pending(calls, /need DNS record/).length, 1);
-};
-
-for (const [form, other] of Object.entries(e153Other)) {
-  test(`E153: an id set by task 1 with no spec H1 does not drop the act of task 2 (${form})`, async () => {
-    const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(withPlan([tk(1, false), tk(2, false)]),
-      e153Impl([{ id: 'H1', what: 'need API key' }]), (l) => (l === 'E1:t2:impl' ? e153Impl([other])('E1:t1:impl') : undefined)) });
-    assert.ok(calls.some((c) => c.label === 'E1:t2:impl'));
-    e153BothKept(calls);
-  });
-
-  test(`E153: a resumed log with an id the spec does not have keeps both acts (${form})`, async () => {
-    // regression guard: both arrive in one batch, kept before the fix too
-    const logged = (l) => (l === 'E1:resume-review-log' ? { found: true, humanInputs: [{ id: 'H1', what: 'need API key' }, other], acceptedRisks: [], ac: [] } : undefined);
-    const { calls } = await resumedRun(logged);
-    e153BothKept(calls);
-  });
-
-  test(`E153: an id restored from the log with no spec H1 does not drop the act of a later task (${form})`, async () => {
-    const logged = (l) => (l === 'E1:resume-review-log' ? { found: true, humanInputs: [{ id: 'H1', what: 'need API key' }], acceptedRisks: [], ac: [] } : undefined);
-    const { calls } = await resumedRun(both(withPlan([tk(1, false), tk(2, false)]), logged, (l) => (l === 'E1:t2:impl' ? e153Impl([other])('E1:t1:impl') : undefined)));
-    assert.ok(calls.some((c) => c.label === 'E1:t2:impl'));
-    e153BothKept(calls);
-  });
-}
-
-test('E153 report: overlapping pending items are listed with a ready drop-pending command', async () => {
-  const { r, calls } = await exec({ cards: [card('E1'), card('E2')], deliverables: ['E1', 'E2'],
-    over: both(e153Impl([{ what: 'Rotate the API key.' }]), e153Impl([{ what: 'H2: rotate the api key' }], 'E2')) });
-  const prompt = calls.find((c) => c.label === 'report').prompt;
-  const { pendingOverlaps } = JSON.parse(/^Owner review: (.*)$/m.exec(prompt)[1]);
-  assert.equal(pendingOverlaps.length, 1);
-  const [group] = pendingOverlaps;
-  assert.equal(group.keep.id, 'E1');
-  assert.equal(group.drop[0].id, 'E2');
-  const { command } = group.drop[0];
-  assert.ok(command.startsWith('node "<trackerCli>" drop-pending '), command);
-  for (const part of ["--match 'H2: rotate the api key'", '--deliverable E2', '--json']) assert.ok(command.includes(part), command);
-  assert.ok(!('ambiguous' in group));
-  const json = JSON.stringify(pendingOverlaps);
-  assert.ok(!json.includes(TOOL_PATH));
-  assert.doesNotMatch(json, /(^|[\s'"=])\//);
-  assert.ok(prompt.includes('from the repository root'));
-  assert.ok(prompt.includes('cannot be dropped through the CLI); the merge'));
-  assert.deepEqual(r.ownerReview.pendingOverlaps, pendingOverlaps);
-});
-
-test('E153 report: different items form no group', async () => {
-  const { pendingOverlaps } = PURE_X;
-  const of = (a, b) => pendingOverlaps([{ id: 'E1', human: [{ what: a }] }, { id: 'E2', human: [{ what: b }] }], 'docs/plans/roadmap-x/');
-  assert.deepEqual(of('rotate the key', 'create the DNS record'), []);
-  const ran = 'authorize the push [already authorized and run in this run: git push]';
-  assert.deepEqual(of(ran, ran), []);  // C5
-  const long = of('K'.repeat(100), 'k'.repeat(100))[0];
-  assert.ok(long.drop[0].command.includes(`--match ${'k'.repeat(80)} --deliverable E2`), long.drop[0].command);
-  assert.equal(of('rotate the key', 'rotate the key')[0].ambiguous, true);  // C4
-  assert.equal(of('Rotate the key.', 'Rotate the key')[0].ambiguous, true);
-  const three = pendingOverlaps(['rotate the key', 'Rotate the key', 'Rotate the key.'].map((what, i) => ({ id: `E${i + 1}`, human: [{ what }] })), 'docs/plans/roadmap-x/');
-  assert.equal(three[0].ambiguous, true, 'a --match contained in another dropped text');
-  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: e153Impl([{ what: 'Rotate the API key.' }]) });
-  assert.ok(!('pendingOverlaps' in r.ownerReview));
 });

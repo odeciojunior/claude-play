@@ -673,21 +673,3 @@ test('E36 T6: the plan review and the final review carry the removedTests clause
   assert.ok(slice("await reviewLoop('final',", '${E}:final-${li + 1}-r${round}').includes('${RM_CLAUSE()}'), 'final review prompt');
   assert.ok(!slice("await reviewLoop('plan',", '${E}:plan-review${round}', child).includes('${RM_CLAUSE()}}'));
 });
-
-test('E144: spec prompt keeps reserved acts out of externalEffects', () => {
-  assert.ok(childText().includes('- An act the card reserves to the person (merge into the integration branch, tag, push, publication) is never an externalEffects entry: it goes in needsPerson with a human criterion.'));
-});
-
-test('E148: the plan-author prompt has no testRef', () => {
-  const child = childText();
-  const from = child.indexOf('const planRules = ');
-  const to = child.indexOf('const planLoadOnce');
-  assert.ok(from >= 0 && to > from, `${from} ${to}`);
-  const rules = child.slice(from, to);
-  assert.ok(!rules.includes('testRef'));
-  assert.ok(rules.includes('the exact command that exits 0 only if that criterion holds'));
-});
-
-test('E148: spec prompt adds no human criterion the card lacks', () => {
-  assert.ok(childText().includes('- An act the card reserves to the person (merge into the integration branch, tag, push, publication) is never an externalEffects entry: it goes in needsPerson with a human criterion. When the card has no human criterion for that act, add none: the criteria stay the card\'s, and the needsPerson item (blocking false) stands alone.'));
-});

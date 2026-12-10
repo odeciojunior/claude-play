@@ -318,20 +318,6 @@ test('prose: task-title-differs (whitespace is collapsed)', () => {
   assert.deepEqual(same.errors, []);
 });
 
-test('E147: backticks in a task heading are not a title difference', () => {
-  const heading = check(PLAN_TEXT.replace('### Tarefa 2: Rejeitar item vazio', '### Tarefa 2: Rejeitar `item` vazio'));
-  assert.deepEqual(heading.errors, []);
-  const block = check(mutate((d) => { d.tasks[1].title = 'Rejeitar `item` vazio'; }));
-  assert.deepEqual(block.errors, []);
-});
-
-test('E147: titles that differ beyond backticks are still task-title-differs', () => {
-  const r = check(PLAN_TEXT.replace('### Tarefa 2: Rejeitar item vazio', '### Tarefa 2: Rejeitar `item` nulo'));
-  const e = find(r, 'task-title-differs');
-  assert.equal(e.ref, 'T2');
-  assert.match(e.message, /Rejeitar `item` nulo/);
-});
-
 test('ruling-incomplete via checkRecords in the plan', () => {
   const r = check(mutate((d) => delete d.rulings[0].basis));
   const e = find(r, 'ruling-incomplete');
@@ -659,98 +645,6 @@ test('roadmap-edit', () => {
     d.tasks[5].files.modify.push('docs/plans/roadmap-exemplo/status.md');
   }));
   assert.equal(find(noRoadmap, 'roadmap-edit'), undefined);
-});
-
-// E144: a branch da entrega não edita a pasta do roadmap, então evidência que lê os dados dela nunca passa
-const evidenceRow = (command, kind = 'test', fn = () => {}) =>
-  check(mutate((d) => {
-    d.evidence.push({ ac: 'C1', kind, command, external: false });
-    fn(d);
-  }));
-// controle positivo dos casos negativos: sem ele, uma linha recusada pelo esquema passaria por aceita
-const assertRoadmapReadRefused = (command) => {
-  assert.equal(find(evidenceRow(command), 'evidence-roadmap-folder')?.ref, 'C1', command);
-};
-const assertRoadmapReadAccepted = (r) => {
-  assert.equal(find(r, 'evidence-roadmap-folder'), undefined);
-  assert.equal(find(r, 'field-missing'), undefined);
-  assert.equal(find(r, 'field-type'), undefined);
-};
-
-test('E144: plan-tool check rejects an evidence command that reads the roadmap folder', () => {
-  for (const name of ['log.md', 'state.md', 'decisions.md']) {
-    const r = evidenceRow(`grep -c x docs/plans/roadmap-exemplo/${name}`);
-    assert.deepEqual(codes(r), ['evidence-roadmap-folder'], name);
-    const e = find(r, 'evidence-roadmap-folder');
-    assert.equal(e.ref, 'C1');
-    assert.ok(e.message.includes(`a evidência lê ${name} da pasta do roadmap`), e.message);
-    assert.match(e.message, /kind: human com item H<n>/);
-  }
-});
-
-test('E144 C1: human and blocked rows that mention the roadmap folder are accepted', () => {
-  const command = 'grep -c x docs/plans/roadmap-exemplo/log.md';
-  assertRoadmapReadRefused(command);
-  for (const kind of ['human', 'blocked']) assertRoadmapReadAccepted(evidenceRow(command, kind));
-});
-
-test('E144 C2: a sibling folder with the same prefix is accepted', () => {
-  assertRoadmapReadRefused('grep -c x docs/plans/roadmap-exemplo/log.md');
-  assertRoadmapReadAccepted(evidenceRow('grep -c x docs/plans/roadmap-exemplo-2/log.md'));
-});
-
-test('E144 C3: with roadmap null the rule does not run', () => {
-  const command = 'grep -c x docs/plans/roadmap-exemplo/state.md';
-  assertRoadmapReadRefused(command);
-  assertRoadmapReadAccepted(evidenceRow(command, 'test', (d) => (d.roadmap = null)));
-});
-
-test('E144 C4: git show <ref>:path and a quoted ./ path are refused', () => {
-  assertRoadmapReadRefused('git show main:docs/plans/roadmap-exemplo/decisions.md');
-  assertRoadmapReadRefused('grep -c x "./docs/plans/roadmap-exemplo/log.md"');
-});
-
-test('E144 checker: running the roadmap folder checker is not refused', () => {
-  assertRoadmapReadRefused('grep -c x docs/plans/roadmap-exemplo/log.md');
-  assertRoadmapReadAccepted(evidenceRow('node docs/plans/roadmap-exemplo/check-roadmap.mjs docs/plans/roadmap-exemplo'));
-});
-
-// E157: o commit do passo usa os nomes de files como caminhos literais
-const withFile = (kind, file) => check(mutate((d) => d.tasks[5].files[kind].push(file)));
-// controle positivo dos casos aceitos: sem ele, a regra ausente passaria por aceitação
-const assertPlaceholderRefused = () => {
-  assert.equal(find(withFile('create', 'docs/relatorio-<AAAAMMDD>.md'), 'file-placeholder')?.ref, 'T6');
-};
-
-test('E157: plan-tool check rejects a placeholder or a glob in files', () => {
-  for (const char of ['<', '>', '*', '?']) {
-    for (const kind of ['create', 'modify', 'test']) {
-      const file = `docs/nota-${char}.md`;
-      const r = withFile(kind, file);
-      assert.deepEqual(codes(r), ['file-placeholder'], `${kind} ${char}`);
-      const e = find(r, 'file-placeholder');
-      assert.equal(e.ref, 'T6');
-      assert.ok(e.message.startsWith(`files.${kind}: "${file}"`), e.message);
-    }
-  }
-});
-
-test('E157: brackets, parentheses and $ in a file name are accepted', () => {
-  assertPlaceholderRefused();
-  for (const kind of ['create', 'modify', 'test']) {
-    for (const file of ['src/[id]/page.tsx', 'app/(grupo)/a.ts', 'a$b.md']) {
-      const r = withFile(kind, file);
-      for (const code of ['file-placeholder', 'field-type', 'field-missing']) {
-        assert.equal(find(r, code), undefined, `${kind} ${file} ${code}`);
-      }
-    }
-  }
-});
-
-test('E157 C2: a placeholder in writes is accepted', () => {
-  assertPlaceholderRefused();
-  const r = check(mutate((d) => d.tasks[5].writes.push('docs/relatorio-<AAAAMMDD>.md')));
-  assert.equal(find(r, 'file-placeholder'), undefined);
 });
 
 test('task-too-wide is a warning', () => {
@@ -1341,14 +1235,6 @@ function runMainCapture(args) {
   const status = main(args, { stdout: { write: (s) => { stdout += s; } }, stderr: { write: (s) => { stderr += s; } } });
   return { status, stdout, stderr };
 }
-
-test('E147: --help exits 0', () => {
-  for (const flag of ['--help', '-h']) {
-    const r = runMainCapture([flag]);
-    assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /uso: node plan-tool\.mjs/);
-  }
-});
 
 test('E20: plan summary lists tasks with the route of each', () => {
   const r = runMainCapture(['summary', PLAN_PATH]);

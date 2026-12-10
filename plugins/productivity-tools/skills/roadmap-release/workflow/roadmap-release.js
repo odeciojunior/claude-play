@@ -22,23 +22,6 @@ export const meta = {
 // Maintainer notes (ARGS and RETURN reference, longer rationale comments): maintainer-notes.md, in this folder.
 
 // <pure>
-// E146: what goes into a committed record. The known absolute roots become their mark (longest first, only on a path
-// boundary); then a pt-evidence path is cut to the part relative to its git dir. Only strings change.
-function recordSafe(value, roots) {
-  if (Array.isArray(value)) return value.map(v => recordSafe(v, roots))
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, recordSafe(v, roots)]))
-  if (typeof value !== 'string') return value
-  const known = (roots || []).map(([p, mark]) => [String(p || '').replace(/[\\/]+$/, ''), mark])
-    .filter(([p]) => /^([A-Za-z]:)?[\\/]/.test(p)).sort((a, b) => b[0].length - a[0].length)
-  let s = value
-  for (const [p, mark] of known) {
-    const body = p.split(/[\\/]+/).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]+')
-    s = s.replace(new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_.~-])${body}(?!\\.*[\\p{L}\\p{M}\\p{N}_~-])`, /^[A-Za-z]:/.test(p) ? 'giu' : 'gu'), () => mark)
-  }
-  const cut = (_, tail) => 'pt-evidence/' + tail.replace(/\\+/g, '/')
-  return s.replace(/<(?:repo|wt)>(?:[\\/]+[^\\/\s<>"'|,;:](?:[^\\/\n<>"'|,;:]*[^\\/\s<>"'|,;:])?)*?[\\/]+pt-evidence[\\/]+([^\s<>"'|,;)]*)/g, cut)
-    .replace(/(?<![\p{L}\p{M}\p{N}_.~\\/>-])(?:[A-Za-z]:)?[\\/](?:[^\s<>"'|]*?[\\/])?pt-evidence[\\/]+([^\s<>"'|,;)]*)/gu, cut)
-}
 // <embed src="../../../lib/release-shared.mjs" exports="strip">
 // Gerado de ../../../lib/release-shared.mjs por plugins/productivity-tools/scripts/embed.mjs; não editar aqui.
 const hasBlq = (blqIds, id) => (blqIds instanceof Set ? blqIds.has(id) : (blqIds || []).includes(id))
@@ -349,7 +332,6 @@ function gateFromCapture(def, g, expect) {
   if (!Number.isInteger(o.exit)) return null
   const r = { name: def.name, ran: true, exit: o.exit }
   if (typeof o.path === 'string') r.log = o.path
-  if (typeof o.sha256 === 'string') r.logSha = o.sha256
   if (def.kind !== 'tests') return r
   const e = o.extract
   if (e && e.format !== 'unknown' && !def.ignoreFailuresWhenChanged && Number.isInteger(e.total) && Array.isArray(e.failedNames)) {
@@ -390,15 +372,6 @@ function normSha(x) {
 function fullRef(x) { const s = normSha(x); return fullSha(s) ? s : null }
 function gateResult(m, name) {
   return ((m && m.gates) || []).find(g => g && g.name === name)
-}
-// E146: each measured gate log as a committed record cites it; one without a sha or outside pt-evidence is left out.
-function gateLogRefs(defs, m) {
-  return (defs || []).flatMap(d => {
-    const r = gateResult(m, d.name)
-    const p = r && r.ran !== false && r.logSha ? String(r.log || '').replace(/\\/g, '/') : ''
-    const at = ('/' + p).lastIndexOf('/pt-evidence/')
-    return at < 0 ? [] : [{ gate: d.name, sha256: r.logSha, path: p.slice(at) }]
-  })
 }
 function gateCoherent(def, r) {
   if (!r) return false
@@ -770,15 +743,10 @@ function annotateAuthorizedHuman(human, ran) {
     return r ? { ...h, what: `${h.what} [${RAN_MARK}: ${r.command || r.item}]` } : h
   })
 }
-function humanText(h) {
+function humanKey(h) {
   const what = String(h.what || '')
   const at = what.indexOf(` [${RAN_MARK}`)
   return (at < 0 ? what : what.slice(0, at)).trim().replace(/\s+/g, ' ')
-}
-const isHumanId = v => /^H\d+$/.test(v || '')
-function humanKey(h, real) {
-  const id = isHumanId(h.id) ? h.id : (/^\s*(H\d+):/.exec(h.what || '') || [])[1]
-  return real?.has(id) ? 'id:' + id : humanText(h)
 }
 function rebindCommitted(items, E, fp, committed, oldFp) {
   const re = RegExp(`^(${E}:T(${committed.join('|')}))@${oldFp}$`)
@@ -787,26 +755,6 @@ function rebindCommitted(items, E, fp, committed, oldFp) {
 function missingFrom(list, items, key) {
   const seen = new Set((list || []).map(key))
   return (items || []).filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true })
-}
-// real: ids of the spec needsPerson items only; an id set by any other source never joins two items.
-function missingHuman(list, items, real) {
-  return missingFrom(list, missingFrom(list, items, humanText), h => humanKey(h, real))
-}
-function pendingOverlaps(results, rm) {
-  const by = new Map()
-  for (const r of results) for (const h of r.human || []) {
-    const what = String(h.what || '')
-    const key = what.replace(/^\s*H\d+:/, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-    if (key && !what.includes('[' + RAN_MARK + ':')) by.set(key, [...(by.get(key) || []), { id: r.id, text: collapseWs(what) }])
-  }
-  const match = x => x.text.slice(0, 80).trim()
-  return [...by.values()].filter(g => g.length > 1).map(g => {
-    const [keep, ...rest] = g
-    return {
-      keep, drop: rest.map(x => ({ ...x, command: cliCmd('<trackerCli>', 'drop-pending', rm, ['--match ' + shq(match(x)), '--deliverable ' + shq(x.id)]) })),
-      ...(rest.some(x => g.some(y => y !== x && y.text.includes(match(x)))) ? { ambiguous: true } : {}),
-    }
-  })
 }
 function dropConsumedNotes(args, consumed) {
   if (!args || !args.notes) return args
@@ -1508,7 +1456,7 @@ const S_PRE = { type: 'object', properties: {
   integrationWorktree: STR, targetHead: STR, clean: BOOL, envFacts: STR, baseline: S_MEASURE, recorded: STR,
 }, required: ['ok'] }
 const S_SETUP = { type: 'object', properties: { ok: BOOL, error: STR, worktree: STR, branch: STR, baseCommit: STR, head: STR, reused: BOOL, clean: BOOL, taskCommits: INT, committedTasks: { type: 'array', items: INT }, nativeSpec: BOOL, nativePlan: BOOL, record: STR }, required: ['ok', 'taskCommits', 'committedTasks', 'nativeSpec', 'nativePlan'] }
-const HUMAN = { type: 'array', items: { type: 'object', properties: { blq: STR, id: STR, what: STR, workaround: STR, blocking: BOOL }, required: ['what'] } }
+const HUMAN = { type: 'array', items: { type: 'object', properties: { blq: STR, what: STR, workaround: STR, blocking: BOOL }, required: ['what'] } }
 const ISSUES = { type: 'array', items: { type: 'object', properties: {
   severity: { type: 'string', enum: ['critical', 'important', 'minor'] },
   category: { type: 'string', enum: ['defeito', 'decisao', 'ambiente', 'fora-do-escopo', 'pelo-plano'] },
@@ -1537,7 +1485,7 @@ const S_FIXES = { type: 'object', properties: { commits: { type: 'array', items:
 const S_LOCATE = { type: 'object', properties: { mergeSha: STR, rangeOk: BOOL, secondParent: STR, branchTip: STR }, required: ['mergeSha', 'rangeOk', 'secondParent', 'branchTip'] }
 const S_CLEAN = { type: 'object', properties: { ok: BOOL, leftovers: STRS, details: STR }, required: ['ok'] }
 const S_INTEG = { type: 'object', properties: { deletedTests: STRS, removedAsserts: INT, skipsAdded: INT, prodChanged: INT, assertsAdded: INT }, required: ['deletedTests', 'removedAsserts', 'skipsAdded', 'prodChanged', 'assertsAdded'] }
-const S_EVID = { type: 'object', properties: { headSha: STR, clean: BOOL, beforeOk: BOOL, results: { type: 'array', items: { type: 'object', properties: { ac: STR, command: STR, exit: INT, capture: STR, log: STR }, required: ['ac', 'command', 'exit'] } } }, required: ['headSha', 'clean', 'results'] }
+const S_EVID = { type: 'object', properties: { headSha: STR, clean: BOOL, beforeOk: BOOL, results: { type: 'array', items: { type: 'object', properties: { ac: STR, command: STR, exit: INT, log: STR }, required: ['ac', 'command', 'exit'] } } }, required: ['headSha', 'clean', 'results'] }
 const S_RESUMELOG = { type: 'object', properties: { found: BOOL, externalRun: { type: 'array', items: { type: 'object', properties: { item: STR, title: STR, command: STR, status: STR, exit: INT, reviewed: BOOL }, required: ['item'] } }, acceptedRisks: { type: 'array', items: { type: 'object', properties: { stage: STR, severity: STR, category: STR, description: STR, file: STR }, required: ['description'] } }, humanInputs: HUMAN, ac: { type: 'array', items: { type: 'object', properties: { ac: STR, kind: { type: 'string', enum: ['test', 'smoke', 'integration', 'human', 'blocked'] }, blq: STR }, required: ['ac', 'kind'] } } }, required: ['found', 'acceptedRisks', 'humanInputs', 'ac'] }
 const S_ROLLBACK = { type: 'object', properties: { ok: BOOL, head: STR, clean: BOOL, leftovers: STRS }, required: ['ok', 'head', 'clean'] }
 
@@ -1615,9 +1563,8 @@ const gateDesc = def => `${def.name} (${def.kind}${def.invariant ? ', invariant'
 // The nonce of the capture line of gate i (a gate name may hold spaces: capture takes only ^[A-Za-z0-9:._@-]{1,160}$) and its task.
 const gateNonce = (label, i) => `${RUN_TAG}:${label}:g${i}`.replace(/[^A-Za-z0-9:._@-]/g, '_')
 const gateTask = label => String(label).replace(/:(merge)?.*/, '$1').replace(/[^A-Za-z0-9._-]/g, '_') + '-gates'
-const capCmd = (nonce, task, dir, cmd, tests) => `node "${pluginRootOf(A.trackerCli)}/scripts/capture.mjs" run --nonce ${nonce} --task ${task}${tests ? ' --tests' : ''} --cwd ${dir} --brief --bash ${shq(cmd)}`
-const measureTxt = (defs, nonceOf, dir, task) =>`${BEFORE_EVIDENCE.length && defs.some(d => lockList(d).length) ? `Before measuring the gates that need a lock, bring the state they depend on up, running in order: ${BEFORE_EVIDENCE.map(c => `"${c}"`).join('; ')}. If one fails, report ran=false for those gates.
-` : ''}For each gate run the line under it${String(dir).startsWith('"<') ? `, with ${dir} replaced by the integration worktree path of step 2 (keep the double quotes) and nothing else changed` : ', unchanged'} (its exit is the gate's), and report { name, ran, exit, capture }, capture being the JSON line it prints, copied literally:\n${defs.map((d, i) => `- ${gateDesc(d)}${d.kind === 'tests' ? '' : ' (no test counts; the capture line is still required, copied literally)'}\n  ${capCmd(nonceOf(i), task, dir, d.cmd, d.kind === 'tests')}`).join('\n')}\nFor "tests" gates also report total = tests executed, skipped = tests skipped, failedNames = each failing test as path/of/file::test name (a file that does not even load counts as path/of/file::(collect)); they only count when the output is not node:test or the gate ignores failures when files change. The capture line has no output: take them from the file at its path (Read, offset/limit). A non-zero exit requires failedNames and failedNames require a non-zero exit. ran=false only when the command cannot run at all. Real numbers, never estimates.`
+const measureTxt = (defs, nonceOf, dir, task) => `${BEFORE_EVIDENCE.length && defs.some(d => lockList(d).length) ? `Before measuring the gates that need a lock, bring the state they depend on up, running in order: ${BEFORE_EVIDENCE.map(c => `"${c}"`).join('; ')}. If one fails, report ran=false for those gates.
+` : ''}For each gate run the line under it${String(dir).startsWith('"<') ? `, with ${dir} replaced by the integration worktree path of step 2 (keep the double quotes) and nothing else changed` : ', unchanged'} (its exit is the gate's), and report { name, ran, exit, capture }, capture being the JSON line it prints, copied literally:\n${defs.map((d, i) => `- ${gateDesc(d)}${d.kind === 'tests' ? '' : ' (no test counts; the capture line is still required, copied literally)'}\n  node "${pluginRootOf(A.trackerCli)}/scripts/capture.mjs" run --nonce ${nonceOf(i)} --task ${task}${d.kind === 'tests' ? ' --tests' : ''} --cwd ${dir} --brief --bash ${shq(d.cmd)}`).join('\n')}\nFor "tests" gates also report total = tests executed, skipped = tests skipped, failedNames = each failing test as path/of/file::test name (a file that does not even load counts as path/of/file::(collect)); they only count when the output is not node:test or the gate ignores failures when files change. The capture line has no output: take them from the file at its path (Read, offset/limit). A non-zero exit requires failedNames and failedNames require a non-zero exit. ran=false only when the command cannot run at all. Real numbers, never estimates.`
 const rereadMeasure = async (defs, m, nonceOf, dir, task, label, ph) => {
   const first = capturedMeasure(defs, m, nonceOf)
   if (!first || typeof first !== 'object' || !Object.keys(first.gateWhy).length || !dir) return first
@@ -1716,7 +1663,6 @@ ${disc.cards.map(c => `  * ${c.id}: ${c.title || ''}${(c.acceptance || []).lengt
 
 const TODAY = A.today || disc.today
 const REPO = A.repo || disc.repo
-const recSafe = v => recordSafe(v, [[REPO, '<repo>'], [WT, '<wt>']])
 const RM = disc.roadmapDir
 const STRAT = disc.strategy
 const INTEG = disc.integrationBranch
@@ -1800,7 +1746,7 @@ const COMMON_BASE = `
 FIXED RULES:
 - Tracked roadmap in ${RM} (strategy: ${STRAT}). Registered decisions (${RM}decisions.md, as committed on ${TARGET}, and those cited in the PROJECT block, or the file it points to) are NEVER reopened or contradicted.
 - The owner PRE-APPROVED: when a skill asks for confirmation or a choice, take the recommended option, record it and go on, except a strategy revision or migration and any external effect. Asking the user is FORBIDDEN (do not use AskUserQuestion).
-- Inputs only humans can provide: do not invent the data; use a configurable placeholder or a marked synthetic fixture and report it in humanInputs; start one that repeats a spec needsPerson item with its id (H1: ...). Authorization of an external effect is never a humanInput: the workflow asks the person for it when it reaches a plan task or an acceptance-evidence row declared external. Open roadmap blockers:
+- Inputs only humans can provide: do not invent the data; use a configurable placeholder or a marked synthetic fixture and report it in humanInputs. Authorization of an external effect is never a humanInput: the workflow asks the person for it when it reaches a plan task or an acceptance-evidence row declared external. Open roadmap blockers:
 ${blockersTxt}
   Human acts also include: sessions with users, acceptances, owner approvals, go/no-go, credentials and external accounts. Produce the artifacts; never record a fictional acceptance.
 - Roadmap "do not" restrictions (violating any is category decisao, severity critical):
@@ -1977,7 +1923,7 @@ const recordStatus = (E, status, refs, extra) => mergeLock(async () => {
     const id = (/\bBLQ-\d+\b/.exec(c.cell || '') || [])[0]
     if (id) blockedBy = { id, affects: ((disc.blockers || []).find(bl => bl.id === id) || {}).affects || [E] }
   }
-  const rc = recordCommands({ cli: A.trackerCli, folder: absFolder, E, word: status, piece, blockedBy, evidence: refs, logWhat: recSafe(x.reason), decisions: recSafe(rulingDecisions(x.rulings)), pending: recSafe(x.pending),
+  const rc = recordCommands({ cli: A.trackerCli, folder: absFolder, E, word: status, piece, blockedBy, evidence: refs, logWhat: x.reason, decisions: rulingDecisions(x.rulings), pending: x.pending,
     inflight: x.inflight, skipStatus: cur === status, lang: LANG, cellChars: CELL_CHARS, source: x.source || RM + 'state.md', blockedStatus: STATUSES.blocked })
   if (rc.error) { holdUnconfirmed(E, x, []); return { ok: false, failures: [rc.error], head: null, cuts: [] } }
   const msg = phrases(LANG).commit(E, status)
@@ -2035,7 +1981,6 @@ async function runDeliverable(E, idx) {
   const br = `${PREFIX}${E}`
   const port = 5200 + idx * 10
   const human = []
-  const specIds = new Set()  // filled only from the items of the spec and plan child
   let lost
   const out = { id: E, merged: false, ok: false, human, concerns: [], acceptedRisks: [], reviews: [], externalRun: [], recordCuts: [] }
   const annotateHuman = () => { const kept = annotateAuthorizedHuman(human, out.externalRun); human.length = 0; human.push(...kept) }
@@ -2067,7 +2012,7 @@ Never write or quote a credential, token or key from the owner instruction in an
     const run = [stages && recAt(stages, tip, at), tag === 'failed' && out.staleCmd].filter(Boolean).join(' (ignore a failure), then, as a separate command: ')
     const w = await agent(`${Cs()}
 
-${run ? `Run first: ${run} (ignore a failure).\n\n` : ''}Write ${AP.reviews} on the branch ${br}, in the language of the roadmap, with the review log (if that file already exists, keep all it holds and add this run; never remove or rewrite an earlier record): per stage or task, the rounds (round number, reviewer model, tier of the fix that preceded it), the critical/important issues with category and description, the count of minor ones, unresolved items and accepted risks, plus concerns, gates and the human inputs (what, blq, workaround, blocking)${ranTxt}${cutsTxt}. Transcribe faithfully; do not summarize blocking issues. Paths in the data use <repo> and <wt>, and gate logs are cited by sha256 and a path relative to the git dir (gateLogs): keep them so and never write an absolute path in the file. Data: ${JSON.stringify(recSafe({ reviews: out.reviews, acceptedRisks: out.acceptedRisks, concerns: out.concerns, gates: out.gates, gateLogs: out.gateLogs, tasks: out.tasks, humanInputs: human, failure: out.error || null, ...(out.externalRun.length ? { externalRun: out.externalRun } : {}), ...(out.recordCuts.length ? { recordCuts: out.recordCuts } : {}) }))}
+${run ? `Run first: ${run} (ignore a failure).\n\n` : ''}Write ${AP.reviews} on the branch ${br}, in the language of the roadmap, with the review log (if that file already exists, keep all it holds and add this run; never remove or rewrite an earlier record): per stage or task, the rounds (round number, reviewer model, tier of the fix that preceded it), the critical/important issues with category and description, the count of minor ones, unresolved items and accepted risks, plus concerns, gates and the human inputs (what, blq, workaround, blocking)${ranTxt}${cutsTxt}. Transcribe faithfully; do not summarize blocking issues. Data: ${JSON.stringify({ reviews: out.reviews, acceptedRisks: out.acceptedRisks, concerns: out.concerns, gates: out.gates, tasks: out.tasks, humanInputs: human, failure: out.error || null, ...(out.externalRun.length ? { externalRun: out.externalRun } : {}), ...(out.recordCuts.length ? { recordCuts: out.recordCuts } : {}) })}
 Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from ? ` Return head (git rev-parse HEAD) and files (git diff --name-only ${from}..HEAD).` : ''}`,
       { agentType: STEP, label: `${E}:review-log${tag ? '-' + tag : ''}`, phase: 'Plan', model: 'sonnet', effort: 'medium', ...(from && { schema: S_LOGHEAD }) })
     if (w == null) out.concerns.push(`review log${tag ? ' (' + tag + ')' : ''} not written: null agent`), op('docs', E, 'review log not written', `Write it on ${br}`, null)
@@ -2085,7 +2030,7 @@ Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from 
     { agentType: STEP, label: `${E}:resume-review-log`, phase: ph, schema: S_RESUMELOG, model: 'sonnet', effort: 'medium' })
   const restoreFromLog = (rl, unsettled = []) => {
     const strip = h => unsettled.reduce((x, item) => ({ ...x, what: String(x.what || '').replace(` [${RAN_MARK}: ${item}]`, '') }), h)
-    human.push(...missingHuman(human, (rl.humanInputs || []).map(strip), specIds))
+    human.push(...missingFrom(human, (rl.humanInputs || []).map(strip), humanKey))
     out.acceptedRisks.push(...missingFrom(out.acceptedRisks, rl.acceptedRisks, x => `${x.stage}|${x.description}`))
     out.externalRun.push(...missingFrom(out.externalRun, (rl.externalRun || []).filter(e => !unsettled.includes(e.item)), x => `${x.item}|${x.command || ''}`))
     annotateHuman()  // what an earlier run already did must not come back as a request
@@ -2136,7 +2081,7 @@ Review (read-only) the conflict resolutions of the merge ${sha} in ${dir}: git -
     if (!fresh.length) return exp
     const w = await agent(`${Cs()}
 
-Integration worktree ${INTWT} (branch ${TARGET}). Risks were accepted during the merge of ${E}. Add them to the accepted risks of its review log on ${TARGET}, ${AP.reviews} (create it if there is none), keeping everything the file holds: ${JSON.stringify(recSafe(fresh))}
+Integration worktree ${INTWT} (branch ${TARGET}). Risks were accepted during the merge of ${E}. Add them to the accepted risks of its review log on ${TARGET}, ${AP.reviews} (create it if there is none), keeping everything the file holds: ${JSON.stringify(fresh)}
 Commit only that file ("${E}: accepted merge-stage risks"). Return head (git rev-parse HEAD after the commit) and commit.`,
       { agentType: STEP, label: `${E}:merge-risks`, phase: 'Merge', schema: S_LOGGED, model: 'sonnet', effort: 'medium' })
     if (!w || !w.head) { out.concerns.push(`merge-stage accepted risks not committed to the review log: ${fresh.map(fmtRisk).join('; ')}`); return exp }
@@ -2148,7 +2093,7 @@ Commit only that file ("${E}: accepted merge-stage risks"). Return head (git rev
     if (!ran.length) return exp
     const w = await agent(`${Cs()}
 
-Integration worktree ${INTWT} (branch ${TARGET}). In the section "External effects run" of the review log of ${E} on ${TARGET}, ${AP.reviews} (create the section, or the file if there is none), add one line per entry (item, command, exit) that is not there yet, keeping everything the file holds: ${JSON.stringify(recSafe(ran))}
+Integration worktree ${INTWT} (branch ${TARGET}). In the section "External effects run" of the review log of ${E} on ${TARGET}, ${AP.reviews} (create the section, or the file if there is none), add one line per entry (item, command, exit) that is not there yet, keeping everything the file holds: ${JSON.stringify(ran)}
 Commit only that file ("${E}: external effects of the acceptance evidence"). Return head (git rev-parse HEAD after the commit) and commit.`,
       { agentType: STEP, label: `${E}:merge-effects`, phase: 'Merge', schema: S_LOGGED, model: 'sonnet', effort: 'medium' })
     if (!w || !w.head) { out.concerns.push(`external effects not committed to the review log, so a resume of this merge would not know they ran: ${ran.map(e => e.item).join(', ')}`); return exp }
@@ -2200,13 +2145,13 @@ Review (read-only) the post-merge fix: git -C "${INTWT}" diff ${preFix}..HEAD. B
     const named = ac => human.some(h => !ranHuman(h) && new RegExp(`(?<![A-Za-z0-9])${String(ac).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9])`).test(String(h.what || '')))
     const critPending = (out.acOpen || []).filter(x => !named(x.ac)).map(x => fitCell(phrases(LANG).critNoEvidence(E, x.ac, x.kind, x.blq), pendRoom, planTxt(), LANG).text)
     const docsRc = skipStatus => recordCommands({ cli: A.trackerCli, folder: absFolder, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedBy: null,
-      evidence: [mergeCommit, `gates ${GATES.map(d => d.name).join(', ')}`, specTxt(), planTxt(), reviewsTxt()], statusEvidence: [mergeCommit], decisions: recSafe(rulingDecisions(lost)), skipStatus,
-      pending: recSafe([...out.acceptedRisks.map(fmtRisk), ...human.filter(h => !ranHuman(h)).map(h => h.what), ...critPending]), inflight: { remove: br },
+      evidence: [mergeCommit, `gates ${GATES.map(d => d.name).join(', ')}`, specTxt(), planTxt(), reviewsTxt()], statusEvidence: [mergeCommit], decisions: rulingDecisions(lost), skipStatus,
+      pending: [...out.acceptedRisks.map(fmtRisk), ...human.filter(h => !ranHuman(h)).map(h => h.what), ...critPending], inflight: { remove: br },
       lang: LANG, cellChars: CELL_CHARS, source: reviewsTxt(), blockedStatus: STATUSES.blocked })
     const docsAll = docsRc(false).commands
     const docsFirst = docsRc(lastWord.get(E) === STATUS_AFTER_MERGE).commands
     const docsMaybe = recordCommands({ cli: A.trackerCli, folder: absFolder, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedBy: null, evidence: [], decisions: [], skipStatus: true,
-      pending: recSafe(human.filter(ranHuman).map(h => h.what)), lang: LANG, cellChars: CELL_CHARS, source: reviewsTxt(), blockedStatus: STATUSES.blocked }).commands
+      pending: human.filter(ranHuman).map(h => h.what), lang: LANG, cellChars: CELL_CHARS, source: reviewsTxt(), blockedStatus: STATUSES.blocked }).commands
     if (recovered && !CHECK_BASE) {  // a recovered merge may reach the docs with no record read-back yet: measure before they write
       const before = checkerOf(await readBack(E, `${E}:docs-base-read`, 'Docs', INTWT, absFolder, docPiece))
       CHECK_BASE = CHECK_BASE || before  // another record may have set it during the read
@@ -2397,8 +2342,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
   } catch (e) { return fail('infra', `spec and plan: ${(e && e.message) || e}`) }
   if (!sp) return fail('infra', 'spec and plan: null child workflow')
   for (const a of sp.ops) op(...a)
-  out.reviews.push(...sp.reviews); out.concerns.push(...sp.concerns); out.acceptedRisks.push(...sp.acceptedRisks); human.push(...missingHuman(human, sp.human))
-  for (const h of human) if (isHumanId(h.id)) specIds.add(h.id)
+  out.reviews.push(...sp.reviews); out.concerns.push(...sp.concerns); out.acceptedRisks.push(...sp.acceptedRisks); human.push(...sp.human)
   ;({ spec, plan } = sp)
   if (sp.specRef) out.spec = specRef = sp.specRef
   if (sp.doNow) out.doNow = sp.doNow
@@ -2499,7 +2443,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     return fail('externo', `committed task ${lateExternal[0].x.n} is now declared external and awaits authorization (${lateExternal[0].item})`)
   }
   const stopForPerson = async (t, res, fromFix = false) => {
-    human.push(...missingHuman(human, res.humanInputs, specIds))
+    human.push(...missingFrom(human, res.humanInputs, humanKey))
     const needed = (res.humanInputs || []).map(h => `${h.blq ? h.blq + ': ' : ''}${h.what}`).join('; ') || res.summary
     const subject = fromFix ? `${mayHaveRunMark(t.n)}: a fix round needs a person` : `${E} T${t.n} awaiting person (effect unknown): the implementer needs a person`
     const mark = await safe(() => agent(`Only in the worktree ${wt} (branch ${br}): git -C "${wt}" reset -q; git -C "${wt}" commit --allow-empty -m "${subject}". Change nothing else. Return ok = true only if that commit is now HEAD.`,
@@ -2571,7 +2515,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
         impl = await runImpl(`${E}:t${t.n}:impl-lock`)
       }
       if (!impl) return fail('infra', `task ${t.n}: null implementer`)
-      human.push(...missingHuman(human, impl.humanInputs, specIds))
+      human.push(...missingFrom(human, impl.humanInputs, humanKey))
       if (impl.concerns) out.concerns.push(`T${t.n}: ${impl.concerns}`)
       if (authorizedExt && impl.status === 'BLOCKED') recordRun(t, 'BLOCKED')
       if (impl.status === 'BLOCKED') return fail('conteudo', `${[...out.concerns.filter(c => /: name:/.test(c)), ''].join('; ')}task ${t.n} BLOCKED: ${impl.summary}${authorizedExt ? `; its launch mark stays open: before running again add \`${confirmedNotRun(t.n)}\` if the effect did not start` : ''}`)
@@ -2710,42 +2654,31 @@ ${fmt(iss)}`, { label: `${E}:final-fix${k}`, phase: 'Final review', model: tier,
     const rows = acExec()
     if (!rows.length && !BEFORE_EVIDENCE.length) return { ok: true, summary: '' }
     const validEv = x => validEvidence(x, exp, BEFORE_EVIDENCE.length > 0)
-    // One definition per row: two rows of one criterion each need their own capture.
-    const defs = rows.map((p, i) => ({ name: `${p.ac}#${i}`, kind: 'exit', cmd: p.command }))
-    const task = `${E}-evidence`
-    const nonceFor = (label, i) => `${RUN_TAG}:${label}:a${i}`.replace(/[^A-Za-z0-9:._@-]/g, '_')
     const once = label => withLocks(TASK_LOCKS, () => agent(`${Cs()}
 
 ${lockNote(TASK_LOCKS)} Fix nothing. In the worktree ${wt}:
 1. BEFORE any command: clean (git status --porcelain empty) and headSha (the full output of git rev-parse HEAD, 40 hex).
 2. ${BEFORE_EVIDENCE.length ? `Bring the state up, in order: ${BEFORE_EVIDENCE.map(c => `"${c}"`).join('; ')}. beforeOk=true only if every command exited 0.` : 'No state to prepare (beforeOk=true).'}
-3. For each line below, run the capture command under it, unchanged, in the resulting state and return results [{ac, command, exit, capture, log (excerpt of the file at the path of the capture)}], in order, copying ac and command verbatim from its line ("<ac>: <command>"); capture is the JSON line it prints, copied literally. Run each line as written; never read prose into it. A line joined by && is one line: run it whole, in one call (exception to one simple command per call). A line that is not one shell command (two joined by a word such as "and" or "e"): do not run it; return exit 2 and why in log, with no capture. Lines:
-${rows.map((p, i) => `${p.ac}: ${p.command}\n  ${capCmd(nonceFor(label, i), task, shq(wt), p.command)}`).join('\n') || '(none)'}${rows.some(p => p.external !== false) ? `\nThe person AUTHORIZED the external effect of these criteria; for each one, first apply its duplicate check: ${rows.filter(p => p.external !== false).map(p => `${p.ac}: ${p.externalDedupe || 'none declared'}`).join('; ')}` : ''}`,
+3. Run each command below in the resulting state and return results [{ac, command, exit, log (excerpt)}], in order, copying ac and command verbatim from its line ("<ac>: <command>"). Run each line as written; never read prose into it. A line joined by && is one line: run it whole, in one call (exception to one simple command per call). A line that is not one shell command (two joined by a word such as "and" or "e"): do not run it; return exit 2 and why in log. Lines:
+${rows.map(p => `${p.ac}: ${p.command}`).join('\n') || '(none)'}${rows.some(p => p.external !== false) ? `\nThe person AUTHORIZED the external effect of these criteria; for each one, first apply its duplicate check: ${rows.filter(p => p.external !== false).map(p => `${p.ac}: ${p.externalDedupe || 'none declared'}`).join('; ')}` : ''}`,
       { agentType: STEP, label, phase: 'Gates', schema: S_EVID, model: 'sonnet', effort: 'medium' }))
-    let label = `${E}:evidence${++evRound}`
-    let ev = await once(label)
-    if (!validEv(ev)) ev = await once(label = `${E}:evidence${evRound}-retry`)
+    let ev = await once(`${E}:evidence${++evRound}`)
+    if (!validEv(ev)) ev = await once(`${E}:evidence${evRound}-retry`)
     if (!validEv(ev)) return { ok: false, infra: true, summary: 'evidence measurement null, with a dirty tree, at the wrong commit or with the state preparation failing' }
-    // The exit of a row is the one of its signed capture line, never the one the agent reports.
-    const found = rows.map((p, i) => matchEvidence(ev.results, p, i))
-    const ran = [...rows.keys()].filter(i => found[i])
-    const med = await rereadMeasure(ran.map(i => defs[i]), { gates: ran.map(i => ({ name: defs[i].name, ran: true, capture: found[i].capture })) }, j => nonceFor(label, ran[j]), wt, task, `${E}:ev${evRound}`, 'Gates')
-    const exits = defs.map(d => gateResult(med, d.name)?.exit)
     for (const [i, p] of rows.entries()) {
-      if (p.external === false || exits[i] !== 0) continue  // only an effect that happened; a failed re-run does not erase an earlier success
+      const x = p.external !== false && matchEvidence(ev.results, p, i)
+      if (!x || x.exit !== 0) continue  // only an effect that happened; a failed re-run does not erase an earlier success
       out.externalRun = out.externalRun.filter(e => !(e.item === `${E}:${p.ac}` && e.command === p.command))
-      out.externalRun.push({ item: `${E}:${p.ac}`, command: p.command, exit: 0 })
+      out.externalRun.push({ item: `${E}:${p.ac}`, command: p.command, exit: x.exit })
     }
     annotateHuman()
     const red = []  // the failed external rows that ran
     const problems = rows.flatMap((p, i) => {
-      const x = found[i], exit = exits[i]
+      const x = matchEvidence(ev.results, p, i)
       if (!x) return [`criterion ${p.ac}: command not run`]
-      if (exit === 0) return []
-      const log = String(x.log || '').slice(0, 600)
-      if (exit === undefined) return [`criterion ${p.ac}: no valid capture line (${med.gateWhy[defs[i].name]})${x.exit !== 0 ? `; "${p.command}" exited ${x.exit} (not captured): ${log}` : ''}`]
-      if (p.external !== false) red.push({ ac: p.ac, command: p.command, exit })
-      return [`criterion ${p.ac}: "${p.command}" exited ${exit}: ${log}`]
+      if (x.exit === 0) return []
+      if (p.external !== false) red.push({ ac: p.ac, command: p.command, exit: x.exit })
+      return [`criterion ${p.ac}: "${p.command}" exited ${x.exit}: ${String(x.log || '').slice(0, 600)}`]
     })
     return { ok: !problems.length, summary: problems.join('\n'), stale: red.length > 0 && red.length === problems.length && { headSha: normSha(ev.headSha), rows: red } }
   }
@@ -2770,7 +2703,6 @@ ${rows.map((p, i) => `${p.ac}: ${p.command}\n  ${capCmd(nonceFor(label, i), task
     for (let k = 0; ; k++) {
       let g = await gates(wt, `${E}:${tag}gates${k + 1}`, 'Gates', myBase, exp)
       out.gates = g.summary
-      out.gateLogs = gateLogRefs(GATES, g.m)
       out.removedN = {}
       if (g.nullAgent) return { ok: false, kind: 'infra', msg: `gates: ${g.summary}` }
       if (!g.ok && g.failures.every(n => totalOnlyGates(GATES, g.m, myBase, g.m.changedFiles).includes(n))) {
@@ -2949,7 +2881,7 @@ order.forEach((id, idx) => {
           if (r.failKind === 'decisao') op('decision', id, r.error, r.doNow || DECIDE, { ...A, deliverables: [id], notes: { ...(A.notes || {}), [id]: '<DEC recorded by the roadmap-tracker, or keep the current one>' } })
           if (MODE !== 'plan-only') {
             const canLog = typeof r.logPath === 'function' && typeof r.persistLog === 'function'
-            const rec = await safe(() => recordStatus(id, STATUSES.blocked, [r.branch ? 'branch ' + r.branch : RM + 'state.md'], { rulings: r.rulings, reason: `automatic execution stopped (${r.failKind}): ${recSafe(String(r.error)).slice(0, 400)}; branch ${r.branch} kept at ${r.worktree}`, source: canLog ? r.logPath() : artifactPaths(disc.roadmapSlug, id).reviews }))
+            const rec = await safe(() => recordStatus(id, STATUSES.blocked, [r.branch ? 'branch ' + r.branch : RM + 'state.md'], { rulings: r.rulings, reason: `automatic execution stopped (${r.failKind}): ${String(r.error).slice(0, 400)}; branch ${r.branch} kept at ${r.worktree}`, source: canLog ? r.logPath() : artifactPaths(disc.roadmapSlug, id).reviews }))
             if (rec && rec.cuts && rec.cuts.length) {
               r.recordCuts = [...(r.recordCuts || []), ...rec.cuts]
               if (canLog) await safe(() => r.persistLog('blocked-record'))
@@ -2975,8 +2907,6 @@ const ownerReview = {
   decisionsPending: RESULTS.flatMap(r => (r.decisions || []).map(decision => ({ id: r.id, decision }))),
   criteriaOpen: RESULTS.flatMap(r => (r.acOpen || []).map(x => ({ id: r.id, ...x }))),
 }
-const dups = pendingOverlaps(recSafe(RESULTS.map(r => ({ id: r.id, human: r.human }))), RM)
-if (dups.length) ownerReview.pendingOverlaps = dups
 for (const r of RESULTS) {
   const acts = (r.acOpen || []).filter(x => x.kind === 'human')
   if (acts.length && (r.merged || r.planOnly)) op('human-act', r.id, `criteria that need a human act: ${acts.map(x => x.ac).join(', ')}`, 'Perform the act (acceptance, go/no-go, credentials, session with users) and record it yourself; the workflow never records it', null)
@@ -3023,7 +2953,7 @@ Resume args: ${JSON.stringify(withoutConfig(resumeFinal))}
 Owner review: ${JSON.stringify(ownerReview)}
 Authorizations given for this run: ${JSON.stringify(AUTH.items)}
 External effects authorized and run: ${JSON.stringify(ranList)}${ranList.some(e => e.reviewed === false) ?'\nAn entry with reviewed=false ran, or its implementer reported it done, but its task has not passed review in this run (it may not have been reviewed yet): say so, and still never ask for that effect again.' : ''}
-Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs, pendingOverlaps commands verbatim (from the repository root; ambiguous ones cannot be dropped through the CLI); the merge of ${TARGET} into ${INTEG} and the push ${disc.mergePush ? `follow ${disc.mergePush} (this run did neither)` : 'are only for the owner to decide'}; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated && !CFG.locks?.length ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
+Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs; the merge of ${TARGET} into ${INTEG} and the push ${disc.mergePush ? `follow ${disc.mergePush} (this run did neither)` : 'are only for the owner to decide'}; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated && !CFG.locks?.length ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
 Be factual. List an action to take only from Operator actions and the open human items of the results (human, criteria left open): never invent an action or resume args. An effect listed as authorized and run already happened: never ask for it again. A human item marked "[${RAN_MARK}: ...]" names such an effect: report it as already done and never offer that authorization as an action; any other need the item states stays open. Never state where an external effect came from (this run, an earlier run, a given task) unless the data above or a file you read proves it; otherwise say the origin of an external effect is unknown. Return the report text.`,
   { agentType: STEP, label: 'report', phase: 'Report', schema: { type: 'object', properties: { report: STR, truthStdout: STR }, required: checkCmd ? ['report', 'truthStdout'] : ['report'] }, model: 'sonnet', effort: 'medium' })))
 const report = rep && typeof rep === 'object' ? rep.report : rep

@@ -19,7 +19,6 @@ const USAGE = [
   '     node progress.mjs apply <progress.json> <evento> [--step <n>] [--steps <n,...>] [--value <v>] [--text <t>] [--agent-id <id>] [--sha <sha>] [--tier <t>] [--json]',
   '     node progress.mjs apply <progress.json> --events <carga> --nonce <n> [--json]',
   '     node progress.mjs read <progress.json> --nonce <n> [--page <k> | --slice <k>] [--json]',
-  '     node progress.mjs brief <progress.json> --step <n> --accept [--json]',
   '     node progress.mjs token',
   '     node progress.mjs show <progress.json> [--current [--json]]',
   '     node progress.mjs select [--query <texto>] [--root <pasta>] [--json]',
@@ -48,114 +47,15 @@ export function readState(file) {
   return { state, bytes };
 }
 
-const stateText = (state) => JSON.stringify(state, null, 2) + '\n';
-
-// bytes: o conteúdo esperado (null = o arquivo não devia existir).
-function unchanged(file, bytes) {
-  const now = fs.existsSync(file) ? fs.readFileSync(file) : null;
-  return bytes === null ? now === null : now !== null && now.equals(bytes);
-}
-
-// bytesBefore: o que foi lido. Mudou no meio -> concurrent-change.
+// bytesBefore: o que foi lido (null = o arquivo não devia existir). Mudou no meio -> concurrent-change.
 export function writeState(file, bytesBefore, state) {
-  if (!unchanged(file, bytesBefore)) throw fail('concurrent-change', 'progress.json mudou desde a leitura; nada foi gravado');
+  const now = fs.existsSync(file) ? fs.readFileSync(file) : null;
+  const same = bytesBefore === null ? now === null : now !== null && now.equals(bytesBefore);
+  if (!same) throw fail('concurrent-change', 'progress.json mudou desde a leitura; nada foi gravado');
   const tmp = path.join(path.dirname(file), '.progress-' + process.pid + '-' + Date.now() + '.tmp');
-  fs.writeFileSync(tmp, stateText(state));
+  fs.writeFileSync(tmp, JSON.stringify(state, null, 2) + '\n');
   fs.renameSync(tmp, file);
 }
-
-// Resumos dos briefs (briefs/digests.json), chaveados pelo nome do arquivo: um rerun herda o brief do passo que substitui.
-const DIGEST_ALGORITHM = 'sha256-lf';
-const briefDigest = (text) => crypto.createHash('sha256').update(toLF(text)).digest('hex');
-const briefPath = (stateFile, step) => path.resolve(path.dirname(path.resolve(stateFile)), step.brief);
-const briefKey = (step) => path.basename(step.brief);
-const digestsPath = (stateFile) => path.join(path.dirname(path.resolve(stateFile)), 'briefs', 'digests.json');
-
-function writeFileAtomic(file, text) {
-  const tmp = path.join(path.dirname(file), '.' + path.basename(file) + '-' + process.pid + '-' + Date.now() + '.tmp');
-  fs.writeFileSync(tmp, text);
-  fs.renameSync(tmp, file);
-}
-
-// null: o arquivo não existe (estado anterior aos resumos, nada é conferido). Ilegível ou fora do formato: mapa vazio.
-function readDigests(stateFile) {
-  let d;
-  try {
-    d = JSON.parse(fs.readFileSync(digestsPath(stateFile), 'utf8'));
-  } catch (e) {
-    return e.code === 'ENOENT' ? null : {};
-  }
-  const map = d && d.algorithm === DIGEST_ALGORITHM ? d.briefs : null;
-  return map && typeof map === 'object' && !Array.isArray(map) ? map : {};
-}
-
-function writeDigests(stateFile, map) {
-  writeFileAtomic(digestsPath(stateFile), JSON.stringify({ algorithm: DIGEST_ALGORITHM, briefs: map }, null, 2) + '\n');
-}
-
-function readBrief(stateFile, step) {
-  try {
-    return fs.readFileSync(briefPath(stateFile, step), 'utf8');
-  } catch {
-    return null;
-  }
-}
-
-// Pergunta quando o brief de um passo que ainda pode executar difere do resumo; texto curto: cabe no read assinado.
-function briefDrift(state, stateFile) {
-  const map = readDigests(stateFile);
-  if (map === null) return null;
-  const drifted = state.steps.filter((s) => {
-    if (s.status === 'pass' || s.status === 'skip') return false;
-    const text = readBrief(stateFile, s);
-    return text === null || map[briefKey(s)] !== briefDigest(text);
-  }).map((s) => 'T' + s.n);
-  if (!drifted.length) return null;
-  const list = drifted.slice(0, 5).join(', ') + (drifted.length > 5 ? ' (' + drifted.length + ' no total)' : '');
-  return 'briefs mudados fora da CLI: ' + list + '; confira o texto e rode progress.mjs brief <progress.json> --step <n> --accept para cada um (passo externo refaz revisão prévia e autorização), depois relance sem answers';
-}
-
-// Anexa ao brief o texto das respostas já gravadas no estado. Devolve null ou a mensagem da falha.
-function appendAnswers(stateFile, state, events) {
-  const failed = [];
-  for (const ev of events) {
-    if (ev.type !== 'answer' || (ev.value !== 'value' && ev.value !== 'rerun') || typeof ev.text !== 'string' || ev.text === '') continue;
-    const step = state.steps.find((s) => s.n === ev.step);
-    const key = briefKey(step);
-    let written = false;
-    try {
-      const before = fs.readFileSync(briefPath(stateFile, step), 'utf8');
-      const after = before + (before.endsWith('\n') ? '' : '\n') + '\n## Texto recebido em answers (T' + step.n + ', valor ' + ev.value + ', ' + (ev.at ?? state.run.updated) + '): origem não conferida\n\n' + ev.text + '\n';
-      writeFileAtomic(briefPath(stateFile, step), after);
-      written = true;
-      // Só atualiza o resumo de um brief que conferia: o anexo não aceita uma edição feita por fora.
-      // Outro passo externo no mesmo arquivo com revisão ou autorização que ainda pode lançar: o resumo
-      // fica antigo, read pergunta e brief --accept anula ou recusa.
-      const reviewedElsewhere = state.steps.some((s) => s.n !== step.n && s.external && briefKey(s) === key && !NEVER_RELAUNCH.includes(s.status) && (s.preLaunchReview || s.authorized));
-      const map = readDigests(stateFile);
-      if (!reviewedElsewhere && map !== null && map[key] === briefDigest(before)) writeDigests(stateFile, { ...map, [key]: briefDigest(after) });
-    } catch (e) {
-      failed.push((written
-        ? 'o texto da resposta foi anexado ao brief de T' + step.n + ', mas o resumo não foi atualizado (o próximo read pergunta; não envie o texto de novo)'
-        : 'o texto da resposta não foi anexado ao brief de T' + step.n + ': o brief não foi gravado') + ' (' + e.message + ')');
-      // Sem a entrada, o brief conta como diferente e o próximo read pergunta.
-      const map = readDigests(stateFile);
-      if (map !== null && Object.hasOwn(map, key)) {
-        delete map[key];
-        try {
-          writeDigests(stateFile, map);
-        } catch (e2) {
-          failed.push('digests.json não foi gravado (' + e2.message + ')');
-        }
-      }
-    }
-  }
-  return failed.length ? 'o progress.json foi gravado, mas ' + failed.join('; ') : null;
-}
-
-// brief --accept: card-changed anula o que pode ser anulado; os outros destes status nunca relançam.
-const VOIDABLE = ['pending', 'skip-manual'];
-const NEVER_RELAUNCH = ['launched', 'review-owed', 'pass', 'skip', 'stopped'];
 
 function git(cwd, args) {
   try {
@@ -234,7 +134,7 @@ function planChanged(state, stateFile) {
 
 // Plano antigo (id fora da regra, ou regra que entrou no check a partir da 2.8.0): o dono precisa corrigir o plano, não é "plano mudou".
 // Outros erros do check seguem como plan-changed. Texto curto: cabe no read assinado.
-const NEW_RULES = ['evidence-connector', 'external-test-first', 'test-first-no-test', 'dep-forward', 'evidence-roadmap-folder', 'file-placeholder'];
+const NEW_RULES = ['evidence-connector', 'external-test-first', 'test-first-no-test', 'dep-forward'];
 
 function invalidPlanAsk(errors) {
   const ids = errors.filter((x) => (x.code === 'id-invalid' && x.top === true) || (x.code === 'spec-invalid' && Array.isArray(x.inner) && x.inner.some((i) => i.code === 'id-invalid' && i.top === true)));
@@ -362,7 +262,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
   };
   const [cmd, ...rest] = argv;
   if (!cmd) return bad(USAGE);
-  if (!['init', 'next', 'apply', 'show', 'select', 'read', 'token', 'brief'].includes(cmd)) return bad('comando desconhecido: ' + cmd + '\n' + USAGE);
+  if (!['init', 'next', 'apply', 'show', 'select', 'read', 'token'].includes(cmd)) return bad('comando desconhecido: ' + cmd + '\n' + USAGE);
   if (cmd === 'select') return runSelect(rest, io);
   if (cmd === 'token') {
     if (rest.length) return bad('argumento extra: ' + rest[0] + '\n' + USAGE);
@@ -376,7 +276,6 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     else if (cmd === 'apply') parsed = parseArgs(rest, ['--step', '--steps', '--value', '--text', '--agent-id', '--sha', '--tier', '--events', '--nonce'], ['--json']);
     else if (cmd === 'read') parsed = parseArgs(rest, ['--nonce', '--page', '--slice'], ['--json']);
     else if (cmd === 'next') parsed = parseArgs(rest, [], ['--json']);
-    else if (cmd === 'brief') parsed = parseArgs(rest, ['--step'], ['--accept', '--json']);
     else parsed = parseArgs(rest, [], ['--current', '--json']);
   } catch (e) {
     return bad(e.message + '\n' + USAGE);
@@ -384,7 +283,6 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
   const { opts, pos } = parsed;
   const json = opts.json === true;
   if (cmd === 'show' && json && !opts.current) return bad('show --json exige --current\n' + USAGE);
-  if (cmd === 'brief' && (!opts.accept || !/^\d+$/.test(opts.step ?? ''))) return bad('brief exige --step <n> e --accept\n' + USAGE);
   const batch = cmd === 'apply' && opts.events !== undefined;
   const want = cmd === 'apply' && !batch ? 2 : 1;
   if (pos.length < want) return bad(USAGE);
@@ -459,7 +357,6 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     const briefs = buildBriefs(e.out.plan, { spec: c.spec ?? null, prose: block.prose, waves });
     fs.mkdirSync(path.join(dir, 'briefs'), { recursive: true });
     for (const b of briefs) fs.writeFileSync(path.join(dir, 'briefs', b.name), toLF(b.text));
-    writeDigests(stateFile, Object.fromEntries(briefs.map((b) => [b.name, briefDigest(b.text)])));
     writeState(stateFile, fs.existsSync(stateFile) ? fs.readFileSync(stateFile) : null, state);
 
     if (json) result(0, { stateFile, waves: state.waves, warnings: e.warnings });
@@ -497,8 +394,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     let action;
     try {
       const pc = planChanged(state, file);
-      const ask = pc.ask ?? (pc.changed ? null : briefDrift(state, file));
-      action = ask ? { action: 'ask', question: ask } : pc.changed ? { action: 'plan-changed' } : nextAction(state);
+      action = pc.ask ? { action: 'ask', question: pc.ask } : pc.changed ? { action: 'plan-changed' } : nextAction(state);
     } catch (e) {
       return bad('não foi possível conferir o plano: ' + e.message);
     }
@@ -517,11 +413,10 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     }
     const base = path.dirname(path.resolve(file));
     const g = git(base, ['rev-parse', '--show-toplevel']);
-    const planAsk = changed.ask ?? (changed.changed ? null : briefDrift(state, file));
     if (opts.slice !== undefined) {
       if (opts.page !== undefined) return bad('--slice e --page não se combinam');
       // Deterministic payload (no clock): sliced by sliceEnvelopes; nothing is written.
-      const text = JSON.stringify(canon({ root: g ? path.resolve(g) : base, planChanged: changed.changed, ...(planAsk ? { planAsk } : {}), stateDigest: stateDigest(state), state: { ...state, history: [] } }));
+      const text = JSON.stringify(canon({ root: g ? path.resolve(g) : base, planChanged: changed.changed, ...(changed.ask ? { planAsk: changed.ask } : {}), stateDigest: stateDigest(state), state: { ...state, history: [] } }));
       const envs = sliceEnvelopes({ tool: 'progress', command: 'read', nonce: opts.nonce, now: new Date().toISOString() }, text);
       const k = /^[0-9]+$/.test(opts.slice) ? Number(opts.slice) : -1;
       if (k < 0 || k >= envs.length) return bad('--slice deve ser um inteiro de 0 a ' + (envs.length - 1));
@@ -531,63 +426,13 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     // The output stays under 30 KB (the Bash tool spills more to a file): compact JSON, and the steps split into pages of READ_PAGE_CHARS.
     // Page 0 carries the state without its steps' tail; the other pages carry only steps. stateDigest is of the whole state, the same on every page.
     const page = opts.page === undefined ? 0 : Number(opts.page);
-    const headBase = { tool: 'progress', command: 'read', nonce: opts.nonce, now: new Date().toISOString(), root: g ? path.resolve(g) : base, planChanged: changed.changed, ...(planAsk ? { planAsk } : {}), stateDigest: stateDigest(state) };
+    const headBase = { tool: 'progress', command: 'read', nonce: opts.nonce, now: new Date().toISOString(), root: g ? path.resolve(g) : base, planChanged: changed.changed, ...(changed.ask ? { planAsk: changed.ask } : {}), stateDigest: stateDigest(state) };
     const baseSize = JSON.stringify({ ...headBase, nonce: '', page: 0, pages: 0, state: { ...state, history: [], steps: [] } }).length + 400;
     const pages = readPages(state.steps, baseSize);
     if (!Number.isInteger(page) || page < 0 || page >= pages.length) return bad('--page deve ser um inteiro de 0 a ' + (pages.length - 1));
     const head = { ...headBase, page, pages: pages.length };
     const body = page === 0 ? { ...head, state: { ...state, history: [], steps: pages[0] } } : { ...head, steps: pages[page] };
     out(JSON.stringify(signed(body)));
-    return 0;
-  }
-
-  if (cmd === 'brief') {
-    const n = Number(opts.step);
-    const target = state.steps.find((s) => s.n === n);
-    if (!target) return refuse('unknown-step', 'passo inexistente: ' + n);
-    const text = readBrief(file, target);
-    if (text === null) return refuse('brief-missing', 'brief do passo ' + n + ' não pode ser lido: ' + target.brief + '; nada foi gravado');
-    const key = briefKey(target);
-    const sharing = state.steps.filter((s) => s.external && briefKey(s) === key);
-    const held = sharing.filter((s) => !VOIDABLE.includes(s.status) && !NEVER_RELAUNCH.includes(s.status) && (s.preLaunchReview || s.authorized));
-    if (held.length) {
-      return refuse('external-not-voidable', 'revisão prévia ou autorização não podem ser anuladas agora em ' + held.map((s) => 'T' + s.n + ' (' + s.status + ')').join(', ') + '; restaure o texto do brief ou aceite-o quando o passo estiver pending; nada foi gravado');
-    }
-    const voided = sharing.filter((s) => VOIDABLE.includes(s.status)).map((s) => s.n);
-    let expected = bytes;
-    if (voided.length) {
-      const r = applyEvents(state, voided.map((step) => ({ type: 'card-changed', step })), new Date().toISOString());
-      if (!r.ok) return refuse(r.code, r.message);
-      try {
-        writeState(file, bytes, r.state);
-      } catch (e) {
-        if (e.code === 'concurrent-change') return refuse(e.code, e.message);
-        return bad('não foi possível gravar ' + file + ': ' + e.message);
-      }
-      expected = Buffer.from(stateText(r.state));
-    }
-    // Sem digests.json, aceitar liga a conferência com o conteúdo atual de todos os briefs.
-    let map = readDigests(file);
-    if (map === null) {
-      map = {};
-      for (const s of state.steps) {
-        const t = readBrief(file, s);
-        if (t !== null) map[briefKey(s)] = briefDigest(t);
-      }
-    }
-    map[key] = briefDigest(text);
-    // O aceite vale para o estado conferido acima: um passo revisado nesse meio tempo não pode ficar com o resumo novo.
-    if (!unchanged(file, expected)) return refuse('concurrent-change', 'progress.json mudou desde a leitura; o resumo do brief não foi gravado');
-    try {
-      writeDigests(file, map);
-    } catch (e) {
-      return bad('não foi possível gravar ' + digestsPath(file) + ': ' + e.message);
-    }
-    const message = 'resumo de ' + target.brief + ' atualizado; ' + (voided.length
-      ? 'revisão prévia e autorização anuladas em: ' + voided.map((x) => 'T' + x).join(', ')
-      : 'revisão prévia e autorização não foram tocadas');
-    if (json) result(0, { voided, message });
-    else out(message);
     return 0;
   }
 
@@ -616,8 +461,6 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
       if (e.code === 'concurrent-change') return reply(false, 'concurrent-change', { finalState: state });
       return bad('não foi possível gravar ' + file + ': ' + e.message);
     }
-    const lost = appendAnswers(file, r.state, rest.events);
-    if (lost) return bad(lost);
     return reply(true, null, { finalState: r.state });
   }
 
@@ -647,8 +490,6 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     if (e.code === 'concurrent-change') return refuse(e.code, e.message);
     return bad('não foi possível gravar ' + file + ': ' + e.message);
   }
-  const lost = appendAnswers(file, r.state, [event]);
-  if (lost) return bad(lost);
   const action = nextAction(r.state);
   if (json) result(0, { action });
   else out('Próxima ação: ' + JSON.stringify(action));

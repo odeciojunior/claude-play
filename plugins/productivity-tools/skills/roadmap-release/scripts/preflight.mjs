@@ -63,8 +63,6 @@ export function validateReleaseConfig(cfg) {
       else seen.add(g.name);
     }
     if (typeof g.cmd !== 'string' || !g.cmd.trim()) errors.push(`${at}.cmd is required`);
-    const system = typeof g.cmd === 'string' ? proseEnvironment(g.cmd) : null;
-    if (system) errors.push(`${at}.cmd carries its environment in prose ("${system}" outside quotes): put only the command in the Command column (or cmd) and the system in the Environment column; quote the word if it is an argument`);
     if (!KINDS.includes(g.kind)) errors.push(`${at}.kind must be one of ${KINDS.join(', ')}`);
     if (g.restricted != null && typeof g.restricted !== 'boolean') errors.push(`${at}.restricted must be a boolean`);
     for (const l of asList(g.needsLock)) {
@@ -120,28 +118,6 @@ function detectInstall(root) {
 const NOT_PROD = /^(product(?!ion)|produto|produtiv|produce|produz)/;
 const RESTRICT_MARKS = ['staging', 'owner', 'dono'];
 const LOCAL_MARKS = ['local', 'every', 'each', 'before', 'merge', 'task', 'cada', 'todo', 'antes', 'always', 'sempre'];
-
-const SYSTEM_NAMES = ['windows', 'macos', 'linux'];
-
-// The first whole shell word of a command that names a system, as written, or null. Quotes and backslash follow findClose; the word
-// keeps them, so a quoted or escaped name never matches, and neither does a name inside a path.
-export function proseEnvironment(cmd) {
-  const s = `${cmd} `;
-  let word = '';
-  let q = null;
-  for (let i = 0; i < s.length; i += 1) {
-    const c = s[i];
-    if (c === '\\' && q !== "'") { word += c + (s[i + 1] ?? ''); i += 1; continue; }
-    if (!q && /\s/.test(c)) {
-      if (SYSTEM_NAMES.includes(word.toLowerCase())) return word;
-      word = '';
-      continue;
-    }
-    if (q) { if (c === q) q = null; } else if (c === "'" || c === '"') q = c;
-    word += c;
-  }
-  return null;
-}
 
 // Classifies a gate row by its Environment and When cells, cell by cell. A restriction mark in either cell wins;
 // otherwise both cells must be free (empty, a dash, or a local mark): anything else is unknown, treated as restricted.
@@ -722,43 +698,14 @@ const localDate = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-// First-parent commit of `ref` that brought <rel>/roadmap.config.json, following renames back to the original creation.
-// '' without ref, when no such commit is found, or on a shallow clone (its grafted commit shows as an addition).
-// Not --follow: it also follows copies, and the configs of different roadmaps are nearly equal; --no-follow and --root
-// override log.follow and log.showRoot of the user.
-// Known limit: deleting an old folder and creating a similar one in the same commit reads as a rename.
-export function roadmapStartOf(root, ref, rel) {
-  if (!ref || (gitTry(root, ['rev-parse', '--is-shallow-repository']) || '').trim() === 'true') return '';
-  let start = '';
-  let from = ref;
-  let path = posix.join(rel, 'roadmap.config.json');
-  for (let renames = 0; renames < 20; renames++) {
-    const log = gitTry(root, ['log', '--no-follow', '--root', '--first-parent', '--diff-filter=A', '--format=%H', from, '--', path]);
-    const added = (log || '').split('\n').filter(Boolean).pop();
-    if (!added) break;
-    start = added;
-    from = `${added}^1`;
-    // -z fields of a rename: status, source, destination. Fails, and ends the loop, when the commit has no parent.
-    const fields = (gitTry(root, ['diff-tree', '-r', '-z', '-M', '--name-status', '--diff-filter=R', from, added]) || '').split('\0');
-    const at = fields.findIndex((f, i) => i % 3 === 2 && f === path);
-    if (at < 0) break;
-    path = fields[at - 1];
-  }
-  return start;
-}
-
 // Merge commit of a card on `ref`: `merge: <id> in <target>` first-parent commit with no later `Revert "merge: <id> in <target>` commit.
-// The target scope keeps the merges to other targets out; `since` (roadmapStartOf) keeps out the merges of older roadmaps
-// (same ids, same target), and `ignored` names the one left out.
-function mergeOf(root, ref, id, target, since = '') {
+// The target scope keeps the merges of older roadmaps (same ids) out.
+function mergeOf(root, ref, id, target) {
   const log = ref ? gitTry(root, ['log', '--first-parent', '--format=%H%x09%s', ref]) : null;
-  const all = (log || '').split('\n').filter(Boolean).map((l) => { const t = l.indexOf('\t'); return { sha: l.slice(0, t), subject: l.slice(t + 1) }; });
-  const start = since ? all.findIndex((l) => l.sha === since) : -1;
-  const lines = start < 0 ? all : all.slice(0, start + 1);
+  const lines = (log || '').split('\n').filter(Boolean).map((l) => { const t = l.indexOf('\t'); return { sha: l.slice(0, t), subject: l.slice(t + 1) }; });
   const subject = `merge: ${id} in ${target}`;
-  const isMerge = (l) => l.subject === subject || l.subject.startsWith(`${subject} `);
-  const at = lines.findIndex(isMerge);
-  if (at < 0) return { found: false, reverted: false, sha: '', ignored: all.slice(lines.length).find(isMerge)?.sha || '' };
+  const at = lines.findIndex((l) => l.subject === subject || l.subject.startsWith(`${subject} `));
+  if (at < 0) return { found: false, reverted: false, sha: '' };
   const revert = `Revert "${subject}`;
   if (lines.slice(0, at).some((l) => l.subject.startsWith(`${revert}"`) || l.subject.startsWith(`${revert} `))) return { found: false, reverted: true, sha: '' };
   const sha = (gitTry(root, ['rev-parse', lines[at].sha]) || '').trim();
@@ -810,13 +757,12 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compa
   const integrated = vocab.integratedStatuses || [];
   const discarded = vocab.discardedStatus || 'discarded';
   const panel = new Map(parsed.blocks.state.panel.rows.map((r) => [(String(r[0] || '').match(/\bE\d+\b/) || [String(r[0] || '').trim()])[0], r]));
-  const since = roadmapStartOf(root, gitRef, rel);
   const cards = parsed.cards.map((c) => {
     const row = panel.get(c.id);
     const status = row ? row[1] || '' : '';
     const mergeCommit = row ? shasIn(row[2])[0] || '' : '';
     const word = codeWord(status);
-    const merge = mergeOf(root, gitRef, c.id, target, since);
+    const merge = mergeOf(root, gitRef, c.id, target);
     let onTarget = false;
     let why;
     if (merge.found) { onTarget = true; why = `merge commit ${merge.sha} on ${gitRef}`; }
@@ -829,7 +775,6 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compa
     else if (integrated.includes(word) && integrationBranch && isAncestor(root, integrationBranch, gitRef)) { onTarget = true; why = `code segment ${word} and ${integrationBranch} is an ancestor of ${gitRef}`; }
     else if ((integrated.includes(word) || word === (vocab.deliverableStatuses || [])[4]) && mergeCommit && refExists(root, mergeCommit) && isAncestor(root, mergeCommit, gitRef)) { onTarget = true; why = `code segment ${word} and ${mergeCommit} is an ancestor of ${gitRef}`; }
     else why = `no merge commit and no finished code segment with an ancestor on ${gitRef}`;
-    if (!onTarget && merge.ignored) why += `; merge commit ${merge.ignored} is older than the roadmap folder and does not count`;
     const omitted = word !== null && (integrated.includes(word) || word === discarded);
     const title = (c.body.match(/^###\s+(.*)$/m) || ['', ''])[1].replace(/^\S+\s+--\s+/, '').trim();
     return {
@@ -1145,11 +1090,6 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
       rulesComputed = false;
       warnings.push(`roadmap cards not read, so the {verify} commands of open cards are not in the permission list: ${e.message}`);
       warnings.push(`pending executor decisions not read: ${e.message}`);
-    }
-    // Without a start commit the discovery reads the whole history of the target (roadmapStartOf).
-    if (refExists(root, ref)) {
-      const rel = relative(root, dir).split(sep).join('/');
-      if (!roadmapStartOf(root, ref, rel)) warnings.push(`merge discovery is not limited to this roadmap: no first-parent commit of ${ref} adds ${rel}/roadmap.config.json (folder not committed there, or shallow clone), so a merge: <id> in ${ref} of an older roadmap with the same id counts`);
     }
     let cards = [];
     if (texts) {

@@ -1,6 +1,6 @@
 # Coordinator state: `progress.json` (schema `progress/1`)
 
-The state is one JSON file beside the plan, `docs/plans/<topic>/progress.json`, written only by `scripts/progress.mjs` (`init`, `apply`, `brief`). Never edit it by hand; read it with `show` or `next`. To follow a run live, `show <progress.json> --current` prints the run line and only the steps of the current wave plus those `launched`, `review-owed` or `waiting-manual` in another wave, and `--current --json` prints them as one JSON line (`run`, `current`); both only read the file. The step briefs are `briefs/T<n>.md` in the same folder, and `briefs/digests.json` holds the sha256 of each one (over its text with LF line ends): `init` writes it, `apply` and `brief` update it, and without it no brief is checked. Never edit a brief by hand.
+The state is one JSON file beside the plan, `docs/plans/<topic>/progress.json`, written only by `scripts/progress.mjs` (`init`, `apply`). Never edit it by hand; read it with `show` or `next`. To follow a run live, `show <progress.json> --current` prints the run line and only the steps of the current wave plus those `launched`, `review-owed` or `waiting-manual` in another wave, and `--current --json` prints them as one JSON line (`run`, `current`); both only read the file. The step briefs are `briefs/T<n>.md` in the same folder.
 
 Exit codes: 0 done, 1 refused with no change (code on stderr, or in `errors` with `--json`), 2 invalid usage or unreadable file.
 
@@ -49,11 +49,7 @@ Step: `pending`, `launched`, `review-owed`, `pass`, `skip`, `skip-manual` (held,
 | `authorize --step n` / `refuse --step n --value refused\|not-named` | records the effect's authorization / holds the step |
 | `card-changed --step n` | external step: review and authorization are void |
 | `hold --step n [--text t]` / `release --step n` | holds a `pending` step (or marks it `waiting-manual`) / returns it to `pending` |
-| `answer --step n --value v [--text t]` | answers a `stopped` step (`v` is `done`, `no` or `rerun`) or a `skip-manual` one (`done`, `no` or `value`): `done` is `pass`, `no` keeps the refusal, `rerun` (external) adds a new step for the effect, `value` stores the text and returns it to `pending`. The text of `value` or `rerun` is also appended to the step's brief under a fixed heading, and its digest is renewed; it is left old, so the run asks, when the brief already differed from it or when another external step on the same brief file has a review or an authorization and can still launch (any status but `launched`, `review-owed`, `pass`, `skip`, `stopped`). If the append or the digest write fails, the state stays written, `apply` exits 2 and the error says which of the two failed |
-
-## Briefs (`brief <progress.json> --step <n> --accept [--json]`)
-
-Accepts the current text of the step's brief and records its new digest (without `briefs/digests.json`, it creates the file from every brief). Every external step that uses that brief file and is `pending` or `skip-manual` gets `card-changed`, so its review and authorization are done again; with no such step they are not touched, and the output says which happened. Refused, writing nothing: `unknown-step`, `brief-missing` (the brief file cannot be read) and `external-not-voidable` (an external step that uses the brief has a review or an authorization and is in a status that can still launch but cannot be voided, such as `waiting-manual`: restore the text of the brief, or accept it when the step is `pending`). If `progress.json` changes while the command runs, it is refused as `concurrent-change` and the digest is not written.
+| `answer --step n --value done\|no\|rerun\|value [--text t]` | answers a `stopped` or held step: `done` is `pass`, `no` keeps the refusal, `rerun` (external) adds a new step for the effect, `value` stores the text and returns it to `pending` |
 
 ## Signed commands
 
@@ -64,9 +60,7 @@ Accepts the current text of the step's brief and records its new digest (without
 
 ## Next action (`next`)
 
-`approve-map`, `await`, `review`, `wave-gate`, `hold`, `prelaunch-review`, `authorize`, `launch` (steps with `mode`), `advance`, `final-gate`, `ask` (a `question`, or open `manual` entries), `done`, and `plan-changed` (the plan no longer matches `plan.digest`). A plan whose id is outside `^[A-Za-z0-9._-]{1,64}$` (an old plan) is not `plan-changed`: `next` returns `ask` and the signed `read` carries `planAsk`, both telling to rename the id in plan.md and spec.md and run `init --restart`. The same holds for an old plan refused by a rule that entered the check in 2.8.0 or later (`evidence-connector`, `external-test-first`, `test-first-no-test`, `dep-forward`, `evidence-roadmap-folder`, `file-placeholder`, at the top or inside `spec-invalid.inner`): the question names up to 3 codes with their messages and tells to fix plan.md (or spec.md), run `init --restart` and relaunch without answers.
-
-With the plan unchanged, `next` also returns `ask` and the signed `read` carries `planAsk` when the brief of a step that is not `pass` or `skip` differs from its digest in `briefs/digests.json`, is missing or has no entry there: the question names up to 5 of those steps and tells to check each text, run `brief --step <n> --accept` and relaunch without answers.
+`approve-map`, `await`, `review`, `wave-gate`, `hold`, `prelaunch-review`, `authorize`, `launch` (steps with `mode`), `advance`, `final-gate`, `ask` (a `question`, or open `manual` entries), `done`, and `plan-changed` (the plan no longer matches `plan.digest`). A plan whose id is outside `^[A-Za-z0-9._-]{1,64}$` (an old plan) is not `plan-changed`: `next` returns `ask` and the signed `read` carries `planAsk`, both telling to rename the id in plan.md and spec.md and run `init --restart`. The same holds for an old plan refused by a rule that entered the check in 2.8.0 or later (`evidence-connector`, `external-test-first`, `test-first-no-test`, `dep-forward`, at the top or inside `spec-invalid.inner`): the question names up to 3 codes with their messages and tells to fix plan.md (or spec.md), run `init --restart` and relaunch without answers.
 
 `review` carries `steps` (every `review-owed` step, in order of `n`), `step` (the first of them) and `reviewTier`. The coordinator reviews all of `steps` at once.
 
@@ -76,7 +70,7 @@ With the plan unchanged, `next` also returns `ask` and the signed `read` carries
 
 ## Refusal codes
 
-`plan-no-data-block`, `plan-invalid`, `state-exists`, `state-schema`, `concurrent-change` (the file changed since the read; read again), `unknown-step`, `unknown-event`, `blocked`, `wrong-status`, `wave-order`, `dependency-not-passed`, `dependency-held`, `tier-down`, `inline-not-allowed`, `external-relaunch`, `external-unauthorized`, `gate-owed`, `steps-open`, `brief-missing`, `external-not-voidable`.
+`plan-no-data-block`, `plan-invalid`, `state-exists`, `state-schema`, `concurrent-change` (the file changed since the read; read again), `unknown-step`, `unknown-event`, `blocked`, `wrong-status`, `wave-order`, `dependency-not-passed`, `dependency-held`, `tier-down`, `inline-not-allowed`, `external-relaunch`, `external-unauthorized`, `gate-owed`, `steps-open`.
 
 A refusal changes nothing: read `next`, then act on what it says.
 

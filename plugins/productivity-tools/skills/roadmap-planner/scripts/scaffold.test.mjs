@@ -350,9 +350,7 @@ describe('renderFiles', () => {
     assert.equal(blockers[0][2], 'E5');
     assert.equal(state.pending.items[0], '(owner) Open the billing account');
     assert.equal(state.inflight.rows.length, 0);
-    assert.ok(!state.donot.present);
-    assert.ok(state.releases.present);
-    assert.equal(state.releases.rows.length, 0);
+    assert.ok(!state.donot.present && !state.releases.present);
   });
 
   it('pt: restaura E<n> para <primeiro status>; donot e releases só quando presentes', () => {
@@ -554,33 +552,6 @@ describe('cli', () => {
     assert.ok(fs.readFileSync(path.join(box.folder, 'check-roadmap.mjs')).equals(fs.readFileSync(checkerSrc)));
     assert.ok(fs.existsSync(box.model));
     assert.deepEqual(errorsOf(box.folder), []);
-  });
-
-  it('E150: scaffold writes an empty releases block', () => {
-    const cases = [
-      { language: null, row: 'A package is published', conditional: 'only if the folder has one' },
-      { language: 'pt-BR', row: 'Um pacote é publicado', conditional: 'só se a pasta tiver um' },
-    ];
-    for (const { language, row, conditional } of cases) {
-      for (const releases of [undefined, []]) {
-        const box = sandbox();
-        const m = full();
-        if (language) m.language = language;
-        delete m.releases;
-        if (releases) m.releases = releases;
-        put(box, m);
-        const r = run([box.model]);
-        assert.equal(r.status, 0, r.stdout + r.stderr);
-        const read = (name) => fs.readFileSync(path.join(box.folder, name), 'utf8');
-        const state = parseRoadmapTexts({ strategy: '', files: { state: read('state.md') } }).blocks.state;
-        assert.ok(state.releases.present, 'bloco releases ausente');
-        assert.equal(state.releases.rows.length, 0);
-        const line = read('README.md').split('\n').find((l) => l.includes(row));
-        assert.ok(line, `linha "${row}" ausente no README.md`);
-        assert.ok(!line.includes(conditional), line);
-        assert.deepEqual(errorsOf(box.folder), []);
-      }
-    }
   });
 
   it('critério 2: model-mid com stdin fechado gera tudo, sem perguntar', () => {
