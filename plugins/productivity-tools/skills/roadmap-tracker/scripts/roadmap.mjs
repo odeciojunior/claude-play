@@ -1692,6 +1692,11 @@ const COMMANDS = {
     for (const id of ids) if (!panel.has(id)) throw new Refusal('deliverable-unknown', `${id} is not in the panel`);
     const hasBlock = Boolean(blockLines(rawText(ctx, 'state'), 'releases'));
     if (!hasBlock) {
+      // an opener that cannot be read is not a missing block: creating one would leave two
+      const { present, malformed } = ctx.parsed.blocks.state.releases;
+      if (present || malformed) {
+        throw new Refusal('releases-missing', 'the <!-- roadmap:releases --> block in state.md is broken (no closer, or a malformed marker); nothing was written. Repair the block, then run release again');
+      }
       // a new block starts with this package only: any other released deliverable would need a row nobody can invent
       const releasedWords = ctx.roadmap.config.vocab.releasedStatuses || ['released', 'measured'];
       const others = panelRows

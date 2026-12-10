@@ -100,7 +100,7 @@ Tables inside a block are **position-mapped**: the checker ignores header text a
 | state | `pending` | list; each item "(owner) item" |
 | state | `inflight` | Branch, Kind (`branchLive` / `branchDeleted` word), Note |
 | state | `donot` (optional) | list "Do not do now"; each item cites at least one `BLQ-n` or `DEC-NNN` |
-| state | `releases` (optional) | Package, Deliverables, State, Stamped SHA, Date, Environment |
+| state | `releases` | Package, Deliverables, State, Stamped SHA, Date, Environment |
 | decisions | `decisions` | ID, Date, Deliverable, Decision, Discarded alternative, Contradicts, Revisit when, Origin, Status |
 | log | `log` | Date, Deliverable, What happened, Evidence |
 | sources | `sources` | ID, Source (path or URL), What it is, Read on, Reliability |

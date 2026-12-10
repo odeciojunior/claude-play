@@ -2832,6 +2832,22 @@ test('E150: release creates the missing releases block', (t) => {
   assert.equal(checkerErrors(pt), 0);
 });
 
+test('E150 broken block: release refuses without writing a second block', (t) => {
+  const variants = {
+    'no closer': RELEASES_BLOCK.replace('<!-- /roadmap:releases -->\n', ''),
+    'opener without -->': RELEASES_BLOCK.replace('<!-- roadmap:releases -->', '<!-- roadmap:releases'),
+  };
+  for (const [name, broken] of Object.entries(variants)) {
+    assert.notEqual(broken, RELEASES_BLOCK, name);
+    const f = makeFolder(t, { git: true, mutate: { 'state.md': (x) => `${x}\n${broken}` } });
+    const before = snapshot(f.dir);
+    const r = cli(f.dir, ...releaseArgs(f.shas.main));
+    refused(r, 'releases-missing');
+    assert.match(r.output.errors[0].message, /<!-- roadmap:releases --> block in state\.md is broken/, name);
+    assert.deepEqual(snapshot(f.dir), before, name);
+  }
+});
+
 test('E150: set-status publicado before release names release', (t) => {
   const f = releaseFolder(t);
   const before = snapshot(f.dir);
