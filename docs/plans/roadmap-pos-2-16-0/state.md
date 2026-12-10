@@ -1,4 +1,4 @@
-Estratégia v1.1 -- 2026-12-10
+Estratégia v1.2 -- 2026-12-10
 
 <!-- roadmap:now -->
 1. Executar a primeira onda: E159, E161, E166 e E167. Runs: roadmap-release. Approves: dono. Depends on: -.
@@ -32,5 +32,5 @@ Estratégia v1.1 -- 2026-12-10
 <!-- roadmap:donot -->
 - Não integrar E159 a E166 em release/pos-2.15.2 (DEC-007).
 - Não subir o orçamento de 95.000 do coordinator.js nem o teto de 120.000 (DEC-002).
-- Não rodar medição paga nem os portões G7 e G8 sem o dono em pessoa (DEC-006).
+- Não rodar medição paga sem o dono em pessoa (DEC-006).
 <!-- /roadmap:donot -->
