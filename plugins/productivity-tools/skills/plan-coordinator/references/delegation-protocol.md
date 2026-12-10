@@ -28,7 +28,15 @@ What the person gave goes in:
 
 - `authorizeExternal`: the authorized items, copied exactly from the `authorize` stop.
 - `answers`: a list of objects `{ event, step, value, text }`, one per answer; `event` is `answer`, `unblock`, `release`, `hold` or `refuse` (`type` is accepted as a synonym), and `step`, `value` and `text` are the fields the state reference (linked from `SKILL.md`) lists for that event (the CLI flags `--step`, `--value`, `--text`). Example: `{ "event": "answer", "step": 3, "value": "done" }`.
-  - A stop that names a step (an open `manual` entry of an external step left `stopped`, held or skipped) is answered with `answer` and that `step`: `value` is `done`, `no`, `rerun` or `value` (with `text`). `rerun` creates a new step that reuses the brief of the step it replaces.
+  - A stop that names a step (an open `manual` entry of an external step left `stopped`, held or skipped) is answered with `answer` and that `step`. The values it takes depend on the status of the step:
+
+    | Step status | `answer` values |
+    |-------------|-----------------|
+    | `stopped` | `done`, `no`, `rerun` (external step only) |
+    | `skip-manual` | `done`, `no`, `value` (with `text`) |
+
+    `rerun` creates a new step that reuses the brief of the step it replaces. The code appends the `text` of a `value` or `rerun` answer to that brief under a fixed heading, so pass what the person said in `text`.
+  - Never edit a file in `briefs/` by hand. A brief changed outside the CLI stops the run with `ask`, and only `progress.mjs brief <progress.json> --step <n> --accept` releases it, after the person checked the text; on an external step this voids the pre-launch review and the authorization, which are done again. The command refuses when the brief file does not exist, and when an external step that is `waiting-manual` already has a review or an authorization (restore the text of the brief, or accept it when the step is `pending`). Then relaunch without `answers`.
   - A stop of the run itself (a failed wave gate, a baseline whose tests fail or run 0 tests, a lost reviewer, the final gate asking) has no step: answer it with `{ "event": "unblock" }` after the person decided (for a baseline, fix the command and recreate the state with `progress.mjs init <plan> --restart`, since nothing has launched yet, or answer `unblock` to accept that baseline); the run goes back to `in-progress` and the workflow continues.
   - An `authorize` stop is answered by `authorizeExternal`, not by `answers`; `refuse` (`step`, `value` `refused` or `not-named`), `hold` and `release` (`step`) act on one step.
 
