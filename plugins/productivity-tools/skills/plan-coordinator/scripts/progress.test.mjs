@@ -2425,13 +2425,28 @@ test('E158: brief --accept refuses an external step that cannot be voided yet', 
 
 test('E168 C4: external-not-voidable says how to put the step back to pending, and that way works', () => withSandbox((sb) => {
   initSandbox(sb);
-  patchSteps(sb, { 5: { status: 'waiting-manual', ...reviewedAndAuthorized } });
+  const apply = (...args) => {
+    const done = cli(['apply', sb.state, ...args, '--json']);
+    assert.equal(done.code, 0, done.out + done.err);
+  };
+  // External step 5 reviewed and authorized, then its dependency (step 1) is held.
+  apply('prelaunch-review', '--step', '5', '--value', 'pass');
+  apply('authorize', '--step', '5');
+  apply('hold', '--step', '1');
+  assert.equal(stepOf(sb, 5).status, 'waiting-manual');
   editBrief(sb, 'T5.md');
   const refusal = JSON.parse(accept(sb, 5).out);
   assert.equal(refusal.code, 'external-not-voidable');
-  assert.ok(refusal.errors[0].message.includes('progress.mjs apply <progress.json> release --step 5'), refusal.errors[0].message);
-  const released = cli(['apply', sb.state, 'release', '--step', '5', '--json']);
-  assert.equal(released.code, 0, released.out + released.err);
+  const { message } = refusal.errors[0];
+  assert.match(message, /responda ou libere o passo retido de que ele depende/);
+  assert.ok(message.includes('progress.mjs apply <progress.json> release --step <passo retido>'), message);
+  assert.ok(!message.includes('release --step 5'), message);
+  // Releasing the waiting step itself is not a way out.
+  const own = cli(['apply', sb.state, 'release', '--step', '5', '--json']);
+  assert.equal(own.code, 1, own.out + own.err);
+  assert.equal(JSON.parse(own.out).code, 'dependency-held');
+  apply('release', '--step', '1');
+  assert.equal(stepOf(sb, 5).status, 'pending');
   const r = accept(sb, 5);
   assert.equal(r.code, 0, r.out + r.err);
   assert.deepEqual(JSON.parse(r.out).voided, [5]);

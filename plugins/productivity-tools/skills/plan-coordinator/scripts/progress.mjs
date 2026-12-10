@@ -705,8 +705,8 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     const sharing = state.steps.filter((s) => s.external && briefKey(s) === key);
     const held = sharing.filter((s) => !VOIDABLE.includes(s.status) && !NEVER_RELAUNCH.includes(s.status) && (s.preLaunchReview || s.authorized));
     if (held.length) {
-      return refuse('external-not-voidable', 'revisão prévia ou autorização não podem ser anuladas agora em ' + held.map((s) => 'T' + s.n + ' (' + s.status + ')').join(', ') + '; restaure o texto do brief, ou devolva o passo a pending com '
-        + held.map((s) => 'progress.mjs apply <progress.json> release --step ' + s.n).join(' e ') + ' e aceite o brief de novo; nada foi gravado');
+      return refuse('external-not-voidable', 'revisão prévia ou autorização não podem ser anuladas agora em ' + held.map((s) => 'T' + s.n + ' (' + s.status + ')').join(', ') + '; restaure o texto do brief; ou, para ficar com o texto novo, responda ou libere o passo retido de que ele depende '
+        + '(progress.mjs apply <progress.json> release --step <passo retido> se ele estiver skip-manual, ou answer --step <passo retido> --value <resposta>): o passo que espera volta a pending sozinho, e então aceite o brief de novo; nada foi gravado');
     }
     const voided = sharing.filter((s) => VOIDABLE.includes(s.status)).map((s) => s.n);
     let expected = bytes;
