@@ -3358,6 +3358,20 @@ test('E149 block-open: block-open accepts a --what that fits the blocker cell', 
   assert.deepEqual(snapshot(r.dir), released);
 });
 
+test('E168 T1: release refuses a banned phrase past the cut of the log text in --environment or --package-state', (t) => {
+  const f = releaseFolder(t);
+  // fits the cell, and ends past the point where "package p1 published to ..." is cut
+  const long = `${'abcd '.repeat(57)}ab this commit`;
+  assert.equal(long.length, 299);
+  const before = snapshot(f.dir);
+  for (const arg of ['--environment', '--package-state']) {
+    const r = cli(f.dir, ...releaseArgs(f.shas.main), arg, long, '--date', '2026-01-05');
+    refused(r, 'banned-phrase');
+    assert.equal(r.output.errors[0].message, `${arg} contains the banned phrase "this commit"`);
+    assert.deepEqual(snapshot(f.dir), before);
+  }
+});
+
 test('E149 banned: a banned phrase is refused even where the log copy would be cut, under the argument name', (t) => {
   const f = makeFolder(t);
   const open = (what) => cli(f.dir, 'block-open', '--what', what, '--affects', 'E1', '--unblocks', 'ok', '--date', '2026-01-05');
