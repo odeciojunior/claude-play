@@ -3174,3 +3174,54 @@ test('E149 stderr: a refusal names its code in the summary and on stderr', (t) =
   assert.equal(ok.status, 0, ok.stderr);
   assert.equal(ok.stderr, '');
 });
+
+test('E149 max: a size refusal states the argument maximum', (t) => {
+  const f = makeFolder(t);
+  const tooLong = (r, ...parts) => {
+    refused(r, 'cell-too-long');
+    const { message } = r.output.errors[0];
+    for (const part of parts) assert.ok(message.includes(part), message);
+  };
+  tooLong(cli(f.dir, 'log', '--deliverable', 'E1', '--evidence', 'a.md', '--what', 'a'.repeat(301)), '--what accepts up to 300', 'it has 301');
+  tooLong(cli(f.dir, 'log', '--deliverable', 'E1', '--what', 'ok', '--evidence', 'a'.repeat(299)), 'accepts up to 300', 'it has 301', 'backticks');
+  tooLong(cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', 'x'.repeat(301), '--scope', 'local'), 'accepts up to 300');
+
+  okRun(cli(f.dir, 'block-open', '--what', 'Vendor', '--affects', 'E1', '--unblocks', 'ok', '--date', '2026-01-05'));
+  const before = snapshot(f.dir);
+  const added = 'BLQ-1 closed: '.length;
+  tooLong(cli(f.dir, 'block-close', 'BLQ-1', '--how', 'h'.repeat(300)), `--how accepts up to ${300 - added} characters`, 'it has 300');
+  const marked = cli(f.dir, 'block-close', 'BLQ-1', '--how', 'see <!-- roadmap:log -->');
+  refused(marked, 'block-marker');
+  assert.match(marked.output.errors[0].message, /^--how contains/);
+  assert.deepEqual(snapshot(f.dir), before);
+  okRun(cli(f.dir, 'block-close', 'BLQ-1', '--how', 'h'.repeat(300 - added), '--date', '2026-01-06'));
+});
+
+test('E149 block-open: block-open accepts a --what that fits the blocker cell', (t) => {
+  const f = makeFolder(t);
+  const open = (what) => cli(f.dir, 'block-open', '--what', what, '--affects', 'E1', '--unblocks', 'ok', '--date', '2026-01-05');
+  const what = `${'abcd '.repeat(59)}abcde`;
+  assert.equal(what.length, 300);
+
+  const before = snapshot(f.dir);
+  const long = open(`${what}f`);
+  refused(long, 'cell-too-long');
+  assert.equal(long.output.errors[0].message, '--what accepts up to 300 characters; it has 301');
+  assert.deepEqual(snapshot(f.dir), before);
+
+  okRun(open(what));
+  const rowOf = (name, text) => lineSplit(f.read(name)).find((l) => l.includes(text));
+  assert.equal(cellsOf(rowOf('state.md', '| BLQ-1 |'))[1], what);
+  const logged = cellsOf(rowOf('log.md', 'BLQ-1 opened'))[2];
+  assert.ok(logged.length <= 300 && logged.endsWith('…'), logged);
+  assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
+
+  // the default --what of release is cut to fit; one given by the caller is measured whole
+  const r = releaseFolder(t);
+  okRun(cli(r.dir, ...releaseArgs(r.shas.main), '--environment', 'x'.repeat(300), '--date', '2026-01-05'));
+  const published = cellsOf(lineSplit(r.read('log.md')).find((l) => l.includes('package p1 published')))[2];
+  assert.ok(published.length <= 300 && published.endsWith('…'), published);
+  const released = snapshot(r.dir);
+  refused(cli(r.dir, ...releaseArgs(r.shas.main, { pkg: 'p2' }), '--what', 'y'.repeat(301)), 'cell-too-long');
+  assert.deepEqual(snapshot(r.dir), released);
+});
