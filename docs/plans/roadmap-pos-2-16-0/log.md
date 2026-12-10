@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | - | Dono confirmou as recomendações de D4 a D7; G7 e G8 mudam de ambiente quando o E167 entregar | `decisions.md` |
 | 2026-12-10 | - | Dono aprovou D1, D2 e D3 do plano sem Docker nem Windows | `decisions.md` |
 | 2026-12-10 | - | coordinator.js medido em release/pos-2.16.0: 90.392 caracteres LF, premissa confirmada | `696181c0` |
 | 2026-12-10 | - | estratégia v1.1: absorve DEC-011; SRC-05 e SRC-06, REQ-021 a REQ-032, E167 e E168 | `docs/plans/2026-12-10-roadmap-pos-2-16-0.md` |

@@ -24,7 +24,6 @@ Estratégia v1.1 -- 2026-12-10
 <!-- roadmap:pending -->
 - (executor) Na próxima entrega real, acompanhar relançamentos, idas à pessoa, rodadas de revisão final, SHAs alheios e briefs editados fora da CLI (REQ-019).
 - (executor) Depois de 2 ou 3 execuções reais, levar ao opus o portão de revisão por passo de raciocínio 2 com os dados do report (DEC-008).
-- (dono) Decidir D4 a D7 de docs/plans/2026-12-10-plano-sem-docker-e-windows.md; nenhuma impede começar o E167.
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |

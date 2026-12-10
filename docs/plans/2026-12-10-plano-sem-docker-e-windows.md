@@ -1,6 +1,6 @@
 # Plano: portões de teste sem Docker e sem máquina Windows
 
-Data: 2026-12-10. Branch de referência: `release/pos-2.16.0`. Situação: o dono aprovou D1 a D3 em 2026-12-10; D4 a D7 seguem em aberto (seção 9). A implementação é o E167 de `roadmap-pos-2-16-0`; até ela, os portões atuais continuam valendo.
+Data: 2026-12-10. Branch de referência: `release/pos-2.16.0`. Situação: o dono aprovou D1 a D3 e confirmou as recomendações de D4 a D7 (seção 9) em 2026-12-10. A implementação é o E167 de `roadmap-pos-2-16-0`; até ela, os portões atuais continuam valendo.
 
 Vocabulário:
 
