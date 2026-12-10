@@ -270,7 +270,7 @@ test('E110 AC2: implementer roda o teste direcionado no vermelho-verde e a suite
     .includes('- In the red-green cycle run only the targeted test of the task (its test file or test name), red and green with the identical command; run the full suite once, after the last change, through the `CAPTURE:` line when the prompt has one.'));
 });
 
-const STDIN_RULE = '- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`; wrap a compound command, or one with a heredoc or a pipe, as `{ ...; } < /dev/null`; never append the redirect after a heredoc or to a pipeline), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. A throwaway script or helper file that is not one of the task\'s files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.';
+const STDIN_RULE = '- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`; wrap a compound command, or one with a heredoc or a pipe, as `{ ...; } < /dev/null`; never append the redirect after a heredoc or to a pipeline), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. In a wrapped heredoc, the terminator stays alone on its line and `} < /dev/null` goes on the next line. A throwaway script or helper file that is not one of the task\'s files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.';
 
 test('E110 AC3: os agentes com Bash trazem a regra de stdin', () => {
   const withBash = readdirSync(join(here, '..', 'agents'))
@@ -329,6 +329,23 @@ test('E148 limits: os autores trazem os tipos, os limites e o caminho do exemplo
   assert.ok(read('plan-author.md').includes('the format example `scripts/fixtures/plan-tool/plan.md` (the `fixtures` folder beside `planTool`)'), 'plan-author.md');
   assert.ok(read('plan-author.md').includes('`scripts/fixtures/spec-tool/spec.md`'), 'plan-author.md');
   for (const n of ['spec-author.md', 'plan-author.md']) assert.ok(!read(n).includes('`fixtures/'), n);
+});
+
+test('E148 heredoc: o terminador fica sozinho na linha e o fecha-chaves vai na linha seguinte', () => {
+  const withBash = readdirSync(join(here, '..', 'agents'))
+    .filter((n) => n.endsWith('.md'))
+    .filter((n) => /^tools:.*\bBash\b/m.test(read(n).match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? ''));
+  assert.ok(withBash.length > 0);
+  for (const n of withBash) {
+    assert.ok(read(n).includes('In a wrapped heredoc, the terminator stays alone on its line and `} < /dev/null` goes on the next line.'), n);
+  }
+  assert.ok(read('script-runner.md').includes('is wrapped as `{ <command>; } < /dev/null` (with a heredoc, the terminator stays alone on its line and `} < /dev/null` goes on the next line).'), 'script-runner.md');
+});
+
+test('E148 heredoc: sem o release.config.json os autores sempre preenchem gate', () => {
+  for (const n of ['spec-author.md', 'plan-author.md']) {
+    assert.ok(read(n).includes('the `ID` column of the `roadmap:gates` table of the strategy. Without the config, always set `gate`.'), n);
+  }
 });
 
 test('E116 AC1: implementer reads by passage, reads the capture file, edits before writing and points to the capture line', () => {
