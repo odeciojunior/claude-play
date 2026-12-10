@@ -150,6 +150,7 @@ Comentários movidos de `roadmap-release.js`, com o texto original. Cada título
 ```js
 // def = { name, kind: 'exit'|'tests', invariant?, ignoreFailuresWhenChanged?: { paths, failurePrefix } }; result = { name, ran, exit, total, skipped, failedNames }; baseline = map name -> result
 // A test name without its file prefix (path/of/file.test.mjs::name): the extractor and the agent may differ in it.
+// ---- gates: generic measurement and baseline comparison
 ```
 
 ## `if (g && g.ran === false) return { name: def.name,`
@@ -211,6 +212,7 @@ Comentários movidos de `roadmap-release.js`, com o texto original. Cada título
 ```js
 // Issue = { severity, category?, description, file?, blq? }
 // The result of an evidence row, by id or position; the trimmed command must always be the one the plan binds.
+// ---- reviews, acceptance evidence and resume
 ```
 
 ## `closedBlockers`
@@ -291,6 +293,7 @@ Comentários movidos de `roadmap-release.js`, com o texto original. Cada título
 
 ```js
 // Delta of the target brought in by a late sync: only docs or roadmap files need no review. An empty delta needs none.
+// ---- merge stage helpers
 ```
 
 ## `measureProblems`
@@ -574,6 +577,7 @@ Comentários movidos de `roadmap-release.js`, com o texto original. Cada título
 
 ```js
 // B = baseline to measure against: the branch uses the snapshot taken at its last sync; post-merge uses the live BASE.
+// ---------------------------------------------------------------- gates (numeric, judged by the script)
 ```
 
 ## `measuredGroup`
@@ -743,6 +747,7 @@ Comentários movidos de `roadmap-release.js`, com o texto original. Cada título
 
 ```js
   // The key copied by the setup or the sync is checked; one that does not match is read again, up to twice, by the read alone.
+// ---------- Setup
 ```
 
 ## `if (setup.taskCommits > 0 && setup.nativeSpec !== `
@@ -767,6 +772,7 @@ Comentários movidos de `roadmap-release.js`, com o texto original. Cada título
 
 ```js
   // Only this subject ends the wait: a re-run that commits and then fails is still waiting for the person.
+// ---------- Tasks (resumable)
 ```
 
 ## `rf`
@@ -866,6 +872,7 @@ Comentários movidos de `roadmap-release.js`, com o texto original. Cada título
 
 ```js
   // The value compared with the plan file is the value dispatched.
+// ---------- Gates on the branch (+ reviewed fix); every criterion is proved by a command that ran.
 ```
 
 ## `rs`
@@ -908,4 +915,239 @@ Comentários movidos de `roadmap-release.js`, com o texto original. Cada título
 
 ```js
 // The confirmed check gives the truth and the divergences; anything else is the null git truth agent.
+```
+
+## `recordSafe`
+
+```js
+// E146: what goes into a committed record. The known absolute roots become their mark (longest first, only on a path
+// boundary); then a pt-evidence path is cut to the part relative to its git dir. Only strings change.
+```
+
+## `gateLogRefs`
+
+```js
+// E146: each measured gate log as a committed record cites it; one without a sha or outside pt-evidence is left out.
+```
+
+## `allPass`
+
+```js
+// removed: gate name -> verified removed tests.
+```
+
+## `totalOnlyGates`
+
+```js
+// Tests gates failing only by a lower total.
+```
+
+## `splitRefuted`
+
+```js
+// ---- issues and per-task prompts
+```
+
+## `missingHuman`
+
+```js
+// real: ids of the spec needsPerson items only; an id set by any other source never joins two items.
+```
+
+## `isPt`
+
+```js
+// ---- Roadmap record through the tracker CLI (E18): pure assembly of the exact commands and verdict over the CLI JSON.
+```
+
+## `parseCli`
+
+```js
+// JSON of the CLI (tool "roadmap") or null.
+```
+
+## `CMD_CAP`
+
+```js
+// Git Bash cuts bash -c at 8186 chars (wrapper ~500)
+```
+
+## `STEP`
+
+```js
+// ---------------------------------------------------------------- args and config
+```
+
+## `if (MODE === 'run' && !RUN_TOKEN && AUTH.items.som`
+
+```js
+// An authorized task is never launched without a run token: fail before paying for discovery, preflight and the plan.
+```
+
+## `DOCS`
+
+```js
+// docsStage: a string (instructions) or { instructions, measure (Node script printing {"ok":bool,"details":str}), paths (doc prefixes) }.
+```
+
+## `TEST_INTEGRITY_DEFAULT`
+
+```js
+// Test integrity: a Node script (argv[2] = target branch) printing JSON; config.testIntegrity replaces it, false turns it off.
+```
+
+## `makeLock`
+
+```js
+// ---------------------------------------------------------------- utilities
+```
+
+## `LOCK_ORDER`
+
+```js
+// One lock per configured name, "merge" always first. Locks are always taken in this fixed order, never the inverse.
+```
+
+## `STR`
+
+```js
+// ---------------------------------------------------------------- schemas
+```
+
+## `phase('Discovery')`
+
+```js
+// ---------------------------------------------------------------- discovery
+```
+
+## `runPrompt`
+
+```js
+// The prompt of a script-runner call: one command, run once, its exit and stdout back literal.
+```
+
+## `askRemoved`
+
+```js
+// A `test-extract removed` line: up to three tries of the same command; the first valid line, or a refusal carrying the nonce, ends it.
+```
+
+## `copyFits`
+
+```js
+// A copy above the limit never reaches the agent whole: refused before any JSON.parse.
+```
+
+## `readSeq`
+
+```js
+// Read-back of a record: verify-run.mjs read copied slice by slice; each envelope is confirmed by tool, command, nonce and digest, and the joined text is the buildRead output.
+```
+
+## `MIN_BUDGET`
+
+```js
+// ---- early baseline: with an explicit target and args.repo, a run measures the gates before paying for the discovery
+```
+
+## `gateNonce`
+
+```js
+// The nonce of the capture line of gate i (a gate name may hold spaces: capture takes only ^[A-Za-z0-9:._@-]{1,160}$) and its task.
+```
+
+## `byId`
+
+```js
+// ---------------------------------------------------------------- selection
+```
+
+## `blqIds`
+
+```js
+// ---------------------------------------------------------------- shared briefing
+```
+
+## `phase('Preflight')`
+
+```js
+// ---------------------------------------------------------------- preflight
+```
+
+## `foreignHold`
+
+```js
+// Unauthorized foreign checkout: no baseline.
+```
+
+## `integBroken`
+
+```js
+// ---------------------------------------------------------------- roadmap record (serialized on the target)
+```
+
+## `runDeliverable`
+
+```js
+// ============================================================================ one deliverable
+```
+
+## `reusedMeasure`
+
+```js
+// E99/DEC-047: any doubt measures.
+```
+
+## `named`
+
+```js
+// A criterion that a pending human entry already names (whole word, AC1 is not AC10) gets no second row.
+```
+
+## `if (!pluginRoot) return fail('infra', `args.tracke`
+
+```js
+// ---------- Spec and plan: child workflow productivity-tools:release-specplan (release-specplan.js), the same agent calls in the journal of this run
+```
+
+## `planLocks`
+
+```js
+// ---------- Sync + final review
+```
+
+## `syncAt`
+
+```js
+// Sync with the last validated tip.
+```
+
+## `defs`
+
+```js
+// One definition per row: two rows of one criterion each need their own capture.
+```
+
+## `found`
+
+```js
+// The exit of a row is the one of its signed capture line, never the one the agent reports.
+```
+
+## `if (TARGET === INTEG) {`
+
+```js
+// ---------- Merge + post-merge gates + docs (serialized)
+```
+
+## `safe`
+
+```js
+// ============================================================================ scheduling by dependencies
+```
+
+## `phase('Report')`
+
+```js
+// ============================================================================ report
 ```

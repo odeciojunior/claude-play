@@ -22,8 +22,6 @@ export const meta = {
 // Maintainer notes (ARGS and RETURN reference, longer rationale comments): maintainer-notes.md, in this folder.
 
 // <pure>
-// E146: what goes into a committed record. The known absolute roots become their mark (longest first, only on a path
-// boundary); then a pt-evidence path is cut to the part relative to its git dir. Only strings change.
 function recordSafe(value, roots) {
   if (Array.isArray(value)) return value.map(v => recordSafe(v, roots))
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, recordSafe(v, roots)]))
@@ -335,7 +333,6 @@ function selectDeliverables({ cards, statuses, selector, filters, heldBy, overri
   for (const id of order) if (byId[id].criticalMissing) notes.push(id + ': card without the critical attribute (treated as not critical)')
   return { order, skipped, notes }
 }
-// ---- gates: generic measurement and baseline comparison
 function nameKey(n) { return String(n).replace(/^[^\s:]+\.[A-Za-z0-9]+::/, '') }
 function gateSubset(xs, base) {
   const keys = (base || []).map(nameKey)
@@ -391,7 +388,6 @@ function fullRef(x) { const s = normSha(x); return fullSha(s) ? s : null }
 function gateResult(m, name) {
   return ((m && m.gates) || []).find(g => g && g.name === name)
 }
-// E146: each measured gate log as a committed record cites it; one without a sha or outside pt-evidence is left out.
 function gateLogRefs(defs, m) {
   return (defs || []).flatMap(d => {
     const r = gateResult(m, d.name)
@@ -432,7 +428,6 @@ function gateEffective(def, r, changedFiles) {
   const allIgnored = (r.failedNames || []).length > 0 && names.length === 0
   return Object.assign({}, r, { failedNames: names, exit: allIgnored ? 0 : r.exit })
 }
-// removed: gate name -> verified removed tests.
 function allPass(defs, m, baseline, changedFiles, removed = {}) {
   const failures = (defs || []).filter(def => {
     const r = gateEffective(def, gateResult(m, def.name), changedFiles)
@@ -455,7 +450,6 @@ function zeroTestGates(defs, baseline) {
     return def.kind === 'tests' && !def.invariant && !!r && r.ran !== false && !(r.total > 0)
   }).map(def => def.name)
 }
-// Tests gates failing only by a lower total.
 function totalOnlyGates(defs, m, base, changedFiles) {
   return (defs || []).filter(def => {
     const r = gateResult(m, def.name)
@@ -475,7 +469,6 @@ function mergeFloor(baseline, branchMeasure, removed = {}) {
   }
   return floor
 }
-// ---- reviews, acceptance evidence and resume
 function matchEvidence(results, row, idx) {
   const cmd = s => String(s == null ? '' : s).trim()
   const rs = results || []
@@ -498,7 +491,6 @@ function lastContiguousDone(tasks, doneMap) {
 function resumeAction(card, statuses) {
   return isUnfinished(card, statuses) ? 'finish-merge' : 'run'
 }
-// ---- issues and per-task prompts
 function splitRefuted(iss, v) {
   const keep = [], refuted = []
   iss.forEach((i, k) => {
@@ -593,7 +585,6 @@ Previous:
 ${ctx.prev}` : ''}
 Measure: git -C "${w}" rev-list --count ${ctx.start}..HEAD`
 }
-// ---- merge stage helpers
 function needsDeltaReview(changedFiles, roadmapDir, docsPrefixes) {
   const prefixes = [roadmapDir, ...(docsPrefixes || [])].filter(Boolean)
   if (!Array.isArray(changedFiles)) return true  // an unknown delta is never skipped
@@ -788,7 +779,6 @@ function missingFrom(list, items, key) {
   const seen = new Set((list || []).map(key))
   return (items || []).filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true })
 }
-// real: ids of the spec needsPerson items only; an id set by any other source never joins two items.
 function missingHuman(list, items, real) {
   return missingFrom(list, missingFrom(list, items, humanText), h => humanKey(h, real))
 }
@@ -814,7 +804,6 @@ function dropConsumedNotes(args, consumed) {
   const { notes, ...rest } = args
   return Object.keys(kept).length ? { ...rest, notes: kept } : rest
 }
-// ---- Roadmap record through the tracker CLI (E18): pure assembly of the exact commands and verdict over the CLI JSON.
 const isPt = lang => /^pt/i.test(String(lang || ''))
 function fitCell(text, room, source, lang) {
   const t = collapseWs(text)
@@ -919,7 +908,6 @@ function recordCommands({ cli, folder, E, word, piece, blockedBy, evidence, stat
   if (inflight && inflight.remove) cmds.push(cliCmd(cli, 'inflight-remove', folder, [shq(inflight.remove)]))
   return { commands: cmds, cuts }
 }
-// JSON of the CLI (tool "roadmap") or null.
 function parseCli(s) {
   try {
     const o = s && typeof s === 'object' ? s : JSON.parse(String(s == null ? '' : s))
@@ -1032,7 +1020,6 @@ function signedKey(s) {
   const { digest, ...key } = k
   return digest === fnv1a(JSON.stringify(canon(key))) ? { key, why: '' } : { key: null, why: 'digest-mismatch' }
 }
-// Git Bash cuts bash -c at 8186 chars (wrapper ~500)
 const CMD_CAP = 6000
 const qJson = p => `'${encodeURIComponent(JSON.stringify(p)).replace(/'/g, '%27')}'`
 function recordCmd(RR, wt, dir, E, stages, tip, payload, onCut) {
@@ -1383,7 +1370,6 @@ function maxPar(c, a) {
 }
 // </pure>
 
-// ---------------------------------------------------------------- args and config
 const STEP = 'productivity-tools:workflow-step', REVIEWER = 'productivity-tools:workflow-reviewer'
 const { runToken: RUN_TOKEN_ARG, ...A } = args || {}
 const RUN_TOKEN = typeof RUN_TOKEN_ARG === 'string' ? RUN_TOKEN_ARG.trim() : ''
@@ -1410,7 +1396,6 @@ if (!['run', 'plan-only', 'dry-run'].includes(MODE)) return { status: 'error', e
 const unfilledNotes = Object.keys(A.notes || {}).filter(k => Array.isArray(A.notes[k]) || /^\s*<.*>\s*$/.test(String(A.notes[k])))
 if (unfilledNotes.length) return { status: 'error', error: `notes still hold the template text or a list, without the owner's answer: ${unfilledNotes.join(', ')}` }
 if (!A.wtRoot) return { status: 'error', error: 'args.wtRoot is missing: the skill passes <dirname(repo)>/<basename(repo)>-wt (or the folder the user named)' }
-// An authorized task is never launched without a run token: fail before paying for discovery, preflight and the plan.
 if (MODE === 'run' && !RUN_TOKEN && AUTH.items.some(i => /^(?!gate:|checkout:)[^:]+:T[1-9]\d*/.test(i))) return { status: 'error', error: 'runToken is missing: run preflight again and pass its runToken (an authorized external task is never launched without it)' }
 const MAXFIX = intArg(A.maxFixRounds, 2, 0)
 const MAXPAR = maxPar(CFG, A)
@@ -1437,10 +1422,8 @@ const SETUP_CMDS = asList(CFG.setup)
 const ACCEPT_RED = !!(A.acceptRedBaseline || CFG.acceptRedBaseline)
 const BEFORE_EVIDENCE = asList(CFG.beforeEvidence)
 const BEFORE_KEY = fnv1a(JSON.stringify(canon(BEFORE_EVIDENCE)))
-// docsStage: a string (instructions) or { instructions, measure (Node script printing {"ok":bool,"details":str}), paths (doc prefixes) }.
 const DOCS = typeof CFG.docsStage === 'string' ? { instructions: CFG.docsStage } : (CFG.docsStage || {})
 const DOCS_PATHS = Array.isArray(DOCS.paths) && DOCS.paths.length ? DOCS.paths : ['docs/']
-// Test integrity: a Node script (argv[2] = target branch) printing JSON; config.testIntegrity replaces it, false turns it off.
 const TEST_INTEGRITY_DEFAULT = String.raw`const { execFileSync } = require('node:child_process')
 const rng = process.argv[2] + '...HEAD'
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 1 << 28 })
@@ -1470,7 +1453,6 @@ for (const f of files) {
 console.log(JSON.stringify({ deletedTests, removedAsserts, skipsAdded, prodChanged, assertsAdded }))`
 const TEST_INTEGRITY = CFG.testIntegrity === false ? null : (typeof CFG.testIntegrity === 'string' && CFG.testIntegrity.trim() ? CFG.testIntegrity : TEST_INTEGRITY_DEFAULT)
 
-// ---------------------------------------------------------------- utilities
 function makeLock() {
   let tail = Promise.resolve()
   return fn => { const run = tail.then(() => fn()); tail = run.then(() => {}, () => {}); return run }
@@ -1486,7 +1468,6 @@ function makeSem(n) {
   }
   return fn => new Promise((res, rej) => { q.push({ fn, res, rej }); pump() })
 }
-// One lock per configured name, "merge" always first. Locks are always taken in this fixed order, never the inverse.
 const LOCK_ORDER = ['merge', ...asList(CFG.locks).filter(n => n !== 'merge')]
 const LOCKS = Object.fromEntries(LOCK_ORDER.map(n => [n, makeLock()]))
 const mergeLock = LOCKS.merge  // integration worktree: merges, records and docs
@@ -1497,7 +1478,6 @@ const withLocks = (names, fn) => {
 }
 let blqIds = new Set()  // blockers registered on the roadmap (filled after discovery)
 
-// ---------------------------------------------------------------- schemas
 const STR = { type: 'string' }, INT = { type: 'integer' }, BOOL = { type: 'boolean' }
 const STRS = { type: 'array', items: STR }
 const S_GATE = { type: 'object', properties: { name: STR, ran: BOOL, exit: INT, total: INT, skipped: INT, failedNames: STRS, capture: STR }, required: ['name', 'ran', 'exit'] }
@@ -1541,16 +1521,13 @@ const S_EVID = { type: 'object', properties: { headSha: STR, clean: BOOL, before
 const S_RESUMELOG = { type: 'object', properties: { found: BOOL, externalRun: { type: 'array', items: { type: 'object', properties: { item: STR, title: STR, command: STR, status: STR, exit: INT, reviewed: BOOL }, required: ['item'] } }, acceptedRisks: { type: 'array', items: { type: 'object', properties: { stage: STR, severity: STR, category: STR, description: STR, file: STR }, required: ['description'] } }, humanInputs: HUMAN, ac: { type: 'array', items: { type: 'object', properties: { ac: STR, kind: { type: 'string', enum: ['test', 'smoke', 'integration', 'human', 'blocked'] }, blq: STR }, required: ['ac', 'kind'] } } }, required: ['found', 'acceptedRisks', 'humanInputs', 'ac'] }
 const S_ROLLBACK = { type: 'object', properties: { ok: BOOL, head: STR, clean: BOOL, leftovers: STRS }, required: ['ok', 'head', 'clean'] }
 
-// ---------------------------------------------------------------- discovery
 phase('Discovery')
 const PRE_TARGET = A.targetBranch || CFG.releaseBranch || ''
 const BASH_ONLY = 'SHELL: run each command exactly as written, one per call, in the Bash tool (Git Bash on Windows), never in the PowerShell tool or in cmd, without rewriting quotes or escapes. Without the Bash tool, run nothing and return an empty list with error "no-bash".'
 const BASH_RUN = BASH_ONLY.replace('return an empty list with error "no-bash".', 'return exit -1 with an empty stdout.')
 const ONE_CMD = 'One command per call; never append `; echo exit=$?`.'
 const S_RUN = { type: 'object', properties: { exit: INT, stdout: STR }, required: ['exit', 'stdout'] }
-// The prompt of a script-runner call: one command, run once, its exit and stdout back literal.
 const runPrompt = (cmd, extra = '') => `Run this command once and return its exit code and its full stdout, literal (change no file). Answer only after the Bash result has arrived, never in the same message as the Bash call, never a placeholder:\n${cmd}\n${extra}${ONE_CMD} ${BASH_RUN}`
-// A `test-extract removed` line: up to three tries of the same command; the first valid line, or a refusal carrying the nonce, ends it.
 const askRemoved = async (cmd, nonce, label, phase) => {
   for (let t = 1; t <= 3; t++) {
     const m = t < 3 ? 'haiku' : 'sonnet', o = await agent(runPrompt(cmd), { agentType: 'productivity-tools:script-runner', label: t === 1 ? label : `${label}-retry${t}`, phase, schema: S_RUN, model: m, effort: effortFor(m) })
@@ -1562,7 +1539,6 @@ const askRemoved = async (cmd, nonce, label, phase) => {
 const unvTxt = d => (d.unverified || []).map(x => `; ${x.file}::${x.name} (${x.reason})`).join('') + (d.unverifiedCut > 0 ? `; ${d.unverifiedCut} more` : '')
 const RUN_TAG = fnv1a(RUN_TOKEN)
 const VERIFY_RUN =`${pluginRootOf(A.trackerCli) || ''}/skills/roadmap-release/scripts/verify-run.mjs`
-// A copy above the limit never reaches the agent whole: refused before any JSON.parse.
 const copyFits = stdout => utf8Length(stdout) <= MAX_COPY_BYTES
 const readSlices = async ({ label, phase, cmdOf, tool, command, firstNonce, nonceOf, tries, sn = (p, k) => (k === 0 ? p : `${p}-slice${k}`) }) => {
   const one = async (base, k, nonce) => {
@@ -1599,7 +1575,6 @@ const readSlices = async ({ label, phase, cmdOf, tool, command, firstNonce, nonc
   }
   return { why }
 }
-// Read-back of a record: verify-run.mjs read copied slice by slice; each envelope is confirmed by tool, command, nonce and digest, and the joined text is the buildRead output.
 let readSeq = 0
 const readBack = async (E, label, phase, cwd, folder, piece) => {
   const readCmd = (nonce, slice) => `node "${VERIFY_RUN}" read ${encArg({ nonce, cwd, cli: A.trackerCli, folder, deliverable: E, slice, ...(piece ? { piece } : {}) })}`
@@ -1607,12 +1582,10 @@ const readBack = async (E, label, phase, cwd, folder, piece) => {
   const r = await readSlices({ label, phase, cmdOf: readCmd, tool: 'verify-run', command: 'read', nonceOf: () => `${RUN_TAG}:${E}:read${++readSeq}`, tries: 5 })
   try { return r.text === undefined ? null : JSON.parse(r.text) } catch { return null }
 }
-// ---- early baseline: with an explicit target and args.repo, a run measures the gates before paying for the discovery
 const MIN_BUDGET = intArg(A.minBudgetPerDeliverable, MODE === 'plan-only' ? 150000 : 700000, 0)
 const lowBudget = () => typeof budget !== 'undefined' && budget.total && budget.remaining() < MIN_BUDGET
 const WT = String(A.wtRoot).replace(/\/+$/, '')
 const gateDesc = def => `${def.name} (${def.kind}${def.invariant ? ', invariant' : ''}${lockList(def).length ? `, needs lock ${lockList(def).join('+')}` : ''}): ${def.cmd}`
-// The nonce of the capture line of gate i (a gate name may hold spaces: capture takes only ^[A-Za-z0-9:._@-]{1,160}$) and its task.
 const gateNonce = (label, i) => `${RUN_TAG}:${label}:g${i}`.replace(/[^A-Za-z0-9:._@-]/g, '_')
 const gateTask = label => String(label).replace(/:(merge)?.*/, '$1').replace(/[^A-Za-z0-9._-]/g, '_') + '-gates'
 const capCmd = (nonce, task, dir, cmd, tests) => `node "${pluginRootOf(A.trackerCli)}/scripts/capture.mjs" run --nonce ${nonce} --task ${task}${tests ? ' --tests' : ''} --cwd ${dir} --brief --bash ${shq(cmd)}`
@@ -1735,7 +1708,6 @@ const STATUS_AFTER_MERGE = TARGET === INTEG ? STATUSES.integrated[0] : STATUSES.
 if (TARGET === INTEG && !A.allowIntegrationBranch) return { status: 'error', error: `targetBranch (${TARGET}) is the integrationBranch; pass allowIntegrationBranch: true to merge into it.${EARLY_ON ? ` If ${WT}/_integracao exists, the early measure may have left it (a checkout of ${TARGET}); to remove it: git -C "${A.repo}" worktree remove "${WT}/_integracao"` : ''}` }
 if (disc.checkerExists === false) return { status: 'error', error: `checker ${disc.checker} does not exist` }
 
-// ---------------------------------------------------------------- selection
 const byId = Object.fromEntries(disc.cards.map(c => [c.id, c]))
 const heldMap = new Map((disc.donotHolds || []).flatMap(h => (h.affects || []).filter(id => byId[id]).map(id => [id, h.text])))
 const picked = selectDeliverables({
@@ -1783,7 +1755,6 @@ if (lowBudget()) {
   return mkResult('partial', { error: `remaining budget (${budget.remaining()}) is below the minimum per deliverable (${MIN_BUDGET})`, selection })
 }
 
-// ---------------------------------------------------------------- shared briefing
 blqIds = new Set((disc.blockers || []).map(b => b.id))
 const donotTxt = (disc.donot || []).map(d => `  * ${d}`).join('\n') || '  (none)'
 const blockersTxt = (disc.blockers || []).map(b => `${b.id}: ${b.text}`).join('\n') || '(none)'
@@ -1833,7 +1804,6 @@ ${RULE_EXT}
 ${RULE_CONFLICT}PROJECT:
 ${PROJECT}`
 
-// ---------------------------------------------------------------- preflight
 phase('Preflight')
 const CHECKERS = {}  // E -> result.checker of the last brief --json read by the docs stage
 if (disc.checkerSummary) for (const id of order) CHECKERS[id] = disc.checkerSummary
@@ -1877,7 +1847,6 @@ if (pre) pre.targetHead = fullRef(pre.targetHead)
 if (pre && MODE === 'run' && pre.recorded) pre.baseline = recordedBaseline(pre.recorded, pre.targetHead, GATES_KEY, GATES)
 else if (pre && !EARLY && MODE === 'run' && pre.baseline) pre.baseline = await rereadPreflight(pre.baseline, pre.integrationWorktree, PF_RUN)
 const FOREIGN = !!pre && !!pre.integrationWorktree && !isOwnWorktree(pre.integrationWorktree, WT)
-// Unauthorized foreign checkout: no baseline.
 const foreignHold = FOREIGN && !foreignOk
 if (!pre || !pre.ok || !pre.integrationWorktree || (MODE !== 'plan-only' && !pre.baseline && !foreignHold) || (MODE !== 'plan-only' && !foreignHold && !pre.targetHead)) {
   const kind = pre ? pre.errorKind || 'other' : 'other'
@@ -1920,7 +1889,6 @@ const COMMON_SLIM = () => `${COMMON_SLIM_BASE}
 ENVIRONMENT MEASURED IN THE PREFLIGHT: ${pre.envFacts || '(not reported)'}
 INTEGRATION WORKTREE ${INTWT}: ${FOREIGN ? `the person's own checkout (${FOREIGN_ITEM} ${authorized(FOREIGN_ITEM) ? 'authorized by the operator' : 'NOT authorized: do not touch it'})` : 'created by this workflow'}.`
 
-// ---------------------------------------------------------------- gates (numeric, judged by the script)
 const snapshotBase = () => JSON.parse(JSON.stringify(BASE))
 const gateOnce = (g, dir, label, ph, range) => withLocks(g.locks, () => agent(`${COMMON_SLIM()}
 
@@ -1947,7 +1915,6 @@ const gates = async (dir, label, ph, B = null, exp = null, range = `${TARGET}...
   return { m, ok: r.ok, nullAgent: false, failures: r.failures, summary: gateSummary(GATES, m, B || BASE) }
 }
 
-// ---------------------------------------------------------------- roadmap record (serialized on the target)
 let integBroken = null
 const NO_REVISION = `Do NOT propose, write or approve a strategy revision or a format migration, whatever the event triggers: the owner's pre-approval never covers them. Do not edit any file of ${RM} by hand: the commands above are the whole roadmap job.`
 const NO_ASK = 'Never ask the person anything: no question, no AskUserQuestion, no choice handed back in your answer. Take the recommended option, record it and go on.'
@@ -2028,7 +1995,6 @@ const recordStatus = (E, status, refs, extra) => mergeLock(async () => {
   return { ok, failures, head: ok ? read.head : null, cuts: rc.cuts }
 })
 
-// ============================================================================ one deliverable
 async function runDeliverable(E, idx) {
   const card = byId[E]
   const wt = `${WT}/${E}`
@@ -2155,7 +2121,6 @@ Commit only that file ("${E}: external effects of the acceptance evidence"). Ret
     return fullRef(w.head)
   }
 
-  // E99/DEC-047: any doubt measures.
   const reusedMeasure = async exp => {
     const v = out.brM, o = v && exp && await agent(runPrompt(`node "${pluginRoot}/scripts/pre-merge.mjs" reuse --repo "${INTWT}" --merge ${exp} --validated ${v.headSha} --record-dir ${AP.dir}`),
       { agentType: 'productivity-tools:script-runner', label: `${E}:merge-reuse`, phase: 'Merge', schema: S_RUN, model: 'haiku', effort: 'low' })
@@ -2196,7 +2161,6 @@ Review (read-only) the post-merge fix: git -C "${INTWT}" diff ${preFix}..HEAD. B
     const docPiece = pieceOf(byId[E])
     const ranHuman = h => String(h.what || '').includes('[' + RAN_MARK + ':')
     const pendRoom = CELL_CHARS - `(${phrases(LANG).owner}) `.length
-    // A criterion that a pending human entry already names (whole word, AC1 is not AC10) gets no second row.
     const named = ac => human.some(h => !ranHuman(h) && new RegExp(`(?<![A-Za-z0-9])${String(ac).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9])`).test(String(h.what || '')))
     const critPending = (out.acOpen || []).filter(x => !named(x.ac)).map(x => fitCell(phrases(LANG).critNoEvidence(E, x.ac, x.kind, x.blq), pendRoom, planTxt(), LANG).text)
     const docsRc = skipStatus => recordCommands({ cli: A.trackerCli, folder: absFolder, E, word: STATUS_AFTER_MERGE, piece: docPiece, blockedBy: null,
@@ -2342,7 +2306,6 @@ Review (read-only) the commits that sit on ${TARGET} after the merge ${mergeSha}
     return fail('decisao', `the card ${E} tags a criterion as blocked by ${closed.join(', ')}, which is not registered as open on the roadmap`)
   }
 
-  // ---------- Setup
   const readKey = async (copy, name, phase, tip) => {
     let r = signedKey(copy)
     for (let t = 1; t <= 2 && !r.key; t++) {
@@ -2382,7 +2345,6 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     return fail('externo', 'stale evidence, see the action')
   }
 
-  // ---------- Spec and plan: child workflow productivity-tools:release-specplan (release-specplan.js), the same agent calls in the journal of this run
   if (!pluginRoot) return fail('infra', `args.trackerCli (${A.trackerCli}) does not end with skills/roadmap-tracker/scripts/roadmap.mjs, so the plugin root and the path of spec-tool cannot be derived`)
   const CAP = `node "${pluginRoot}/scripts/capture.mjs"`
   const capOf = (n, task) => `\nCAPTURE: ${CAP} run --nonce ${RUN_TAG}:${E}:${n}:<k> --task ${task} --cwd ${shq(wt)} --brief -- <command>`
@@ -2441,7 +2403,6 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
 
   if (!recRun || !recRun.ok) lost = out.rulings, out.concerns.push(`the "executing" roadmap record failed (${failedRecord(recRun)}); check the in-flight block for ${br} and run inflight-add if it is missing`)
 
-  // ---------- Tasks (resumable)
   const effectDone = (n, na) => `${E} T${n}: external effect ${na ? 'not applicable' : 'completed'}`
   const launchSubject = n => `${E} T${n} launching`
   const startedSubject = n => `${E} T${n} started`  // written by the implementer right before the effect
@@ -2532,7 +2493,6 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
   out.tasks = taskLog  // a stop inside the loop still reports the tasks already done
   for (const t of plan.tasks) {
     const resumed = doneMap[t.n]
-    // A later task stopped for a person ran after this one passed its reviews, and its commits are not this task's scope.
     if (resumed && (t.n < lastDone || awaitingPerson.some(n => n > t.n))) { taskLog.push({ n: t.n, title: t.title, status: 'RESUMED (already reviewed)' }); const seen = out.externalRun.find(e => e.item === `${E}:T${t.n}`); if (seen) seen.reviewed = true; continue }
     const earlier = awaitingPerson.includes(t.n) ? (prog.done || []).find(d => d.n === t.n) : null
     let start = resumed ? resumed.firstParent : earlier ? earlier.firstParent : head  // a re-run may add nothing to the commits of the run that stopped
@@ -2645,7 +2605,6 @@ ${fmt(iss)}`, { label: `${E}:t${t.n}:${kind}-fix${k}`, phase: 'Implementation', 
     return fail('externo', `external evidence of criterion ${evHeld[0].ac} awaits authorization (${evHeld[0].item})`)
   }
 
-  // ---------- Sync + final review
   const planLocks = [...new Set(plan.tasks.flatMap(t => asList(t.needsLock)))].filter(n => TASK_LOCKS.includes(n))
   const syncBranch = (label, ref, from) => agent(`${Cs()}
 
@@ -2653,7 +2612,6 @@ Bring the target state into the branch: headBefore = git -C "${wt}" rev-parse HE
 Return ok (false if a conflict stayed unresolved; then git merge --abort), head, conflictsResolved, details, targetTip = git -C "${wt}" rev-parse ${ref}, deltaFiles = git -C "${wt}" diff --name-only ${from}..${ref} (empty when nothing came in), record = the raw stdout (empty when it fails) of this command, run after the merge, with nothing added:
 node "${RR}" key "${wt}" ${AP.dir} ${ref}`,
     { agentType: STEP, label, phase: 'Final review', schema: S_SYNC, model: 'sonnet', effort: 'medium' })
-  // Sync with the last validated tip.
   let syncAt = lastGood
   let myBase = snapshotBase()  // baseline of syncAt (captured with it, no await between)
   const sync = await syncBranch(`${E}:sync`, syncAt, syncAt)
@@ -2699,7 +2657,6 @@ ${fmt(iss)}`, { label: `${E}:final-fix${k}`, phase: 'Final review', model: tier,
   const reviewed = !skipFin && fullRef(finalLoop.r?.headSha)
   if (reviewed?.length === 40) finalOk = { at: reviewed, tip: sync.targetTip }
 
-  // ---------- Gates on the branch (+ reviewed fix); every criterion is proved by a command that ran.
   const acExec = () => normalizePlanAc(cardAc, plan.ac).filter(p => VERIFY_EXEC.includes(p.kind) && p.command).map(p => ({ ...p, command: commandKey(p.command) }))
   const externalEvidenceNote = () => {
     const rows = acExec().filter(p => p.external !== false)
@@ -2710,7 +2667,6 @@ ${fmt(iss)}`, { label: `${E}:final-fix${k}`, phase: 'Final review', model: tier,
     const rows = acExec()
     if (!rows.length && !BEFORE_EVIDENCE.length) return { ok: true, summary: '' }
     const validEv = x => validEvidence(x, exp, BEFORE_EVIDENCE.length > 0)
-    // One definition per row: two rows of one criterion each need their own capture.
     const defs = rows.map((p, i) => ({ name: `${p.ac}#${i}`, kind: 'exit', cmd: p.command }))
     const task = `${E}-evidence`
     const nonceFor = (label, i) => `${RUN_TAG}:${label}:a${i}`.replace(/[^A-Za-z0-9:._@-]/g, '_')
@@ -2726,7 +2682,6 @@ ${rows.map((p, i) => `${p.ac}: ${p.command}\n  ${capCmd(nonceFor(label, i), task
     let ev = await once(label)
     if (!validEv(ev)) ev = await once(label = `${E}:evidence${evRound}-retry`)
     if (!validEv(ev)) return { ok: false, infra: true, summary: 'evidence measurement null, with a dirty tree, at the wrong commit or with the state preparation failing' }
-    // The exit of a row is the one of its signed capture line, never the one the agent reports.
     const found = rows.map((p, i) => matchEvidence(ev.results, p, i))
     const ran = [...rows.keys()].filter(i => found[i])
     const med = await rereadMeasure(ran.map(i => defs[i]), { gates: ran.map(i => ({ name: defs[i].name, ran: true, capture: found[i].capture })) }, j => nonceFor(label, ran[j]), wt, task, `${E}:ev${evRound}`, 'Gates')
@@ -2827,7 +2782,6 @@ Review (read-only) the gates fix: git -C "${wt}" diff ${preFix}..HEAD. Blocks (d
   if (stray) return fail('conteudo', `review log commit changed files outside ${AP.dir}: ${stray}`)
   let validatedHead = lg && lg.head || bg.head
 
-  // ---------- Merge + post-merge gates + docs (serialized)
   if (TARGET === INTEG) {
     const crit = out.acceptedRisks.filter(x => x.severity === 'critical')
     if (crit.length && !(A.acceptRisks || []).includes(E)) return fail('decisao', `direct merge into ${TARGET} with an accepted critical risk; review it and pass acceptRisks:["${E}"]:\n${crit.map(fmtRisk).join('\n')}`)
@@ -2916,7 +2870,6 @@ Return mergeCommit (git rev-parse HEAD after the commit), firstParent (git rev-p
   return closeOut(result)
 }
 
-// ============================================================================ scheduling by dependencies
 const safe = fn => Promise.resolve().then(fn).catch(e => { log(`unhandled failure: ${String(e)}`); return null })
 const sem = makeSem(MAXPAR)
 const runs = {}
@@ -2963,7 +2916,6 @@ order.forEach((id, idx) => {
 })
 for (const id of order) RESULTS.push(await runs[id])
 
-// ============================================================================ report
 phase('Report')
 const slim = RESULTS.map(r => ({ id: r.id, merged: !!r.merged, broken: !!r.broken, planOnly: !!r.planOnly, skipped: r.skipped, error: r.error, failKind: r.failKind, held: r.held,
   branch: r.branch, spec: r.spec, plan: r.plan, merge: r.merge ? { commit: r.merge.mergeCommit, conflicts: r.merge.conflicts, gates: r.merge.gates, docsOk: r.merge.docsOk } : undefined,
