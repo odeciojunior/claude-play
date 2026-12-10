@@ -1,7 +1,7 @@
-Estratégia v1.0 -- 2026-12-07
+Estratégia v1.1 -- 2026-12-10
 
 <!-- roadmap:now -->
-1. Executar a primeira onda: E143, E144, E150 e E152. Runs: roadmap-release. Approves: dono. Depends on: -.
+1. Executar a primeira onda: E143, E144, E150, E152 e E156. Runs: roadmap-release. Approves: dono. Depends on: -.
 <!-- /roadmap:now -->
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
@@ -19,13 +19,15 @@ Estratégia v1.0 -- 2026-12-07
 | E153 | nao-iniciado | - | - |
 | E154 | nao-iniciado | - | - |
 | E155 | nao-iniciado | - | - |
+| E156 | nao-iniciado | - | - |
+| E157 | nao-iniciado | - | - |
+| E158 | nao-iniciado | - | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
 |---|---|---|---|---|
 <!-- /roadmap:blockers -->
 <!-- roadmap:pending -->
-- (dono) Escolher a versão na publicação: 2.16.0 (recomendada) ou 2.15.4.
 - (dono) Sincronizar o relógio do WSL, ação de ambiente (SRC-01).
 - (executor) Errata na nota da próxima versão: a nota 2.15.0 cita lote-gate.mjs:36 em vez de :37.
 - (executor) Na primeira execução real depois da publicação, conferir que os reviews.md novos não têm caminho pessoal e que nenhum comando anexa o redirecionamento depois de heredoc.

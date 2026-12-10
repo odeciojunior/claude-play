@@ -36,7 +36,17 @@
 | REQ-031 | Investigar o EADDRINUSE do portão G8 numa sessão no Windows antes de mudar código. | external | SRC-01, SRC-02 | - | fora-de-escopo: ato do dono já registrado em roadmap-pos-2-15-0 (roteiro do entregável 139) |
 | REQ-032 | block-open aceita um texto que cabe na célula. | functional | SRC-01 | E149 | coberto |
 | REQ-033 | reject e ratify --amend se recusam a rodar sem --origin. | functional | SRC-01, DEC-003 | E151 | coberto |
-| REQ-034 | O coordinator.js não é tocado nesta versão. | constraint | SRC-01, DEC-006 | E146, E153 | coberto |
+| REQ-034 | O coordinator.js não é tocado nesta versão. | constraint | SRC-01, DEC-006, SRC-07 | E146, E153, E156, E157, E158 | coberto |
 | REQ-035 | Cada log de portão citado num registro é identificado por sha256 e caminho relativo ao git-dir. | non-functional | SRC-01 | E146 | coberto |
 | REQ-036 | Errata: a nota da 2.15.0 cita a linha 36 do lote-gate.mjs em vez da 37. | non-functional | SRC-01 | - | fora-de-escopo: entra na nota da próxima publicação, sem editar a nota já publicada |
+| REQ-037 | Um caminho declarado de um passo que nunca foi commitado (nome com marcador, arquivo com outro nome ou ignorado) faz o commit do passo sair com ok false e stage files, nunca com o SHA de HEAD. | functional | SRC-07 | E156 | coberto |
+| REQ-038 | Com os arquivos declarados limpos e já commitados, o commit do passo devolve o SHA do último commit que os tocou, não HEAD. | functional | SRC-07 | E156 | coberto |
+| REQ-039 | O plan-tool recusa com file-placeholder um caminho de files.create, files.modify ou files.test que contém <, >, * ou ?. | functional | SRC-07, DEC-009 | E157 | coberto |
+| REQ-040 | Um estado antigo cujo plano tem marcador em files recebe a pergunta de regra nova, não plan-changed. | functional | SRC-07 | E157 | coberto |
+| REQ-041 | O texto de uma resposta answer de valor value ou rerun é anexado ao brief do passo pelo código, sob título fixo sem as palavras dono, owner ou person. | functional | SRC-07 | E158 | coberto |
+| REQ-042 | Um brief mudado fora da CLI faz read e next perguntarem antes de executar; brief --accept de passo externo refaz a revisão prévia e a autorização. | functional | SRC-07 | E158 | coberto |
+| REQ-043 | Um progress.json da 2.15.2, sem digests.json, continua retomável como antes. | non-functional | SRC-07 | E158 | coberto |
+| REQ-044 | As referências do coordenador dizem quais valores de answer cada status de passo aceita. | functional | SRC-07 | E158 | coberto |
+| REQ-045 | E156 a E158 não mudam lib/progress-state.mjs em relação à tag productivity-tools--v2.15.2. | constraint | SRC-07, DEC-006 | E156, E157, E158 | coberto |
+| REQ-046 | Os demais entregáveis de SRC-07, depois do E158 (relatório, init --restart, folga e edições do coordinator.js, revisão prévia antecipada, texto do autor do plano). | constraint | SRC-07, DEC-008 | - | fora-de-escopo: vão para o roadmap seguinte (DEC-008) |
 <!-- /roadmap:requirements -->

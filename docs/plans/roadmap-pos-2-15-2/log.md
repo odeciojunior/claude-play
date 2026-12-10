@@ -3,6 +3,12 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | E158 | strategy v1.1 ajustada pela revisão independente: E158 depende também de E156; risco novo no E156 sobre stubs do flow.test.mjs | `../2026-12-07-roadmap-pos-2-15-2.md` |
+| 2026-12-10 | - | strategy v1.1: absorbs DEC-008, DEC-009, DEC-010; acrescenta E156, E157 e E158 à primeira fase | `../2026-12-07-roadmap-pos-2-15-2.md` |
+| 2026-12-10 | - | REQ-037 a REQ-046 added; REQ-034 passa a cobrir E156 a E158 | `requirements.md` |
+| 2026-12-10 | - | DEC-008, DEC-009 e DEC-010 recorded: decisões 8a, 8g e 8h de SRC-07, do dono em pessoa | `decisions.md` |
+| 2026-12-10 | - | SRC-07 added: plano de melhorias do plan-coordinator (2026-12-10-plano-melhorias-coordenador.md) | `../2026-12-10-plano-melhorias-coordenador.md` |
+| 2026-12-10 | - | pendência da versão resolvida por DEC-010 | `decisions.md` |
 | 2026-12-07 | - | Roadmap commitado e branch release/pos-2.15.2 criada | `3a9d9b73` |
 | 2026-12-07 | - | Roadmap criado | `../2026-12-07-roadmap-pos-2-15-2.md` |
 <!-- /roadmap:log -->
