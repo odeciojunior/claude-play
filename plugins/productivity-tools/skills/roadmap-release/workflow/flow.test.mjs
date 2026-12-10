@@ -4881,7 +4881,7 @@ test('E78: operator.md says the same for human-input and approve-ruling', () => 
   for (const kind of ['human-input', 'approve-ruling']) {
     const row = doc.find((l) => l.startsWith(`| \`${kind}\``));
     assert.ok(row, kind);
-    for (const re of [/roadmap-tracker/, /origin `user`/, /commit/, /citing that DEC in `notes`/]) assert.match(row, re, kind);
+    for (const re of [/roadmap-tracker/, /a DEC whose `--origin` says the owner decided it in person, with the date and the owner's words/, /commit/, /citing that DEC in `notes`/]) assert.match(row, re, kind);
   }
 });
 
