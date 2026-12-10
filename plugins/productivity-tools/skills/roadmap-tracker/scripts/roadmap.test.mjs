@@ -1234,7 +1234,7 @@ test('E90 AC3: a reescrita da linha pendente do ato grava --contradicts e --revi
 });
 
 test('E90 AC3: linha ratificada ou rejeitada do ato recebe DEC nova para texto novo e devolve a existente para o mesmo texto', (t) => {
-  for (const verb of [['ratify', 'DEC-002'], ['reject', 'DEC-002', '--decision', 'Use files']]) {
+  for (const verb of [['ratify', 'DEC-002'], ['reject', 'DEC-002', '--decision', 'Use files', '--origin', 'user']]) {
     const f = makeFolder(t);
     addAct(f.dir, 'Use SQLite');
     const done = cli(f.dir, ...verb);
@@ -1475,14 +1475,14 @@ test('AC5: ratify e reject recusam inexistente, origem diferente e não pendente
   assert.equal(cli(f.dir, 'ratify', 'DEC-002').exitCode, 0);
   const before = snapshot(f.dir);
   for (const cmd of ['ratify', 'reject']) {
-    const extra = cmd === 'reject' ? ['--decision', 'Use Postgres'] : [];
+    const extra = cmd === 'reject' ? ['--decision', 'Use Postgres', '--origin', 'user'] : [];
     refused(cli(f.dir, cmd, 'DEC-001', ...extra), 'not-executor');
     refused(cli(f.dir, cmd, 'DEC-002', ...extra), 'not-pending');
     refused(cli(f.dir, cmd, 'DEC-099', ...extra), 'not-found');
   }
   assert.deepEqual(snapshot(f.dir), before);
   assert.equal(cli(f.dir, 'ratify').exitCode, 2);
-  assert.equal(cli(f.dir, 'reject', 'DEC-002').exitCode, 2);
+  assert.equal(cli(f.dir, 'reject', 'DEC-002', '--origin', 'user').exitCode, 2);
 });
 
 const DEC3_ROW = '| DEC-003 | 2026-01-06 | E1 | Use JSON. Scope: local. | none stated | - | - | executor | pending |';
@@ -1529,7 +1529,7 @@ test('DEC-200: ratify com um id já vigente recusa a lista inteira sem gravar na
 
 test('DEC-200: ratify --amend acrescenta a decisão do dono e ratifica a original', (t) => {
   const f = makeFolder(t, { mutate: withDec2() });
-  const r = cli(f.dir, 'ratify', 'DEC-002', '--amend', 'Use SQLite 3.45 or later', '--revisit', 'Volume grows', '--date', '2026-01-07');
+  const r = cli(f.dir, 'ratify', 'DEC-002', '--amend', 'Use SQLite 3.45 or later', '--revisit', 'Volume grows', '--date', '2026-01-07', '--origin', 'user');
   assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
   assert.deepEqual(r.output.result.ids, ['DEC-002']);
   assert.equal(r.output.result.amendment, 'DEC-003');
@@ -1550,9 +1550,9 @@ test('DEC-200: --amend em português e só com um DEC', (t) => {
   cfg.language = 'pt-BR';
   fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
   const before = snapshot(f.dir);
-  assert.equal(cli(f.dir, 'ratify', 'DEC-002', 'DEC-003', '--amend', 'x').exitCode, 2);
+  assert.equal(cli(f.dir, 'ratify', 'DEC-002', 'DEC-003', '--amend', 'x', '--origin', 'user').exitCode, 2);
   assert.deepEqual(snapshot(f.dir), before);
-  const r = cli(f.dir, 'ratify', 'DEC-002', '--amend', 'Usar SQLite 3.45');
+  const r = cli(f.dir, 'ratify', 'DEC-002', '--amend', 'Usar SQLite 3.45', '--origin', 'user');
   assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
   const row = decLines(f.read('decisions.md')).map(cellsOf)[3];
   assert.equal(row[3], 'Emenda do dono a DEC-002, ao ratificá-la: Usar SQLite 3.45');
@@ -1563,7 +1563,7 @@ test('AC6: reject cria a linha do dono, substitui a antiga e tira o pendente', (
   const f = makeFolder(t, { mutate: withDec2() });
   const dec0 = decLines(f.read('decisions.md'));
   const log0 = f.read('log.md');
-  const r = cli(f.dir, 'reject', 'DEC-002', '--decision', 'Use Postgres', '--date', '2026-01-08');
+  const r = cli(f.dir, 'reject', 'DEC-002', '--decision', 'Use Postgres', '--date', '2026-01-08', '--origin', 'user');
   assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
   assert.equal(r.output.result.id, 'DEC-003');
   const rows = decLines(f.read('decisions.md'));
@@ -1600,7 +1600,7 @@ test('pasta pt: add-decision escreve Alcance e ratify/reject escrevem em portugu
   assert.ok(g.read('log.md').includes('DEC-002 ratificada pelo dono'));
   const h = makeFolder(t, { mutate: withDec2() });
   setPt(h);
-  const r = cli(h.dir, 'reject', 'DEC-002', '--decision', 'Usar Postgres');
+  const r = cli(h.dir, 'reject', 'DEC-002', '--decision', 'Usar Postgres', '--origin', 'user');
   assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
   assert.ok(h.read('log.md').includes('DEC-002 rejeitada pelo dono; DEC-003 a substitui'));
   assert.ok(h.read('decisions.md').includes('a escolha do executor em DEC-002'));
@@ -1608,7 +1608,7 @@ test('pasta pt: add-decision escreve Alcance e ratify/reject escrevem em portugu
 
 for (const [name, opts] of [['LF', {}], ['CRLF com BOM e NFD', { eol: '\r\n', bom: true, nfdLine: true }]]) {
   test(`T6: bytes fora das linhas tocadas ficam iguais em ratify e reject (${name})`, (t) => {
-    for (const cmd of [['ratify', 'DEC-002'], ['reject', 'DEC-002', '--decision', 'Use Postgres']]) {
+    for (const cmd of [['ratify', 'DEC-002'], ['reject', 'DEC-002', '--decision', 'Use Postgres', '--origin', 'user']]) {
       const f = makeFolder(t, { ...opts, mutate: withDec2() });
       const raw = Object.fromEntries(['state.md', 'log.md', 'decisions.md'].map((n) => [n, fs.readFileSync(path.join(f.dir, n))]));
       const r = cli(f.dir, ...cmd);
@@ -1627,6 +1627,138 @@ for (const [name, opts] of [['LF', {}], ['CRLF com BOM e NFD', { eol: '\r\n', bo
     }
   });
 }
+
+// ---------- E151: --origin, quem decidiu ----------
+
+const usageRefused = (r, message) => {
+  refused(r, 'usage', 2);
+  assert.equal(r.output.errors[0].message, message);
+};
+const REJECT = ['reject', 'DEC-002', '--decision', 'Use Postgres'];
+const AMEND = ['ratify', 'DEC-002', '--amend', 'Use SQLite 3.45'];
+const addOrigin = (dir, origin, extra = []) =>
+  cli(dir, 'add-decision', '--deliverable', 'E1', '--decision', 'Use SQLite', '--scope', 'local', '--origin', origin, ...extra);
+
+test('E151: reject without --origin is refused', (t) => {
+  const f = makeFolder(t, { mutate: withDec2() });
+  const before = snapshot(f.dir);
+  const r = cli(f.dir, ...REJECT);
+  refused(r, 'origin-required', 2);
+  assert.equal(r.output.errors[0].message, 'reject needs --origin <text>: who decided');
+  refused(cli(f.dir, 'reject', 'DEC-099', '--decision', 'Use Postgres'), 'origin-required', 2);
+  refused(cli(f.dir, 'reject', 'DEC-099', '--decision', 'Use Postgres', '--origin', 'user'), 'not-found');
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
+test('E151: reject writes the --origin text in the new row', (t) => {
+  const f = makeFolder(t, { mutate: withDec2() });
+  const r = cli(f.dir, ...REJECT, '--origin', '  delegado   ao opus ');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  const fresh = cellsOf(decLines(f.read('decisions.md'))[2]);
+  assert.deepEqual([fresh[0], fresh[7], fresh[8]], ['DEC-003', 'delegado ao opus', 'in-force']);
+  assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
+});
+
+test('E151: add-decision --origin writes an in-force row', (t) => {
+  const f = makeFolder(t);
+  const r = addOrigin(f.dir, 'dono em pessoa');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.result, { id: 'DEC-002', existing: false });
+  const cells = cellsOf(decLines(f.read('decisions.md'))[1]);
+  assert.deepEqual([cells[3], cells[7], cells[8]], ['Use SQLite. Scope: local.', 'dono em pessoa', 'in-force']);
+  assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
+});
+
+test('E151: add-decision --origin repeated returns the existing row without writing', (t) => {
+  const f = makeFolder(t);
+  assert.equal(addOrigin(f.dir, 'dono em pessoa').exitCode, 0);
+  const bytes = snapshot(f.dir);
+  const again = addOrigin(f.dir, 'dono em pessoa');
+  assert.equal(again.exitCode, 0, JSON.stringify(again.output.errors));
+  assert.deepEqual(again.output.result, { id: 'DEC-002', existing: true });
+  assert.deepEqual(again.output.changed, []);
+  assert.deepEqual(snapshot(f.dir), bytes);
+  assert.deepEqual(addOrigin(f.dir, 'delegado ao opus').output.result, { id: 'DEC-003', existing: false });
+});
+
+test('E151 amend: ratify --amend without --origin is refused', (t) => {
+  const f = makeFolder(t, { mutate: withDec2() });
+  const before = snapshot(f.dir);
+  const r = cli(f.dir, ...AMEND);
+  refused(r, 'origin-required', 2);
+  assert.equal(r.output.errors[0].message, 'ratify --amend needs --origin <text>: who decided');
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
+test('E151 amend: the amendment row carries the --origin text', (t) => {
+  const f = makeFolder(t, { mutate: withDec2() });
+  const r = cli(f.dir, ...AMEND, '--origin', 'dono em pessoa');
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  const row = cellsOf(decLines(f.read('decisions.md'))[2]);
+  assert.deepEqual([row[0], row[7], row[8]], ['DEC-003', 'dono em pessoa', 'in-force']);
+  assert.equal(cli(f.dir, 'brief').output.result.checker.errors, 0);
+});
+
+test('E151: --origin executor, empty or blank is a usage error and writes nothing (C1)', (t) => {
+  const f = makeFolder(t, { mutate: withDec2() });
+  const before = snapshot(f.dir);
+  for (const cmd of [REJECT, AMEND]) {
+    usageRefused(cli(f.dir, ...cmd, '--origin', 'executor'), '--origin cannot be "executor": add-decision without --origin writes that row');
+    usageRefused(cli(f.dir, ...cmd, '--origin', ''), '--origin is empty');
+    usageRefused(cli(f.dir, ...cmd, '--origin', '   '), '--origin is empty');
+  }
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
+test('E151: --origin executor is refused in any case and writes nothing', (t) => {
+  const f = makeFolder(t, { mutate: withDec2() });
+  const before = snapshot(f.dir);
+  const message = '--origin cannot be "executor": add-decision without --origin writes that row';
+  for (const origin of ['Executor', 'EXECUTOR', '  eXecutor ']) {
+    usageRefused(addOrigin(f.dir, origin), message);
+    usageRefused(cli(f.dir, ...REJECT, '--origin', origin), message);
+    usageRefused(cli(f.dir, ...AMEND, '--origin', origin), message);
+  }
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
+test('E151: ratify --origin without --amend is a usage error (C2)', (t) => {
+  const f = makeFolder(t, { mutate: withDec2() });
+  const before = snapshot(f.dir);
+  usageRefused(cli(f.dir, 'ratify', 'DEC-002', '--origin', 'dono em pessoa'), '--origin needs --amend');
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
+test('E151: --origin dono or dono (delegado, opus) is refused in any case and writes nothing', (t) => {
+  const f = makeFolder(t, { mutate: withDec2() });
+  const before = snapshot(f.dir);
+  for (const origin of ['dono', 'DONO', '  Dono ', 'dono (delegado, opus)', 'Dono  (Delegado,  OPUS)']) {
+    const message = `--origin cannot be "${origin.replace(/\s+/g, ' ').trim()}": spend rows are recorded by the owner in person`;
+    usageRefused(addOrigin(f.dir, origin), message);
+    usageRefused(cli(f.dir, ...REJECT, '--origin', origin), message);
+    usageRefused(cli(f.dir, ...AMEND, '--origin', origin), message);
+  }
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
+test('E151: add-decision --origin writes a new id when the row with the same text is superseded', (t) => {
+  const f = makeFolder(t);
+  const add = (text) => cli(f.dir, 'add-decision', '--deliverable', 'E1', '--decision', text, '--scope', 'local', '--origin', 'dono em pessoa');
+  assert.deepEqual(add('Use SQLite').output.result, { id: 'DEC-002', existing: false });
+  assert.deepEqual(add('Use Postgres').output.result, { id: 'DEC-003', existing: false });
+  assert.equal(cli(f.dir, 'supersede', 'DEC-002', '--by', 'DEC-003').exitCode, 0);
+  const again = add('Use SQLite');
+  assert.equal(again.exitCode, 0, JSON.stringify(again.output.errors));
+  assert.deepEqual(again.output.result, { id: 'DEC-004', existing: false });
+  assert.equal(cellsOf(decLines(f.read('decisions.md'))[3])[8], 'in-force');
+});
+
+test('E151: add-decision --origin with --act is a usage error (C3)', (t) => {
+  const f = makeFolder(t);
+  const before = snapshot(f.dir);
+  usageRefused(addOrigin(f.dir, 'dono em pessoa', ['--act', 'R1']), '--origin cannot be used with --act');
+  assert.deepEqual(snapshot(f.dir), before);
+});
 
 // ---------- CLI (Tarefa 7): AC1, varredura de bytes por comando de escrita ----------
 
@@ -1740,7 +1872,7 @@ const AC1_CASES = [
   {
     name: 'reject',
     prep: prepDec2,
-    args: () => ['reject', 'DEC-002', '--decision', 'Use Postgres', '--date', '2026-01-08'],
+    args: () => ['reject', 'DEC-002', '--decision', 'Use Postgres', '--date', '2026-01-08', '--origin', 'user'],
     expect: { 'decisions.md': [1, 2, /^\| DEC-00[23] \|/], 'state.md': [1, 0, /Ratify DEC-002/], 'log.md': [0, 1, /DEC-002 rejected/] },
   },
   {
@@ -3028,7 +3160,7 @@ test('E95 fix: supersede devolve as pendências retiradas e conta no What padrã
   assert.equal(splitRow(logAdded(ownLog, own.read('log.md'))[0])[2], 'Swapped');
   const rej = makeFolder(t, { mutate: withDec2() });
   const rejLog = rej.read('log.md');
-  const r = okRun(cli(rej.dir, 'reject', 'DEC-002', '--decision', 'Use Postgres', '--date', '2026-01-08'));
+  const r = okRun(cli(rej.dir, 'reject', 'DEC-002', '--decision', 'Use Postgres', '--date', '2026-01-08', '--origin', 'user'));
   assert.deepEqual(r.output.result, { id: 'DEC-003', supersedes: 'DEC-002', dropped: ['(owner) Ratify DEC-002'] });
   assert.equal(splitRow(logAdded(rejLog, rej.read('log.md'))[0])[2], 'DEC-002 rejected by the owner; DEC-003 supersedes it');
 });

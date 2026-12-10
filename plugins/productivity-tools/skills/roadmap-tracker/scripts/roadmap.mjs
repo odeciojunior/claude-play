@@ -42,7 +42,7 @@ const VALUE_OPTIONS = {
   affects: false, unblocks: false, piece: false, since: false, how: false, note: false, owner: false,
   text: false, decision: false, scope: false, discarded: false, revisit: false, contradicts: false, amend: false, state: false, act: false,
   match: true, by: false, kind: false, detail: false, recorded: false, billed: false, status: false,
-  package: false, 'package-state': false, environment: false, item: true,
+  package: false, 'package-state': false, environment: false, item: true, origin: false,
 };
 const FLAGS = ['json', 'help', 'dry-run'];
 
@@ -65,12 +65,12 @@ Write commands:
   block-close <BLQ-n> --how <text> [--evidence <ref>] [--next E<n>=<text>]...
   prune
   refresh-checker [--date]
-  add-decision --deliverable <E<n>|-> --decision <text> --scope <local|contrato> [--discarded <t>] [--revisit <t>] [--contradicts <t>] [--act <id>] [--date]
+  add-decision --deliverable <E<n>|-> --decision <text> --scope <local|contrato> [--discarded <t>] [--revisit <t>] [--contradicts <t>] [--act <id> | --origin <text>] [--date]
   add-pending --owner <owner> --text <text>
   inflight-add <branch> [--note <text>]
   inflight-remove <branch>
-  ratify <DEC-NNN>... [--amend <text> [--revisit <t>]] [--date] [--what]   one log row per call; --amend only with one DEC
-  reject <DEC-NNN> --decision <text> [--discarded <t>] [--revisit <t>] [--date] [--what]
+  ratify <DEC-NNN>... [--amend <text> --origin <text> [--revisit <t>]] [--date] [--what]   one log row per call; --amend only with one DEC
+  reject <DEC-NNN> --decision <text> --origin <text> [--discarded <t>] [--revisit <t>] [--date] [--what]
   close-from-state <folder> --state <progress.json> [--dry-run]   close the deliverable of a completed coordinator state (on-branch), else lift it to plan
   drop-pending --match <text>... [--deliverable <E<n>|->] [--evidence <ref>]... [--what] [--date]   each --match is part of exactly one pending item
   supersede <DEC-NNN> --by <DEC-NNN> [--what] [--date]   mark an in-force decision superseded by a newer in-force one
@@ -653,6 +653,23 @@ const stripScope = (s) => collapse(s).replace(SCOPE_TAIL_RE, '');
 const withPeriod = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
 const LIST_MARKER_RE = /^\s*(?:\d+[.)]|[-*+])\s+/;
 const itemText = (it) => collapse(it.text.replace(LIST_MARKER_RE, ''));
+
+// The origins a paid-spend gate accepts: the CLI never writes them, so that a spend row is the owner's own act.
+export const SPEND_ORIGINS = Object.freeze(['dono', 'dono (delegado, opus)']);
+
+// --origin says who decided, written as given in the Origin cell. `command` names the caller that requires it; falsy makes it optional.
+function originArg(opts, command) {
+  if (opts.origin === undefined) {
+    if (command) throw new Refusal('origin-required', `${command} needs --origin <text>: who decided`, 2);
+    return undefined;
+  }
+  const origin = collapse(opts.origin);
+  if (origin === '') throw usage('--origin is empty');
+  const lower = origin.toLowerCase();
+  if (lower === 'executor') throw usage('--origin cannot be "executor": add-decision without --origin writes that row');
+  if (SPEND_ORIGINS.includes(lower)) throw usage(`--origin cannot be "${origin}": spend rows are recorded by the owner in person`);
+  return origin;
+}
 
 // A default --what too long for a cell is cut at the last space that leaves room for the ellipsis, so no id is split.
 function fitWhat(ctx, text) {
@@ -1380,14 +1397,19 @@ const COMMANDS = {
     // --act names the act (a ruling) the row records; its marker sits before the scope phrase, so SCOPE_TAIL_RE still matches.
     const { act } = opts;
     if (act !== undefined && !/^[A-Za-z0-9_.-]+$/.test(act)) throw usage(`--act takes letters, digits, ".", "_" and "-", got "${act}"`);
+    if (act !== undefined && opts.origin !== undefined) throw usage('--origin cannot be used with --act');
+    const origin = originArg(opts, false);
     const marker = act === undefined ? '' : ` [${act}]`;
     const text = `${base}${marker} ${scopePhrase(ctx, opts.scope)}`;
     const discarded = opts.discarded !== undefined ? collapse(opts.discarded) : 'none stated';
     const { bl, rows } = decisionRows(ctx);
     const mine = rows.filter((r) => r.cells[7] === 'executor' && r.cells[2] === deliverable);
     const sameText = (r) => withPeriod(stripScope(r.cells[3])) === base;
+    const v = ctx.roadmap.config.vocab;
     let dup;
-    if (act === undefined) dup = mine.find(sameText);
+    // with --origin only a row still in force is a repeat: deciding again what was superseded is a new decision
+    if (origin !== undefined) dup = rows.find((r) => r.cells[7] === origin && r.cells[2] === deliverable && r.cells[8] === v.decisionInForce && sameText(r));
+    else if (act === undefined) dup = mine.find(sameText);
     else {
       // An unmarked row, in any position, is the same ruling when the text is the same, or when it is a cut one (<body> [...] <source>)
       // with the same suffix whose body starts with the new body (40+ characters) up to a word boundary. It stays unmarked.
@@ -1410,7 +1432,6 @@ const COMMANDS = {
       commitWrites(ctx, new Map());
       return;
     }
-    const v = ctx.roadmap.config.vocab;
     // A new text for an act whose row is still pending rewrites that row; a decided row stays and the text gets its own DEC.
     const open = act !== undefined && mine.find((r) => r.cells[8] === v.decisionPending && stripScope(r.cells[3]).endsWith(marker));
     if (open) {
@@ -1429,7 +1450,7 @@ const COMMANDS = {
       id, ctx.today, deliverable, text, discarded,
       opts.contradicts !== undefined ? collapse(opts.contradicts) : '-',
       opts.revisit !== undefined ? collapse(opts.revisit) : '-',
-      'executor', v.decisionPending,
+      ...(origin === undefined ? ['executor', v.decisionPending] : [origin, v.decisionInForce]),
     ];
     cells.forEach((c, i) => checkCell(ctx, `decision cell ${i + 1}`, c));
     commitEdits(ctx, new Map([['decisions', [appendDecisionEdit(bl, serializeRow(cells))]]]));
@@ -1513,6 +1534,8 @@ const COMMANDS = {
     if (new Set(decs).size !== decs.length) throw usage('ratify got a repeated DEC-<NNN>');
     if (opts.amend !== undefined && decs.length !== 1) throw usage('--amend works with exactly one DEC-<NNN>');
     if (opts.revisit !== undefined && opts.amend === undefined) throw usage('--revisit needs --amend');
+    if (opts.origin !== undefined && opts.amend === undefined) throw usage('--origin needs --amend');
+    const origin = opts.amend === undefined ? undefined : originArg(opts, 'ratify --amend');
     const v = ctx.roadmap.config.vocab;
     const pt = ctx.lang === 'pt';
     const found = decs.map((dec) => ({ dec, ...executorPending(ctx, dec) })); // any refusal here writes nothing
@@ -1535,7 +1558,7 @@ const COMMANDS = {
         pt ? `O texto original de ${dec}.` : `The original text of ${dec}.`,
         '-',
         opts.revisit !== undefined ? collapse(opts.revisit) : '-',
-        'user', v.decisionInForce,
+        origin, v.decisionInForce,
       ];
       fresh.forEach((c, i) => checkCell(ctx, `decision cell ${i + 1}`, c));
       decisionEdits.push(appendDecisionEdit(bl, serializeRow(fresh)));
@@ -1559,6 +1582,7 @@ const COMMANDS = {
     const { opts } = ctx;
     if (ctx.args.length !== 1) throw usage('reject needs exactly one DEC-<NNN>');
     if (opts.decision === undefined) throw usage('reject needs --decision <text>');
+    const origin = originArg(opts, 'reject');
     const dec = ctx.args[0];
     const { bl, row } = executorPending(ctx, dec);
     const text = collapse(opts.decision);
@@ -1571,7 +1595,7 @@ const COMMANDS = {
       opts.discarded !== undefined ? collapse(opts.discarded) : (pt ? `a escolha do executor em ${dec}` : `the executor's choice in ${dec}`),
       '-',
       opts.revisit !== undefined ? collapse(opts.revisit) : '-',
-      'user', v.decisionInForce,
+      origin, v.decisionInForce,
     ];
     fresh.forEach((c, i) => checkCell(ctx, `decision cell ${i + 1}`, c));
     const old = [...row.cells];
@@ -1648,7 +1672,7 @@ const COMMANDS = {
     if (next.cells[8] !== v.decisionInForce) throw new Refusal('superseding-not-in-force', `${by} has status "${next.cells[8]}", expected "${v.decisionInForce}"`);
     if (status.startsWith(v.decisionSupersededBy)) throw new Refusal('already-superseded', `${dec} already has status "${status}"`);
     if (status !== v.decisionInForce) {
-      const hint = old.cells[7] === 'executor' && status === v.decisionPending ? `; reject a pending executor decision with: reject <folder> ${dec} --decision <text>` : '';
+      const hint = old.cells[7] === 'executor' && status === v.decisionPending ? `; reject a pending executor decision with: reject <folder> ${dec} --decision <text> --origin <text>` : '';
       throw new Refusal('not-in-force', `${dec} has status "${status}", expected "${v.decisionInForce}"${hint}`);
     }
     const cells = [...old.cells];

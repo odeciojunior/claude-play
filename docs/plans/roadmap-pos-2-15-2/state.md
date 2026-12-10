@@ -14,14 +14,14 @@ Estratégia v1.1 -- 2026-12-10
 | E148 | na-branch | `004d7314` | release/pos-2.15.2 entra na main na publicação |
 | E149 | na-branch | `47f2748d` | release/pos-2.15.2 entra na main na publicação |
 | E150 | na-branch | `25fe23d9` | release/pos-2.15.2 entra na main na publicação |
-| E151 | nao-iniciado | - | - |
+| E151 | na-branch | `0c2c8913` | release/pos-2.15.2 entra na main na publicação |
 | E152 | na-branch | `5bc5357a` | release/pos-2.15.2 entra na main na publicação |
 | E153 | nao-iniciado | - | - |
 | E154 | na-branch | `59fc502c` | release/pos-2.15.2 entra na main na publicação |
 | E155 | na-branch | `7cb02fe5` | release/pos-2.15.2 entra na main na publicação |
 | E156 | na-branch | `b107cbfe` | release/pos-2.15.2 entra na main na publicação |
 | E157 | na-branch | `4a96daed` | release/pos-2.15.2 entra na main na publicação |
-| E158 | nao-iniciado | - | - |
+| E158 | na-branch | `cd9aeb07` | release/pos-2.15.2 entra na main na publicação |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
