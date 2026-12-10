@@ -3,5 +3,9 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | - | Dono aprovou D1, D2 e D3 do plano sem Docker nem Windows | `decisions.md` |
+| 2026-12-10 | - | coordinator.js medido em release/pos-2.16.0: 90.392 caracteres LF, premissa confirmada | `696181c0` |
+| 2026-12-10 | - | estratégia v1.1: absorve DEC-011; SRC-05 e SRC-06, REQ-021 a REQ-032, E167 e E168 | `docs/plans/2026-12-10-roadmap-pos-2-16-0.md` |
+| 2026-12-10 | E159, E160, E161, E162, E163, E164, E165, E166 | BLQ-1 resolvido: 2.16.0 publicada e release/pos-2.16.0 aberta de 696181c0 (main mais o commit que registra a publicação) | `b9e479ed` |
 | 2026-12-10 | - | Roadmap criado | `../2026-12-10-roadmap-pos-2-16-0.md` |
 <!-- /roadmap:log -->

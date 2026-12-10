@@ -23,4 +23,16 @@
 | REQ-018 | Mudar o portão de revisão por passo de raciocínio 2 em lib/routing.mjs. | functional | SRC-01, DEC-008 | - | fora-de-escopo: observar no relatório e decidir depois de 2 ou 3 execuções (DEC-008) |
 | REQ-019 | Acompanhar na próxima entrega real relançamentos, idas à pessoa, rodadas de revisão final, SHAs alheios e briefs editados fora da CLI. | measurement | SRC-01 | - | fora-de-escopo: acompanhamento sem gasto que não bloqueia; fica nas pendências |
 | REQ-020 | Itens rejeitados ou adiados da seção 9 do plano (origem autodeclarada, herança de autorização, otimizações mecânicas e outros). | functional | SRC-01 | - | fora-de-escopo: fora do plano de propósito (SRC-01 seção 9) |
+| REQ-021 | O portão Linux isolado roda sem Docker e sem o dono, com árvore e HOME limpos, sem rede, sem claude nem gh, repositório só para leitura e identidade git genérica. | functional | SRC-05, DEC-011 | E167 | coberto |
+| REQ-022 | O portão isolado nunca roda sem isolamento: se unshare ou setpriv falham, sai com 2. | functional | SRC-05, DEC-011 | E167 | coberto |
+| REQ-023 | A suíte roda em Windows real a cada publicação sem uma sessão manual no Windows. | functional | SRC-05, DEC-011 | E167 | coberto |
+| REQ-024 | Node 24 e 26 são exercitados antes de cada publicação. | non-functional | SRC-05, DEC-011 | E167 | coberto |
+| REQ-025 | A CI não usa segredos, só lê o repositório e não usa pull_request_target. | constraint | SRC-05, DEC-011 | E167 | coberto |
+| REQ-026 | O resultado da CI para um SHA é conferido por um comando local que sai com 0 só se todos os jobs passaram. | functional | SRC-05, DEC-011 | E167 | coberto |
+| REQ-027 | Regras, tabela de portões e arquivo de portões dizem a mesma coisa sobre G7 e G8. | constraint | SRC-05, DEC-011 | E167 | coberto |
+| REQ-028 | O Docker sai do repositório só depois de uma publicação verde com o rito novo. | constraint | SRC-05, DEC-011 | E167 | coberto |
+| REQ-029 | Nenhum código entregue aos usuários muda com o E167 e o suporte a Windows nativo continua. | constraint | SRC-05, DEC-011 | E167 | coberto |
+| REQ-030 | Cada achado menor do roadmap-release em SRC-06 é corrigido com teste ou recusado com o motivo. | functional | SRC-06, DEC-011 | E168 | coberto |
+| REQ-031 | Cada achado menor do plan-coordinator em SRC-06 é corrigido com teste ou recusado com o motivo. | functional | SRC-06, DEC-011 | E168 | coberto |
+| REQ-032 | Cada achado menor do rastreador e da trava de gasto em SRC-06 é corrigido ou recusado com o motivo, incluindo escrever no CLAUDE.md a exceção que o dono ratificou. | functional | SRC-06, DEC-011 | E168 | coberto |
 <!-- /roadmap:requirements -->
