@@ -2423,6 +2423,53 @@ test('E158: brief --accept refuses an external step that cannot be voided yet', 
   assert.equal(asks(sb).read.planAsk, undefined);
 }));
 
+test('E168 C4: external-not-voidable says how to put the step back to pending, and that way works', () => withSandbox((sb) => {
+  initSandbox(sb);
+  const apply = (...args) => {
+    const done = cli(['apply', sb.state, ...args, '--json']);
+    assert.equal(done.code, 0, done.out + done.err);
+  };
+  // External step 5 reviewed and authorized, then its dependency (step 1) is held.
+  apply('prelaunch-review', '--step', '5', '--value', 'pass');
+  apply('authorize', '--step', '5');
+  apply('hold', '--step', '1');
+  assert.equal(stepOf(sb, 5).status, 'waiting-manual');
+  editBrief(sb, 'T5.md');
+  const refusal = JSON.parse(accept(sb, 5).out);
+  assert.equal(refusal.code, 'external-not-voidable');
+  const { message } = refusal.errors[0];
+  assert.match(message, /responda ou libere o passo retido de que ele depende/);
+  assert.ok(message.includes('progress.mjs apply <progress.json> release --step <passo retido>'), message);
+  assert.ok(!message.includes('release --step 5'), message);
+  // Releasing the waiting step itself is not a way out.
+  const own = cli(['apply', sb.state, 'release', '--step', '5', '--json']);
+  assert.equal(own.code, 1, own.out + own.err);
+  assert.equal(JSON.parse(own.out).code, 'dependency-held');
+  apply('release', '--step', '1');
+  assert.equal(stepOf(sb, 5).status, 'pending');
+  const r = accept(sb, 5);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.deepEqual(JSON.parse(r.out).voided, [5]);
+}));
+
+test('E168 C5: apply --events answers a signed answer-not-appended when the text does not reach the brief', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  fs.rmSync(briefFile(sb, 'T1.md'));
+  fs.mkdirSync(briefFile(sb, 'T1.md'));
+  const r = answerBatch(sb, [{ type: 'answer', step: 1, value: 'value', text: ANSWER }]);
+  assert.equal(r.code, 1, r.out + r.err);
+  const { digest, ...reply } = JSON.parse(r.out);
+  assert.equal(digest, signDigest(reply));
+  assert.equal(reply.ok, false);
+  assert.equal(reply.code, 'answer-not-appended');
+  assert.ok(reply.message.length <= 300, `message has ${reply.message.length} characters`);
+  assert.equal(reply.action, null);
+  assert.equal(reply.stateDigest, stateDigest(readJson(sb.state)));
+  assert.equal(stepOf(sb, 1).status, 'pending');
+  assert.equal(asks(sb).read.planAsk, driftQuestion('T1'));
+}));
+
 test('E158: a 2.15.2 state without digests.json reads as before', () => withSandbox((sb) => {
   initSandbox(sb);
   assertDigestsFile(sb);
@@ -2553,17 +2600,26 @@ test('E158: a brief edited by hand gets the appended text and keeps asking', () 
   assertAsks(sb, driftQuestion('T1'));
 }));
 
+// E168: the batch path now exits 1 with a signed refusal, so that the workflow stops; the single event still exits 2.
 for (const path_ of ['single event', 'batch']) {
   test('E158: a failed append after the state is saved exits 2 and the next read asks (' + path_ + ')', () => withSandbox((sb) => {
     initSandbox(sb);
     patchSteps(sb, { 1: { status: 'skip-manual' } });
     fs.rmSync(briefFile(sb, 'T1.md'));
     fs.mkdirSync(briefFile(sb, 'T1.md'));
-    const r = path_ === 'batch'
-      ? answerBatch(sb, [{ type: 'answer', step: 1, value: 'value', text: ANSWER }])
-      : answerCli(sb, 1, 'value', ANSWER);
-    assert.equal(r.code, 2, r.out + r.err);
-    assert.match(r.err, /progress\.json foi gravado.*não foi anexado.*T1/);
+    const lost = /progress\.json foi gravado.*não foi anexado.*T1/;
+    if (path_ === 'batch') {
+      const r = answerBatch(sb, [{ type: 'answer', step: 1, value: 'value', text: ANSWER }]);
+      assert.equal(r.code, 1, r.out + r.err);
+      const reply = JSON.parse(r.out);
+      assert.equal(reply.ok, false);
+      assert.equal(reply.code, 'answer-not-appended');
+      assert.match(reply.message, lost);
+    } else {
+      const r = answerCli(sb, 1, 'value', ANSWER);
+      assert.equal(r.code, 2, r.out + r.err);
+      assert.match(r.err, lost);
+    }
     assert.equal(stepOf(sb, 1).status, 'pending');
     const briefs = readJson(digestsFile(sb)).briefs;
     assert.equal(Object.hasOwn(briefs, 'T1.md'), false);

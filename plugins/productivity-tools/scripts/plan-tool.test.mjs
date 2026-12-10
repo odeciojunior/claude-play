@@ -710,6 +710,26 @@ test('E144 C4: git show <ref>:path and a quoted ./ path are refused', () => {
   assertRoadmapReadRefused('grep -c x "./docs/plans/roadmap-exemplo/log.md"');
 });
 
+test('E168 A2: git commands that name a roadmap data file stay refused', () => {
+  // regression guard: an exception for git diff, log and status was refused after review (spec R2)
+  const state = 'docs/plans/roadmap-exemplo/state.md';
+  const log = 'docs/plans/roadmap-exemplo/log.md';
+  for (const command of [
+    `git diff --exit-code main -- ${state}`,
+    `git log --oneline main..HEAD -- ${state}`,
+    `git status --porcelain -- ${state}`,
+    `git show main:${state} | grep y`,
+    `git diff main -- ${state} && cat ${log}`,
+    `git log -p -- ${state} | grep x`,
+    `git log -u -- ${state}`,
+    `git diff --no-index /dev/null ${state}`,
+    `git log $(cat ${log})`,
+    `git diff main -- ${state} > /tmp/out`,
+    `git diff main > ${state}`,
+    `git diff <(cat ${state}) /dev/null`,
+  ]) assertRoadmapReadRefused(command);
+});
+
 test('E144 checker: running the roadmap folder checker is not refused', () => {
   assertRoadmapReadRefused('grep -c x docs/plans/roadmap-exemplo/log.md');
   assertRoadmapReadAccepted(evidenceRow('node docs/plans/roadmap-exemplo/check-roadmap.mjs docs/plans/roadmap-exemplo'));

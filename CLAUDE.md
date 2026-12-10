@@ -50,7 +50,7 @@ Commits: `type(scope): description` (`feat`, `fix`, `docs`, `chore`).
 - `.claude/agents/decision-delegate.md`: opus, read-only; delegated decisions go to it (never `general-purpose`) with the decision package its body defines.
 - `docs/claude-code-extensibility-reference.md`: spec digest of plugin, skill, hook and agent formats.
 - `tools/measure/`: paid-measurement harness, not shipped; rules in `.claude/rules/measure.md`. `tools/gate/isolated-run.mjs` is gate G7 (native Linux isolation, no Docker) and `tools/gate/ci-status.mjs` reads G8; `tools/gate/Dockerfile` stays only as a fallback until the first green publication with this procedure; `tools/test-support/` holds test helpers (not shipped).
-- `docs/plans/roadmap-*/`: tracking folders written by `plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs`; never hand-edit the marked blocks of `state.md`, `log.md` or `decisions.md` (exit 1 means refused, not "edit by hand"). DEC, E and REQ ids restart in each roadmap, so a DEC id cited in a rule belongs to the roadmap folder that defines it.
+- `docs/plans/roadmap-*/`: tracking folders written by `plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs`; never hand-edit the marked blocks of `state.md`, `log.md` or `decisions.md` (exit 1 means refused, not "edit by hand"). The one ratified exception: the owner, in person, records a spend authorization by editing `decisions.md` by hand (DEC-013 of `docs/plans/roadmap-pos-2-15-2/decisions.md`); an agent never writes or relays that spend row. DEC, E and REQ ids restart in each roadmap, so a DEC id cited in a rule belongs to the roadmap folder that defines it.
 
 ## Per-folder instructions
 
