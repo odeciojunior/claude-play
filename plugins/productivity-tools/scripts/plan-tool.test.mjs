@@ -1304,6 +1304,14 @@ function runMainCapture(args) {
   return { status, stdout, stderr };
 }
 
+test('E147: --help exits 0', () => {
+  for (const flag of ['--help', '-h']) {
+    const r = runMainCapture([flag]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /uso: node plan-tool\.mjs/);
+  }
+});
+
 test('E20: plan summary lists tasks with the route of each', () => {
   const r = runMainCapture(['summary', PLAN_PATH]);
   assert.equal(r.status, 0, r.stderr);

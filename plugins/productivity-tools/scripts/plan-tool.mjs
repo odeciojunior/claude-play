@@ -788,6 +788,10 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
   };
   const [cmd, ...rest] = argv;
   if (!cmd) return bad(USAGE);
+  if (cmd === '--help' || cmd === '-h') {
+    out(USAGE);
+    return 0;
+  }
   if (!['check', 'emit', 'map', 'brief', 'summary', 'load'].includes(cmd)) return bad(`comando desconhecido: ${cmd}\n${USAGE}`);
   let file = null;
   let json = false;

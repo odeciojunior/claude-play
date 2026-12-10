@@ -59,6 +59,7 @@
 // pelo cmd.exe com cada argumento entre aspas (o que nao da para escapar e recusado) e a saida 9009 vira erro de uso.
 // Sai com o exit do comando; sai com 2 e imprime {"tool":"capture","error":...} se o uso ou o ambiente estiver errado.
 // Com --wait-max e no wait, sai 3 enquanto o trabalho segue rodando e 4 quando ele foi encerrado ou dado por perdido.
+// --help ou -h como primeiro argumento imprime o uso de todos os subcomandos em texto simples e sai com 0.
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -93,6 +94,9 @@ const WAIT_USAGE = 'uso: node capture.mjs wait --id <id> --nonce <n> --task <t> 
 const PAIRS_USAGE = 'uso: node capture.mjs pairs --nonce <n> --task <id> --prefix <prefixo de nonce> [--cwd <dir>]';
 const LINE_USAGE = 'uso: node capture.mjs line --nonce <n> --task <id> [--cwd <dir>]';
 const PRUNE_USAGE = 'uso: node capture.mjs prune (--task-prefix <p> | --older-than <dias>) [--nonce <n>] [--cwd <dir>] (exatamente um dos dois)';
+const SLICE_USAGE = 'uso: node capture.mjs slice --nonce <n> --path <arquivo em pt-evidence> [--cwd <dir>] --sha <prefixo sha256> --slice <k>';
+const LIST_USAGE = 'uso: node capture.mjs list [--nonce <n>] [--cwd <dir>]';
+const HELP = [USAGE, WAIT_USAGE, LINE_USAGE, PAIRS_USAGE, PRUNE_USAGE, SLICE_USAGE, LIST_USAGE].join('\n');
 
 class UsageError extends Error {}
 
@@ -1004,6 +1008,7 @@ function execBlockingRun({ opts, cmd, cwd, file, args, windowsVerbatimArguments,
 
 export function runCapture(argv, { platform = process.platform, env = process.env, now = Date.now, procRoot = '/proc' } = {}) {
   try {
+    if (argv[0] === '--help' || argv[0] === '-h') return { code: 0, line: HELP };
     if (argv[0] === 'wait') return runWait(argv, platform, { now, procRoot });
     if (argv[0] === 'slice') return runSlice(argv, platform);
     if (argv[0] === 'pairs') return runPairs(argv, platform);

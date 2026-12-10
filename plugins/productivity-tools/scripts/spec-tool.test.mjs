@@ -523,6 +523,14 @@ function runMain(args) {
   return { status, stdout, stderr };
 }
 
+test('E147: --help exits 0', () => {
+  for (const flag of ['--help', '-h']) {
+    const r = runMain([flag]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /uso: node spec-tool\.mjs/);
+  }
+});
+
 test('E20: summary without --lang is byte-identical to --lang pt and keeps the Portuguese headers', () => {
   const a = runMain(['summary', FIXTURE_SPEC]);
   const b = runMain(['summary', FIXTURE_SPEC, '--lang', 'pt']);
