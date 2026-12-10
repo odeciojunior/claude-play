@@ -410,6 +410,21 @@ test('AC2: closed blq -> needs-person-blq', () => {
   assert.equal(e.ref, 'H1');
 });
 
+test('E147: needsPerson with blq null is not an error', () => {
+  const text = mutate((d) => { d.needsPerson[0].blq = null; });
+  assert.deepEqual(checkSpec(text).errors, []);
+  assert.deepEqual(checkSpec(text, { roadmap: loadRoadmap(FIXTURE_ROADMAP) }).errors, []);
+});
+
+test('E147: empty or malformed blq is still field-type', () => {
+  for (const blq of ['', 'X-1']) {
+    const r = checkSpec(mutate((d) => { d.needsPerson[0].blq = blq; }));
+    const e = find(r, 'field-type');
+    assert.ok(e, JSON.stringify(r.errors));
+    assert.equal(e.ref, 'H1');
+  }
+});
+
 test('card id not in roadmap -> card-not-found', () => {
   const r = checkSpec(mutate((d) => { d.id = 'E9'; }), { roadmap: loadRoadmap(FIXTURE_ROADMAP) });
   assert.ok(find(r, 'card-not-found'));
