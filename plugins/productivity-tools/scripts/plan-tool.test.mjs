@@ -710,6 +710,46 @@ test('E144 C4: git show <ref>:path and a quoted ./ path are refused', () => {
   assertRoadmapReadRefused('grep -c x "./docs/plans/roadmap-exemplo/log.md"');
 });
 
+test('E168 A2: plain git diff, git log and git status that only name a roadmap data file are accepted', () => {
+  assertRoadmapReadRefused('cat docs/plans/roadmap-exemplo/state.md');
+  for (const name of ['state.md', 'log.md', 'decisions.md']) {
+    const file = `docs/plans/roadmap-exemplo/${name}`;
+    for (const command of [
+      `git diff --exit-code main -- ${file}`,
+      `git log --oneline main..HEAD -- ${file}`,
+      `git status --porcelain -- ${file}`,
+      `git diff --quiet main -- ${file} && echo same`,
+      `npm test || git status -- "${file}"`,
+      `git log --format="%h | %s" -- ${file}`,
+    ]) assertRoadmapReadAccepted(evidenceRow(command));
+  }
+});
+
+test('E168 A2 C1: a command that can read the content of a roadmap data file stays refused', () => {
+  // regression guard: all refused before the exception existed
+  const state = 'docs/plans/roadmap-exemplo/state.md';
+  const log = 'docs/plans/roadmap-exemplo/log.md';
+  assertRoadmapReadRefused(`git show main:${state} | grep y`);
+  assertRoadmapReadRefused(`git diff main -- ${state} && cat ${log}`);
+  assertRoadmapReadRefused(`git log -p -- ${state} | grep x`);
+  assertRoadmapReadRefused(`git diff --no-index /dev/null ${state}`);
+  assertRoadmapReadRefused(`git log $(cat ${log})`);
+});
+
+test('E168 A2: the exception does not reach a piped, patched or substituted segment', () => {
+  const state = 'docs/plans/roadmap-exemplo/state.md';
+  assertRoadmapReadRefused(`git diff main -- ${state} | grep x`);
+  assertRoadmapReadRefused(`git diff main -- ${state} 2>&1 | grep x`);
+  assertRoadmapReadRefused(`git diff main -- ${state} |& grep x`);
+  assertRoadmapReadRefused(`git log -p -- ${state}`);
+  assertRoadmapReadRefused(`git log --patch -- ${state}`);
+  assertRoadmapReadRefused(`git log "-p" -- ${state}`);
+  assertRoadmapReadRefused(`git log \`cat ${state}\``);
+  assertRoadmapReadRefused(`git diff <(cat ${state}) /dev/null`);
+  assertRoadmapReadRefused(`git status\ncat ${state}`);
+  assertRoadmapReadRefused(`git status & cat ${state}`);
+});
+
 test('E144 checker: running the roadmap folder checker is not refused', () => {
   assertRoadmapReadRefused('grep -c x docs/plans/roadmap-exemplo/log.md');
   assertRoadmapReadAccepted(evidenceRow('node docs/plans/roadmap-exemplo/check-roadmap.mjs docs/plans/roadmap-exemplo'));

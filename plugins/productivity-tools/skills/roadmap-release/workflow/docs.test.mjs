@@ -436,3 +436,8 @@ test('every workflow option has an entry in config.md', () => {
   const missing = options.filter((name) => !new RegExp(`\`${name}\``).test(configMd));
   assert.deepEqual(missing, [], `options without an entry in references/config.md: ${missing.join(', ')}`);
 });
+
+test('E168 A7: the Gates section of config.md describes the refusal of an environment in prose', () => {
+  const gates = section(read(path.join(SKILL, 'references', 'config.md')), '## Gates');
+  assert.ok(gates.includes('`cmd` carries only the command: a whole word outside quotes that names a system (`windows`, `macos`, `linux`), alone or attached to punctuation, is a preflight error. The environment goes in the Environment cell of the gates table.'), gates);
+});

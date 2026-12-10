@@ -56,10 +56,31 @@ const normPath = (p) => String(p).replace(/\\/g, '/').replace(/^(\.\/)+/, '');
 // E144: os arquivos de dados do roadmap, que só as etapas de registro escrevem
 const ROADMAP_DATA_FILES = ['state.md', 'log.md', 'decisions.md'];
 
+// Segmentos de um comando de shell, cada um com o separador que o fecha. Aspas e barra invertida protegem
+// o separador; o & de um redirecionamento (2>&1, &>) não separa.
+function shellSegments(command) {
+  const segments = [];
+  let from = 0;
+  for (const m of command.matchAll(/\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|[<>]&|&>|>\||(\|\||&&|\|&?|;|&|\n)/g)) {
+    if (m[1] === undefined) continue;
+    segments.push({ text: command.slice(from, m.index), sep: m[1] });
+    from = m.index + m[0].length;
+  }
+  segments.push({ text: command.slice(from), sep: '' });
+  return segments;
+}
+
+// E168: git diff, log e status só comparam histórico, a não ser que a saída vá para um pipe ou que o
+// segmento peça o conteúdo (-p, --patch, --no-index) ou rode outro comando por substituição.
+const comparesHistory = ({ text, sep }) =>
+  /^\s*git\s+(diff|log|status)(\s|$)/.test(text) && sep !== '|' && sep !== '|&' &&
+  !/\$\(|`|[<>]\(/.test(text) && !/(^|\s)(-p|--patch|--no-index)(?=[\s=]|$)/.test(text.replace(/["']/g, ''));
+
 // Nome do arquivo de dados da pasta `root` que o comando lê, ou null. O pedaço pode vir
 // relativo, absoluto ou como <ref>:<caminho> (git show).
 function roadmapDataRead(command, root) {
-  const pieces = command.split(/[\s"';|&<>()]+/).map(normPath);
+  const read = shellSegments(command).filter((s) => !comparesHistory(s)).map((s) => s.text).join(' ');
+  const pieces = read.split(/[\s"'`;|&<>()]+/).map(normPath);
   return ROADMAP_DATA_FILES.find((name) => {
     const target = root + name;
     return pieces.some((p) => p === target || p.endsWith('/' + target) || p.endsWith(':' + target));

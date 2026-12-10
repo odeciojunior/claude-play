@@ -163,6 +163,17 @@ const REAL_GATES = [
   '<!-- /roadmap:gates -->',
 ].join('\n');
 
+test('E168 A8: a system name attached to punctuation is still prose', () => {
+  const errors = validateReleaseConfig(withCmd('npm test (Linux)'));  // spec C2
+  assert.equal(errors.length, 1, errors.join('\n'));
+  assert.match(errors[0], PROSE);
+  assert.ok(errors[0].includes('"Linux"'), errors[0]);
+  for (const cmd of ['npm test, Windows.', 'npm test on macOS: ok', 'npm test (no Linux;', 'npm test Linux!', 'npm test Windows?'])
+    assert.ok(validateReleaseConfig(withCmd(cmd)).some((e) => PROSE.test(e)), cmd);
+  for (const cmd of ['docker run --platform linux/amd64 img', 'node tools/gate/linux-run.mjs', 'npm test "(Linux)"', 'npm run test:linux'])
+    assert.deepEqual(validateReleaseConfig(withCmd(cmd)), [], cmd);
+});
+
 test('E152 quoted: a system name inside quotes or inside a path is accepted', () => {
   const accepted = [
     'node -e "console.log(\'Windows\')"',
@@ -1205,6 +1216,21 @@ test('E154: a merge subject from before the roadmap folder existed is not this c
   const after = relE1(root);
   assert.equal(after.mergeFound, true);
   assert.equal(after.mergeSha, fresh);
+});
+
+test('E168 A11: an ignored merge of a card that is not on the target is also a warning', () => {
+  const root = bareRelRepo();
+  const old = emptyCommit(root, 'merge: E1 in rel');
+  writeRoadmap(root);
+  commitAll(root, 'roadmap');
+  const lines = (d) => d.warnings.filter((w) => w.includes(old));
+  const [line, ...more] = lines(disc(root, { ref: 'rel' }));
+  assert.ok(line, 'no warning cites the ignored merge');
+  assert.deepEqual(more, []);
+  assert.match(line, /\bE1\b/);
+  assert.match(line, /older than the roadmap folder/);
+  emptyCommit(root, 'merge: E1 in rel');
+  assert.deepEqual(lines(disc(root, { ref: 'rel' })), []);
 });
 
 test('E154: a roadmap config copied from an older roadmap does not move the start back', () => {
