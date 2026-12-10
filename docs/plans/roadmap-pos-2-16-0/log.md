@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | E164 | E164 entrou em release/pos-2.16.0 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = be28818d4e932dd0f3eedc06a5378d34f540f523 | `91110faa` |
 | 2026-12-10 | E163 | E163 entrou em release/pos-2.16.0 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = e0b3e9ce74ce243026ea0ce26d7a14faf649e727 | `973013d1` |
 | 2026-12-10 | E162 | E162 entrou em release/pos-2.16.0 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = 493461a51bddf4d1230fc0b1d58d351379e02903 | `019a4504` |
 | 2026-12-10 | E167 | E167 entrou em release/pos-2.16.0 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = f6999223cf02cc5937d53324d63afc416a1420fe | `90f353cc` |
