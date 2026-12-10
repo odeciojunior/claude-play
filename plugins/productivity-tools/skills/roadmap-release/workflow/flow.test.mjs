@@ -5366,6 +5366,81 @@ test('E77 AC3: a plan fix that touches only the tasks not yet committed goes on'
   assert.ok(!x.labels.includes('E1:plan-commit'));
 });
 
+// E145: the spec has one ruling; after(fixes) is what the spec load measures once that many plan fixes have run.
+const e145Run = ({ after, more = () => undefined, args = {} }) => {
+  let fixes = 0;
+  const spec = () => specLoadOk('E1', { acceptance: [{ id: 'AC1', text: 'works' }], rulings: [ruling({})] });
+  return e77Run({ P1: E77_P0, args, more: (l) => {
+    if (/^E1:plan-fix\d$/.test(l)) fixes++;
+    const own = more(l, fixes);
+    if (own !== undefined) return own;
+    return /^E1:spec-load\d$/.test(l) ? { ...spec(), ...after(fixes) } : undefined;
+  } });
+};
+const E145_SPEC = 'docs/plans/x-E1/spec.md';
+const e145Changed = (fixes) => (fixes ? { blob: B2, head: 'b2' } : {});
+const e145NoDecision = ({ labels, calls }) => {
+  assert.ok(!labels.some((l) => /:t\d+:impl/.test(l)), 'no task runs');
+  for (const c of calls) assert.ok(!plain(c.prompt).includes('add-decision'), c.label);
+};
+
+test('E145: a plan fix that changes the spec blob stops before any ruling is recorded', async () => {
+  const x = await e145Run({ after: e145Changed });
+  const restore = `checkout a1 -- ${E145_SPEC}`;
+  assert.equal(x.r.results[0].failKind, 'decisao');
+  assert.ok(x.r.results[0].error.includes(`the plan fix changed the spec ${E145_SPEC} (blob ${SB} -> ${B2})`), x.r.results[0].error);
+  assert.ok(x.r.results[0].error.includes(restore), x.r.results[0].error);
+  assert.ok(x.r.operatorActions.some((o) => o.kind === 'decision' && JSON.stringify(o).includes(restore)));
+  e145NoDecision(x);
+});
+
+test('E145: the restore command of a changed spec carries the trailer of the run', async () => {
+  const trailer = 'Co-Authored-By: Harness Model <harness@example.invalid>';
+  const x = await e145Run({ after: e145Changed, args: { trailer } });
+  assert.ok(x.r.results[0].error.includes(`commit -m "E1: spec restore" -m "${trailer}" -- ${E145_SPEC}`), x.r.results[0].error);
+});
+
+test('E145: a spec changed by the second plan fix is restored from the head measured after the first', async () => {
+  const x = await e145Run({ after: (fixes) => (fixes === 0 ? {} : fixes === 1 ? { head: 'b2' } : { blob: B2, head: 'c3' }), more: (l) => {
+    if (l === 'E1:plan-review2') return { issues: [{ severity: 'critical', category: 'defeito', description: 'still rejected' }], headSha: 'b2', clean: true, commitsInRange: 3, measuredPlanBlob: B1 };
+    return l === 'E1:plan-fix2' ? 'plan fixed' : undefined;
+  } });
+  assert.ok(x.labels.includes('E1:plan-fix2'));
+  assert.equal(x.r.results[0].failKind, 'decisao');
+  assert.ok(x.r.results[0].error.includes(`checkout b2 -- ${E145_SPEC}`), x.r.results[0].error);
+  e145NoDecision(x);
+});
+
+test('E145: a plan fix that leaves the spec blob alone goes on', async () => {
+  const x = await e145Run({ after: () => ({}), more: (l) => (l === 'E1:progress' ? { head: 'c1', clean: true, done: [{ n: 1, firstParent: 'h0', last: 'c1' }] } : undefined) });
+  assert.ok(x.labels.includes('E1:plan-fix1'));
+  assert.ok(!x.r.results[0].failKind, x.r.results[0].error);
+  assert.ok(x.labels.includes('E1:t2:impl'));
+});
+
+test('E145: a spec not measured after the plan fix stops with infra', async () => {
+  const x = await e145Run({ after: (fixes) => (fixes ? { blob: '' } : {}) });
+  assert.ok(x.labels.includes('E1:plan-fix1'));
+  assert.equal(x.r.results[0].failKind, 'infra');
+  assert.match(x.r.results[0].error, /spec load/);
+  e145NoDecision(x);
+});
+
+test('E145: a spec change is reported even when the plan load after the fix fails', async () => {
+  const x = await e145Run({ after: e145Changed, more: (l, fixes) => (fixes && /^E1:plan-load\d$/.test(l) ? { ...planLoadOf(E77_P0, 'E1'), emitStdout: 'not json' } : undefined) });
+  assert.equal(x.r.results[0].failKind, 'decisao');
+  e145NoDecision(x);
+});
+
+test('E145: a spec not measured before the first plan fix stops with infra and the plan fix does not run', async () => {
+  let reviewed = false;
+  const x = await e145Run({ after: () => (reviewed ? { blob: '' } : {}), more: (l) => { if (l === 'E1:plan-review1') reviewed = true; return undefined; } });
+  assert.equal(x.r.results[0].failKind, 'infra');
+  assert.match(x.r.results[0].error, /spec load/);
+  assert.ok(!x.labels.includes('E1:plan-fix1'));
+  e145NoDecision(x);
+});
+
 test('E88 AC3 C4: a two-line trailer of the harness reaches every commit of the workflow instead of the fixed one', async () => {
   const trailer = 'Co-Authored-By: Harness Model <harness@example.invalid>\nHarness-Ref: abc';
   const noFixed = ({ r, calls }) => {
@@ -5488,6 +5563,13 @@ test('the plan fixer keeps its text and adds the block sentence', async () => {
   assert.ok(labels.indexOf('E1:plan-fix1') < labels.lastIndexOf('E1:plan-review2'));
   assert.ok(labels.indexOf('E1:plan-fix1') < labels.indexOf('E1:plan-load2') || labels.includes('E1:plan-load1'));
   assert.equal(modelOf(calls, 'E1:plan-fix1').schema, undefined);
+});
+
+test('E145: the plan fix prompt forbids editing the spec', async () => {
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: noHeader });
+  const p = calls.find((c) => c.label === 'E1:plan-fix1').prompt;
+  assert.ok(p.includes('Never edit the spec docs/plans/x-E1/spec.md'));
+  assert.ok(p.includes('never stage or commit it (commit only the plan file)'));
 });
 
 test('the plan review no longer asks for evidence rows and the plan stage no longer reads the transcribed header', async () => {

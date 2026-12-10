@@ -3,6 +3,12 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | E149 | E149 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = 8152cdb54b55bb13678a50412930c57eaea1241f | `47f2748d` |
+| 2026-12-10 | E157 | E157 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = 583cd6866a71e36c5ef070b8cc784232f27f24f8 | `4a96daed` |
+| 2026-12-10 | E145 | E145 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = 7ed3c16343a2dd5b12e5e6bf0aeb0663db77e09f | `fabe5977` |
+| 2026-12-10 | E154 | E154 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = 73bd315c89c87ea5326bd0701aac9dd777f1ff78 | `59fc502c` |
+| 2026-12-10 | E145 | DEC-011 recorded (pending ratification) | `decisions.md` |
+| 2026-12-10 | E147 | E147 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = 9173410b83c3575065e26d5178c8bd44bb219e18 | `2b20bcc1` |
 | 2026-12-10 | E156 | E156 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = f33853b37cf7db96700152f4e36eb70736ce4ba0 | `b107cbfe` |
 | 2026-12-10 | E150 | E150 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = f6dfd3f85497bf85581485b6a9b97bd3e15f8a4d | `25fe23d9` |
 | 2026-12-10 | E143 | E143 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = 7634a1b043b8bb54c13458558abe336c47bd451a | `81f9a73a` |

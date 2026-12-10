@@ -109,6 +109,11 @@ function checkTaskSchema(t, pos, err, warn) {
       } else if (!isStrList(t.files[k])) {
         filesOk = false;
         err('field-type', ref, `"files.${k}" deve ser uma lista de caminhos`);
+      } else {
+        // E157: o commit do passo usa o nome literal; writes não passa por aqui
+        for (const p of t.files[k].filter((f) => /[<>*?]/.test(f))) {
+          err('file-placeholder', ref, `files.${k}: "${p}" tem marcador ou curinga; o commit usa o nome literal e nunca casa. Use um nome fixo (a data vai no conteúdo do arquivo)`);
+        }
       }
     }
     for (const k of Object.keys(t.files)) {
@@ -373,7 +378,8 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
     tasks.forEach((t, i) => {
       const pos = i + 1;
       if (!headings.has(pos)) return err('task-heading-missing', `T${pos}`, `a prosa não tem a seção "### Tarefa ${pos}: <título>"`);
-      if (isObj(t) && isStr(t.title) && collapse(t.title) !== collapse(headings.get(pos))) {
+      const titleKey = (s) => collapse(s.replace(/`/g, ''));
+      if (isObj(t) && isStr(t.title) && titleKey(t.title) !== titleKey(headings.get(pos))) {
         err('task-title-differs', `T${pos}`, `título do bloco "${collapse(t.title)}" difere do da seção "${collapse(headings.get(pos))}"`);
       }
     });
@@ -787,6 +793,10 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
   };
   const [cmd, ...rest] = argv;
   if (!cmd) return bad(USAGE);
+  if (cmd === '--help' || cmd === '-h') {
+    out(USAGE);
+    return 0;
+  }
   if (!['check', 'emit', 'map', 'brief', 'summary', 'load'].includes(cmd)) return bad(`comando desconhecido: ${cmd}\n${USAGE}`);
   let file = null;
   let json = false;
