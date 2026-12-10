@@ -534,7 +534,15 @@ const psHandlers = {
     }
     if (!['pass', 'defects', 'skip'].includes(ev.value)) return psRefuse('wrong-status', 'valor inválido: ' + ev.value);
     let s = null;
-    if (ev.value === 'defects' && ev.step !== undefined) {
+    let list = null;
+    if (ev.value === 'defects' && ev.steps !== undefined) {
+      if (ev.step !== undefined) return psRefuse('unknown-step', 'informe step ou steps, não os dois');
+      const r = psResolve(state, ev, true);
+      if (r.ok === false) return r;
+      list = [...new Set(r.list)].sort(psByN);
+      const bad = list.find((x) => x.status !== 'pass' || x.external);
+      if (bad) return psRefuse('wrong-status', 'passo ' + bad.n + ' não está pass ou é externo');
+    } else if (ev.value === 'defects' && ev.step !== undefined) {
       const r = psResolve(state, ev, false);
       if (r.ok === false) return r;
       s = r.list[0];
@@ -545,6 +553,10 @@ const psHandlers = {
     if (ev.value === 'pass' || ev.value === 'skip') {
       state.finalGate.status = ev.value;
       state.run.status = 'completed';
+    } else if (list) {
+      for (const x of list) psFailStep(state, x, ev.text ?? 'portão final reprovou o passo ' + x.n);
+      const waves = list.filter((x) => x.status === 'pending').map((x) => x.wave);
+      if (waves.length) state.run.wave = Math.min(...waves);
     } else if (s && s.external) { // linha 25
       psStopStep(state, s, ev.text ?? 'portão final reprovou o passo externo ' + s.n);
     } else if (s) {

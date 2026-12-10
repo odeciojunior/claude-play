@@ -419,6 +419,73 @@ test('final-gate pass completes the run', () => {
   assert.equal(defects.run.wave, 2);
 });
 
+test('E162: final-gate defects with steps reopens each step and counts one round', () => {
+  const all = approved(stateFor());
+  all.steps.forEach((x) => (x.status = 'pass'));
+  all.run.wave = 4;
+  const defects = (s, steps) => ok(s, { type: 'final-gate', value: 'defects', steps });
+
+  const two = defects(all, [2, 4]);
+  assert.deepEqual(two.steps.map((x) => [x.n, x.status]), [[1, 'pass'], [2, 'pending'], [3, 'pass'], [4, 'pending'], [5, 'pass'], [6, 'pass']]);
+  assert.equal(two.finalGate.status, 'pending');
+  assert.equal(two.finalGate.rounds, 1);
+  assert.equal(two.finalGate.lastVerdict, 'defects');
+  assert.equal(two.run.wave, 2);
+  assert.deepEqual(two.history.at(-1).steps, [2, 4]);
+
+  assert.equal(defects(all, [2, 2, 4]).finalGate.rounds, 1);
+
+  // A held step listed with a step that depends on it: the list order does not matter.
+  const tired = withSteps(all, { 2: { attempts: 3 } });
+  assert.ok(step(tired, 6).deps.includes(2));
+  const a = defects(tired, [2, 6]);
+  const b = defects(tired, [6, 2]);
+  assert.deepEqual(b.steps, a.steps);
+  assert.deepEqual(b.manual, a.manual);
+  assert.equal(b.run.wave, a.run.wave);
+
+  const ev = (extra) => ({ type: 'final-gate', value: 'defects', ...extra });
+  refused(all, ev({ steps: [2, 5] }), 'wrong-status');
+  refused(withSteps(all, { 3: { status: 'skip' } }), ev({ steps: [2, 3] }), 'wrong-status');
+  refused(all, ev({ step: 2, steps: [4] }), 'unknown-step');
+  refused(all, ev({ steps: [] }), 'unknown-step');
+  refused(all, ev({ steps: [2, 99] }), 'unknown-step');
+
+  // C5: a step out of attempts is held; the others reopen.
+  const held = defects(tired, [2, 4]);
+  assert.equal(step(held, 2).status, 'skip-manual');
+  assert.deepEqual(held.manual.filter((m) => m.open).map((m) => m.step), [2]);
+  assert.equal(step(held, 4).status, 'pending');
+  assert.equal(held.run.wave, step(held, 4).wave);
+});
+
+test('E162: the single-step event and a 2.15.2 state keep working', () => {
+  // Only the fields 2.15.2 writes.
+  const oldStep = (n, wave, deps) => ({
+    n, title: 't' + n, wave, deps, tier: 'sonnet', effort: 'medium', reviewTier: 'sonnet', gate: false, external: false,
+    files: ['src/' + n + '.mjs'], noCommit: false, mode: 'delegated', agent: 'general-purpose', status: 'pass', attempts: 1,
+    rounds: 0, agentId: null, preLaunchReview: null, authorized: null, handoff: null, sha: null, replacedBy: null, note: null,
+    outputs: null, brief: 'briefs/T' + n + '.md',
+  });
+  const old = {
+    schema: 'progress/1',
+    plan: { path: 'plan.md', id: 'E1', digest: 'd', maxWidth: 4, roadmap: null, spec: null },
+    piece: null,
+    run: { status: 'in-progress', wave: 2, worktree: null, branch: null, base: null, test: null, waveTest: null, baseline: null, commits: 'none', waveGateOwed: null, question: null, updated: NOW },
+    waves: [{ n: 1, tasks: [1], tests: [] }, { n: 2, tasks: [2], tests: [] }],
+    steps: [oldStep(1, 1, []), oldStep(2, 2, [1])],
+    finalGate: { status: 'pending', rounds: 0, lastVerdict: null },
+    manual: [],
+    history: [{ event: 'init', at: NOW }, { event: 'report', step: 2, value: 'pass', at: NOW }],
+  };
+  for (const target of [{ step: 1 }, { steps: [1, 2] }]) {
+    const next = nextAction(ok(old, { type: 'final-gate', value: 'defects', ...target }));
+    assert.equal(next.action, 'launch');
+    assert.equal(next.wave, 1);
+    assert.deepEqual(next.steps.map((x) => x.n), [1]);
+  }
+});
+
 test('commit needs a passed step and a sha', () => {
   refused(started(), { type: 'commit', step: 1, sha: 'a' }, 'wrong-status');
   refused(withSteps(started(), { 1: { status: 'pass' } }), { type: 'commit', step: 1 }, 'wrong-status');
