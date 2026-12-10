@@ -10,7 +10,7 @@ Nenhum teto de tamanho sobe (DEC-002), nenhuma versão de plugin muda, `coordina
 
 Dentro, em três blocos, nesta ordem (o bloco C é o último, para partir do merge do E165, que muda `coordinator.js`, `lib/progress-state.mjs`, o `flow.test.mjs` do plan-coordinator e `progress.test.mjs`):
 
-- **Bloco A, roadmap-release** (`skills/roadmap-release/workflow/roadmap-release.js`, `workflow/release-specplan.js`, `workflow/maintainer-notes.md`, `scripts/preflight.mjs`, `references/config.md`, `plugins/productivity-tools/scripts/plan-tool.mjs` e os testes deles). Primeiro a folga de tamanho (R1), depois as correções.
+- **Bloco A, roadmap-release** (`skills/roadmap-release/workflow/roadmap-release.js`, `workflow/release-specplan.js`, `workflow/maintainer-notes.md`, `scripts/preflight.mjs`, `references/config.md` e os testes deles). Primeiro a folga de tamanho (R1), depois as correções. O item A2, que mudaria `plan-tool.mjs`, foi recusado depois da revisão (R2).
 - **Bloco B, rastreador e trava de gasto** (`skills/roadmap-tracker/scripts/roadmap.mjs`, `roadmap.test.mjs`, `tools/measure/lote-gate.test.mjs`, `.claude/rules/measure.md`, `CLAUDE.md` da raiz).
 - **Bloco C, plan-coordinator** (`skills/plan-coordinator/scripts/progress.mjs`, `references/state.md`, `scripts/progress.test.mjs`, `workflow/flow.test.mjs`), depois que o E165 estiver na branch de release e com ela já mesclada nesta branch.
 - **Fechamento**: `docs/plans/2026-12-10-seguimentos-2-16-0.md`, uma linha de veredito por achado, depois dos três blocos.
@@ -36,7 +36,7 @@ O que não fazer:
 | # | Item | Veredito | Onde | Teste `E168` |
 |---|---|---|---|---|
 | A1 | `roadmap-release.js` perto do número 243.000 | corrigir (R1) | comentários de linha inteira fora dos blocos `<embed>` de `roadmap-release.js` vão para `maintainer-notes.md` | conferência de tamanho no plano; `size.test.mjs` intacto |
-| A2 | E144: regra `evidence-roadmap-folder` recusa comando que só cita arquivo da pasta | corrigir (R2) | `plan-tool.mjs:61-67` (`roadmapDataRead`) | `plan-tool.test.mjs` |
+| A2 | E144: regra `evidence-roadmap-folder` recusa comando que só cita arquivo da pasta | recusar (R2) | - | - |
 | A3 | E145: correção de plano com resposta nula não mede a spec | corrigir | `release-specplan.js:1107` (`if (!fx) return null` antes de `specMeasure`) | `roadmap-release/workflow/flow.test.mjs` |
 | A4 | E146: item do log com `<repo>`/`<wt>` não casa com o vivo na retomada | corrigir | `restoreFromLog`, `roadmap-release.js:2086-2092` | `roadmap-release/workflow/flow.test.mjs` |
 | A5 | E146: `recordSafe` apaga texto antes de um caminho `pt-evidence` relativo | corrigir | regex `<repo>/<wt>` de `roadmap-release.js:39` | `flow.test.mjs` (função pura) |
@@ -65,7 +65,7 @@ O que não fazer:
 Cada linha "corrigir" com teste acima ganha ao menos um teste cujo nome começa por `E168` e cita o item (por exemplo `E168 A5: ...`), que falha antes da correção e passa depois, exceto os de A1 e C1, que fixam comportamento já correto (regressão). Detalhe das correções:
 
 - **A1 (R1).** Os comentários de linha inteira fora dos três blocos `// <embed ...>` ... `// </embed>` de `roadmap-release.js` (cerca de 54 linhas, perto de 4.700 caracteres, medidos nesta árvore) vão para `maintainer-notes.md`, com o texto original sob o nome da função ou constante que precediam, como a seção existente de ARGS e RETURN (`maintainer-notes.md:1-40`). Ficam no arquivo: as linhas `// <pure>`/`// </pure>`, os marcadores `<embed>` e `Gerado de`, as linhas 20-22 do cabeçalho e qualquer comentário que um teste leia. É o primeiro passo do bloco A, para que as correções seguintes caibam. Orçamento: `roadmap-release.js` termina em até 240.000 caracteres LF (começa em 242.141).
-- **A2 (R2).** `roadmapDataRead` (`plan-tool.mjs:61-67`) passa a ignorar os pedaços de um segmento de comando (separado por `&&`, `||`, `;`, `|` fora de aspas) que começa por `git diff`, `git log` ou `git status`, e só quando a saída do segmento não vai para um pipe (`|`) e ele não tem `-p`, `--patch`, `--no-index`, `$(` nem crase: assim ele só compara histórico, sem ler o conteúdo do arquivo, e passa na branch da entrega. Os outros segmentos desses três comandos, `git show <ref>:<pasta>/state.md`, `cat`, `grep` e o resto seguem recusados; os testes de E144 (`plan-tool.test.mjs:660-690`) não mudam.
+- **A2 (R2), recusado.** `roadmapDataRead` em `plan-tool.mjs` fica como estava: todo comando de evidência que nomeia `state.md`, `log.md` ou `decisions.md` da pasta do roadmap é recusado, inclusive `git diff`, `git log` e `git status`. Um teste `E168 A2` de regressão fixa essas recusas; os testes de E144 não mudam.
 - **A3.** Em `release-specplan.js:1107`, quando a correção do plano devolve nulo, a spec é medida como em `:1110-1112` antes de devolver nulo: blob mudado preenche `specMoved` e a entrega para com `decisao` e o comando de restauração (`:1123-1128`); não medida preenche `specUnread`.
 - **A4.** `restoreFromLog` compara itens do log e vivos na forma gravada: `recSafe` (`roadmap-release.js:1719`) é aplicado aos dois lados só para calcular a chave de `missingHuman`, de `acceptedRisks` e de `externalRun`; o texto do item vivo não muda.
 - **A5.** No primeiro `replace` de `recordSafe` (`roadmap-release.js:39`), os segmentos entre `<repo>`/`<wt>` e `pt-evidence` deixam de aceitar espaço em branco, de modo que uma frase com um caminho anterior e depois um caminho `.../pt-evidence/x` relativo perde só o caminho; um caminho com espaço continua marcado por `<repo>`, sem vazar a raiz.
@@ -133,9 +133,9 @@ No fechamento, `docs/plans/2026-12-10-seguimentos-2-16-0.md` passa a ter uma lin
     {
       "id": "R2",
       "question": "Como evitar que evidence-roadmap-folder recuse um comando que só cita um arquivo de dados da pasta do roadmap?",
-      "decision": "Ignorar os pedaços de um segmento que começa por git diff, git log ou git status só quando a saída dele não vai para um pipe e ele não tem -p, --patch, --no-index, $( nem crase; todo outro comando que nomeia state.md, log.md ou decisions.md da pasta segue recusado.",
-      "basis": "Sem essas formas, o comando compara histórico e passa na branch que não edita a pasta; com elas, ele pode ler o conteúdo do arquivo, que é a falha que a regra de E144 barra. A regra continua erro, como quis a DEC-002 de roadmap-pos-2-15-2, e os testes de E144 não mudam.",
-      "alternative": "Transformar a regra em aviso, ou recusar o item e deixar o autor reescrever a evidência.",
+      "decision": "Recusado: o falso positivo é pequeno e tem contorno fácil, e uma exceção segura pediria um interpretador das opções do git que teria de ser mantido a cada opção nova do git. Todo comando que nomeia state.md, log.md ou decisions.md da pasta segue recusado.",
+      "basis": "A revisão da exceção implementada mostrou que ela deixava a evidência ler e até escrever os arquivos de dados do roadmap (redirecionamento, --output, --no-index com /dev/null, diff de blobs ref:caminho, -U, -L, -S, -G e outras), que é a falha que a regra de E144 barra. A regra continua erro, como quis a DEC-002 de roadmap-pos-2-15-2, e os testes de E144 não mudam.",
+      "alternative": "Ignorar os segmentos de git diff, git log e git status que não pedem o conteúdo, ou transformar a regra em aviso.",
       "costIfWrong": "low",
       "reversible": true,
       "scope": "local",
@@ -269,8 +269,8 @@ No fechamento, `docs/plans/2026-12-10-seguimentos-2-16-0.md` passa a ter uma lin
   "edgeCases": [
     {
       "id": "C1",
-      "input": "Evidência 'git show main:docs/plans/roadmap-x/state.md | grep y', 'git diff main -- docs/plans/roadmap-x/state.md && cat docs/plans/roadmap-x/log.md', 'git log -p -- docs/plans/roadmap-x/state.md | grep x', 'git diff --no-index /dev/null docs/plans/roadmap-x/state.md' ou 'git log $(cat docs/plans/roadmap-x/log.md)'.",
-      "expected": "Todas continuam recusadas com evidence-roadmap-folder: no segundo caso só o segmento git diff é ignorado; os três últimos não se enquadram na exceção (pipe ou -p, --no-index, $()."
+      "input": "Evidência 'git diff main -- docs/plans/roadmap-x/state.md', 'git show main:docs/plans/roadmap-x/state.md | grep y', 'git log -p -- docs/plans/roadmap-x/state.md | grep x', 'git diff --no-index /dev/null docs/plans/roadmap-x/state.md' ou 'git log $(cat docs/plans/roadmap-x/log.md)'.",
+      "expected": "Todas são recusadas com evidence-roadmap-folder, como antes da entrega: não há exceção para comandos git (R2)."
     },
     {
       "id": "C2",

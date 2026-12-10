@@ -4,6 +4,8 @@
 
 Spec: [spec.md](spec.md). Cinco tarefas, na ordem dos blocos da spec: A (tarefas 1 e 2), B (tarefa 3), C (tarefa 4, depois do E165) e o fechamento (tarefa 5). Todo o trabalho é feito na worktree da branch `feat/E168`; os caminhos abaixo são relativos à raiz dela. Os rótulos A1 a A14, C1 a C5 e T1 a T5 são os itens da tabela de vereditos da spec (`spec.md`, "Veredito por item de SRC-06"), e não números de tarefa.
 
+**Mudança depois da revisão: o item A2 foi recusado** (R2 da spec). A exceção para `git diff`, `git log` e `git status` implementada na tarefa 2 deixava a evidência ler e escrever os arquivos de dados do roadmap, e foi revertida: `plan-tool.mjs` fica como antes, e em `plan-tool.test.mjs` resta um teste de regressão das recusas. O que a tarefa 2 diz sobre o A2 abaixo não vale mais, e na tarefa 5 o A2 entra como recusado (5 recusados e 19 corrigidos).
+
 ## Regras comuns a todas as tarefas
 
 - Ler antes de editar: `.claude/rules/productivity-tools.md` e `.claude/rules/workflows-and-lib.md`.
