@@ -13,7 +13,7 @@ Versão que reúne os entregáveis E143 a E158 do roadmap pós-2.15.2: correçõ
 - Para atualizar: `claude plugin marketplace update claude-play`, `claude plugin update productivity-tools@claude-play` e `/reload-plugins` (ou reinicie).
 - **Rode `/reload-plugins` ou reinicie a sessão antes de qualquer execução.** Mudaram os agentes, os workflows do `roadmap-release`, o preflight, o rastreador, o planejador, o `plan-coordinator` e as ferramentas de spec, plano e captura.
 - **Se você usa `reject` ou `ratify --amend` do rastreador à mão ou em script:** acrescente `--origin` (veja "Compatibilidade").
-- **Se o seu `release.config.json` cita o sistema em prosa num comando de portão:** corrija antes de rodar (veja "Compatibilidade").
+- **Se o seu `release.config.json`, ou a tabela `roadmap:gates` da estratégia quando não há config, cita o sistema em prosa num comando de portão:** corrija antes de rodar (veja "Compatibilidade").
 - **Uma entrega do `roadmap-release` em andamento, vinda da 2.15.2:** a retomada numa versão nova repete a revisão final já aprovada. Retomar na 2.16.0 uma execução parada na 2.15.2 não foi exercitado.
 
 ## O que muda
@@ -37,7 +37,7 @@ Versão que reúne os entregáveis E143 a E158 do roadmap pós-2.15.2: correçõ
 
 ## Compatibilidade
 
-- Os nomes e versões dos formatos `spec/1`, `plan/1` e `run/1` não mudam. O `spec/1` ficou mais tolerante (`blq` nulo) e o `plan/1` ganhou duas regras de check (abaixo). Os `compatibility` dos skills e a versão mínima do Claude Code também não mudam: 2.1.332 para o `roadmap-release` e 2.1.322 para o `plan-coordinator`.
+- Os nomes e versões dos formatos `spec/1`, `plan/1` e `run/1` não mudam. O `spec/1` ficou mais tolerante (`blq` nulo) e o `plan/1` ganhou duas regras de check (abaixo) e passou a ignorar crases ao comparar o título da tarefa com o da seção. Os `compatibility` dos skills e a versão mínima do Claude Code também não mudam: 2.1.332 para o `roadmap-release` e 2.1.322 para o `plan-coordinator`.
 - **Agentes.** Nove arquivos de agente mudaram só no corpo do texto, não no frontmatter: `final-reviewer`, `implementer`, `plan-author`, `script-runner`, `spec-author`, `task-reviewer`, `test-integrity`, `workflow-reviewer` e `workflow-step`.
 - **`--origin` no rastreador.** `reject` e `ratify --amend` passam a exigir `--origin <texto>` (sem ele, recusa `origin-required`, exit 2). `add-decision` aceita a opção e, com ela, grava a linha já vigente; não combina com `--act`. `ratify` sem `--amend` não a aceita.
 - **Autorização de gasto.** A CLI recusa gravar as origens `dono` e `dono (delegado, opus)`, sem diferenciar maiúsculas: uma autorização de gasto só é registrada pelo dono em pessoa (decisão DEC-012, ainda pendente de ratificação). Como o dono a registra continua em aberto. `executor` também é recusado em `--origin`.
@@ -46,10 +46,11 @@ Versão que reúne os entregáveis E143 a E158 do roadmap pós-2.15.2: correçõ
   - no `plan-coordinator`, vem uma pergunta (`ask`) que nomeia os códigos e manda corrigir o plano (ou a spec), rodar `init --restart` e relançar sem `answers`;
   - no `roadmap-release`, um plano commitado reaproveitado como está para a entrega com `plan refused by a plan-tool rule` e o código.
 - **Commit de passo no `plan-coordinator`.** Um caminho declarado que não está no índice nem no histórico para a execução com `failed at stage files`. Um passo que não escreve nada no repositório deve estar marcado `noCommit`.
-- **Comando de portão em prosa.** O preflight recusa um comando, derivado da estratégia ou lido do `release.config.json`, que tenha `windows`, `macos` ou `linux` como palavra solta fora de aspas. **Um `release.config.json` escrito com esse texto precisa ser corrigido:** o comando fica só com o comando, o sistema vai na coluna Environment, e uma palavra que é argumento vai entre aspas.
-- **Briefs do `plan-coordinator`.** `init` grava `briefs/digests.json`. Um brief editado à mão, ausente ou sem entrada nele, de um passo que não está `pass` nem `skip`, faz a execução perguntar antes de seguir. Depois de conferir o texto, rode `progress.mjs brief <progress.json> --step <n> --accept` e relance sem `answers`; num passo externo, a revisão prévia e a autorização são refeitas. Um estado criado na 2.15.2, sem `digests.json`, é lido como antes.
+- **Comando de portão em prosa.** O preflight recusa um comando, derivado da estratégia ou lido do `release.config.json`, que tenha `windows`, `macos` ou `linux` como palavra solta fora de aspas. **Um `release.config.json`, ou uma coluna Command da tabela `roadmap:gates`, escrito com esse texto precisa ser corrigido:** o comando fica só com o comando, o sistema vai na coluna Environment, e uma palavra que é argumento vai entre aspas.
+- **Briefs do `plan-coordinator`.** `init` grava `briefs/digests.json`. Um brief editado à mão, ausente ou sem entrada nele, de um passo que não está `pass` nem `skip`, faz a execução perguntar antes de seguir. Depois de conferir o texto, rode `progress.mjs brief <progress.json> --step <n> --accept` e relance sem `answers`; num passo externo, a revisão prévia e a autorização são refeitas. Um estado criado na 2.15.2, sem `digests.json`, é lido como antes. `brief --accept` recusa com `external-not-voidable` (passo externo `waiting-manual` com revisão ou autorização: restaure o texto, ou aceite quando estiver `pending`) e com `brief-missing`. Também num estado da 2.15.2, `answer` com `value` ou `rerun` e `--text` anexa o texto ao brief; se a gravação falhar, o estado fica gravado e `apply` sai com 2.
+- **Evidência de aceite no `roadmap-release`.** Cada comando executável dos critérios roda por `capture.mjs run`; um comando que o `capture` recusa (por exemplo, no Windows, um argumento que não dá para escapar no `cmd.exe`) faz o critério falhar com `no valid capture line`. A saída fica em `<git-dir>/pt-evidence/<E>-evidence/`.
 - **Merges reconhecidos.** A descoberta passa a ignorar merges anteriores ao commit que trouxe o `roadmap.config.json` da pasta para a branch alvo. Quando esse commit não é encontrado (pasta não commitada ali ou clone raso), vale o comportamento anterior, com um aviso do preflight.
-- **Bloco `releases` do `state.md`.** Pasta nova nasce com ele vazio. Com o bloco presente, um `set-status` para um status publicado antes de `release` é recusado (`released-no-package`): rode `release` primeiro. Numa pasta sem o bloco, `release` o cria, salvo se outros entregáveis já estão publicados; nesse caso recusa com a lista deles.
+- **Bloco `releases` do `state.md`.** Pasta nova nasce com ele vazio. Com o bloco presente, um `set-status` para um status publicado antes de `release` é recusado (`released-no-package`): rode `release` primeiro. Numa pasta sem o bloco, `release` o cria, salvo se outros entregáveis já estão publicados; nesse caso recusa com `releases-missing` e a lista deles (o mesmo código quando o bloco existe mas está quebrado: repare-o, nunca crie um segundo).
 - **Arnês de medição.** O `--decisions` do `lote-gate.mjs` precisa ser o `docs/plans/<pasta do lote>/decisions.md` do próprio checkout.
 - Tamanho em caracteres LF (conferido com `node`, normalizando CRLF), com o limite entre parênteses; os valores da 2.15.2 foram medidos na tag `productivity-tools--v2.15.2`:
   - `roadmap-release.js`: 242.080 (255.000); na 2.15.2 eram 236.713.
@@ -65,6 +66,13 @@ Nenhum lote pago foi rodado sobre a 2.16.0 (decisão DEC-006 do roadmap), então
 Prefira corrigir adiante numa `2.16.x`. Em último caso, a volta é a branch `volta/productivity-tools-2.16.1`, que tem o conteúdo da 2.15.2 fora de `docs/`, numerado 2.16.1; **publicá-la pede autorização explícita do dono**. Depois de publicada, atualize com `claude plugin marketplace update claude-play`, `claude plugin update productivity-tools@claude-play` e `/reload-plugins` (ou reinicie).
 
 Ao voltar, perdem-se as mudanças listadas em "O que muda", inclusive as proteções do `lote-gate.mjs`, que está fora de `docs/`. Uma execução em andamento que retoma numa versão nova repete a revisão final.
+
+O que foi criado na 2.16.0 se comporta assim sob a 2.16.1:
+
+- O rastreador não conhece `--origin`: `reject`, `ratify --amend` e `add-decision` com a opção saem com `usage: unknown option --origin` (exit 2). Tire a opção dos scripts.
+- Uma spec com `blq` nulo é recusada (`field-type`), e um plano cujo título de tarefa difere do da seção só por crases é recusado (`task-title-differs`; no `plan-coordinator`, vira `plan-changed`).
+- `briefs/digests.json` é ignorado, então um brief editado à mão volta a ser executado sem pergunta.
+- Uma decisão gravada com `--origin` diferente de `user` não é lida como a decisão de autonomia do executor.
 
 ## Limites conhecidos
 
