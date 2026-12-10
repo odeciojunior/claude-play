@@ -21,7 +21,7 @@ Estratégia v1.1 -- 2026-12-10
 | E155 | na-branch | `7cb02fe5` | release/pos-2.15.2 entra na main na publicação |
 | E156 | na-branch | `b107cbfe` | release/pos-2.15.2 entra na main na publicação |
 | E157 | na-branch | `4a96daed` | release/pos-2.15.2 entra na main na publicação |
-| E158 | nao-iniciado | - | - |
+| E158 | na-branch | `cd9aeb07` | release/pos-2.15.2 entra na main na publicação |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
