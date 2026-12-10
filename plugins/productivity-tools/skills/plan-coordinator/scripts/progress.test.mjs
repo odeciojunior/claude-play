@@ -2164,3 +2164,158 @@ test('E158: a 2.15.2 state without digests.json reads as before', () => withSand
   assertQuiet(sb);
   assert.equal(fs.existsSync(digestsFile(sb)), false);
 }));
+
+// ---- E158 T2: apply anexa o texto da resposta ao brief ----
+const ANSWER = 'use a região sul\ne o lote "B" `sem` $expansão';
+const briefText = (sb, name) => fs.readFileSync(briefFile(sb, name), 'utf8');
+const heading = (n, value) => new RegExp('^## Texto recebido em answers \\(T' + n + ', valor ' + value + ', \\d{4}-\\d{2}-\\d{2}T[0-9:.]+Z\\): origem não conferida$', 'm');
+
+// The brief is the previous text plus a blank line, the fixed heading, a blank line and the literal text.
+function assertAppended(sb, name, before, n, value, text) {
+  const now = briefText(sb, name);
+  assert.ok(now.startsWith(before), 'the previous text is kept');
+  const added = now.slice(before.length);
+  const m = added.match(heading(n, value));
+  assert.ok(m, 'heading in ' + JSON.stringify(added));
+  assert.equal(added, (before.endsWith('\n') ? '\n' : '\n\n') + m[0] + '\n\n' + text + '\n');
+  assert.doesNotMatch(m[0], /dono|owner|person/i);
+}
+
+const answerCli = (sb, n, value, text) => cli(['apply', sb.state, 'answer', '--step', String(n), '--value', value, '--text', text]);
+const answerBatch = (sb, events) => cli(['apply', sb.state, '--events', payloadOf(stateDigest(readJson(sb.state)), events), '--nonce', 'N']);
+
+for (const path_ of ['single event', 'batch']) {
+  test('E158: the text of an answer is appended to the brief under a fixed heading (' + path_ + ')', () => withSandbox((sb) => {
+    initSandbox(sb);
+    patchSteps(sb, { 1: { status: 'skip-manual' } });
+    const before = briefText(sb, 'T1.md');
+    const r = path_ === 'batch'
+      ? answerBatch(sb, [{ type: 'answer', step: 1, value: 'value', text: ANSWER }])
+      : answerCli(sb, 1, 'value', ANSWER);
+    assert.equal(r.code, 0, r.err);
+    assertAppended(sb, 'T1.md', before, 1, 'value', ANSWER);
+    assert.equal(readJson(digestsFile(sb)).briefs['T1.md'], shaLF(briefText(sb, 'T1.md')));
+    assertQuiet(sb);
+  }));
+}
+
+test('E158: two answers to the same brief in one batch are appended in order', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 1: { status: 'skip-manual' }, 2: { status: 'skip-manual' } });
+  const before = briefText(sb, 'T1.md');
+  const hold = { type: 'answer', step: 1, value: 'value', text: 'primeiro' };
+  assert.equal(answerBatch(sb, [hold, { type: 'answer', step: 2, value: 'value', text: 'outro passo' }]).code, 0);
+  assertAppended(sb, 'T1.md', before, 1, 'value', 'primeiro');
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  const middle = briefText(sb, 'T1.md');
+  assert.equal(answerBatch(sb, [{ ...hold, text: 'segundo' }]).code, 0);
+  assertAppended(sb, 'T1.md', middle, 1, 'value', 'segundo');
+  assert.match(briefText(sb, 'T2.md'), /outro passo\n$/);
+  assertQuiet(sb);
+}));
+
+test('E158: an answer without text, or done and no with text, leaves the brief alone', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 1: { status: 'skip-manual' }, 2: { status: 'skip-manual' }, 3: { status: 'skip-manual' } });
+  const before = bytesOf(briefFile(sb, 'T1.md'), briefFile(sb, 'T2.md'), briefFile(sb, 'T3.md'), digestsFile(sb));
+  assert.equal(cli(['apply', sb.state, 'answer', '--step', '1', '--value', 'value']).code, 0);
+  assert.equal(answerCli(sb, 2, 'done', ANSWER).code, 0);
+  assert.equal(answerCli(sb, 3, 'no', ANSWER).code, 0);
+  assert.deepEqual(bytesOf(briefFile(sb, 'T1.md'), briefFile(sb, 'T2.md'), briefFile(sb, 'T3.md'), digestsFile(sb)), before);
+}));
+
+test('E158: rerun with text appends to the brief the new step inherits, which starts without review or authorization', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 5: { status: 'stopped', ...reviewedAndAuthorized } });
+  const before = briefText(sb, 'T5.md');
+  const r = answerCli(sb, 5, 'rerun', ANSWER);
+  assert.equal(r.code, 0, r.err);
+  const next = stepOf(sb, stepOf(sb, 5).replacedBy);
+  assert.equal(next.brief, 'briefs/T5.md');
+  assert.equal(next.preLaunchReview, null);
+  assert.equal(next.authorized, null);
+  assertAppended(sb, 'T5.md', before, 5, 'rerun', ANSWER);
+  assertQuiet(sb);
+}));
+
+test('E158: value on a stopped step is refused and nothing is appended', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 5: { status: 'stopped' } });
+  const files = [sb.state, briefFile(sb, 'T5.md'), digestsFile(sb)];
+  const before = bytesOf(...files);
+  const r = answerCli(sb, 5, 'value', ANSWER);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /wrong-status/);
+  assert.deepEqual(bytesOf(...files), before);
+}));
+
+test('E158: a batch with a refused second answer appends nothing and names the event', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 1: { status: 'skip-manual' }, 5: { status: 'stopped' } });
+  const files = [sb.state, briefFile(sb, 'T1.md'), briefFile(sb, 'T5.md'), digestsFile(sb)];
+  const before = bytesOf(...files);
+  const r = answerBatch(sb, [{ type: 'answer', step: 1, value: 'value', text: ANSWER }, { type: 'answer', step: 5, value: 'value', text: ANSWER }]);
+  assert.equal(r.code, 1, r.err);
+  const j = JSON.parse(r.out);
+  assert.equal(j.index, 1);
+  assert.equal(j.code, 'wrong-status');
+  assert.deepEqual(bytesOf(...files), before);
+}));
+
+test('E158: without digests.json the text is appended and the file is not created', () => withSandbox((sb) => {
+  initSandbox(sb);
+  fs.rmSync(digestsFile(sb));
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  const before = briefText(sb, 'T1.md');
+  const r = answerCli(sb, 1, 'value', ANSWER);
+  assert.equal(r.code, 0, r.err);
+  assertAppended(sb, 'T1.md', before, 1, 'value', ANSWER);
+  assert.equal(fs.existsSync(digestsFile(sb)), false);
+}));
+
+test('E158: a brief edited by hand gets the appended text and keeps asking', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  editBrief(sb, 'T1.md');
+  const before = briefText(sb, 'T1.md');
+  const digests = fs.readFileSync(digestsFile(sb), 'utf8');
+  const r = answerCli(sb, 1, 'value', ANSWER);
+  assert.equal(r.code, 0, r.err);
+  assertAppended(sb, 'T1.md', before, 1, 'value', ANSWER);
+  assert.equal(fs.readFileSync(digestsFile(sb), 'utf8'), digests);
+  assertAsks(sb, driftQuestion('T1'));
+}));
+
+for (const path_ of ['single event', 'batch']) {
+  test('E158: a failed append after the state is saved exits 2 and the next read asks (' + path_ + ')', () => withSandbox((sb) => {
+    initSandbox(sb);
+    patchSteps(sb, { 1: { status: 'skip-manual' } });
+    fs.rmSync(briefFile(sb, 'T1.md'));
+    fs.mkdirSync(briefFile(sb, 'T1.md'));
+    const r = path_ === 'batch'
+      ? answerBatch(sb, [{ type: 'answer', step: 1, value: 'value', text: ANSWER }])
+      : answerCli(sb, 1, 'value', ANSWER);
+    assert.equal(r.code, 2, r.out + r.err);
+    assert.match(r.err, /progress\.json foi gravado.*não foi anexado.*T1/);
+    assert.equal(stepOf(sb, 1).status, 'pending');
+    const briefs = readJson(digestsFile(sb)).briefs;
+    assert.equal(Object.hasOwn(briefs, 'T1.md'), false);
+    assert.equal(Object.keys(briefs).length, 5);
+    assert.equal(asks(sb).read.planAsk, driftQuestion('T1'));
+  }));
+}
+
+test('E158: the state written by apply equals the one the library computes', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  const before = readJson(sb.state);
+  const brief = briefText(sb, 'T1.md');
+  const events = [{ type: 'answer', step: 1, value: 'value', text: ANSWER }];
+  const r = answerCli(sb, 1, 'value', ANSWER);
+  assert.equal(r.code, 0, r.err);
+  const written = readJson(sb.state);
+  const computed = applyEvents(before, events, written.run.updated);
+  assert.equal(computed.ok, true);
+  assert.deepEqual(written, JSON.parse(JSON.stringify(computed.state)));
+  assertAppended(sb, 'T1.md', brief, 1, 'value', ANSWER);
+}));

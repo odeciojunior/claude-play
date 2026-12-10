@@ -109,6 +109,37 @@ function briefDrift(state, stateFile) {
   return 'briefs mudados fora da CLI: ' + list + '; confira o texto e rode progress.mjs brief <progress.json> --step <n> --accept para cada um (passo externo refaz revisão prévia e autorização), depois relance sem answers';
 }
 
+// Anexa ao brief o texto das respostas já gravadas no estado. Devolve null ou a mensagem da falha.
+function appendAnswers(stateFile, state, events) {
+  const failed = [];
+  for (const ev of events) {
+    if (ev.type !== 'answer' || (ev.value !== 'value' && ev.value !== 'rerun') || typeof ev.text !== 'string' || ev.text === '') continue;
+    const step = state.steps.find((s) => s.n === ev.step);
+    const key = briefKey(step);
+    try {
+      const before = fs.readFileSync(briefPath(stateFile, step), 'utf8');
+      const after = before + (before.endsWith('\n') ? '' : '\n') + '\n## Texto recebido em answers (T' + step.n + ', valor ' + ev.value + ', ' + (ev.at ?? state.run.updated) + '): origem não conferida\n\n' + ev.text + '\n';
+      writeFileAtomic(briefPath(stateFile, step), after);
+      // Só atualiza o resumo de um brief que conferia: o anexo não aceita uma edição feita por fora.
+      const map = readDigests(stateFile);
+      if (map !== null && map[key] === briefDigest(before)) writeDigests(stateFile, { ...map, [key]: briefDigest(after) });
+    } catch (e) {
+      failed.push('T' + step.n + ' (' + e.message + ')');
+      // Sem a entrada, o brief conta como diferente e o próximo read pergunta.
+      const map = readDigests(stateFile);
+      if (map !== null && Object.hasOwn(map, key)) {
+        delete map[key];
+        try {
+          writeDigests(stateFile, map);
+        } catch (e2) {
+          failed.push('digests.json (' + e2.message + ')');
+        }
+      }
+    }
+  }
+  return failed.length ? 'o progress.json foi gravado, mas o texto da resposta não foi anexado ao brief: ' + failed.join(', ') : null;
+}
+
 // brief --accept: card-changed anula o que pode ser anulado; os outros destes status nunca relançam.
 const VOIDABLE = ['pending', 'skip-manual'];
 const NEVER_RELAUNCH = ['launched', 'review-owed', 'pass', 'skip', 'stopped'];
@@ -568,6 +599,8 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
       if (e.code === 'concurrent-change') return reply(false, 'concurrent-change', { finalState: state });
       return bad('não foi possível gravar ' + file + ': ' + e.message);
     }
+    const lost = appendAnswers(file, r.state, rest.events);
+    if (lost) return bad(lost);
     return reply(true, null, { finalState: r.state });
   }
 
@@ -597,6 +630,8 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     if (e.code === 'concurrent-change') return refuse(e.code, e.message);
     return bad('não foi possível gravar ' + file + ': ' + e.message);
   }
+  const lost = appendAnswers(file, r.state, [event]);
+  if (lost) return bad(lost);
   const action = nextAction(r.state);
   if (json) result(0, { action });
   else out('Próxima ação: ' + JSON.stringify(action));
