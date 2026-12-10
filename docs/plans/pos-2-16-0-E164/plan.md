@@ -4,7 +4,7 @@ Spec: `spec.md` nesta pasta. Duas tarefas em sequência: a primeira muda a máqu
 
 Abreviações (todas sob `plugins/productivity-tools/`): PS = `lib/progress-state.mjs`; CO = `skills/plan-coordinator/workflow/coordinator.js`; PGT = `skills/plan-coordinator/scripts/progress.test.mjs`; FT = `skills/plan-coordinator/workflow/flow.test.mjs`; ST = `skills/plan-coordinator/references/state.md`; DP = `skills/plan-coordinator/references/delegation-protocol.md`.
 
-Todo comando roda na raiz `/home/odecio/projects/claude-play-wt/E164`, e nada fora dela é editado. Ler antes `.claude/rules/productivity-tools.md` e `.claude/rules/workflows-and-lib.md`.
+Todo comando roda na raiz `<wt>/E164`, e nada fora dela é editado. Ler antes `.claude/rules/productivity-tools.md` e `.claude/rules/workflows-and-lib.md`.
 
 ## Tarefas
 
@@ -47,7 +47,7 @@ Todo comando roda na raiz `/home/odecio/projects/claude-play-wt/E164`, e nada fo
   "spec": "spec.md",
   "roadmap": "docs/plans/roadmap-pos-2-16-0/",
   "constraints": [
-    "Trabalhar só sob /home/odecio/projects/claude-play-wt/E164.",
+    "Trabalhar só sob <wt>/E164.",
     "A branch de entrega não edita a pasta docs/plans/roadmap-pos-2-16-0/ nem o arquivo de estratégia.",
     "Test-first: cada teste novo falha antes da mudança e passa depois.",
     "Só o teste declarado em removedTests sai; qualquer outro teste ou asserção que precise mudar é listado no commit e o número de asserções não cai.",

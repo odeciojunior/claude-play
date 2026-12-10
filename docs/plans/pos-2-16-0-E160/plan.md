@@ -1,6 +1,6 @@
 # Plano E160 -- init --restart não sobrescreve o estado de outro plano
 
-Spec: `spec.md` nesta pasta. A entrega é pequena e cabe em uma tarefa: testes, o ramo `init` de `progress.mjs` e o acréscimo na referência do estado. Todo o trabalho acontece em `/home/odecio/projects/claude-play-wt/E160`; os caminhos abaixo são relativos a essa raiz. Antes de editar, ler `.claude/rules/productivity-tools.md` (limites de tamanho e testes que fixam texto).
+Spec: `spec.md` nesta pasta. A entrega é pequena e cabe em uma tarefa: testes, o ramo `init` de `progress.mjs` e o acréscimo na referência do estado. Todo o trabalho acontece em `<wt>/E160`; os caminhos abaixo são relativos a essa raiz. Antes de editar, ler `.claude/rules/productivity-tools.md` (limites de tamanho e testes que fixam texto).
 
 ## Tarefas
 
@@ -50,7 +50,7 @@ As do bloco de dados valem para a tarefa inteira.
   "spec": "spec.md",
   "roadmap": "docs/plans/roadmap-pos-2-16-0/",
   "constraints": [
-    "Trabalhar só em /home/odecio/projects/claude-play-wt/E160.",
+    "Trabalhar só em <wt>/E160.",
     "A branch de entrega não edita a pasta do roadmap nem o arquivo de estratégia.",
     "Test-first: os testes novos falham antes da mudança e passam depois.",
     "coordinator.js e plugins/productivity-tools/lib/ não mudam.",

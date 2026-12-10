@@ -2,7 +2,7 @@
 
 Duas tarefas em sequência: a primeira muda `nextAction` (com a cópia embutida no `coordinator.js` e os testes), a segunda acrescenta a frase ao `preLaunchPrompt`. Cada teste novo falha antes da mudança da própria tarefa.
 
-Spec: `spec.md` (AC1, AC2, R1 a R9, C1 a C6). Todos os caminhos são relativos a `/home/odecio/projects/claude-play-wt/E165`. Abaixo, PS é `plugins/productivity-tools/lib/progress-state.mjs`, CO é `plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator.js`, PGT é `plugins/productivity-tools/skills/plan-coordinator/scripts/progress.test.mjs` e FT é `plugins/productivity-tools/skills/plan-coordinator/workflow/flow.test.mjs`.
+Spec: `spec.md` (AC1, AC2, R1 a R9, C1 a C6). Todos os caminhos são relativos a `<wt>/E165`. Abaixo, PS é `plugins/productivity-tools/lib/progress-state.mjs`, CO é `plugins/productivity-tools/skills/plan-coordinator/workflow/coordinator.js`, PGT é `plugins/productivity-tools/skills/plan-coordinator/scripts/progress.test.mjs` e FT é `plugins/productivity-tools/skills/plan-coordinator/workflow/flow.test.mjs`.
 
 ## Tarefas
 
@@ -63,7 +63,7 @@ O teste `AC2: an external step stops before its implementer and returns the item
   "spec": "spec.md",
   "roadmap": "docs/plans/roadmap-pos-2-16-0/",
   "constraints": [
-    "Trabalhar só em /home/odecio/projects/claude-play-wt/E165.",
+    "Trabalhar só em <wt>/E165.",
     "A branch de entrega não edita a pasta do roadmap nem o arquivo de estratégia.",
     "Test-first: todo teste novo falha antes da mudança e passa depois.",
     "coordinator.js em até 87.600 caracteres LF; o orçamento de 95.000 e o teto de 120.000 não sobem.",
