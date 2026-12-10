@@ -2553,7 +2553,7 @@ for (const [label, n] of [['without a step to void', 1], ['after voiding the rev
 // ---------------------------------------------------------------------------
 // E159: the report command (read only)
 // ---------------------------------------------------------------------------
-const REPORT_SECTIONS = ['Passos', 'Commits fora dos passos', 'Entradas manuais abertas', 'Briefs que receberam texto ou aceite', 'Respostas gravadas'];
+const REPORT_SECTIONS = ['Passos', 'Ressalvas', 'Commits fora dos passos', 'Entradas manuais abertas', 'Briefs que receberam texto ou aceite', 'Respostas gravadas'];
 
 // Text of one section: from its title to the next section title (appended brief headings also start with ##).
 function section(out, title) {
@@ -2741,6 +2741,17 @@ test('E159 T4: report survives a step without brief, title or attempts', () => w
   assert.doesNotMatch(section(out, 'Passos'), /undefined/);
   assert.ok(section(out, 'Briefs que receberam texto ou aceite').includes('texto do passo dois'), out);
   assert.ok(section(out, 'Respostas gravadas').includes('- answer, T2'), out);
+}));
+
+test('E163: report prints the notes that carry concerns', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 2: { note: 'T2 done: nota comum' } });
+  assert.match(section(report(sb), 'Ressalvas'), /^\s*nenhuma\s*$/);
+  const note = 'CONCERNS: consultas nunca rodaram no sistema real | T1 pronto';
+  patchSteps(sb, { 1: { note } });
+  const text = section(report(sb), 'Ressalvas');
+  assert.ok(text.split('\n').includes('- T1: ' + note), text);
+  assert.ok(!text.includes('nota comum') && !text.includes('nenhuma'), text);
 }));
 
 // ---- E159 T2: briefs with appended text or accept, and recorded answers ----
