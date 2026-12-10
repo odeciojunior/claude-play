@@ -63,6 +63,8 @@ export function validateReleaseConfig(cfg) {
       else seen.add(g.name);
     }
     if (typeof g.cmd !== 'string' || !g.cmd.trim()) errors.push(`${at}.cmd is required`);
+    const system = typeof g.cmd === 'string' ? proseEnvironment(g.cmd) : null;
+    if (system) errors.push(`${at}.cmd carries its environment in prose ("${system}" outside quotes): put only the command in the Command column (or cmd) and the system in the Environment column; quote the word if it is an argument`);
     if (!KINDS.includes(g.kind)) errors.push(`${at}.kind must be one of ${KINDS.join(', ')}`);
     if (g.restricted != null && typeof g.restricted !== 'boolean') errors.push(`${at}.restricted must be a boolean`);
     for (const l of asList(g.needsLock)) {
@@ -118,6 +120,28 @@ function detectInstall(root) {
 const NOT_PROD = /^(product(?!ion)|produto|produtiv|produce|produz)/;
 const RESTRICT_MARKS = ['staging', 'owner', 'dono'];
 const LOCAL_MARKS = ['local', 'every', 'each', 'before', 'merge', 'task', 'cada', 'todo', 'antes', 'always', 'sempre'];
+
+const SYSTEM_NAMES = ['windows', 'macos', 'linux'];
+
+// The first whole shell word of a command that names a system, as written, or null. Quotes and backslash follow findClose; the word
+// keeps them, so a quoted or escaped name never matches, and neither does a name inside a path.
+export function proseEnvironment(cmd) {
+  const s = `${cmd} `;
+  let word = '';
+  let q = null;
+  for (let i = 0; i < s.length; i += 1) {
+    const c = s[i];
+    if (c === '\\' && q !== "'") { word += c + (s[i + 1] ?? ''); i += 1; continue; }
+    if (!q && /\s/.test(c)) {
+      if (SYSTEM_NAMES.includes(word.toLowerCase())) return word;
+      word = '';
+      continue;
+    }
+    if (q) { if (c === q) q = null; } else if (c === "'" || c === '"') q = c;
+    word += c;
+  }
+  return null;
+}
 
 // Classifies a gate row by its Environment and When cells, cell by cell. A restriction mark in either cell wins;
 // otherwise both cells must be free (empty, a dash, or a local mark): anything else is unknown, treated as restricted.

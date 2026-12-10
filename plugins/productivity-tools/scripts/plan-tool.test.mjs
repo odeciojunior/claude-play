@@ -647,6 +647,60 @@ test('roadmap-edit', () => {
   assert.equal(find(noRoadmap, 'roadmap-edit'), undefined);
 });
 
+// E144: a branch da entrega não edita a pasta do roadmap, então evidência que lê os dados dela nunca passa
+const evidenceRow = (command, kind = 'test', fn = () => {}) =>
+  check(mutate((d) => {
+    d.evidence.push({ ac: 'C1', kind, command, external: false });
+    fn(d);
+  }));
+// controle positivo dos casos negativos: sem ele, uma linha recusada pelo esquema passaria por aceita
+const assertRoadmapReadRefused = (command) => {
+  assert.equal(find(evidenceRow(command), 'evidence-roadmap-folder')?.ref, 'C1', command);
+};
+const assertRoadmapReadAccepted = (r) => {
+  assert.equal(find(r, 'evidence-roadmap-folder'), undefined);
+  assert.equal(find(r, 'field-missing'), undefined);
+  assert.equal(find(r, 'field-type'), undefined);
+};
+
+test('E144: plan-tool check rejects an evidence command that reads the roadmap folder', () => {
+  for (const name of ['log.md', 'state.md', 'decisions.md']) {
+    const r = evidenceRow(`grep -c x docs/plans/roadmap-exemplo/${name}`);
+    assert.deepEqual(codes(r), ['evidence-roadmap-folder'], name);
+    const e = find(r, 'evidence-roadmap-folder');
+    assert.equal(e.ref, 'C1');
+    assert.ok(e.message.includes(`a evidência lê ${name} da pasta do roadmap`), e.message);
+    assert.match(e.message, /kind: human com item H<n>/);
+  }
+});
+
+test('E144 C1: human and blocked rows that mention the roadmap folder are accepted', () => {
+  const command = 'grep -c x docs/plans/roadmap-exemplo/log.md';
+  assertRoadmapReadRefused(command);
+  for (const kind of ['human', 'blocked']) assertRoadmapReadAccepted(evidenceRow(command, kind));
+});
+
+test('E144 C2: a sibling folder with the same prefix is accepted', () => {
+  assertRoadmapReadRefused('grep -c x docs/plans/roadmap-exemplo/log.md');
+  assertRoadmapReadAccepted(evidenceRow('grep -c x docs/plans/roadmap-exemplo-2/log.md'));
+});
+
+test('E144 C3: with roadmap null the rule does not run', () => {
+  const command = 'grep -c x docs/plans/roadmap-exemplo/state.md';
+  assertRoadmapReadRefused(command);
+  assertRoadmapReadAccepted(evidenceRow(command, 'test', (d) => (d.roadmap = null)));
+});
+
+test('E144 C4: git show <ref>:path and a quoted ./ path are refused', () => {
+  assertRoadmapReadRefused('git show main:docs/plans/roadmap-exemplo/decisions.md');
+  assertRoadmapReadRefused('grep -c x "./docs/plans/roadmap-exemplo/log.md"');
+});
+
+test('E144 checker: running the roadmap folder checker is not refused', () => {
+  assertRoadmapReadRefused('grep -c x docs/plans/roadmap-exemplo/log.md');
+  assertRoadmapReadAccepted(evidenceRow('node docs/plans/roadmap-exemplo/check-roadmap.mjs docs/plans/roadmap-exemplo'));
+});
+
 test('task-too-wide is a warning', () => {
   const r = check(mutate((d) => d.tasks[5].files.modify.push('a.md', 'b.md', 'c.md', 'd.md')));
   assert.equal(r.errors.length, 0);

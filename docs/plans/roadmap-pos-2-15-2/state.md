@@ -6,8 +6,8 @@ Estratégia v1.1 -- 2026-12-10
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E143 | nao-iniciado | - | - |
-| E144 | nao-iniciado | - | - |
+| E143 | na-branch | `81f9a73a` | release/pos-2.15.2 entra na main na publicação |
+| E144 | na-branch | `c78f1a91` | release/pos-2.15.2 entra na main na publicação |
 | E145 | nao-iniciado | - | - |
 | E146 | nao-iniciado | - | - |
 | E147 | nao-iniciado | - | - |
@@ -15,7 +15,7 @@ Estratégia v1.1 -- 2026-12-10
 | E149 | nao-iniciado | - | - |
 | E150 | nao-iniciado | - | - |
 | E151 | nao-iniciado | - | - |
-| E152 | nao-iniciado | - | - |
+| E152 | na-branch | `5bc5357a` | release/pos-2.15.2 entra na main na publicação |
 | E153 | nao-iniciado | - | - |
 | E154 | nao-iniciado | - | - |
 | E155 | nao-iniciado | - | - |
@@ -36,6 +36,7 @@ Estratégia v1.1 -- 2026-12-10
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
+| release/pos-2.15.2 | viva | branch de release |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não rodar run-batch.mjs, run-baseline.mjs, run-trigger.mjs, sonda-*.mjs nem claude -p (DEC-006)
