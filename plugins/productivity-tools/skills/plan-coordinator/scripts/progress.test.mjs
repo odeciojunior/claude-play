@@ -2602,3 +2602,121 @@ test('E159: report refuses an unreadable or foreign state and writes nothing', (
   assert.match(r.err, /state-schema/);
   assert.equal(fs.readFileSync(sb.state, 'utf8'), foreign);
 }));
+
+// ---- E159 T2: briefs with appended text or accept, and recorded answers ----
+const briefsSection = (sb) => section(report(sb), 'Briefs que receberam texto ou aceite');
+const answersSection = (sb) => section(report(sb), 'Respostas gravadas');
+const occurrences = (text, part) => text.split(part).length - 1;
+const headingLine = (text, n, value) => {
+  const m = text.match(heading(n, value));
+  assert.ok(m, 'heading T' + n + ' ' + value + ' in ' + text);
+  return m[0];
+};
+const answerAt = (sb, n, value) => readJson(sb.state).history.filter((h) => h.event === 'answer' && h.step === n && h.value === value).at(-1).at;
+
+test('E159 briefs: report lists the text appended by an answer and each recorded answer', () => withSandbox((sb) => {
+  initSandbox(sb);
+  assert.match(briefsSection(sb), /nenhum texto recebido/);
+  assert.match(answersSection(sb), /^\s*nenhuma\s*$/);
+
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  const first = 'primeira resposta\n\n## um título dentro do texto\n' + 'y'.repeat(700);
+  assert.equal(answerCli(sb, 1, 'value', first).code, 0);
+  let briefs = briefsSection(sb);
+  assert.ok(briefs.includes('briefs/T1.md'), briefs);
+  assert.ok(briefs.includes(headingLine(briefText(sb, 'T1.md'), 1, 'value') + '\n' + first + '\n'), briefs);
+  assert.ok(answersSection(sb).includes('- answer, T1, valor value, ' + answerAt(sb, 1, 'value')));
+
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  assert.equal(answerCli(sb, 1, 'value', 'segunda resposta').code, 0);
+  patchSteps(sb, { 5: { status: 'stopped', ...reviewedAndAuthorized } });
+  assert.equal(answerCli(sb, 5, 'rerun', ANSWER).code, 0);
+  // Windows line endings in a brief do not hide its headings.
+  fs.writeFileSync(briefFile(sb, 'T1.md'), briefText(sb, 'T1.md').replace(/\n/g, '\r\n'));
+
+  briefs = briefsSection(sb);
+  assert.equal(occurrences(briefs, 'briefs/T1.md'), 1, briefs);
+  assert.equal(occurrences(briefs, 'briefs/T5.md'), 1, briefs);
+  const lf = briefText(sb, 'T1.md').replace(/\r\n/g, '\n');
+  const [one, two] = lf.match(new RegExp(heading(1, 'value').source, 'gm'));
+  assert.ok(briefs.includes(one + '\n' + first + '\n'), briefs);
+  assert.ok(briefs.includes(two + '\nsegunda resposta\n'), briefs);
+  assert.ok(briefs.indexOf('primeira resposta') < briefs.indexOf(two));
+  assert.ok(briefs.includes(headingLine(briefText(sb, 'T5.md'), 5, 'rerun') + '\n' + ANSWER + '\n'), briefs);
+
+  const answers = answersSection(sb).trim().split('\n');
+  assert.equal(answers.length, 3, answers.join('\n'));
+  assert.equal(answers[2], '- answer, T5, valor rerun, ' + answerAt(sb, 5, 'rerun'));
+}));
+
+test('E159 briefs: report lists a brief accepted with brief --accept and its date', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 5: reviewedAndAuthorized });
+  editBrief(sb, 'T5.md');
+  assert.equal(accept(sb, 5).code, 0);
+  const [entry] = readJson(digestsFile(sb)).accepted;
+  assert.match(entry.at, /^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$/);
+  assert.deepEqual(entry, { brief: 'briefs/T5.md', step: 5, at: entry.at, voided: [5] });
+  assert.ok(briefsSection(sb).includes('- briefs/T5.md, T5, ' + entry.at + ', passos anulados: T5'), briefsSection(sb));
+
+  editBrief(sb, 'T1.md');
+  assert.equal(accept(sb, 1).code, 0);
+  const both = readJson(digestsFile(sb)).accepted;
+  assert.equal(both.length, 2);
+  assert.deepEqual(both[0], entry);
+  assert.ok(briefsSection(sb).includes('- briefs/T1.md, T1, ' + both[1].at + ', passos anulados: nenhum'), briefsSection(sb));
+
+  // A refused accept records nothing.
+  patchSteps(sb, { 5: { status: 'waiting-manual', ...reviewedAndAuthorized } });
+  assert.equal(accept(sb, 5).code, 1);
+  assert.deepEqual(readJson(digestsFile(sb)).accepted, both);
+
+  // An answer with text rewrites the digests and keeps the list.
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  assert.equal(answerCli(sb, 1, 'value', ANSWER).code, 0);
+  assert.equal(readJson(digestsFile(sb)).briefs['T1.md'], shaLF(briefText(sb, 'T1.md')));
+  assert.deepEqual(readJson(digestsFile(sb)).accepted, both);
+
+  assert.equal(cli(['init', sb.plan, '--restart']).code, 0);
+  assert.equal(Object.hasOwn(readJson(digestsFile(sb)), 'accepted'), false);
+  assert.match(briefsSection(sb), /nenhum aceite registrado/);
+}));
+
+test('E159 briefs: a state without accepted in digests.json reports no accepts', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  assert.equal(answerCli(sb, 1, 'value', 'texto anexado').code, 0);
+  const digests = readJson(digestsFile(sb));
+  const check = (label) => {
+    const briefs = briefsSection(sb);
+    assert.match(briefs, /nenhum aceite registrado/, label);
+    assert.match(briefs, /texto anexado/, label);
+  };
+  check('without accepted');
+  for (const broken of ['não é json', 'null', JSON.stringify({ ...digests, accepted: 'x' }), JSON.stringify({ ...digests, accepted: [null, { brief: 'briefs/T1.md', step: 1 }] })]) {
+    fs.writeFileSync(digestsFile(sb), broken);
+    check(broken);
+    // The writer does not throw on that content either.
+    const r = accept(sb, 2);
+    assert.equal(r.code, 0, broken + r.err);
+    assert.equal(readJson(digestsFile(sb)).accepted.length, 1, broken);
+  }
+  fs.rmSync(digestsFile(sb));
+  check('without the file');
+}));
+
+test('E159 briefs: report writes nothing and labels no text as from the owner', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  assert.equal(answerCli(sb, 1, 'value', 'texto neutro').code, 0);
+  editBrief(sb, 'T2.md');
+  assert.equal(accept(sb, 2).code, 0);
+  const files = [sb.state, digestsFile(sb), ...briefNames.map((n) => briefFile(sb, n))];
+  const before = bytesOf(...files);
+  const out = report(sb);
+  assert.ok(section(out, 'Respostas gravadas').includes('- answer, T1, valor value, ' + answerAt(sb, 1, 'value')), out);
+  const [entry] = readJson(digestsFile(sb)).accepted;
+  assert.ok(section(out, 'Briefs que receberam texto ou aceite').includes('- briefs/T2.md, T2, ' + entry.at), out);
+  assert.deepEqual(bytesOf(...files), before);
+  assert.doesNotMatch(out, /dono|owner|person/i);
+}));

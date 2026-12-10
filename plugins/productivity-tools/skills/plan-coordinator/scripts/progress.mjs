@@ -90,8 +90,21 @@ function readDigests(stateFile) {
   return map && typeof map === 'object' && !Array.isArray(map) ? map : {};
 }
 
-function writeDigests(stateFile, map) {
-  writeFileAtomic(digestsPath(stateFile), JSON.stringify({ algorithm: DIGEST_ALGORITHM, briefs: map }, null, 2) + '\n');
+// The accepts of brief --accept, kept beside the digests. Never throws: anything unreadable is no accept.
+function readAccepted(stateFile) {
+  try {
+    const list = JSON.parse(fs.readFileSync(digestsPath(stateFile), 'utf8'))?.accepted;
+    if (!Array.isArray(list)) return [];
+    return list.filter((a) => typeof a?.brief === 'string' && a.step !== undefined && typeof a.at === 'string' && Array.isArray(a.voided));
+  } catch {
+    return [];
+  }
+}
+
+// accepted defaults to the list already in the file; init passes an empty one.
+function writeDigests(stateFile, map, accepted = readAccepted(stateFile)) {
+  const data = { algorithm: DIGEST_ALGORITHM, briefs: map, ...(accepted.length ? { accepted } : {}) };
+  writeFileAtomic(digestsPath(stateFile), JSON.stringify(data, null, 2) + '\n');
 }
 
 function readBrief(stateFile, step) {
@@ -213,6 +226,44 @@ function foreignCommits(root, state, unchecked) {
   return lines.length ? lines : ['nenhum'];
 }
 
+// The headings appendAnswers writes; the text of one runs to the next heading or the end of the brief.
+const ANSWER_HEADING = /^## Texto recebido em answers \(T\d+, valor (?:value|rerun), [^)\n]*\): origem não conferida$/gm;
+
+function receivedTexts(state, stateFile) {
+  const lines = [];
+  const seen = new Set();
+  for (const step of state.steps) {
+    const key = briefKey(step);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const raw = readBrief(stateFile, step);
+    if (raw === null) continue;
+    const text = toLF(raw);
+    const found = [...text.matchAll(ANSWER_HEADING)];
+    if (!found.length) continue;
+    lines.push(step.brief);
+    found.forEach((m, i) => {
+      const next = found[i + 1];
+      // Drops only what appendAnswers adds around the text: the blank line after the heading and the closing newlines.
+      const body = text.slice(m.index + m[0].length, next ? next.index : text.length).replace(/^\n\n/, '').replace(next ? /\n\n$/ : /\n$/, '');
+      lines.push(m[0], body, '');
+    });
+  }
+  return lines.length ? lines : ['nenhum texto recebido', ''];
+}
+
+const ANSWER_EVENTS = ['answer', 'unblock', 'release', 'hold', 'refuse', 'authorize'];
+const stepList = (steps) => steps.map((n) => 'T' + n).join(', ');
+
+function answerLine(h) {
+  const parts = [h.event];
+  if (h.steps !== undefined) parts.push(Array.isArray(h.steps) ? stepList(h.steps) : String(h.steps));
+  else if (h.step !== undefined) parts.push('T' + h.step);
+  if (h.value !== undefined) parts.push('valor ' + h.value);
+  parts.push(h.at);
+  return '- ' + parts.join(', ');
+}
+
 // Final report of a run, from the state, the briefs and git. Reads only.
 export function reportText(state, stateFile) {
   const dir = path.dirname(path.resolve(stateFile));
@@ -232,6 +283,15 @@ export function reportText(state, stateFile) {
   const open = (state.manual ?? []).filter((m) => m.open);
   for (const m of open) out.push('- ' + m.kind + ' (T' + m.step + ')', m.text);
   if (!open.length) out.push('nenhuma');
+
+  out.push('', '## Briefs que receberam texto ou aceite', '', 'Textos:', ...receivedTexts(state, stateFile), 'Aceites:');
+  const accepted = readAccepted(stateFile);
+  for (const a of accepted) out.push('- ' + a.brief + ', T' + a.step + ', ' + a.at + ', passos anulados: ' + (a.voided.length ? stepList(a.voided) : 'nenhum'));
+  if (!accepted.length) out.push('nenhum aceite registrado');
+
+  out.push('', '## Respostas gravadas', '');
+  const answers = (state.history ?? []).filter((h) => ANSWER_EVENTS.includes(h.event));
+  out.push(...(answers.length ? answers.map(answerLine) : ['nenhuma']));
 
   return out.join('\n');
 }
@@ -529,7 +589,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     const briefs = buildBriefs(e.out.plan, { spec: c.spec ?? null, prose: block.prose, waves });
     fs.mkdirSync(path.join(dir, 'briefs'), { recursive: true });
     for (const b of briefs) fs.writeFileSync(path.join(dir, 'briefs', b.name), toLF(b.text));
-    writeDigests(stateFile, Object.fromEntries(briefs.map((b) => [b.name, briefDigest(b.text)])));
+    writeDigests(stateFile, Object.fromEntries(briefs.map((b) => [b.name, briefDigest(b.text)])), []);
     writeState(stateFile, fs.existsSync(stateFile) ? fs.readFileSync(stateFile) : null, state);
 
     if (json) result(0, { stateFile, waves: state.waves, warnings: e.warnings });
@@ -654,7 +714,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     // O aceite vale para o estado conferido acima: um passo revisado nesse meio tempo não pode ficar com o resumo novo.
     if (!unchanged(file, expected)) return refuse('concurrent-change', 'progress.json mudou desde a leitura; o resumo do brief não foi gravado');
     try {
-      writeDigests(file, map);
+      writeDigests(file, map, [...readAccepted(file), { brief: target.brief, step: n, at: new Date().toISOString(), voided }]);
     } catch (e) {
       return bad('não foi possível gravar ' + digestsPath(file) + ': ' + e.message);
     }
