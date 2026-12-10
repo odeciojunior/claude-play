@@ -777,6 +777,77 @@ test('I1: a command that was not run still fails the evidence', async () => {
   assert.match(r.results[0].error, /command not run/);
 });
 
+test('E143 AC1: an evidence agent that reports exit 0 without a valid capture line does not prove the criterion', async () => {
+  const { r, labels } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { maxFixRounds: 0 }, over: (l) => (/:evidence/.test(l) ? { headSha: 'a2', clean: true, results: [{ ac: 'AC1', command: 'npm test -- a', exit: 0, capture: null }] } : undefined) });
+  assert.equal(r.results[0].merged, false);
+  assert.match(r.results[0].error, /no valid capture/);
+  assert.ok(labels.includes('E1:ev1:reread-g0'), labels.join(','));
+});
+
+// The signed line of the k-th capture command of an evidence prompt, with the exit given.
+const evidenceLine = (prompt, exit, over = {}, k = 0) => {
+  const [, nonce, task, , quoted] = [...prompt.matchAll(CAP_LINE)][k];
+  return captureLine({ nonce, task, bash: unshq(quoted), ...over }, null, { exit });
+};
+
+test('E143 red capture: a capture with exit 1 beats the reported exit 0, is recorded and dispatches the fix', async () => {
+  const over = (l, prompt) => {
+    if (l === 'E1:gates-fix1') return { status: 'DONE', summary: 'f', checks: [] };
+    if (l === 'E1:gates-fix1-review') return { issues: [], headSha: 'a2', clean: true, commitsInRange: 1 };
+    if (!/:evidence/.test(l)) return undefined;
+    const row = { ac: 'AC1', command: 'npm test -- a', exit: 0 };
+    return { headSha: /:evidence[12]/.test(l) ? 'a2' : 'a3', clean: true, results: [/:evidence1/.test(l) ? { ...row, capture: evidenceLine(prompt, 1) } : row] };
+  };
+  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+  const fix = calls.find((c) => c.label === 'E1:gates-fix1');
+  assert.ok(fix, calls.map((c) => c.label).join(','));
+  assert.match(fix.prompt, /exited 1/);
+  assert.equal(r.results[0].merged, true, r.results[0].error);
+});
+
+test('E143 C1: a line that is not one shell command, returned with exit 2 and no capture, fails as not captured', async () => {
+  const command = 'npm test -- a e npm test -- b';
+  const cards = [card('E1', { acceptance: [{ id: 'AC1', text: `works {verify: test; evidence: ${command}}` }] })];
+  const { r } = await exec({ cards, deliverables: ['E1'], args: { maxFixRounds: 0 }, over: both(planAc('AC1', command), (l) => (/:evidence/.test(l) ? { headSha: 'a2', clean: true, results: [{ ac: 'AC1', command, exit: 2, capture: null }] } : undefined)) });
+  assert.equal(r.results[0].merged, false);
+  assert.match(r.results[0].error, /exited 2 \(not captured\)/);
+});
+
+test('E143 C2: a signed capture of another nonce or of another command is refused, read back and does not prove the criterion', async () => {
+  for (const [other, why] of [[{ nonce: 'other:run:a0' }, /no valid capture line \([^;]*nonce/], [{ bash: 'true' }, /no valid capture line \([^;]*not from the expected command/]]) {
+    const over = (l, prompt) => (/:evidence/.test(l) ? { headSha: 'a2', clean: true, results: [{ ac: 'AC1', command: 'npm test -- a', exit: 0, capture: evidenceLine(prompt, 0, other) }] } : undefined);
+    const { r, labels } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { maxFixRounds: 0 }, over });
+    assert.ok(labels.includes('E1:ev1:reread-g0'), labels.join(','));
+    assert.equal(r.results[0].merged, false);
+    assert.match(r.results[0].error, /no valid capture line/);
+    assert.match(r.results[0].error, why);
+  }
+});
+
+test('E143 C3: a line joined by && goes whole into one --bash, and its captured exit 1 dispatches the fix', async () => {
+  const command = 'grep -c x f && npm test -- a';
+  const cards = [card('E1', { acceptance: [{ id: 'AC1', text: `works {verify: test; evidence: ${command}}` }] })];
+  const evidence = (l, prompt) => (/:evidence/.test(l) ? { headSha: 'a2', clean: true, results: [{ ac: 'AC1', command, exit: 0, capture: evidenceLine(prompt, 1) }] } : undefined);
+  const { calls } = await exec({ cards, deliverables: ['E1'], over: both(planAc('AC1', command), both(fixBlocked(), evidence)) });
+  const lines = [...calls.find((c) => c.label === 'E1:evidence1').prompt.matchAll(CAP_LINE)];
+  assert.equal(lines.length, 1);
+  assert.equal(unshq(lines[0][4]), command);
+  const fix = calls.find((c) => c.label === 'E1:gates-fix1');
+  assert.ok(fix, calls.map((c) => c.label).join(','));
+  assert.match(fix.prompt, /"grep -c x f && npm test -- a" exited 1/);
+});
+
+test('E143 reread: a missing capture is read back by capture.mjs line and the signed exit 0 proves the criterion', async () => {
+  const over = (l, prompt) => {
+    if (/^E1:ev\d+:reread-g0$/.test(l)) return reread(prompt, { cmd: 'npm test -- a', kind: 'exit' });
+    return /:evidence/.test(l) ? { headSha: /:evidence1/.test(l) ? 'a2' : 'a3', clean: true, results: [{ ac: 'AC1', command: 'npm test -- a', exit: 0, capture: null }] } : undefined;
+  };
+  const { r, labels, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over });
+  assert.equal(r.results[0].merged, true, r.results[0].error);
+  assert.ok(!labels.includes('E1:gates-fix1'), labels.join(','));
+  assert.match(calls.find((c) => c.label === 'E1:ev1:reread-g0').prompt, /capture\.mjs" line --nonce \S+:a0 --task E1-evidence --cwd /);
+});
+
 test('I2: discovery returns the raw cell; blocked, discarded and segmented rows are read by the script', async () => {
   const cards = [card('E1', { status: 'blocked (BLQ-3)' }), card('E2', { status: 'discarded (DEC-007)' }), card('E3', { status: 'code: e; acceptance: blocked (BLQ-2)', onTarget: true, mergeFound: true, mergeSha: 'm' }), card('E4', { status: 'a' })];
   const { r, calls } = await exec({ cards, args: { mode: 'dry-run' }, deliverables: 'next' });

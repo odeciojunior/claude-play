@@ -1485,7 +1485,7 @@ const S_FIXES = { type: 'object', properties: { commits: { type: 'array', items:
 const S_LOCATE = { type: 'object', properties: { mergeSha: STR, rangeOk: BOOL, secondParent: STR, branchTip: STR }, required: ['mergeSha', 'rangeOk', 'secondParent', 'branchTip'] }
 const S_CLEAN = { type: 'object', properties: { ok: BOOL, leftovers: STRS, details: STR }, required: ['ok'] }
 const S_INTEG = { type: 'object', properties: { deletedTests: STRS, removedAsserts: INT, skipsAdded: INT, prodChanged: INT, assertsAdded: INT }, required: ['deletedTests', 'removedAsserts', 'skipsAdded', 'prodChanged', 'assertsAdded'] }
-const S_EVID = { type: 'object', properties: { headSha: STR, clean: BOOL, beforeOk: BOOL, results: { type: 'array', items: { type: 'object', properties: { ac: STR, command: STR, exit: INT, log: STR }, required: ['ac', 'command', 'exit'] } } }, required: ['headSha', 'clean', 'results'] }
+const S_EVID = { type: 'object', properties: { headSha: STR, clean: BOOL, beforeOk: BOOL, results: { type: 'array', items: { type: 'object', properties: { ac: STR, command: STR, exit: INT, capture: STR, log: STR }, required: ['ac', 'command', 'exit'] } } }, required: ['headSha', 'clean', 'results'] }
 const S_RESUMELOG = { type: 'object', properties: { found: BOOL, externalRun: { type: 'array', items: { type: 'object', properties: { item: STR, title: STR, command: STR, status: STR, exit: INT, reviewed: BOOL }, required: ['item'] } }, acceptedRisks: { type: 'array', items: { type: 'object', properties: { stage: STR, severity: STR, category: STR, description: STR, file: STR }, required: ['description'] } }, humanInputs: HUMAN, ac: { type: 'array', items: { type: 'object', properties: { ac: STR, kind: { type: 'string', enum: ['test', 'smoke', 'integration', 'human', 'blocked'] }, blq: STR }, required: ['ac', 'kind'] } } }, required: ['found', 'acceptedRisks', 'humanInputs', 'ac'] }
 const S_ROLLBACK = { type: 'object', properties: { ok: BOOL, head: STR, clean: BOOL, leftovers: STRS }, required: ['ok', 'head', 'clean'] }
 
@@ -1563,8 +1563,9 @@ const gateDesc = def => `${def.name} (${def.kind}${def.invariant ? ', invariant'
 // The nonce of the capture line of gate i (a gate name may hold spaces: capture takes only ^[A-Za-z0-9:._@-]{1,160}$) and its task.
 const gateNonce = (label, i) => `${RUN_TAG}:${label}:g${i}`.replace(/[^A-Za-z0-9:._@-]/g, '_')
 const gateTask = label => String(label).replace(/:(merge)?.*/, '$1').replace(/[^A-Za-z0-9._-]/g, '_') + '-gates'
-const measureTxt = (defs, nonceOf, dir, task) => `${BEFORE_EVIDENCE.length && defs.some(d => lockList(d).length) ? `Before measuring the gates that need a lock, bring the state they depend on up, running in order: ${BEFORE_EVIDENCE.map(c => `"${c}"`).join('; ')}. If one fails, report ran=false for those gates.
-` : ''}For each gate run the line under it${String(dir).startsWith('"<') ? `, with ${dir} replaced by the integration worktree path of step 2 (keep the double quotes) and nothing else changed` : ', unchanged'} (its exit is the gate's), and report { name, ran, exit, capture }, capture being the JSON line it prints, copied literally:\n${defs.map((d, i) => `- ${gateDesc(d)}${d.kind === 'tests' ? '' : ' (no test counts; the capture line is still required, copied literally)'}\n  node "${pluginRootOf(A.trackerCli)}/scripts/capture.mjs" run --nonce ${nonceOf(i)} --task ${task}${d.kind === 'tests' ? ' --tests' : ''} --cwd ${dir} --brief --bash ${shq(d.cmd)}`).join('\n')}\nFor "tests" gates also report total = tests executed, skipped = tests skipped, failedNames = each failing test as path/of/file::test name (a file that does not even load counts as path/of/file::(collect)); they only count when the output is not node:test or the gate ignores failures when files change. The capture line has no output: take them from the file at its path (Read, offset/limit). A non-zero exit requires failedNames and failedNames require a non-zero exit. ran=false only when the command cannot run at all. Real numbers, never estimates.`
+const capCmd = (nonce, task, dir, cmd, tests) => `node "${pluginRootOf(A.trackerCli)}/scripts/capture.mjs" run --nonce ${nonce} --task ${task}${tests ? ' --tests' : ''} --cwd ${dir} --brief --bash ${shq(cmd)}`
+const measureTxt = (defs, nonceOf, dir, task) =>`${BEFORE_EVIDENCE.length && defs.some(d => lockList(d).length) ? `Before measuring the gates that need a lock, bring the state they depend on up, running in order: ${BEFORE_EVIDENCE.map(c => `"${c}"`).join('; ')}. If one fails, report ran=false for those gates.
+` : ''}For each gate run the line under it${String(dir).startsWith('"<') ? `, with ${dir} replaced by the integration worktree path of step 2 (keep the double quotes) and nothing else changed` : ', unchanged'} (its exit is the gate's), and report { name, ran, exit, capture }, capture being the JSON line it prints, copied literally:\n${defs.map((d, i) => `- ${gateDesc(d)}${d.kind === 'tests' ? '' : ' (no test counts; the capture line is still required, copied literally)'}\n  ${capCmd(nonceOf(i), task, dir, d.cmd, d.kind === 'tests')}`).join('\n')}\nFor "tests" gates also report total = tests executed, skipped = tests skipped, failedNames = each failing test as path/of/file::test name (a file that does not even load counts as path/of/file::(collect)); they only count when the output is not node:test or the gate ignores failures when files change. The capture line has no output: take them from the file at its path (Read, offset/limit). A non-zero exit requires failedNames and failedNames require a non-zero exit. ran=false only when the command cannot run at all. Real numbers, never estimates.`
 const rereadMeasure = async (defs, m, nonceOf, dir, task, label, ph) => {
   const first = capturedMeasure(defs, m, nonceOf)
   if (!first || typeof first !== 'object' || !Object.keys(first.gateWhy).length || !dir) return first
@@ -2654,31 +2655,42 @@ ${fmt(iss)}`, { label: `${E}:final-fix${k}`, phase: 'Final review', model: tier,
     const rows = acExec()
     if (!rows.length && !BEFORE_EVIDENCE.length) return { ok: true, summary: '' }
     const validEv = x => validEvidence(x, exp, BEFORE_EVIDENCE.length > 0)
+    // One definition per row: two rows of one criterion each need their own capture.
+    const defs = rows.map((p, i) => ({ name: `${p.ac}#${i}`, kind: 'exit', cmd: p.command }))
+    const task = `${E}-evidence`
+    const nonceFor = (label, i) => `${RUN_TAG}:${label}:a${i}`.replace(/[^A-Za-z0-9:._@-]/g, '_')
     const once = label => withLocks(TASK_LOCKS, () => agent(`${Cs()}
 
 ${lockNote(TASK_LOCKS)} Fix nothing. In the worktree ${wt}:
 1. BEFORE any command: clean (git status --porcelain empty) and headSha (the full output of git rev-parse HEAD, 40 hex).
 2. ${BEFORE_EVIDENCE.length ? `Bring the state up, in order: ${BEFORE_EVIDENCE.map(c => `"${c}"`).join('; ')}. beforeOk=true only if every command exited 0.` : 'No state to prepare (beforeOk=true).'}
-3. Run each command below in the resulting state and return results [{ac, command, exit, log (excerpt)}], in order, copying ac and command verbatim from its line ("<ac>: <command>"). Run each line as written; never read prose into it. A line joined by && is one line: run it whole, in one call (exception to one simple command per call). A line that is not one shell command (two joined by a word such as "and" or "e"): do not run it; return exit 2 and why in log. Lines:
-${rows.map(p => `${p.ac}: ${p.command}`).join('\n') || '(none)'}${rows.some(p => p.external !== false) ? `\nThe person AUTHORIZED the external effect of these criteria; for each one, first apply its duplicate check: ${rows.filter(p => p.external !== false).map(p => `${p.ac}: ${p.externalDedupe || 'none declared'}`).join('; ')}` : ''}`,
+3. For each line below, run the capture command under it, unchanged, in the resulting state and return results [{ac, command, exit, capture, log (excerpt of the file at the path of the capture)}], in order, copying ac and command verbatim from its line ("<ac>: <command>"); capture is the JSON line it prints, copied literally. Run each line as written; never read prose into it. A line joined by && is one line: run it whole, in one call (exception to one simple command per call). A line that is not one shell command (two joined by a word such as "and" or "e"): do not run it; return exit 2 and why in log, with no capture. Lines:
+${rows.map((p, i) => `${p.ac}: ${p.command}\n  ${capCmd(nonceFor(label, i), task, shq(wt), p.command)}`).join('\n') || '(none)'}${rows.some(p => p.external !== false) ? `\nThe person AUTHORIZED the external effect of these criteria; for each one, first apply its duplicate check: ${rows.filter(p => p.external !== false).map(p => `${p.ac}: ${p.externalDedupe || 'none declared'}`).join('; ')}` : ''}`,
       { agentType: STEP, label, phase: 'Gates', schema: S_EVID, model: 'sonnet', effort: 'medium' }))
-    let ev = await once(`${E}:evidence${++evRound}`)
-    if (!validEv(ev)) ev = await once(`${E}:evidence${evRound}-retry`)
+    let label = `${E}:evidence${++evRound}`
+    let ev = await once(label)
+    if (!validEv(ev)) ev = await once(label = `${E}:evidence${evRound}-retry`)
     if (!validEv(ev)) return { ok: false, infra: true, summary: 'evidence measurement null, with a dirty tree, at the wrong commit or with the state preparation failing' }
+    // The exit of a row is the one of its signed capture line, never the one the agent reports.
+    const found = rows.map((p, i) => matchEvidence(ev.results, p, i))
+    const ran = [...rows.keys()].filter(i => found[i])
+    const med = await rereadMeasure(ran.map(i => defs[i]), { gates: ran.map(i => ({ name: defs[i].name, ran: true, capture: found[i].capture })) }, j => nonceFor(label, ran[j]), wt, task, `${E}:ev${evRound}`, 'Gates')
+    const exits = defs.map(d => gateResult(med, d.name)?.exit)
     for (const [i, p] of rows.entries()) {
-      const x = p.external !== false && matchEvidence(ev.results, p, i)
-      if (!x || x.exit !== 0) continue  // only an effect that happened; a failed re-run does not erase an earlier success
+      if (p.external === false || exits[i] !== 0) continue  // only an effect that happened; a failed re-run does not erase an earlier success
       out.externalRun = out.externalRun.filter(e => !(e.item === `${E}:${p.ac}` && e.command === p.command))
-      out.externalRun.push({ item: `${E}:${p.ac}`, command: p.command, exit: x.exit })
+      out.externalRun.push({ item: `${E}:${p.ac}`, command: p.command, exit: 0 })
     }
     annotateHuman()
     const red = []  // the failed external rows that ran
     const problems = rows.flatMap((p, i) => {
-      const x = matchEvidence(ev.results, p, i)
+      const x = found[i], exit = exits[i]
       if (!x) return [`criterion ${p.ac}: command not run`]
-      if (x.exit === 0) return []
-      if (p.external !== false) red.push({ ac: p.ac, command: p.command, exit: x.exit })
-      return [`criterion ${p.ac}: "${p.command}" exited ${x.exit}: ${String(x.log || '').slice(0, 600)}`]
+      if (exit === 0) return []
+      const log = String(x.log || '').slice(0, 600)
+      if (exit === undefined) return [`criterion ${p.ac}: no valid capture line (${med.gateWhy[defs[i].name]})${x.exit !== 0 ? `; "${p.command}" exited ${x.exit} (not captured): ${log}` : ''}`]
+      if (p.external !== false) red.push({ ac: p.ac, command: p.command, exit })
+      return [`criterion ${p.ac}: "${p.command}" exited ${exit}: ${log}`]
     })
     return { ok: !problems.length, summary: problems.join('\n'), stale: red.length > 0 && red.length === problems.length && { headSha: normSha(ev.headSha), rows: red } }
   }
