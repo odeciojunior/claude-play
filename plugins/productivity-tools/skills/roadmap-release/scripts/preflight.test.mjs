@@ -1275,6 +1275,35 @@ test('E154 git config: log.follow and log.showRoot of the user do not change the
   assert.equal(startOf(copied.root), copied.copy);
 });
 
+// The folder only in the working tree, on a target that already has a merge of E1.
+const uncommittedRoadmapRepo = () => {
+  const root = bareRelRepo();
+  emptyCommit(root, 'merge: E1 in rel');
+  return { root, dir: writeRoadmap(root) };
+};
+const NO_START = 'merge discovery is not limited to this roadmap';
+const noStartWarnings = (dir, extra = {}) => {
+  const r = runPreflight(dir, pfOpts({ probe: fakeProbe(), ...extra }));
+  assert.deepEqual(r.errors, []); // an error would skip the block that warns
+  return r.warnings.filter((w) => w.startsWith(NO_START));
+};
+
+test('E154 no start: without a start commit the old merge counts and runPreflight warns once', () => {
+  const { root, dir } = uncommittedRoadmapRepo();
+  assert.equal(relE1(root).mergeFound, true);
+  assert.deepEqual(noStartWarnings(dir, { ref: 'rel' }), [
+    `${NO_START}: no first-parent commit of rel adds docs/plans/roadmap-x/roadmap.config.json (folder not committed there, or shallow clone), so a merge: <id> in rel of an older roadmap with the same id counts`,
+  ]);
+});
+
+test('E154 no start: no warning without ref, with a missing ref, or with the folder committed on the target', () => {
+  const { root, dir } = uncommittedRoadmapRepo();
+  assert.deepEqual(noStartWarnings(dir), []);
+  assert.deepEqual(noStartWarnings(dir, { ref: 'missing' }), []);
+  commitAll(root, 'roadmap');
+  assert.deepEqual(noStartWarnings(dir, { ref: 'rel' }), []);
+});
+
 test('E10 AC1: onTarget by the integrated code segment, never by the delivery branch or several pieces', () => {
   const rows = ['| E1 | integrated | - | - |', '| E2 | piece 1: integrated; piece 2: plan | - | - |', '| E3 | executing | - | - |'];
   const { root } = discRepo(panelEdit(rows));

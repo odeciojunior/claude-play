@@ -1146,6 +1146,11 @@ export function runPreflight(folder,{ home = homedir(), ref = null, configDir = 
       warnings.push(`roadmap cards not read, so the {verify} commands of open cards are not in the permission list: ${e.message}`);
       warnings.push(`pending executor decisions not read: ${e.message}`);
     }
+    // Without a start commit the discovery reads the whole history of the target (roadmapStartOf).
+    if (refExists(root, ref)) {
+      const rel = relative(root, dir).split(sep).join('/');
+      if (!roadmapStartOf(root, ref, rel)) warnings.push(`merge discovery is not limited to this roadmap: no first-parent commit of ${ref} adds ${rel}/roadmap.config.json (folder not committed there, or shallow clone), so a merge: <id> in ${ref} of an older roadmap with the same id counts`);
+    }
     let cards = [];
     if (texts) {
       try { cards = openCardCommands(parseRoadmapTexts({ strategy: texts.strategy, files: texts.files }), texts.config.vocab || {}); } catch (e) {
