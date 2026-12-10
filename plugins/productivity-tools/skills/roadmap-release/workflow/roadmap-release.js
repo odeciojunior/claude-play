@@ -770,10 +770,15 @@ function annotateAuthorizedHuman(human, ran) {
     return r ? { ...h, what: `${h.what} [${RAN_MARK}: ${r.command || r.item}]` } : h
   })
 }
-function humanKey(h) {
+function humanText(h) {
   const what = String(h.what || '')
   const at = what.indexOf(` [${RAN_MARK}`)
   return (at < 0 ? what : what.slice(0, at)).trim().replace(/\s+/g, ' ')
+}
+const isHumanId = v => /^H\d+$/.test(v || '')
+function humanKey(h, real) {
+  const id = isHumanId(h.id) ? h.id : (/^\s*(H\d+):/.exec(h.what || '') || [])[1]
+  return real.has(id) ? 'id:' + id : humanText(h)
 }
 function rebindCommitted(items, E, fp, committed, oldFp) {
   const re = RegExp(`^(${E}:T(${committed.join('|')}))@${oldFp}$`)
@@ -782,6 +787,10 @@ function rebindCommitted(items, E, fp, committed, oldFp) {
 function missingFrom(list, items, key) {
   const seen = new Set((list || []).map(key))
   return (items || []).filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true })
+}
+function missingHuman(list, items) {
+  const real = new Set(list.map(h => h.id).filter(isHumanId))
+  return missingFrom(list, missingFrom(list, items, humanText), h => humanKey(h, real))
 }
 function dropConsumedNotes(args, consumed) {
   if (!args || !args.notes) return args
@@ -1775,7 +1784,7 @@ const COMMON_BASE = `
 FIXED RULES:
 - Tracked roadmap in ${RM} (strategy: ${STRAT}). Registered decisions (${RM}decisions.md, as committed on ${TARGET}, and those cited in the PROJECT block, or the file it points to) are NEVER reopened or contradicted.
 - The owner PRE-APPROVED: when a skill asks for confirmation or a choice, take the recommended option, record it and go on, except a strategy revision or migration and any external effect. Asking the user is FORBIDDEN (do not use AskUserQuestion).
-- Inputs only humans can provide: do not invent the data; use a configurable placeholder or a marked synthetic fixture and report it in humanInputs. Authorization of an external effect is never a humanInput: the workflow asks the person for it when it reaches a plan task or an acceptance-evidence row declared external. Open roadmap blockers:
+- Inputs only humans can provide: do not invent the data; use a configurable placeholder or a marked synthetic fixture and report it in humanInputs; start one that repeats a spec needsPerson item with its id (H1: ...). Authorization of an external effect is never a humanInput: the workflow asks the person for it when it reaches a plan task or an acceptance-evidence row declared external. Open roadmap blockers:
 ${blockersTxt}
   Human acts also include: sessions with users, acceptances, owner approvals, go/no-go, credentials and external accounts. Produce the artifacts; never record a fictional acceptance.
 - Roadmap "do not" restrictions (violating any is category decisao, severity critical):
@@ -2059,7 +2068,7 @@ Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from 
     { agentType: STEP, label: `${E}:resume-review-log`, phase: ph, schema: S_RESUMELOG, model: 'sonnet', effort: 'medium' })
   const restoreFromLog = (rl, unsettled = []) => {
     const strip = h => unsettled.reduce((x, item) => ({ ...x, what: String(x.what || '').replace(` [${RAN_MARK}: ${item}]`, '') }), h)
-    human.push(...missingFrom(human, (rl.humanInputs || []).map(strip), humanKey))
+    human.push(...missingHuman(human, (rl.humanInputs || []).map(strip)))
     out.acceptedRisks.push(...missingFrom(out.acceptedRisks, rl.acceptedRisks, x => `${x.stage}|${x.description}`))
     out.externalRun.push(...missingFrom(out.externalRun, (rl.externalRun || []).filter(e => !unsettled.includes(e.item)), x => `${x.item}|${x.command || ''}`))
     annotateHuman()  // what an earlier run already did must not come back as a request
@@ -2371,7 +2380,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
   } catch (e) { return fail('infra', `spec and plan: ${(e && e.message) || e}`) }
   if (!sp) return fail('infra', 'spec and plan: null child workflow')
   for (const a of sp.ops) op(...a)
-  out.reviews.push(...sp.reviews); out.concerns.push(...sp.concerns); out.acceptedRisks.push(...sp.acceptedRisks); human.push(...sp.human)
+  out.reviews.push(...sp.reviews); out.concerns.push(...sp.concerns); out.acceptedRisks.push(...sp.acceptedRisks); human.push(...missingHuman(human, sp.human))
   ;({ spec, plan } = sp)
   if (sp.specRef) out.spec = specRef = sp.specRef
   if (sp.doNow) out.doNow = sp.doNow
@@ -2472,7 +2481,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     return fail('externo', `committed task ${lateExternal[0].x.n} is now declared external and awaits authorization (${lateExternal[0].item})`)
   }
   const stopForPerson = async (t, res, fromFix = false) => {
-    human.push(...missingFrom(human, res.humanInputs, humanKey))
+    human.push(...missingHuman(human, res.humanInputs))
     const needed = (res.humanInputs || []).map(h => `${h.blq ? h.blq + ': ' : ''}${h.what}`).join('; ') || res.summary
     const subject = fromFix ? `${mayHaveRunMark(t.n)}: a fix round needs a person` : `${E} T${t.n} awaiting person (effect unknown): the implementer needs a person`
     const mark = await safe(() => agent(`Only in the worktree ${wt} (branch ${br}): git -C "${wt}" reset -q; git -C "${wt}" commit --allow-empty -m "${subject}". Change nothing else. Return ok = true only if that commit is now HEAD.`,
@@ -2544,7 +2553,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
         impl = await runImpl(`${E}:t${t.n}:impl-lock`)
       }
       if (!impl) return fail('infra', `task ${t.n}: null implementer`)
-      human.push(...missingFrom(human, impl.humanInputs, humanKey))
+      human.push(...missingHuman(human, impl.humanInputs))
       if (impl.concerns) out.concerns.push(`T${t.n}: ${impl.concerns}`)
       if (authorizedExt && impl.status === 'BLOCKED') recordRun(t, 'BLOCKED')
       if (impl.status === 'BLOCKED') return fail('conteudo', `${[...out.concerns.filter(c => /: name:/.test(c)), ''].join('; ')}task ${t.n} BLOCKED: ${impl.summary}${authorizedExt ? `; its launch mark stays open: before running again add \`${confirmedNotRun(t.n)}\` if the effect did not start` : ''}`)
