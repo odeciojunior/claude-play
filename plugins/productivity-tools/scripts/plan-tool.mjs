@@ -53,6 +53,19 @@ const isInt = (v) => Number.isInteger(v);
 const isStrList = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const normPath = (p) => String(p).replace(/\\/g, '/').replace(/^(\.\/)+/, '');
 
+// E144: os arquivos de dados do roadmap, que só as etapas de registro escrevem
+const ROADMAP_DATA_FILES = ['state.md', 'log.md', 'decisions.md'];
+
+// Nome do arquivo de dados da pasta `root` que o comando lê, ou null. O pedaço pode vir
+// relativo, absoluto ou como <ref>:<caminho> (git show).
+function roadmapDataRead(command, root) {
+  const pieces = command.split(/[\s"';|&<>()]+/).map(normPath);
+  return ROADMAP_DATA_FILES.find((name) => {
+    const target = root + name;
+    return pieces.some((p) => p === target || p.endsWith('/' + target) || p.endsWith(':' + target));
+  }) ?? null;
+}
+
 // Esquema de uma tarefa. Devolve nada; os erros vao para `err`.
 function checkTaskSchema(t, pos, err, warn) {
   const ref = `T${pos}`;
@@ -474,6 +487,10 @@ export function checkPlan(text, { planPath, specText = null, specPath = null, no
           const found = proseConnector(row.command);
           if (found !== null) {
             err('evidence-connector', row.ac, `evidência com o conector "${found}" fora de aspas: o comando depois dele não rodaria; una os comandos com &&; um conector que é argumento vai entre aspas ('or', '+')`);
+          }
+          if (isStr(data.roadmap)) {
+            const name = roadmapDataRead(row.command, normPath(data.roadmap).replace(/\/+$/, '') + '/');
+            if (name) err('evidence-roadmap-folder', row.ac, `a evidência lê ${name} da pasta do roadmap, que a branch da entrega não edita, então o critério nunca passa nela; use a evidência num arquivo da entrega ou kind: human com item H<n> (a correção vai no critério do spec)`);
           }
         }
       }
