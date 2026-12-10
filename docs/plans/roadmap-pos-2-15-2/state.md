@@ -33,6 +33,7 @@ Estratégia v1.1 -- 2026-12-10
 - (executor) Na primeira execução real depois da publicação, conferir que os reviews.md novos não têm caminho pessoal e que nenhum comando anexa o redirecionamento depois de heredoc.
 - (executor) Antes de publicar, avaliador independente roda os critérios de cada entrega (a 2.15.2 instalada aceita exit relatado).
 - (owner) ratify DEC-011: release-specplan.js acima de 78.000 LF depois do E145 (AC5 do E144 passa a sair 1)
+- (owner) ratify DEC-012: como registrar gasto depois do E151 (a CLI recusa origem dono; confirmar se o dono pode editar decisions.md à mão para isso)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
