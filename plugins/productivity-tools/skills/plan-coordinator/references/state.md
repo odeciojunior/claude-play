@@ -76,7 +76,9 @@ With the plan unchanged, `next` also returns `ask` and the signed `read` carries
 
 ## Refusal codes
 
-`plan-no-data-block`, `plan-invalid`, `state-exists`, `state-schema`, `concurrent-change` (the file changed since the read; read again), `unknown-step`, `unknown-event`, `blocked`, `wrong-status`, `wave-order`, `dependency-not-passed`, `dependency-held`, `tier-down`, `inline-not-allowed`, `external-relaunch`, `external-unauthorized`, `gate-owed`, `steps-open`, `brief-missing`, `external-not-voidable`.
+`plan-no-data-block`, `plan-invalid`, `state-exists`, `state-other-plan`, `state-schema`, `concurrent-change` (the file changed since the read; read again), `unknown-step`, `unknown-event`, `blocked`, `wrong-status`, `wave-order`, `dependency-not-passed`, `dependency-held`, `tier-down`, `inline-not-allowed`, `external-relaunch`, `external-unauthorized`, `gate-owed`, `steps-open`, `brief-missing`, `external-not-voidable`.
+
+`init` refuses `state-other-plan` when `progress.json` records another `plan.path`, even with `--restart`; each plan needs its own folder.
 
 A refusal changes nothing: read `next`, then act on what it says.
 

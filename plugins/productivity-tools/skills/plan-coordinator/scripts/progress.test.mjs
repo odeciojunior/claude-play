@@ -856,6 +856,48 @@ test('init refuses plan-invalid and state-exists; --restart recreates', () => wi
   assert.equal(readJson(sb.state).run.status, 'map-ready');
 }));
 
+test('E160: init --restart refuses to replace the state of another plan', () => withSandbox((sb) => {
+  assert.equal(cli(['init', sb.plan]).code, 0);
+  const folder = path.dirname(sb.plan);
+  const other = path.join(folder, 'other-plan.md');
+  fs.copyFileSync(sb.plan, other);
+  const ownerPath = readJson(sb.state).plan.path;
+  const otherPath = ownerPath.replace(/plan\.md$/, 'other-plan.md');
+  const files = [sb.state, path.join(folder, 'briefs', 'T1.md'), path.join(folder, 'briefs', 'digests.json')];
+  const before = files.map((f) => fs.readFileSync(f));
+
+  for (const extra of [['--restart'], []]) {
+    const r = cli(['init', other, ...extra, '--json']);
+    assert.equal(r.code, 1);
+    const j = JSON.parse(r.out);
+    assert.equal(j.code, 'state-other-plan');
+    assert.ok(j.errors[0].message.includes(ownerPath), j.errors[0].message);
+    assert.ok(j.errors[0].message.includes(otherPath), j.errors[0].message);
+  }
+  files.forEach((f, i) => assert.ok(fs.readFileSync(f).equals(before[i]), f));
+}));
+
+test('E160: init --restart of the same plan still rebuilds the state', () => withSandbox((sb) => {
+  assert.equal(cli(['init', sb.plan]).code, 0);
+  const ownerPath = readJson(sb.state).plan.path;
+  assert.equal(cli(['apply', sb.state, 'approve-map']).code, 0);
+  const again = cli(['init', sb.plan, '--json']);
+  assert.equal(again.code, 1);
+  const j = JSON.parse(again.out);
+  assert.equal(j.code, 'state-exists');
+  assert.ok(j.errors[0].message.includes(ownerPath), j.errors[0].message);
+  assert.equal(cli(['init', sb.plan, '--restart']).code, 0);
+  assert.equal(readJson(sb.state).run.status, 'map-ready');
+
+  // An unreadable state or one of another schema has no known owner.
+  fs.writeFileSync(sb.state, 'not json\n');
+  assert.equal(cli(['init', sb.plan, '--restart']).code, 0);
+  assert.equal(readJson(sb.state).run.status, 'map-ready');
+  writeJson(sb.state, { schema: 'progress/0', plan: { path: 'elsewhere/plan.md' } });
+  assert.equal(cli(['init', sb.plan, '--restart']).code, 0);
+  assert.equal(readJson(sb.state).plan.path, ownerPath);
+}));
+
 test('init records the default base', () => withSandbox((sb) => {
   const head = sh(sb.dir, 'git', ['rev-parse', 'HEAD']);
   assert.equal(cli(['init', sb.plan]).code, 0);
