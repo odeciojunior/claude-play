@@ -4308,7 +4308,7 @@ test('E25 AC3: plugin.json registers the release workflow file', () => {
   assert.ok(Array.isArray(p.workflows));
   assert.ok(p.workflows.includes('./skills/roadmap-release/workflow/roadmap-release.js'));
   assert.ok(existsSync(join(PLUGIN_ROOT3, 'skills/roadmap-release/workflow/roadmap-release.js')));
-  assert.equal(p.version, '2.15.2');
+  assert.equal(p.version, '2.16.0');
 });
 
 test('E119 T4: plugin.json registers the child of spec and plan, which says it is never called directly', () => {
