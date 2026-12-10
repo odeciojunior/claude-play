@@ -2319,3 +2319,119 @@ test('E158: the state written by apply equals the one the library computes', () 
   assert.deepEqual(written, JSON.parse(JSON.stringify(computed.state)));
   assertAppended(sb, 'T1.md', brief, 1, 'value', ANSWER);
 }));
+
+// ---- E158 T4: brief dividido com outro passo externo, falha por estágio e concorrência no aceite ----
+
+// Applies an answer with text and checks that the digest stays as it was and the three readers ask.
+function answerLeavesDigestStale(sb, n, value, drifted) {
+  const stateBefore = readJson(sb.state);
+  const briefBefore = briefText(sb, 'T5.md');
+  const digests = fs.readFileSync(digestsFile(sb), 'utf8');
+  const r = answerCli(sb, n, value, ANSWER);
+  assert.equal(r.code, 0, r.err);
+  assertAppended(sb, 'T5.md', briefBefore, n, value, ANSWER);
+  const written = readJson(sb.state);
+  const computed = applyEvents(stateBefore, [{ type: 'answer', step: n, value, text: ANSWER }], written.run.updated);
+  assert.deepEqual(written, JSON.parse(JSON.stringify(computed.state)));
+  assert.equal(fs.readFileSync(digestsFile(sb), 'utf8'), digests);
+  assertAsks(sb, driftQuestion(drifted));
+}
+
+test('E158: a second rerun of a replaced step asks because another step on the brief is reviewed and authorized', () => withSandbox((sb) => {
+  initSandbox(sb);
+  const n = rerunStep5(sb);
+  patchSteps(sb, { [n]: reviewedAndAuthorized });
+  answerLeavesDigestStale(sb, 5, 'rerun', 'T5, T7, T8');
+  const r = accept(sb, n);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(stepOf(sb, n).preLaunchReview, null);
+  assert.equal(stepOf(sb, n).authorized, null);
+  assertQuiet(sb);
+}));
+
+test('E158: value on a held step asks because a sibling on the brief is reviewed and authorized', () => withSandbox((sb) => {
+  initSandbox(sb);
+  const held = rerunStep5(sb);
+  assert.equal(cli(['apply', sb.state, 'answer', '--step', '5', '--value', 'rerun']).code, 0);
+  const sibling = stepOf(sb, 5).replacedBy;
+  patchSteps(sb, { [held]: { status: 'skip-manual' }, [sibling]: reviewedAndAuthorized });
+  answerLeavesDigestStale(sb, held, 'value', 'T5, T7, T8');
+  const r = accept(sb, held);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(JSON.parse(r.out).voided, [held, sibling]);
+  assert.equal(stepOf(sb, sibling).authorized, null);
+  assertQuiet(sb);
+}));
+
+for (const field of ['preLaunchReview', 'authorized']) {
+  test('E158: an answer asks when a waiting-manual sibling on the brief holds ' + field, () => withSandbox((sb) => {
+    initSandbox(sb);
+    const n = rerunStep5(sb);
+    // T1 held keeps the sibling waiting-manual after the answer.
+    patchSteps(sb, { 1: { status: 'skip-manual' }, [n]: { status: 'waiting-manual', [field]: reviewedAndAuthorized[field] } });
+    answerLeavesDigestStale(sb, 5, 'rerun', 'T5, T7, T8');
+    assert.equal(stepOf(sb, n).status, 'waiting-manual');
+    assert.equal(JSON.parse(accept(sb, n).out).code, 'external-not-voidable');
+  }));
+}
+
+test('E158: an answer renews the digest when the reviewed siblings on the brief can no longer launch', () => withSandbox((sb) => {
+  initSandbox(sb);
+  const n = rerunStep5(sb);
+  patchSteps(sb, { [n]: { status: 'pass', ...reviewedAndAuthorized } });
+  const r = answerCli(sb, 5, 'rerun', ANSWER);
+  assert.equal(r.code, 0, r.err);
+  assertQuiet(sb);
+}));
+
+// Runs the CLI in this process with one fs function replaced, to force what a real disk would do.
+function withPatchedFs(name, wrap, args) {
+  const real = fs[name];
+  let out = '';
+  let err = '';
+  fs[name] = wrap(real);
+  try {
+    const code = progressMain(args, { stdout: { write: (s) => { out += s; } }, stderr: { write: (s) => { err += s; } } });
+    return { code, out, err };
+  } finally {
+    fs[name] = real;
+  }
+}
+
+test('E158: when the brief is written and the digest is not, the error says so and the next read asks', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  const before = briefText(sb, 'T1.md');
+  const r = withPatchedFs('renameSync', (real) => (from, to) => {
+    if (String(to).endsWith('digests.json')) throw new Error('disco cheio');
+    return real(from, to);
+  }, ['apply', sb.state, 'answer', '--step', '1', '--value', 'value', '--text', ANSWER]);
+  assert.equal(r.code, 2, r.out + r.err);
+  assert.match(r.err, /progress\.json foi gravado/);
+  assert.match(r.err, /foi anexado ao brief de T1, mas o resumo não foi atualizado/);
+  assert.doesNotMatch(r.err, /não foi anexado/);
+  assertAppended(sb, 'T1.md', before, 1, 'value', ANSWER);
+  assertAsks(sb, driftQuestion('T1'));
+}));
+
+for (const [label, n] of [['without a step to void', 1], ['after voiding the review', 5]]) {
+  test('E158: brief --accept refuses with concurrent-change when progress.json changes before the digest is written, ' + label, () => withSandbox((sb) => {
+    initSandbox(sb);
+    patchSteps(sb, { 5: reviewedAndAuthorized });
+    editBrief(sb, 'T' + n + '.md');
+    const digests = fs.readFileSync(digestsFile(sb), 'utf8');
+    let changed = false;
+    // Another writer touches the state while the command is reading the digests.
+    const r = withPatchedFs('readFileSync', (real) => (file, ...rest) => {
+      if (!changed && String(file).endsWith('digests.json')) {
+        changed = true;
+        fs.appendFileSync(sb.state, '\n');
+      }
+      return real(file, ...rest);
+    }, ['brief', sb.state, '--step', String(n), '--accept', '--json']);
+    assert.equal(changed, true);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.equal(JSON.parse(r.out).code, 'concurrent-change');
+    assert.equal(fs.readFileSync(digestsFile(sb), 'utf8'), digests);
+  }));
+}

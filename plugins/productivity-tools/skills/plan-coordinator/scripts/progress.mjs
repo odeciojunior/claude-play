@@ -48,13 +48,19 @@ export function readState(file) {
   return { state, bytes };
 }
 
-// bytesBefore: o que foi lido (null = o arquivo não devia existir). Mudou no meio -> concurrent-change.
-export function writeState(file, bytesBefore, state) {
+const stateText = (state) => JSON.stringify(state, null, 2) + '\n';
+
+// bytes: o conteúdo esperado (null = o arquivo não devia existir).
+function unchanged(file, bytes) {
   const now = fs.existsSync(file) ? fs.readFileSync(file) : null;
-  const same = bytesBefore === null ? now === null : now !== null && now.equals(bytesBefore);
-  if (!same) throw fail('concurrent-change', 'progress.json mudou desde a leitura; nada foi gravado');
+  return bytes === null ? now === null : now !== null && now.equals(bytes);
+}
+
+// bytesBefore: o que foi lido. Mudou no meio -> concurrent-change.
+export function writeState(file, bytesBefore, state) {
+  if (!unchanged(file, bytesBefore)) throw fail('concurrent-change', 'progress.json mudou desde a leitura; nada foi gravado');
   const tmp = path.join(path.dirname(file), '.progress-' + process.pid + '-' + Date.now() + '.tmp');
-  fs.writeFileSync(tmp, JSON.stringify(state, null, 2) + '\n');
+  fs.writeFileSync(tmp, stateText(state));
   fs.renameSync(tmp, file);
 }
 
@@ -116,15 +122,22 @@ function appendAnswers(stateFile, state, events) {
     if (ev.type !== 'answer' || (ev.value !== 'value' && ev.value !== 'rerun') || typeof ev.text !== 'string' || ev.text === '') continue;
     const step = state.steps.find((s) => s.n === ev.step);
     const key = briefKey(step);
+    let written = false;
     try {
       const before = fs.readFileSync(briefPath(stateFile, step), 'utf8');
       const after = before + (before.endsWith('\n') ? '' : '\n') + '\n## Texto recebido em answers (T' + step.n + ', valor ' + ev.value + ', ' + (ev.at ?? state.run.updated) + '): origem não conferida\n\n' + ev.text + '\n';
       writeFileAtomic(briefPath(stateFile, step), after);
+      written = true;
       // Só atualiza o resumo de um brief que conferia: o anexo não aceita uma edição feita por fora.
+      // Outro passo externo no mesmo arquivo com revisão ou autorização que ainda pode lançar: o resumo
+      // fica antigo, read pergunta e brief --accept anula ou recusa.
+      const reviewedElsewhere = state.steps.some((s) => s.n !== step.n && s.external && briefKey(s) === key && !NEVER_RELAUNCH.includes(s.status) && (s.preLaunchReview || s.authorized));
       const map = readDigests(stateFile);
-      if (map !== null && map[key] === briefDigest(before)) writeDigests(stateFile, { ...map, [key]: briefDigest(after) });
+      if (!reviewedElsewhere && map !== null && map[key] === briefDigest(before)) writeDigests(stateFile, { ...map, [key]: briefDigest(after) });
     } catch (e) {
-      failed.push('T' + step.n + ' (' + e.message + ')');
+      failed.push((written
+        ? 'o texto da resposta foi anexado ao brief de T' + step.n + ', mas o resumo não foi atualizado (o próximo read pergunta; não envie o texto de novo)'
+        : 'o texto da resposta não foi anexado ao brief de T' + step.n + ': o brief não foi gravado') + ' (' + e.message + ')');
       // Sem a entrada, o brief conta como diferente e o próximo read pergunta.
       const map = readDigests(stateFile);
       if (map !== null && Object.hasOwn(map, key)) {
@@ -132,12 +145,12 @@ function appendAnswers(stateFile, state, events) {
         try {
           writeDigests(stateFile, map);
         } catch (e2) {
-          failed.push('digests.json (' + e2.message + ')');
+          failed.push('digests.json não foi gravado (' + e2.message + ')');
         }
       }
     }
   }
-  return failed.length ? 'o progress.json foi gravado, mas o texto da resposta não foi anexado ao brief: ' + failed.join(', ') : null;
+  return failed.length ? 'o progress.json foi gravado, mas ' + failed.join('; ') : null;
 }
 
 // brief --accept: card-changed anula o que pode ser anulado; os outros destes status nunca relançam.
@@ -349,7 +362,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
   };
   const [cmd, ...rest] = argv;
   if (!cmd) return bad(USAGE);
-  if (!['init', 'next', 'apply', 'show', 'select', 'read', 'token', 'brief'].includes(cmd))return bad('comando desconhecido: ' + cmd + '\n' + USAGE);
+  if (!['init', 'next', 'apply', 'show', 'select', 'read', 'token', 'brief'].includes(cmd)) return bad('comando desconhecido: ' + cmd + '\n' + USAGE);
   if (cmd === 'select') return runSelect(rest, io);
   if (cmd === 'token') {
     if (rest.length) return bad('argumento extra: ' + rest[0] + '\n' + USAGE);
@@ -541,6 +554,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
       return refuse('external-not-voidable', 'revisão prévia ou autorização não podem ser anuladas agora em ' + held.map((s) => 'T' + s.n + ' (' + s.status + ')').join(', ') + '; restaure o texto do brief ou aceite-o quando o passo estiver pending; nada foi gravado');
     }
     const voided = sharing.filter((s) => VOIDABLE.includes(s.status)).map((s) => s.n);
+    let expected = bytes;
     if (voided.length) {
       const r = applyEvents(state, voided.map((step) => ({ type: 'card-changed', step })), new Date().toISOString());
       if (!r.ok) return refuse(r.code, r.message);
@@ -550,6 +564,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
         if (e.code === 'concurrent-change') return refuse(e.code, e.message);
         return bad('não foi possível gravar ' + file + ': ' + e.message);
       }
+      expected = Buffer.from(stateText(r.state));
     }
     // Sem digests.json, aceitar liga a conferência com o conteúdo atual de todos os briefs.
     let map = readDigests(file);
@@ -561,6 +576,8 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
       }
     }
     map[key] = briefDigest(text);
+    // O aceite vale para o estado conferido acima: um passo revisado nesse meio tempo não pode ficar com o resumo novo.
+    if (!unchanged(file, expected)) return refuse('concurrent-change', 'progress.json mudou desde a leitura; o resumo do brief não foi gravado');
     try {
       writeDigests(file, map);
     } catch (e) {
