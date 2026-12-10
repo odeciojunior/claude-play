@@ -714,6 +714,11 @@ function cli(args) {
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
+function cliEnv(args, env) {
+  const r = spawnSync(process.execPath, [PROGRESS, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const writeJson = (f, o) => fs.writeFileSync(f, JSON.stringify(o, null, 2) + '\n');
 
@@ -2435,3 +2440,165 @@ for (const [label, n] of [['without a step to void', 1], ['after voiding the rev
     assert.equal(fs.readFileSync(digestsFile(sb), 'utf8'), digests);
   }));
 }
+
+// ---------------------------------------------------------------------------
+// E159: the report command (read only)
+// ---------------------------------------------------------------------------
+const REPORT_SECTIONS = ['Passos', 'Commits fora dos passos', 'Entradas manuais abertas', 'Briefs que receberam texto ou aceite', 'Respostas gravadas'];
+
+// Text of one section: from its title to the next section title (appended brief headings also start with ##).
+function section(out, title) {
+  const start = out.indexOf('\n## ' + title + '\n');
+  assert.ok(start >= 0, 'section ' + title + ' in ' + out);
+  const from = start + title.length + 5;
+  const ends = REPORT_SECTIONS.map((t) => out.indexOf('\n## ' + t + '\n', from)).filter((i) => i >= 0);
+  return out.slice(from, ends.length ? Math.min(...ends) : out.length);
+}
+
+function report(sb) {
+  const r = cli(['report', sb.state]);
+  assert.equal(r.code, 0, r.err);
+  return r.out;
+}
+
+const stepLine = (out, n) => section(out, 'Passos').split('\n').find((l) => l.startsWith('T' + n + ' | '));
+
+function commitIn(sb, subject) {
+  sh(sb.dir, 'git', ['config', 'user.name', 't']);
+  sh(sb.dir, 'git', ['config', 'user.email', 't@t']);
+  sh(sb.dir, 'git', ['config', 'commit.gpgsign', 'false']);
+  sh(sb.dir, 'git', ['commit', '-q', '--allow-empty', '--allow-empty-message', '-m', subject]);
+  return sh(sb.dir, 'git', ['rev-parse', 'HEAD']);
+}
+
+function patchRun(sb, patch) {
+  const st = readJson(sb.state);
+  Object.assign(st.run, patch);
+  writeJson(sb.state, st);
+}
+
+test('E159: report lists a commit in base..HEAD that belongs to no step', () => withSandbox((sb) => {
+  initSandbox(sb);
+  // The commit with an empty subject is the oldest in the range, so it is the last line of the log.
+  const empty = commitIn(sb, '');
+  const own = commitIn(sb, 'E1 T1: passo um');
+  const docs = commitIn(sb, 'docs: ajuste fora do plano');
+  const unknownStep = commitIn(sb, 'E1 T99: passo que não existe');
+  const out = report(sb);
+  assert.ok(out.split('\n')[0].includes('E1'), out);
+  assert.ok(out.includes(readJson(sb.state).run.status));
+  const alien = section(out, 'Commits fora dos passos');
+  assert.ok(alien.includes(docs + ' docs: ajuste fora do plano'), alien);
+  assert.ok(alien.includes(unknownStep + ' E1 T99: passo que não existe'), alien);
+  assert.ok(alien.includes(empty), alien);
+  assert.ok(!alien.includes(own), alien);
+
+  patchRun(sb, { base: unknownStep });
+  commitIn(sb, 'E1 T2: passo dois');
+  assert.match(section(report(sb), 'Commits fora dos passos'), /^\s*nenhum\s*$/);
+}));
+
+test('E159: report marks a step whose sha has another subject', () => withSandbox((sb) => {
+  initSandbox(sb);
+  const own = commitIn(sb, 'E1 T1: passo um');
+  const other = commitIn(sb, 'docs: outro assunto');
+  patchSteps(sb, { 1: { status: 'pass', attempts: 2, sha: own } });
+  const title = stepOf(sb, 1).title;
+  let line = stepLine(report(sb), 1);
+  for (const part of [title, 'pass', 'tentativas 2', own, 'assunto do passo']) assert.ok(line.includes(part), part + ' in ' + line);
+  assert.ok(stepLine(report(sb), 2).includes('sem commit'));
+  assert.ok(stepLine(report(sb), 2).includes('sha -'));
+
+  patchSteps(sb, { 1: { sha: other } });
+  line = stepLine(report(sb), 1);
+  assert.ok(line.includes('ASSUNTO DE OUTRO COMMIT: docs: outro assunto'), line);
+
+  patchSteps(sb, { 1: { sha: 'f'.repeat(40) } });
+  line = stepLine(report(sb), 1);
+  assert.ok(line.includes('sha desconhecido do git'), line);
+
+  patchSteps(sb, { 1: { sha: null } });
+  line = stepLine(report(sb), 1);
+  assert.ok(line.includes('sem commit'), line);
+
+  // Nothing from the state file reaches git as an option.
+  const target = path.join(sb.dir, 'written-by-git');
+  patchSteps(sb, { 1: { sha: '--output=' + target } });
+  patchRun(sb, { base: '--output=' + target });
+  const out = report(sb);
+  assert.equal(fs.existsSync(target), false);
+  assert.equal(fs.existsSync(target + '..HEAD'), false);
+  assert.ok(stepLine(out, 1).includes('sha inválido'), stepLine(out, 1));
+  assert.ok(section(out, 'Commits fora dos passos').includes('commits não conferidos: base inválida'));
+}));
+
+test('E159: report prints the open manual entries in full', () => withSandbox((sb) => {
+  initSandbox(sb);
+  assert.match(section(report(sb), 'Entradas manuais abertas'), /^\s*nenhuma\s*$/);
+  const long = 'início ' + 'x'.repeat(700) + '\n  segunda linha recuada\nfim da entrada';
+  const st = readJson(sb.state);
+  st.manual.push({ kind: 'external-stopped', step: 5, text: long, open: true });
+  st.manual.push({ kind: 'open-question', step: 1, text: 'entrada já fechada', open: false });
+  writeJson(sb.state, st);
+  const manual = section(report(sb), 'Entradas manuais abertas');
+  assert.ok(manual.includes('\n' + long + '\n'), manual);
+  assert.ok(manual.includes('external-stopped') && manual.includes('T5'));
+  assert.ok(!manual.includes('entrada já fechada'));
+}));
+
+test('E159: report says when git was not checked and still exits 0', () => withSandbox((sb) => {
+  initSandbox(sb);
+  const own = commitIn(sb, 'E1 T1: passo um');
+  const st = readJson(sb.state);
+  st.manual.push({ kind: 'open-question', step: 1, text: 'pergunta aberta', open: true });
+  writeJson(sb.state, st);
+  patchSteps(sb, { 1: { sha: own } });
+  const base = st.run.base;
+
+  patchRun(sb, { base: null });
+  let out = report(sb);
+  assert.ok(stepLine(out, 1).includes('git não conferido: run.base ausente'), stepLine(out, 1));
+  assert.ok(section(out, 'Commits fora dos passos').includes('commits não conferidos: run.base ausente'));
+  assert.ok(section(out, 'Entradas manuais abertas').includes('pergunta aberta'));
+
+  const target = path.join(sb.dir, 'written-by-git');
+  patchRun(sb, { base: '--output=' + target });
+  report(sb);
+  assert.equal(fs.existsSync(target), false);
+  assert.equal(fs.existsSync(target + '..HEAD'), false);
+
+  patchRun(sb, { base });
+  fs.rmSync(path.join(sb.dir, '.git'), { recursive: true, force: true });
+  // The ceiling keeps git from finding a repository above the sandbox.
+  const r = cliEnv(['report', sb.state], { GIT_CEILING_DIRECTORIES: fs.realpathSync(path.dirname(sb.dir)) });
+  assert.equal(r.code, 0, r.err);
+  assert.ok(stepLine(r.out, 1).includes('git não conferido: sem repositório git'), stepLine(r.out, 1));
+  assert.ok(section(r.out, 'Commits fora dos passos').includes('commits não conferidos: sem repositório git'));
+  assert.ok(section(r.out, 'Entradas manuais abertas').includes('pergunta aberta'));
+}));
+
+test('E159: report refuses an unreadable or foreign state and writes nothing', () => withSandbox((sb) => {
+  initSandbox(sb);
+  const good = fs.readFileSync(sb.state, 'utf8');
+
+  const extra = cli(['report', sb.state, 'sobra']);
+  assert.equal(extra.code, 2);
+  assert.match(extra.err, /argumento extra/);
+  const flag = cli(['report', sb.state, '--json']);
+  assert.equal(flag.code, 2);
+  assert.match(flag.err, /opção desconhecida: --json/);
+  assert.equal(fs.readFileSync(sb.state, 'utf8'), good);
+
+  fs.writeFileSync(sb.state, 'não é json');
+  const unreadable = cli(['report', sb.state]);
+  assert.equal(unreadable.code, 2);
+  assert.match(unreadable.err, /progress\.json ilegível/);
+  assert.equal(fs.readFileSync(sb.state, 'utf8'), 'não é json');
+
+  const foreign = JSON.stringify({ ...JSON.parse(good), schema: 'progress/0' });
+  fs.writeFileSync(sb.state, foreign);
+  const r = cli(['report', sb.state]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /state-schema/);
+  assert.equal(fs.readFileSync(sb.state, 'utf8'), foreign);
+}));

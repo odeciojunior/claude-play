@@ -22,6 +22,7 @@ const USAGE = [
   '     node progress.mjs brief <progress.json> --step <n> --accept [--json]',
   '     node progress.mjs token',
   '     node progress.mjs show <progress.json> [--current [--json]]',
+  '     node progress.mjs report <progress.json>',
   '     node progress.mjs select [--query <texto>] [--root <pasta>] [--json]',
 ].join('\n');
 
@@ -165,6 +166,74 @@ function git(cwd, args) {
     // sem git
   }
   return null;
+}
+
+// Git reads of the report: bounded in time, raw output (trim would drop the tab of a commit with an empty subject).
+function gitRead(cwd, args) {
+  try {
+    const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout: 10000, maxBuffer: 64 * 1024 * 1024 });
+    if (r.status === 0) return r.stdout;
+  } catch {
+    // sem git
+  }
+  return null;
+}
+
+// Nothing read from the state may reach git as an option: the sha is checked by format, a base starting
+// with a hyphen is refused, and --end-of-options comes before every revision.
+const SHA_FORMAT = /^[0-9a-f]{40,64}$/;
+
+function stepMark(root, planId, step, unchecked) {
+  if (!step.sha) return 'sem commit';
+  if (unchecked) return 'git não conferido: ' + unchecked;
+  if (typeof step.sha !== 'string' || !SHA_FORMAT.test(step.sha)) return 'sha inválido';
+  const subject = gitRead(root, ['log', '-1', '--no-show-signature', '--format=%s', '--end-of-options', step.sha, '--']);
+  if (subject === null) return 'sha desconhecido do git';
+  const line = subject.replace(/\r?\n$/, '');
+  return line.startsWith(planId + ' T' + step.n + ':') ? 'assunto do passo' : 'ASSUNTO DE OUTRO COMMIT: ' + line;
+}
+
+function foreignCommits(root, state, unchecked) {
+  const skipped = (why) => ['commits não conferidos: ' + why];
+  if (unchecked) return skipped(unchecked);
+  const base = state.run.base;
+  if (typeof base !== 'string' || base.startsWith('-')) return skipped('base inválida');
+  const log = gitRead(root, ['log', '--no-show-signature', '--format=%H%x09%s', '--end-of-options', base + '..HEAD', '--']);
+  if (log === null) return skipped('o git log falhou');
+  const prefix = new RegExp('^' + String(state.plan.id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' T(\\d+):');
+  const numbers = new Set(state.steps.map((s) => s.n));
+  const lines = [];
+  for (const row of log.split('\n')) {
+    const tab = row.indexOf('\t');
+    if (tab < 0) continue;
+    const subject = row.slice(tab + 1);
+    const m = subject.match(prefix);
+    if (!m || !numbers.has(Number(m[1]))) lines.push(row.slice(0, tab) + ' ' + subject);
+  }
+  return lines.length ? lines : ['nenhum'];
+}
+
+// Final report of a run, from the state, the briefs and git. Reads only.
+export function reportText(state, stateFile) {
+  const dir = path.dirname(path.resolve(stateFile));
+  const top = gitRead(dir, ['rev-parse', '--show-toplevel']);
+  const root = top ? path.resolve(top.replace(/\r?\n$/, '')) : null;
+  const unchecked = root === null ? 'sem repositório git' : !state.run.base ? 'run.base ausente' : null;
+  const out = ['# Relatório da execução ' + state.plan.id, 'Execução: ' + state.run.status];
+
+  out.push('', '## Passos', '');
+  for (const s of state.steps) {
+    out.push(['T' + s.n, s.title, s.status, 'tentativas ' + s.attempts, 'sha ' + (s.sha ?? '-'), stepMark(root, state.plan.id, s, unchecked)].join(' | '));
+  }
+
+  out.push('', '## Commits fora dos passos', '', ...foreignCommits(root, state, unchecked));
+
+  out.push('', '## Entradas manuais abertas', '');
+  const open = (state.manual ?? []).filter((m) => m.open);
+  for (const m of open) out.push('- ' + m.kind + ' (T' + m.step + ')', m.text);
+  if (!open.length) out.push('nenhuma');
+
+  return out.join('\n');
 }
 
 function defaultBranch(cwd) {
@@ -362,7 +431,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
   };
   const [cmd, ...rest] = argv;
   if (!cmd) return bad(USAGE);
-  if (!['init', 'next', 'apply', 'show', 'select', 'read', 'token', 'brief'].includes(cmd)) return bad('comando desconhecido: ' + cmd + '\n' + USAGE);
+  if (!['init', 'next', 'apply', 'show', 'select', 'read', 'token', 'brief', 'report'].includes(cmd)) return bad('comando desconhecido: ' + cmd + '\n' + USAGE);
   if (cmd === 'select') return runSelect(rest, io);
   if (cmd === 'token') {
     if (rest.length) return bad('argumento extra: ' + rest[0] + '\n' + USAGE);
@@ -377,6 +446,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     else if (cmd === 'read') parsed = parseArgs(rest, ['--nonce', '--page', '--slice'], ['--json']);
     else if (cmd === 'next') parsed = parseArgs(rest, [], ['--json']);
     else if (cmd === 'brief') parsed = parseArgs(rest, ['--step'], ['--accept', '--json']);
+    else if (cmd === 'report') parsed = parseArgs(rest, [], []);
     else parsed = parseArgs(rest, [], ['--current', '--json']);
   } catch (e) {
     return bad(e.message + '\n' + USAGE);
@@ -478,6 +548,11 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     return bad(e.code === 'state-unreadable' ? e.message : 'não foi possível ler ' + file + ': ' + e.message);
   }
   const { state, bytes } = st;
+
+  if (cmd === 'report') {
+    out(reportText(state, file));
+    return 0;
+  }
 
   if (cmd === 'show') {
     // --current: the steps of the current wave, and those in progress or held in another one.
