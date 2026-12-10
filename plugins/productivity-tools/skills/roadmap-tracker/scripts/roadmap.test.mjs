@@ -139,6 +139,7 @@ test('lib/roadmap-edit.mjs é puro', () => {
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { run, nextId, formatText } from './roadmap.mjs';
+import { renderFiles, applyDefaults } from '../../roadmap-planner/scripts/scaffold.mjs';
 
 const ROADMAP = path.join(here, 'roadmap.mjs');
 const GIT_ID = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false'];
@@ -2732,9 +2733,12 @@ test('E95 AC4: release em pasta pt, com --evidence e --what', (t) => {
 });
 
 test('E95 AC4/C4: release recusa sem escrever', (t) => {
-  const missing = makeFolder(t);
+  // sem bloco e com outro entregável já publicado: recusa citando-o
+  const missing = publishedWithoutBlock(t);
   const missingBytes = snapshot(missing.dir);
-  refused(cli(missing.dir, ...releaseArgs('abcdef1')), 'releases-missing');
+  const r = cli(missing.dir, ...releaseArgs(missing.shas.main, { deliverable: 'E2' }));
+  refused(r, 'releases-missing');
+  assert.match(r.output.errors[0].message, /already released: E1; nothing was written/);
   assert.deepEqual(snapshot(missing.dir), missingBytes);
 
   const f = releaseFolder(t);
@@ -2751,6 +2755,91 @@ test('E95 AC4/C4: release recusa sem escrever', (t) => {
   }
   refused(cli(f.dir, ...releaseArgs(f.shas.main), 'E1'), 'usage', 2);
   refused(cli(f.dir, ...releaseArgs(f.shas.main), '--environment', 'x'.repeat(301)), 'cell-too-long');
+  assert.deepEqual(snapshot(f.dir), before);
+});
+
+// ---------- E150: o bloco releases que falta ----------
+
+const RELEASES_SEPARATOR = '|---|---|---|---|---|---|';
+const MODEL_FULL = path.join(here, '..', '..', 'roadmap-planner', 'scripts', 'fixtures', 'model-full.json');
+// Linha de cabeçalho do bloco releases que o scaffold gera nessa língua.
+const scaffoldReleasesHeader = (language) => {
+  const full = JSON.parse(fs.readFileSync(MODEL_FULL, 'utf8').replace(/^﻿/, ''));
+  const state = renderFiles(applyDefaults({ ...full, language: language || full.language }).model)['state.md'];
+  return lineSplit(state.split('<!-- roadmap:releases -->')[1])[1];
+};
+// Pasta com git, sem bloco releases e com E1 já publicado no painel.
+function publishedWithoutBlock(t) {
+  const f = makeFolder(t, { git: true });
+  okRun(cli(f.dir, 'set-status', 'E1', 'released', '--evidence', f.shas.main));
+  return f;
+}
+const createdBlock = (header, row) => ['', '<!-- roadmap:releases -->', header, RELEASES_SEPARATOR, row, '<!-- /roadmap:releases -->'];
+
+test('E150: release creates the missing releases block', (t) => {
+  const f = makeFolder(t, { git: true });
+  const state = f.read('state.md');
+  assert.ok(!state.includes('roadmap:releases'));
+  const args = [...releaseArgs(f.shas.main), '--date', '2026-01-05'];
+  const r = cli(f.dir, ...args);
+  assert.equal(r.exitCode, 0, JSON.stringify(r.output.errors));
+  assert.deepEqual(r.output.changed, ['state.md', 'log.md']);
+  assert.equal(r.output.result.blockCreated, true);
+  const row = `| p1 | E1 | - | \`${f.shas.main}\` | 2026-01-05 | - |`;
+  const header = scaffoldReleasesHeader();
+  assert.equal(f.read('state.md'), `${state}${createdBlock(header, row).join('\n')}\n`);
+  assert.equal(checkerErrors(f), 0);
+  // C5: repetir o mesmo comando é no-op
+  const bytes = snapshot(f.dir);
+  const again = cli(f.dir, ...args);
+  assert.equal(again.exitCode, 0, JSON.stringify(again.output.errors));
+  assert.deepEqual(again.output.changed, []);
+  assert.ok(!('blockCreated' in again.output.result));
+  assert.deepEqual(snapshot(f.dir), bytes);
+
+  // C2: o entregável carregado já está publicado
+  const published = publishedWithoutBlock(t);
+  const c2 = okRun(cli(published.dir, ...releaseArgs(published.shas.main)));
+  assert.equal(c2.output.result.blockCreated, true);
+  assert.equal(releaseLines(published).length, 1);
+  assert.equal(checkerErrors(published), 0);
+
+  // última linha já vazia: nenhuma segunda linha em branco
+  const blank = makeFolder(t, { git: true, mutate: { 'state.md': (x) => `${x}\n` } });
+  const blankState = blank.read('state.md');
+  okRun(cli(blank.dir, ...releaseArgs(blank.shas.main), '--date', '2026-01-05'));
+  const blankRow = `| p1 | E1 | - | \`${blank.shas.main}\` | 2026-01-05 | - |`;
+  assert.equal(blank.read('state.md'), `${blankState}${createdBlock(header, blankRow).slice(1).join('\n')}\n`);
+
+  // C3: CRLF
+  const crlf = makeFolder(t, { git: true, eol: '\r\n' });
+  const crlfState = crlf.read('state.md');
+  okRun(cli(crlf.dir, ...releaseArgs(crlf.shas.main), '--date', '2026-01-05'));
+  const crlfRow = `| p1 | E1 | - | \`${crlf.shas.main}\` | 2026-01-05 | - |`;
+  assert.equal(crlf.read('state.md'), `${crlfState}${createdBlock(header, crlfRow).join('\r\n')}\r\n`);
+  assert.doesNotMatch(crlf.read('state.md'), /(?<!\r)\n/);
+  assert.equal(checkerErrors(crlf), 0);
+
+  // C3: pasta em português
+  const pt = makeFolder(t, { git: true });
+  toPortuguese(pt);
+  const ptState = pt.read('state.md');
+  okRun(cli(pt.dir, ...releaseArgs(pt.shas.main), '--date', '2026-01-05'));
+  const ptRow = `| p1 | E1 | - | \`${pt.shas.main}\` | 2026-01-05 | - |`;
+  const ptHeader = scaffoldReleasesHeader('pt-BR');
+  assert.notEqual(ptHeader, header);
+  assert.equal(pt.read('state.md'), `${ptState}${createdBlock(ptHeader, ptRow).join('\n')}\n`);
+  assert.equal(checkerErrors(pt), 0);
+});
+
+test('E150: set-status publicado before release names release', (t) => {
+  const f = releaseFolder(t);
+  const before = snapshot(f.dir);
+  const r = cli(f.dir, 'set-status', 'E1', 'released', '--evidence', f.shas.main);
+  refused(r, 'checker-errors', 1);
+  const { message } = r.output.errors[0];
+  assert.match(message, /released-no-package/);
+  assert.ok(message.endsWith('; run release for E1 first (events/12-package-published.md)'), message);
   assert.deepEqual(snapshot(f.dir), before);
 });
 

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   parseRoadmapTexts, parseStatusSegments, decisionScope, releasedDeliverable, norm, idsIn, shasIn, blockLines, splitRow, stripNote, scanComments,
 } from '../../../lib/roadmap-format.mjs';
-import { applyEdits, serializeRow } from '../../../lib/roadmap-edit.mjs';
+import { applyEdits, serializeRow, splitLines } from '../../../lib/roadmap-edit.mjs';
 import {
   loadRoadmap, createGitAdapter, checkRoadmap, compareVersions, FORMAT_VERSION, CHECKER_VERSION,
 } from './check-roadmap.mjs';
@@ -326,7 +326,11 @@ function commitWrites(ctx, changes) {
   const fresh = checkRoadmap({ ...roadmap, files }, git, opts).filter((p) => !before.has(problemKey(p)));
   const freshErrors = fresh.filter((p) => p.severity === 'error');
   for (const p of fresh) if (p.severity !== 'error') ctx.warnings.push({ code: 'checker-warning', message: problemText(p) });
-  if (freshErrors.length > 0) throw new Refusal('checker-errors', freshErrors.map(problemText).join('; '), 1);
+  if (freshErrors.length > 0) {
+    const unpackaged = [...new Set(freshErrors.filter((p) => p.code === 'released-no-package').flatMap((p) => p.message.match(/^E\d+\b/) || []))];
+    const hint = unpackaged.length ? `; run release for ${unpackaged.join(', ')} first (events/12-package-published.md)` : '';
+    throw new Refusal('checker-errors', `${freshErrors.map(problemText).join('; ')}${hint}`, 1);
+  }
   // (c) re-read and compare byte by byte
   for (const p of pending) {
     if (ctx.hooks.beforeWrite) ctx.hooks.beforeWrite(p.file);
@@ -518,6 +522,22 @@ function appendTableRow(ctx, role, name, text) {
     if (cells.every((c) => /^:?-+:?$/.test(c))) return { op: 'insertAfter', line: i, text };
   }
   throw unreadable();
+}
+
+// Same columns, per language, as the releases block the roadmap-planner scaffold writes.
+const RELEASES_COLUMNS = {
+  en: ['Package', 'Deliverables', 'State', 'Stamped SHA', 'Date', 'Environment'],
+  pt: ['Pacote', 'Entregáveis', 'Estado', 'SHA carimbado', 'Data', 'Ambiente'],
+};
+
+// Edits that create the releases block at the end of state.md with its first row, after one blank line.
+function newReleasesBlock(ctx, row) {
+  const { lines } = splitLines(rawText(ctx, 'state'));
+  const line = lines.length - 1;
+  const cols = RELEASES_COLUMNS[ctx.lang];
+  const block = ['<!-- roadmap:releases -->', serializeRow(cols), `|${cols.map(() => '---').join('|')}|`, row, '<!-- /roadmap:releases -->'];
+  if (lines[line].text.trim() !== '') block.unshift('');
+  return block.map((text) => ({ op: 'insertAfter', line, text }));
 }
 
 // The items of a state.md list block, with raw line range and text; null when the block is absent.
@@ -1666,20 +1686,29 @@ const COMMANDS = {
     const sha = opts.sha.toLowerCase(); // the checker only reads lowercase SHAs
     // shasIn is the checker's reading of the cell (7 to 40 hex): a SHA it skips would never be verified
     if (shasIn(`\`${sha}\``)[0] !== sha) throw usage(`"${opts.sha}" is not a commit sha of 7 to 40 hexadecimal characters`);
-    if (!blockLines(rawText(ctx, 'state'), 'releases')) {
-      throw new Refusal('releases-missing', 'state.md has no releases block; add it, with one row per deliverable already released, before running release');
-    }
     if (gitUsable(git) && !git.commitExists(sha)) throw new Refusal('sha-unknown', `commit ${sha} does not exist in this repository`);
-    const panel = new Set(readPanel(ctx.roadmap, ctx.parsed).map((p) => p.id));
+    const panelRows = readPanel(ctx.roadmap, ctx.parsed);
+    const panel = new Set(panelRows.map((p) => p.id));
     for (const id of ids) if (!panel.has(id)) throw new Refusal('deliverable-unknown', `${id} is not in the panel`);
+    const hasBlock = Boolean(blockLines(rawText(ctx, 'state'), 'releases'));
+    if (!hasBlock) {
+      // a new block starts with this package only: any other released deliverable would need a row nobody can invent
+      const releasedWords = ctx.roadmap.config.vocab.releasedStatuses || ['released', 'measured'];
+      const others = panelRows
+        .filter((p) => !ids.includes(p.id) && p.segments.some((s) => releasedWords.includes(s.word)))
+        .map((p) => p.id);
+      if (others.length) {
+        throw new Refusal('releases-missing', `state.md has no releases block and these deliverables are already released: ${others.join(', ')}; nothing was written. Add the block by hand with one row per released deliverable, citing the evidence (events/12-package-published.md), then run release again`);
+      }
+    }
     const environment = opts.environment === undefined ? '' : collapse(opts.environment);
     const state = opts['package-state'] === undefined ? '' : collapse(opts['package-state']);
     const row = [pkg, ids.join(' '), state || '-', `\`${sha}\``, ctx.today, environment || '-'];
     row.forEach((c, i) => checkCell(ctx, `releases cell ${i + 1}`, c));
     const text = serializeRow(row);
     const bare = (cell) => (cell || '').replace(/`/g, '').trim();
-    const existing = ctx.parsed.blocks.state.releases.rows.filter((r) => bare(r[0]) === bare(pkg));
-    ctx.result = { row };
+    const existing = hasBlock ? ctx.parsed.blocks.state.releases.rows.filter((r) => bare(r[0]) === bare(pkg)) : [];
+    ctx.result = hasBlock ? { row } : { row, blockCreated: true };
     if (existing.length) {
       if (!existing.some((r) => serializeRow(r) === text)) {
         throw new Refusal('package-exists', `package ${pkg} is already in the releases block with a different row: ${serializeRow(existing[0])}`);
@@ -1687,14 +1716,14 @@ const COMMANDS = {
       commitWrites(ctx, new Map());
       return;
     }
-    const edit = appendTableRow(ctx, 'state', 'releases', text);
+    const stateEdits = hasBlock ? [appendTableRow(ctx, 'state', 'releases', text)] : newReleasesBlock(ctx, text);
     const pt = ctx.lang === 'pt';
     const published = pt ? `pacote ${pkg} publicado` : `package ${pkg} published`;
     const what = opts.what !== undefined ? opts.what
       : `${published}${environment ? ` ${pt ? 'em' : 'to'} ${environment}` : ''}`;
     const evidence = opts.evidence && opts.evidence.length ? opts.evidence : [sha];
     const logEdit = logRow(ctx, { deliverable: ids.join(', '), what, evidence, date: ctx.today });
-    commitEdits(ctx, new Map([['state', [edit]], ['log', [logEdit]]]));
+    commitEdits(ctx, new Map([['state', stateEdits], ['log', [logEdit]]]));
   },
 
   now(ctx) {
