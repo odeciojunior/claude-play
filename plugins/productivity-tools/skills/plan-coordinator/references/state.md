@@ -44,7 +44,7 @@ Step: `pending`, `launched`, `review-owed`, `pass`, `skip`, `skip-manual` (held,
 | `commit --step n --sha s` | records the commit of a `pass` step |
 | `wave-gate --value pass\|fail [--step n]` | `pass` clears `waveGateOwed`; `fail` without `--step` keeps it set; `fail` with `--step` clears it and sends that `pass` step back as a failure |
 | `advance` | moves to the next wave |
-| `final-gate --value pass\|defects\|skip [--step n]` | `pass` or `skip`: `completed`; `defects` with `--step` sends the step back as a failure and reopens its wave |
+| `final-gate --value pass\|defects\|skip [--step n \| --steps n,..]` | `pass` or `skip`: `completed`; `defects` with `--step` sends the step back as a failure and reopens its wave; `defects` with `--steps` reopens each listed non-external `pass` step as a failure, counts one round and moves the wave back to the lowest of them |
 | `prelaunch-review --step n --value pass\|defects` | external step: records the review; 2 defect rounds hold it |
 | `authorize --step n` / `refuse --step n --value refused\|not-named` | records the effect's authorization / holds the step |
 | `card-changed --step n` | external step: review and authorization are void |
