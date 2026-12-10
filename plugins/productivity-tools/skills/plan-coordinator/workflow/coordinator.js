@@ -1485,7 +1485,7 @@ const reviewPrompt = (s, rep) => {
 const preLaunchPrompt = (s) => [
   'Mode: review',
   `Pre-launch review of external step T${s.n} of plan ${S.plan.id}: ${s.title}, in ${ROOT}. Read-only: never edit, stage, commit or run the step.`,
-  `Brief of the step: ${briefOf(s)}. Read it and check that it names the exact external effect and its target, says how a repeat is avoided (externalDedupe), lists the checks that prove the result and needs nothing that is not written there. Never read the plan file.`,
+  `Brief of the step: ${briefOf(s)}. Read it and check that it names the exact external effect and its target, says how a repeat is avoided (externalDedupe), lists the checks that prove the result and needs nothing that is not written there. Files that earlier steps create may not exist yet. Never read the plan file.`,
   `Files of the step: ${filesOf(s).length ? filesOf(s).join(', ') : 'none'}.`,
   `Measure: headSha = ${gitC()} rev-parse HEAD; clean = ${gitC()} status --porcelain empty; commitsInRange = 0. Set spec to fail when the brief cannot be executed once, as written, without asking anyone.`,
 ].join('\n')

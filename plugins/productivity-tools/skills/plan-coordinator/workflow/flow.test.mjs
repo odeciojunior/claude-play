@@ -2038,3 +2038,40 @@ test('E165: an early pre-launch hold lets the earlier waves run', () => withExte
   assert.equal(implOf(sim, 3), undefined, 'the implementer of T3 never runs');
   assert.ok(r.stop.manual.some((m) => m.step === 3 && m.kind === 'prelaunch-failed'), JSON.stringify(r.stop.manual));
 }));
+
+const NOT_YET = 'Files that earlier steps create may not exist yet.';
+
+test('E165: authorization is still asked only when the step is ready', () => withExternal(async (sb) => {
+  const digest = readState(sb).plan.digest;
+  const sim = makeSim(sb);
+  const r = await sim.go(launchArgs(sb, { authorizeExternal: undefined }));
+  assert.equal(r.status, 'stopped', JSON.stringify(r));
+  assert.equal(r.stop.kind, 'authorize', JSON.stringify(r));
+  assert.deepEqual(r.stop.items, [{ item: `plan:T3@${digest}`, step: 3, title: 'Módulo c' }]);
+  assert.equal(preLaunch(sim).length, 1);
+  assert.ok(preLaunch(sim)[0].seq < implOf(sim, 1).seq, 'T3 is reviewed before the implementer of T1');
+  assert.ok(preLaunch(sim)[0].prompt.includes(NOT_YET), preLaunch(sim)[0].prompt);
+  const st = readState(sb);
+  assert.deepEqual([st.steps[0].status, st.steps[1].status], ['pass', 'pass']);
+  assert.equal(st.steps[2].preLaunchReview, 'pass');
+  assert.equal(st.steps[2].authorized, null);
+}));
+
+test('E165: a lost early reviewer blocks before wave 1 and unblock retries it', () => withExternal(async (sb) => {
+  const sim = makeSim(sb, { review: (rec) => (/T3:prelaunch/.test(rec.o.label) ? 'nothing' : undefined) });
+  const r = await sim.go(launchArgs(sb, { authorizeExternal: undefined }));
+  assert.equal(r.status, 'stopped', JSON.stringify(r));
+  assert.equal(r.stop.kind, 'ask', JSON.stringify(r));
+  assert.match(r.stop.question, /the pre-launch reviewer of external step T3 returned nothing 3 times/);
+  assert.equal(byAgent(sim, IMPL).length, 0, 'nothing is launched');
+  assert.equal(preLaunch(sim).length, 3);
+  assert.ok(preLaunch(sim)[0].prompt.includes(NOT_YET), preLaunch(sim)[0].prompt);
+  const st = readState(sb);
+  assert.equal(st.run.status, 'blocked');
+  assert.deepEqual([st.steps[2].status, st.steps[2].preLaunchReview, st.steps[2].authorized], ['pending', null, null]);
+  assert.ok(st.manual.every((m) => m.kind !== 'prelaunch-failed'), JSON.stringify(st.manual));
+  const sim2 = makeSim(sb);
+  await sim2.go(launchArgs(sb, { authorizeExternal: undefined, answers: [{ event: 'unblock' }] }));
+  assert.equal(preLaunch(sim2).length, 1, 'the review of T3 is asked again');
+  assert.equal(readState(sb).steps[2].preLaunchReview, 'pass');
+}));
