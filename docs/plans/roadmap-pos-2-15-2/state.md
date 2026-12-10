@@ -6,7 +6,7 @@ Estratégia v1.1 -- 2026-12-10
 <!-- roadmap:panel -->
 | Entregável | Status | Evidência | Próximo passo |
 |---|---|---|---|
-| E143 | nao-iniciado | - | - |
+| E143 | na-branch | `81f9a73a` | release/pos-2.15.2 entra na main na publicação |
 | E144 | na-branch | `c78f1a91` | release/pos-2.15.2 entra na main na publicação |
 | E145 | nao-iniciado | - | - |
 | E146 | nao-iniciado | - | - |
