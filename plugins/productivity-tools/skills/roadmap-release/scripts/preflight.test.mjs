@@ -17,7 +17,7 @@ import { loadPure, loadReleasePure } from '../workflow/load-pure.mjs';
 import { readBlocks, parseTable, parseRoadmap, loadRoadmap } from '../../roadmap-tracker/scripts/check-roadmap.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseRoadmapTexts } from '../../../lib/roadmap-format.mjs';
 import { canon, fnv1a, checkSlice, joinSlices, SLICE_BYTES, utf8Length } from '../../../lib/plan-digest.mjs';
 
@@ -1150,6 +1150,129 @@ test('pos-2.15.0 E142: only merge: <id> in <target> counts, never the merges of 
   assert.equal(e1('rel2').mergeFound, false);
   git(root, 'commit', '-q', '--allow-empty', '-m', 'Revert "merge: E1 in rel"');
   assert.equal(e1('rel').mergeFound, false);
+});
+
+// ---- E154: merges from before the roadmap folder do not count ----
+const emptyCommit = (root, subject) => {
+  git(root, 'commit', '-q', '--allow-empty', '-m', subject);
+  return headOf(root, 'HEAD');
+};
+const commitAll = (root, message) => {
+  git(root, 'add', '.');
+  git(root, 'commit', '-q', '-m', message);
+  return headOf(root, 'HEAD');
+};
+// Writes the valid fixture as docs/plans/<name>, without committing it.
+const writeRoadmap = (root, name = 'roadmap-x', edit = (file, text) => text) => {
+  const dir = join(root, 'docs', 'plans', name);
+  mkdirSync(dir, { recursive: true });
+  for (const f of DISC_FILES) writeFileSync(join(dir, f), edit(f, readFileSync(join(FIXTURE_VALID, f), 'utf8').replace(/\r\n/g, '\n')));
+  return dir;
+};
+// Repo without any roadmap folder, on branch rel.
+const bareRelRepo = () => {
+  const root = mkdtempSync(join(tmpdir(), 'pfstart-'));
+  git(root, 'init', '-q', '-b', 'main');
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'base');
+  git(root, 'checkout', '-q', '-b', 'rel');
+  return root;
+};
+// An older roadmap folder and its merge of E1, then docs/plans/roadmap-x created as a copy of it.
+const copiedRoadmapRepo = () => {
+  const root = bareRelRepo();
+  writeRoadmap(root, 'roadmap-old');
+  commitAll(root, 'old roadmap');
+  const old = emptyCommit(root, 'merge: E1 in rel');
+  writeRoadmap(root);
+  const copy = commitAll(root, 'new roadmap');
+  return { root, old, copy };
+};
+const relE1 = (root) => disc(root, { ref: 'rel' }).cards.find((c) => c.id === 'E1');
+const startOf = (root, ref = 'rel') => preflightModule.roadmapStartOf(root, ref, DISC_ROADMAP);
+
+test('E154: a merge subject from before the roadmap folder existed is not this card\'s merge', () => {
+  const root = bareRelRepo();
+  const old = emptyCommit(root, 'merge: E1 in rel');
+  writeRoadmap(root);
+  commitAll(root, 'roadmap');
+  const before = relE1(root);
+  assert.equal(before.mergeFound, false);
+  assert.equal(before.onTarget, false);
+  assert.ok(before.onTargetEvidence.includes(old), before.onTargetEvidence);
+  assert.ok(before.onTargetEvidence.includes('is older than the roadmap folder and does not count'), before.onTargetEvidence);
+  const fresh = emptyCommit(root, 'merge: E1 in rel');
+  const after = relE1(root);
+  assert.equal(after.mergeFound, true);
+  assert.equal(after.mergeSha, fresh);
+});
+
+test('E154: a roadmap config copied from an older roadmap does not move the start back', () => {
+  const { root, old } = copiedRoadmapRepo();
+  const e1 = relE1(root);
+  assert.equal(e1.mergeFound, false);
+  assert.equal(e1.onTarget, false);
+  assert.ok(e1.onTargetEvidence.includes(old), e1.onTargetEvidence);
+});
+
+test('E154 side branch: the start is the merge that brought the folder to the target', () => {
+  const root = bareRelRepo();
+  git(root, 'checkout', '-q', '-b', 'side');
+  writeRoadmap(root);
+  commitAll(root, 'roadmap');
+  git(root, 'checkout', '-q', 'rel');
+  emptyCommit(root, 'merge: E1 in rel');
+  git(root, 'merge', '-q', '--no-ff', '-m', 'bring the roadmap', 'side');
+  assert.equal(startOf(root), headOf(root, 'rel'));
+  assert.equal(relE1(root).mergeFound, false);
+  const fresh = emptyCommit(root, 'merge: E1 in rel');
+  assert.equal(relE1(root).mergeSha, fresh);
+});
+
+test('E154 renamed folder: a merge between the creation and the rename counts', () => {
+  const root = bareRelRepo();
+  writeRoadmap(root, 'roadmap-before');
+  const created = commitAll(root, 'roadmap');
+  const merged = emptyCommit(root, 'merge: E1 in rel');
+  git(root, 'mv', 'docs/plans/roadmap-before', DISC_ROADMAP);
+  git(root, 'commit', '-q', '-m', 'rename the roadmap');
+  assert.equal(startOf(root), created);
+  const e1 = relE1(root);
+  assert.equal(e1.mergeFound, true);
+  assert.equal(e1.mergeSha, merged);
+});
+
+test('E154 panel: an integrated cell with an ancestor merge commit still puts the card on the target', () => {
+  const root = bareRelRepo();
+  const old = emptyCommit(root, 'merge: E1 in rel');
+  const rows = panelEdit([`| E1 | integrated | \`${old}\` | - |`, '| E2 | executing | - | - |', '| E3 | discarded | - | - |']);
+  writeRoadmap(root, 'roadmap-x', (name, text) => (name === 'roadmap.config.json' ? text.replace('"integrationBranch": "main",', '"integrationBranch": "",') : rows(name, text)));
+  commitAll(root, 'roadmap');
+  const e1 = relE1(root);
+  assert.equal(e1.mergeFound, false);
+  assert.equal(e1.onTarget, true);
+  assert.equal(e1.onTargetEvidence, `code segment integrated and ${old} is an ancestor of rel`);
+});
+
+test('E154 shallow: a shallow clone has no start commit', () => {
+  const { root } = discRepo();
+  emptyCommit(root, 'later');
+  assert.equal(startOf(root, 'main'), headOf(root, 'main~1'));
+  const clone = join(mkdtempSync(join(tmpdir(), 'pfshallow-')), 'clone');
+  git(root, 'clone', '-q', '--depth', '1', pathToFileURL(root).href, clone);
+  assert.equal(startOf(clone, 'main'), '');
+});
+
+test('E154 git config: log.follow and log.showRoot of the user do not change the start', () => {
+  const hostile = (root) => {
+    git(root, 'config', 'log.follow', 'true');
+    git(root, 'config', 'log.showRoot', 'false');
+  };
+  const { root } = discRepo();
+  hostile(root);
+  assert.equal(startOf(root, 'main'), headOf(root, 'main'));
+  const copied = copiedRoadmapRepo();
+  hostile(copied.root);
+  assert.equal(startOf(copied.root), copied.copy);
 });
 
 test('E10 AC1: onTarget by the integrated code segment, never by the delivery branch or several pieces', () => {
