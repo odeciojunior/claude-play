@@ -179,11 +179,11 @@ function nextAction(state) {
   const held = pending.filter((s) => psDepHeld(state, s));
   if (held.length) return { action: 'hold', steps: held.map((s) => s.n) };
 
-  const ready = pending.filter((s) => psDepsOk(state, s));
-  const externals = ready.filter((s) => s.external);
-  const unreviewed = externals.filter((s) => s.preLaunchReview !== 'pass');
+  const unreviewed = pendingAll.filter((s) => s.external && s.preLaunchReview !== 'pass' && !psDepHeld(state, s)).sort(psByN);
   if (unreviewed.length) return { action: 'prelaunch-review', steps: unreviewed.map((s) => s.n) };
-  const unauthorized = externals.filter((s) => !s.authorized);
+
+  const ready = pending.filter((s) => psDepsOk(state, s));
+  const unauthorized = ready.filter((s) => s.external && !s.authorized);
   if (unauthorized.length) return { action: 'authorize', steps: unauthorized.map((s) => s.n) };
 
   if (ready.length) {

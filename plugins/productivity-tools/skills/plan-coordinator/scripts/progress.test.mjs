@@ -165,7 +165,8 @@ test('nextAction order', () => {
 
   const t1 = step(s0, 1);
   assert.equal(t1.tier, 'sonnet');
-  assert.deepEqual(nextAction(approved(s0)), {
+  assert.deepEqual(nextAction(approved(s0)), { action: 'prelaunch-review', steps: [5] });
+  assert.deepEqual(nextAction(withSteps(approved(s0), { 5: { preLaunchReview: 'pass' } })), {
     action: 'launch',
     wave: 1,
     steps: [{ n: 1, tier: t1.tier, effort: t1.effort, agent: 'general-purpose', brief: 'briefs/T1.md', mode: 'delegated' }],
@@ -194,7 +195,7 @@ test('nextAction order', () => {
 
 test('nextAction advances to the next wave and never mutates', () => {
   const s0 = approved(stateFor());
-  const adv = withSteps(s0, { 1: { status: 'pass' } });
+  const adv = withSteps(s0, { 1: { status: 'pass' }, 5: { preLaunchReview: 'pass' } });
   const frozen = structuredClone(adv);
   // wave 1 complete but run.wave still 1 -> advance
   assert.deepEqual(nextAction(adv), { action: 'advance', wave: 2 });
@@ -373,7 +374,7 @@ test('hold marks transitive dependents waiting', () => {
 });
 
 test('skip with outputs lets dependents proceed', () => {
-  const s = ok(mapReady(), { type: 'skip', step: 1, value: 'outputs' });
+  const s = ok(withSteps(mapReady(), { 5: { preLaunchReview: 'pass' } }), { type: 'skip', step: 1, value: 'outputs' });
   assert.equal(step(s, 1).status, 'skip');
   assert.equal(step(s, 1).outputs, true);
   assert.equal(nextAction(ok(s, { type: 'approve-map' })).action, 'advance');
@@ -690,6 +691,108 @@ test('E164: a refused answer names the accepted values', () => {
   refusal(wave2(), answer(5, 'done'), 'aceitos: nenhum');
   refusal(wave2(), answer(1, 'done'), 'aceitos: nenhum');
   refusal(reviewed5(), { type: 'refuse', step: 5, value: 'no' }, 'aceitos: refused, not-named');
+});
+
+// ---- E165: external steps of every wave are pre-reviewed before the first launch ----
+
+// Follows nextAction, passing every step, until the run stops to ask. authorize and prelaunch-review fail the test.
+function driveToAsk(state) {
+  let s = state;
+  const launched = [];
+  for (let i = 0; i < 40; i += 1) {
+    const a = nextAction(s);
+    if (a.action === 'ask') return { ask: a, launched };
+    if (a.action === 'launch') {
+      for (const x of a.steps) {
+        launched.push(x.n);
+        s = x.mode === 'inline'
+          ? run(s, { type: 'inline-start', step: x.n }, { type: 'inline-result', step: x.n, value: 'pass' })
+          : run(s, { type: 'launch', steps: [x.n] }, { type: 'report', step: x.n, value: 'pass' });
+      }
+    } else if (a.action === 'review') {
+      s = ok(s, { type: 'review-result', step: a.step, value: 'pass' });
+    } else if (a.action === 'wave-gate') {
+      s = ok(s, { type: 'wave-gate', value: 'pass' });
+    } else if (a.action === 'advance') {
+      s = ok(s, { type: 'advance' });
+    } else {
+      assert.fail('unexpected action ' + JSON.stringify(a));
+    }
+  }
+  assert.fail('the run never stopped to ask');
+}
+
+test('E165: external steps of later waves are pre-reviewed before the first launch', () => {
+  const s = started();
+  assert.equal(s.run.wave, 1);
+  assert.equal(step(s, 1).status, 'pending');
+  assert.equal(step(s, 5).wave, 2);
+  assert.deepEqual(nextAction(s), { action: 'prelaunch-review', steps: [5] });
+  const reviewed = ok(s, { type: 'prelaunch-review', step: 5, value: 'pass' });
+  const next = nextAction(reviewed);
+  assert.equal(next.action, 'launch');
+  assert.equal(next.wave, 1);
+  assert.deepEqual(next.steps.map((x) => x.n), [1]);
+
+  // Only the fields 2.15.2 writes.
+  const oldStep = (n, wave, deps, external) => ({
+    n, title: 't' + n, wave, deps, tier: 'sonnet', effort: 'medium', reviewTier: external ? 'opus' : 'sonnet', gate: external, external,
+    files: [], noCommit: true, mode: 'delegated', agent: 'general-purpose', status: 'pending', attempts: 0,
+    rounds: 0, agentId: null, preLaunchReview: null, authorized: null, handoff: null, sha: null, replacedBy: null, note: null,
+    outputs: null, brief: 'briefs/T' + n + '.md',
+  });
+  const old = {
+    schema: 'progress/1',
+    plan: { path: 'plan.md', id: 'E1', digest: 'd', maxWidth: 4, roadmap: null, spec: null },
+    piece: null,
+    run: { status: 'in-progress', wave: 1, worktree: null, branch: null, base: null, test: null, waveTest: null, baseline: null, commits: 'none', waveGateOwed: null, question: null, updated: NOW },
+    waves: [{ n: 1, tasks: [1], tests: [] }, { n: 2, tasks: [2], tests: [] }],
+    steps: [oldStep(1, 1, [], false), oldStep(2, 2, [1], true)],
+    finalGate: { status: 'pending', rounds: 0, lastVerdict: null },
+    manual: [],
+    history: [{ event: 'init', at: NOW }],
+  };
+  assert.deepEqual(nextAction(old), { action: 'prelaunch-review', steps: [2] });
+  const oldNext = nextAction(ok(old, { type: 'prelaunch-review', step: 2, value: 'pass' }));
+  assert.equal(oldNext.action, 'launch');
+  assert.equal(oldNext.wave, 1);
+  assert.deepEqual(oldNext.steps.map((x) => x.n), [1]);
+
+  // C4: a voided review of a later-wave step comes back before any launch.
+  const changed = ok(reviewed, { type: 'card-changed', step: 5 });
+  assert.equal(changed.run.wave, 1);
+  assert.deepEqual(nextAction(changed), { action: 'prelaunch-review', steps: [5] });
+
+  // R9: a step whose dependency is already held is not reviewed.
+  const skipped = withSteps(started(), { 1: { status: 'skip', outputs: false } });
+  assert.equal(step(skipped, 5).preLaunchReview, null);
+  assert.notEqual(nextAction(skipped).action, 'prelaunch-review');
+});
+
+test('E165: a later-wave step held by the early review does not stop the earlier waves', () => {
+  const s = started();
+  assert.deepEqual(nextAction(s), { action: 'prelaunch-review', steps: [5] });
+  const held = ok(s, { type: 'prelaunch-review', step: 5, value: 'defects' });
+  assert.equal(step(held, 5).status, 'skip-manual');
+  assert.equal(step(held, 6).status, 'waiting-manual');
+  const first = nextAction(held);
+  assert.equal(first.action, 'launch');
+  assert.deepEqual(first.steps.map((x) => x.n), [1]);
+  const end = driveToAsk(held);
+  assert.deepEqual(end.launched.sort((a, b) => a - b), [1, 2, 3, 4]);
+  assert.deepEqual(end.ask.manual.map((m) => [m.kind, m.step, m.open]), [['prelaunch-failed', 5, true]]);
+});
+
+test('E165: an early-reviewed step moved to waiting-manual does not deadlock the run', () => {
+  const s = started();
+  assert.deepEqual(nextAction(s), { action: 'prelaunch-review', steps: [5] });
+  const reviewed = ok(s, { type: 'prelaunch-review', step: 5, value: 'pass' });
+  const held = ok(reviewed, { type: 'hold', step: 1 });
+  assert.equal(step(held, 5).status, 'waiting-manual');
+  refused(held, { type: 'card-changed', step: 5 }, 'wrong-status');
+  const end = driveToAsk(held);
+  assert.deepEqual(end.launched, []);
+  assert.deepEqual(end.ask.manual.map((m) => [m.step, m.open]), [[1, true]]);
 });
 
 test('refuse not-named then authorize returns to pending', () => {

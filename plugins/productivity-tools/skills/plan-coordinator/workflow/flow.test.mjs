@@ -2024,3 +2024,17 @@ test('E164: an ask stop lists the accepted answer values of each step', async ()
     assert.ok(st.manual.length && st.manual.every((m) => !('accepts' in m)), JSON.stringify(st.manual));
   });
 });
+
+// ---- E165: external steps of every wave are pre-reviewed before the first launch
+
+test('E165: an early pre-launch hold lets the earlier waves run', () => withExternal(async (sb) => {
+  const sim = makeSim(sb, { review: (rec) => (/T3:prelaunch/.test(rec.o.label) ? DEFECT : undefined) });
+  const r = await sim.go(launchArgs(sb, { authorizeExternal: undefined }));
+  assert.equal(r.status, 'stopped', JSON.stringify(r));
+  assert.equal(r.stop.kind, 'ask', JSON.stringify(r));
+  assert.equal(preLaunch(sim).length, 1);
+  assert.ok(preLaunch(sim)[0].seq < implOf(sim, 1).seq, 'T3 is reviewed before the implementer of T1');
+  for (const n of [1, 2, 4]) assert.ok(implOf(sim, n), `the implementer of T${n} runs`);
+  assert.equal(implOf(sim, 3), undefined, 'the implementer of T3 never runs');
+  assert.ok(r.stop.manual.some((m) => m.step === 3 && m.kind === 'prelaunch-failed'), JSON.stringify(r.stop.manual));
+}));
