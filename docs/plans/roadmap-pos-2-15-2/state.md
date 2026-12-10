@@ -20,7 +20,7 @@ Estratégia v1.1 -- 2026-12-10
 | E154 | na-branch | `59fc502c` | release/pos-2.15.2 entra na main na publicação |
 | E155 | nao-iniciado | - | - |
 | E156 | na-branch | `b107cbfe` | release/pos-2.15.2 entra na main na publicação |
-| E157 | nao-iniciado | - | - |
+| E157 | na-branch | `4a96daed` | release/pos-2.15.2 entra na main na publicação |
 | E158 | nao-iniciado | - | - |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
