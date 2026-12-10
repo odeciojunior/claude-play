@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | E161 | Avaliador independente na candidata: 21 critérios passam e 3 são humanos. O critério 2 do E161 (até 85.500) vale no merge do E161, quando mediu 85.431; o teto do estado final é 90.392 e a candidata mede 87.461 (delegado opus). | `9351b43a` |
 | 2026-12-10 | - | Os dez entregáveis estão na branch de release; começa o preparo da candidata 2.17.0. | `5e57146a` |
 | 2026-12-10 | E168 | E168 entrou em release/pos-2.16.0 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = ffc8858eb342fe1ecb638089f25b10c4503922d7 | `145633fc` |
 | 2026-12-10 | E165 | E165 entrou em release/pos-2.16.0 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = 056f6e044d7f5b115039607dc166586981793b1d | `9edb8c8f` |
