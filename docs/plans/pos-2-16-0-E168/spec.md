@@ -18,7 +18,7 @@ Dentro, em três blocos, nesta ordem (o bloco C é o último, para partir do mer
 Fora:
 
 - A pasta `docs/plans/roadmap-pos-2-16-0/` e a estratégia `docs/plans/2026-12-10-roadmap-pos-2-16-0.md`: a branch da entrega não as edita.
-- A pasta fechada `docs/plans/roadmap-pos-2-15-0/` (R3).
+- A pasta `docs/plans/roadmap-pos-2-15-0/`, de outro roadmap, ainda aberto (R3).
 - `coordinator.js`, `lib/`, `plugins/_template/`, `size.test.mjs` (nenhum teto muda), `plugin.json` e o `README.md` da raiz (nenhuma versão muda).
 - A cópia de medição `tools/measure/fixtures/**/roadmap-release.js`: fixture, não muda.
 
@@ -144,9 +144,9 @@ No fechamento, `docs/plans/2026-12-10-seguimentos-2-16-0.md` passa a ter uma lin
     {
       "id": "R3",
       "question": "Corrigir a prosa do comando do G8 em docs/plans/roadmap-pos-2-15-0/release.config.json?",
-      "decision": "Recusado: a pasta é de um roadmap fechado e publicado, nenhuma execução futura lê esse arquivo, e o erro do preflight é o comportamento pretendido pelo E152 se alguém o rodar ali.",
-      "basis": "A spec do E152 já deixou esse arquivo fora; editar a pasta de outro roadmap a partir desta entrega reescreve um registro histórico sem ganho para quem usa o plugin.",
-      "alternative": "Tirar a prosa do cmd do G8 no arquivo antigo.",
+      "decision": "Recusado: o erro do preflight é o comportamento pretendido pelo E152 e nomeia o comando do G8; quem destravar o E141 corrige esse comando na hora.",
+      "basis": "O roadmap pós-2.15.0 segue aberto, com o E141 bloqueado por BLQ-1, e a spec do E152 já deixou esse arquivo fora; a pasta é de outro roadmap, que esta entrega não edita.",
+      "alternative": "Tirar já a prosa do cmd do G8 naquele arquivo.",
       "costIfWrong": "low",
       "reversible": true,
       "scope": "local",
