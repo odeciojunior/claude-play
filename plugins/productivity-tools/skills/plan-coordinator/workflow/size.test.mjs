@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workflowChars } from '../../roadmap-release/workflow/size.test.mjs';
 import { loadPure } from '../../roadmap-release/workflow/load-pure.mjs';
-import { embedFile } from '../../../scripts/embed.mjs';
+import { embedFile, embedText } from '../../../scripts/embed.mjs';
 import * as ps from '../../../lib/progress-state.mjs';
 import * as pd from '../../../lib/plan-digest.mjs';
 import * as ea from '../../../lib/external-auth.mjs';
@@ -45,6 +48,108 @@ test('embedded functions behave like the ones in lib/', () => {
   const task = { n: 3, external: true };
   assert.equal(P.externalHold(task, 'plan', ['plan:T3@0123abcd'], '0123abcd'), ea.externalHold(task, 'plan', ['plan:T3@0123abcd'], '0123abcd'));
   assert.equal(P.externalHold(task, 'plan', [], '0123abcd'), ea.externalHold(task, 'plan', [], '0123abcd'));
+});
+
+const EMBED = fileURLToPath(new URL('../../../scripts/embed.mjs', import.meta.url));
+const target = (extra) => `// <embed src="fake.mjs" exports="strip"${extra}>\n// </embed>\n`;
+const embedded = (source, extra = ' comments="strip"') => embedText(target(extra), () => source);
+const wrapped = (body, extra = ' comments="strip"') => [
+  `// <embed src="fake.mjs" exports="strip"${extra}>`,
+  '// Gerado de fake.mjs por plugins/productivity-tools/scripts/embed.mjs; não editar aqui.',
+  ...body,
+  '// </embed>',
+  '',
+].join('\n');
+
+function withTempTarget(source, targetText, run) {
+  const dir = mkdtempSync(join(tmpdir(), 'e161-'));
+  try {
+    writeFileSync(join(dir, 'fake.mjs'), source);
+    const file = join(dir, 'target.js');
+    writeFileSync(file, targetText);
+    run(file);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('E161: comments="strip" drops whole-line comments and keeps code and trailing comments', () => {
+  const source = [
+    '// leading comment',
+    'export const a = 1; // trailing comment',
+    '   // indented comment',
+    '/*',
+    '// inside a block comment',
+    '*/',
+    'const url = "http://x"; /* inline */',
+    '//',
+    'export function f() {',
+    '  // body comment',
+    '  return a;',
+    '}',
+    '',
+  ].join('\n');
+  const expected = wrapped([
+    'const a = 1; // trailing comment',
+    '/*',
+    '// inside a block comment',
+    '*/',
+    'const url = "http://x"; /* inline */',
+    'function f() {',
+    '  return a;',
+    '}',
+  ]);
+  assert.equal(embedded(source), expected);
+  withTempTarget(source, target(' comments="strip"').replace(/\n/g, '\r\n'), (file) => {
+    assert.equal(embedFile(file).stale, true);
+    assert.equal(readFileSync(file, 'utf8'), expected.replace(/\n/g, '\r\n'));
+  });
+});
+
+test('E161: a comment-looking line inside a template literal is an error', () => {
+  const source = ['const t = `first', '// not a comment', '`;', ''].join('\n');
+  const message = /fake\.mjs: linha 2 parece comentário mas está dentro de um template literal/;
+  assert.throws(() => embedded(source), message);
+  const nested = ['const t = `a ${f({ b: { c: `d ${e}` } })} g', '// still inside', '`;', ''].join('\n');
+  assert.throws(() => embedded(nested), message);
+  withTempTarget(source, target(' comments="strip"'), (file) => {
+    assert.throws(() => embedFile(file), /linha 2/);
+    const cli = spawnSync(process.execPath, [EMBED, file], { encoding: 'utf8', input: '' });
+    assert.equal(cli.status, 2);
+    assert.match(cli.stderr, /fake\.mjs: linha 2/);
+    assert.equal(readFileSync(file, 'utf8'), target(' comments="strip"'));
+  });
+  const ticks = [
+    '// a comment with one ` backtick',
+    "const q = '`';",
+    'const d = "`\\"`";',
+    '/* ` */',
+    'const x = 1; // ` trailing',
+    'const y = `${ {',
+    '// a real comment inside an interpolation',
+    "k: '}' }.k } \\` ${`z`}`;",
+    '// last',
+    '',
+  ].join('\n');
+  assert.equal(embedded(ticks), wrapped([
+    "const q = '`';",
+    'const d = "`\\"`";',
+    '/* ` */',
+    'const x = 1; // ` trailing',
+    'const y = `${ {',
+    "k: '}' }.k } \\` ${`z`}`;",
+  ]));
+  for (const open of ['const t = `open', "const s = 'open", 'const s = "open', '/* open', 'const t = `${a']) {
+    assert.throws(() => embedded(`${open}\n`), /fake\.mjs: .*não fechad/, open);
+  }
+});
+
+test('E161: without the attribute the embed is byte for byte the source', () => {
+  const body = ['// leading comment', 'const a = 1; // trailing', '  // indented'];
+  const source = `${body.join('\n')}\n`;
+  assert.equal(embedded(source, ''), wrapped(body, ''));
+  assert.notEqual(embedded(source).replace(' comments="strip"', ''), embedded(source, ''));
+  assert.throws(() => embedded(source, ' comments="keep"'), /fake\.mjs: comments deve ser "strip"/);
 });
 
 test('the coordinator source has no forbidden APIs', () => {
