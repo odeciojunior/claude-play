@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Commits the files of one plan step, or of several steps with their commit events, and prints one JSON line, so that the coordinator makes a single runner call.
 // Usage (one step): node commit-step.mjs --root <dir> --subject <subject> --grep <regex> [--body <text>] -- <files...>
-// Exit 0: {"ok":true,"sha","subject","committed"}; subject is null when the sha is HEAD (the files matched an earlier commit).
-// Exit 1: {"ok":false,"stage":"status|add|commit|log|head","error"}.
+// Exit 0: {"ok":true,"sha","subject","committed"}; subject is null when no commit of the step exists and the files are clean: sha is then the last commit that touched them.
+// Exit 1: {"ok":false,"stage":"status|add|commit|log|files","error"}; files: a listed path is neither tracked nor in history (or git failed while checking it).
 // Usage (batch): node commit-step.mjs --root <dir> --batch <load> --progress <progress.mjs> --state <progress.json> --nonce <n>
 // <load> is the URI-encoded JSON of { expect, events, at, body, steps: [{ n, subject, grep, files }], digest }, digest = fnv1a of the rest.
 // The steps are committed in ascending order of n up to the first failure; then progress.mjs applies the events received plus one commit event per committed step.
@@ -17,6 +17,8 @@ import { canon, fnv1a, utf8Length, MAX_COPY_BYTES } from '../../../lib/plan-dige
 const SUBJECT_CAP = 300;
 const ERROR_CAP = 400;
 const SHA = /^[0-9a-f]{40,64}$/;
+// Cut in the message, so that the whole text fits in ERROR_CAP and keeps its start.
+const PATH_CAP = 120;
 
 function usage() {
   process.stderr.write('usage: node commit-step.mjs --root <dir> --subject "<plan id> T<n>: <title>" --grep <regex> [--body <text>] -- <files...>\n'
@@ -100,6 +102,18 @@ function gitIn(root, stage, args, globals = []) {
 // The listed files are names, never globs: `a[1].txt` must not also match `a1.txt`.
 const LITERAL = ['--literal-pathspecs'];
 
+// The last commit that touched the files, each of them tracked or in history (a file deleted by an earlier commit counts).
+// A path with no trace was never committed: no sha can stand for it.
+function lastCommitOf(onFiles, files) {
+  const lastLog = (stage, paths) => onFiles(stage, ['log', '-1', '--format=%H', '--', ...paths]).trim();
+  for (const file of files) {
+    if (onFiles('files', ['ls-files', '--', file]).trim() !== '' || lastLog('files', [file]) !== '') continue;
+    throw Object.assign(new Error(`declared path never committed: ${file.slice(0, PATH_CAP)}. Not tracked and not in history: the file has another name, is ignored or was not written. `
+      + 'Create or commit it at that path and relaunch; if the name has a placeholder, fix the plan and run init --restart.'), { stage: 'files' });
+  }
+  return lastLog('log', files);
+}
+
 function run({ root, subject, body, grep, files, prefix }) {
   const git = (stage, args, globals) => gitIn(root, stage, args, globals);
   const onFiles = (stage, args) => git(stage, args, LITERAL);
@@ -114,7 +128,7 @@ function run({ root, subject, body, grep, files, prefix }) {
   const found = space > 0 && SHA.test(line.slice(0, space)) && line.slice(space + 1).startsWith(prefix);
   if (found) return { ok: true, sha: line.slice(0, space), subject: line.slice(space + 1, space + 1 + SUBJECT_CAP), committed: dirty };
   if (dirty) throw Object.assign(new Error(`the new commit was not found by its subject "${prefix}"`), { stage: 'log' });
-  return { ok: true, sha: git('head', ['rev-parse', 'HEAD']).trim(), subject: null, committed: false };
+  return { ok: true, sha: lastCommitOf(onFiles, files), subject: null, committed: false };
 }
 
 const failureOf = (e) => ({ stage: e.stage, error: String(e.message).slice(-ERROR_CAP) });
