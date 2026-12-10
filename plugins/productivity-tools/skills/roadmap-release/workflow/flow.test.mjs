@@ -9915,5 +9915,5 @@ test('E168 A10: a blocking item never joins a group and is never the one kept', 
 test('E168 A13: the report prompt says what <trackerCli> stands for', async () => {
   const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   // "tracker CLI", not the file name: every roadmap.mjs in a prompt has to be a quoted node call
-  assert.match(callOf(calls, 'report').prompt, /<trackerCli> = the path of the installed plugin's tracker CLI, the one passed in trackerCli/);
+  assert.match(callOf(calls, 'report').prompt, /<trackerCli> = the path of the installed plugin's tracker CLI, the one passed in trackerCli; from the repository root; ambiguous ones/);
 });

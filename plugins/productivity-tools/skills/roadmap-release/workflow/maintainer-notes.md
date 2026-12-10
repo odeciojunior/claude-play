@@ -747,7 +747,7 @@ Comentários movidos de `roadmap-release.js`, com o texto original. Cada título
 
 ```js
   // The key copied by the setup or the sync is checked; one that does not match is read again, up to twice, by the read alone.
-// ---------- Setup
+  // ---------- Setup
 ```
 
 ## `if (setup.taskCommits > 0 && setup.nativeSpec !== `
@@ -772,7 +772,7 @@ Comentários movidos de `roadmap-release.js`, com o texto original. Cada título
 
 ```js
   // Only this subject ends the wait: a re-run that commits and then fails is still waiting for the person.
-// ---------- Tasks (resumable)
+  // ---------- Tasks (resumable)
 ```
 
 ## `rf`
@@ -872,7 +872,7 @@ Comentários movidos de `roadmap-release.js`, com o texto original. Cada título
 
 ```js
   // The value compared with the plan file is the value dispatched.
-// ---------- Gates on the branch (+ reviewed fix); every criterion is proved by a command that ran.
+  // ---------- Gates on the branch (+ reviewed fix); every criterion is proved by a command that ran.
 ```
 
 ## `rs`
@@ -1095,49 +1095,49 @@ Comentários movidos de `roadmap-release.js`, com o texto original. Cada título
 ## `reusedMeasure`
 
 ```js
-// E99/DEC-047: any doubt measures.
+  // E99/DEC-047: any doubt measures.
 ```
 
 ## `named`
 
 ```js
-// A criterion that a pending human entry already names (whole word, AC1 is not AC10) gets no second row.
+    // A criterion that a pending human entry already names (whole word, AC1 is not AC10) gets no second row.
 ```
 
-## `if (!pluginRoot) return fail('infra', `args.tracke`
+## `if (!pluginRoot) return fail('infra',`
 
 ```js
-// ---------- Spec and plan: child workflow productivity-tools:release-specplan (release-specplan.js), the same agent calls in the journal of this run
+  // ---------- Spec and plan: child workflow productivity-tools:release-specplan (release-specplan.js), the same agent calls in the journal of this run
 ```
 
 ## `planLocks`
 
 ```js
-// ---------- Sync + final review
+  // ---------- Sync + final review
 ```
 
 ## `syncAt`
 
 ```js
-// Sync with the last validated tip.
+  // Sync with the last validated tip.
 ```
 
 ## `defs`
 
 ```js
-// One definition per row: two rows of one criterion each need their own capture.
+    // One definition per row: two rows of one criterion each need their own capture.
 ```
 
 ## `found`
 
 ```js
-// The exit of a row is the one of its signed capture line, never the one the agent reports.
+    // The exit of a row is the one of its signed capture line, never the one the agent reports.
 ```
 
 ## `if (TARGET === INTEG) {`
 
 ```js
-// ---------- Merge + post-merge gates + docs (serialized)
+  // ---------- Merge + post-merge gates + docs (serialized)
 ```
 
 ## `safe`
