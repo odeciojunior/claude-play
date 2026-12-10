@@ -15,7 +15,7 @@ Estratégia v1.1 -- 2026-12-10
 | E149 | nao-iniciado | - | - |
 | E150 | nao-iniciado | - | - |
 | E151 | nao-iniciado | - | - |
-| E152 | nao-iniciado | - | - |
+| E152 | na-branch | `5bc5357a` | release/pos-2.15.2 entra na main na publicação |
 | E153 | nao-iniciado | - | - |
 | E154 | nao-iniciado | - | - |
 | E155 | nao-iniciado | - | - |
@@ -36,6 +36,7 @@ Estratégia v1.1 -- 2026-12-10
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
 |---|---|---|
+| release/pos-2.15.2 | viva | branch de release |
 <!-- /roadmap:inflight -->
 <!-- roadmap:donot -->
 - Não rodar run-batch.mjs, run-baseline.mjs, run-trigger.mjs, sonda-*.mjs nem claude -p (DEC-006)
