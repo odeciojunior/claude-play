@@ -714,6 +714,11 @@ function cli(args) {
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
+function cliEnv(args, env) {
+  const r = spawnSync(process.execPath, [PROGRESS, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const writeJson = (f, o) => fs.writeFileSync(f, JSON.stringify(o, null, 2) + '\n');
 
@@ -2435,3 +2440,314 @@ for (const [label, n] of [['without a step to void', 1], ['after voiding the rev
     assert.equal(fs.readFileSync(digestsFile(sb), 'utf8'), digests);
   }));
 }
+
+// ---------------------------------------------------------------------------
+// E159: the report command (read only)
+// ---------------------------------------------------------------------------
+const REPORT_SECTIONS = ['Passos', 'Commits fora dos passos', 'Entradas manuais abertas', 'Briefs que receberam texto ou aceite', 'Respostas gravadas'];
+
+// Text of one section: from its title to the next section title (appended brief headings also start with ##).
+function section(out, title) {
+  const start = out.indexOf('\n## ' + title + '\n');
+  assert.ok(start >= 0, 'section ' + title + ' in ' + out);
+  const from = start + title.length + 5;
+  const ends = REPORT_SECTIONS.map((t) => out.indexOf('\n## ' + t + '\n', from)).filter((i) => i >= 0);
+  return out.slice(from, ends.length ? Math.min(...ends) : out.length);
+}
+
+function report(sb) {
+  const r = cli(['report', sb.state]);
+  assert.equal(r.code, 0, r.err);
+  return r.out;
+}
+
+const stepLine = (out, n) => section(out, 'Passos').split('\n').find((l) => l.startsWith('T' + n + ' | '));
+
+function commitIn(sb, subject) {
+  sh(sb.dir, 'git', ['config', 'user.name', 't']);
+  sh(sb.dir, 'git', ['config', 'user.email', 't@t']);
+  sh(sb.dir, 'git', ['config', 'commit.gpgsign', 'false']);
+  sh(sb.dir, 'git', ['commit', '-q', '--allow-empty', '--allow-empty-message', '-m', subject]);
+  return sh(sb.dir, 'git', ['rev-parse', 'HEAD']);
+}
+
+function patchRun(sb, patch) {
+  const st = readJson(sb.state);
+  Object.assign(st.run, patch);
+  writeJson(sb.state, st);
+}
+
+test('E159: report lists a commit in base..HEAD that belongs to no step', () => withSandbox((sb) => {
+  initSandbox(sb);
+  // The commit with an empty subject is the oldest in the range, so it is the last line of the log.
+  const empty = commitIn(sb, '');
+  const own = commitIn(sb, 'E1 T1: passo um');
+  const docs = commitIn(sb, 'docs: ajuste fora do plano');
+  const unknownStep = commitIn(sb, 'E1 T99: passo que não existe');
+  const out = report(sb);
+  assert.ok(out.split('\n')[0].includes('E1'), out);
+  assert.ok(out.includes(readJson(sb.state).run.status));
+  const alien = section(out, 'Commits fora dos passos');
+  assert.ok(alien.includes(docs + ' docs: ajuste fora do plano'), alien);
+  assert.ok(alien.includes(unknownStep + ' E1 T99: passo que não existe'), alien);
+  assert.ok(alien.includes(empty), alien);
+  assert.ok(!alien.includes(own), alien);
+
+  patchRun(sb, { base: unknownStep });
+  commitIn(sb, 'E1 T2: passo dois');
+  assert.match(section(report(sb), 'Commits fora dos passos'), /^\s*nenhum\s*$/);
+}));
+
+test('E159: report marks a step whose sha has another subject', () => withSandbox((sb) => {
+  initSandbox(sb);
+  const own = commitIn(sb, 'E1 T1: passo um');
+  const other = commitIn(sb, 'docs: outro assunto');
+  patchSteps(sb, { 1: { status: 'pass', attempts: 2, sha: own } });
+  const title = stepOf(sb, 1).title;
+  let line = stepLine(report(sb), 1);
+  for (const part of [title, 'pass', 'tentativas 2', own, 'assunto do passo']) assert.ok(line.includes(part), part + ' in ' + line);
+  assert.ok(stepLine(report(sb), 2).includes('sem commit'));
+  assert.ok(stepLine(report(sb), 2).includes('sha -'));
+
+  patchSteps(sb, { 1: { sha: other } });
+  line = stepLine(report(sb), 1);
+  assert.ok(line.includes('ASSUNTO DE OUTRO COMMIT: docs: outro assunto'), line);
+
+  patchSteps(sb, { 1: { sha: 'f'.repeat(40) } });
+  line = stepLine(report(sb), 1);
+  assert.ok(line.includes('sha desconhecido do git'), line);
+
+  patchSteps(sb, { 1: { sha: null } });
+  line = stepLine(report(sb), 1);
+  assert.ok(line.includes('sem commit'), line);
+
+  // Nothing from the state file reaches git as an option.
+  const target = path.join(sb.dir, 'written-by-git');
+  patchSteps(sb, { 1: { sha: '--output=' + target } });
+  patchRun(sb, { base: '--output=' + target });
+  const out = report(sb);
+  assert.equal(fs.existsSync(target), false);
+  assert.equal(fs.existsSync(target + '..HEAD'), false);
+  assert.ok(stepLine(out, 1).includes('sha inválido'), stepLine(out, 1));
+  assert.ok(section(out, 'Commits fora dos passos').includes('commits não conferidos: base inválida'));
+}));
+
+test('E159: report prints the open manual entries in full', () => withSandbox((sb) => {
+  initSandbox(sb);
+  assert.match(section(report(sb), 'Entradas manuais abertas'), /^\s*nenhuma\s*$/);
+  const long = 'início ' + 'x'.repeat(700) + '\n  segunda linha recuada\nfim da entrada';
+  const st = readJson(sb.state);
+  st.manual.push({ kind: 'external-stopped', step: 5, text: long, open: true });
+  st.manual.push({ kind: 'open-question', step: 1, text: 'entrada já fechada', open: false });
+  writeJson(sb.state, st);
+  const manual = section(report(sb), 'Entradas manuais abertas');
+  assert.ok(manual.includes('\n' + long + '\n'), manual);
+  assert.ok(manual.includes('external-stopped') && manual.includes('T5'));
+  assert.ok(!manual.includes('entrada já fechada'));
+}));
+
+test('E159: report says when git was not checked and still exits 0', () => withSandbox((sb) => {
+  initSandbox(sb);
+  const own = commitIn(sb, 'E1 T1: passo um');
+  const st = readJson(sb.state);
+  st.manual.push({ kind: 'open-question', step: 1, text: 'pergunta aberta', open: true });
+  writeJson(sb.state, st);
+  patchSteps(sb, { 1: { sha: own } });
+  const base = st.run.base;
+
+  patchRun(sb, { base: null });
+  let out = report(sb);
+  assert.ok(stepLine(out, 1).includes('git não conferido: run.base ausente'), stepLine(out, 1));
+  assert.ok(section(out, 'Commits fora dos passos').includes('commits não conferidos: run.base ausente'));
+  assert.ok(section(out, 'Entradas manuais abertas').includes('pergunta aberta'));
+
+  const target = path.join(sb.dir, 'written-by-git');
+  patchRun(sb, { base: '--output=' + target });
+  report(sb);
+  assert.equal(fs.existsSync(target), false);
+  assert.equal(fs.existsSync(target + '..HEAD'), false);
+
+  patchRun(sb, { base });
+  fs.rmSync(path.join(sb.dir, '.git'), { recursive: true, force: true });
+  // The ceiling keeps git from finding a repository above the sandbox.
+  const r = cliEnv(['report', sb.state], { GIT_CEILING_DIRECTORIES: fs.realpathSync(path.dirname(sb.dir)) });
+  assert.equal(r.code, 0, r.err);
+  assert.ok(stepLine(r.out, 1).includes('git não conferido: sem repositório git'), stepLine(r.out, 1));
+  assert.ok(section(r.out, 'Commits fora dos passos').includes('commits não conferidos: sem repositório git'));
+  assert.ok(section(r.out, 'Entradas manuais abertas').includes('pergunta aberta'));
+}));
+
+test('E159: report refuses an unreadable or foreign state and writes nothing', () => withSandbox((sb) => {
+  initSandbox(sb);
+  const good = fs.readFileSync(sb.state, 'utf8');
+
+  const extra = cli(['report', sb.state, 'sobra']);
+  assert.equal(extra.code, 2);
+  assert.match(extra.err, /argumento extra/);
+  const flag = cli(['report', sb.state, '--json']);
+  assert.equal(flag.code, 2);
+  assert.match(flag.err, /opção desconhecida: --json/);
+  assert.equal(fs.readFileSync(sb.state, 'utf8'), good);
+
+  fs.writeFileSync(sb.state, 'não é json');
+  const unreadable = cli(['report', sb.state]);
+  assert.equal(unreadable.code, 2);
+  assert.match(unreadable.err, /progress\.json ilegível/);
+  assert.equal(fs.readFileSync(sb.state, 'utf8'), 'não é json');
+
+  const foreign = JSON.stringify({ ...JSON.parse(good), schema: 'progress/0' });
+  fs.writeFileSync(sb.state, foreign);
+  const r = cli(['report', sb.state]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /state-schema/);
+  assert.equal(fs.readFileSync(sb.state, 'utf8'), foreign);
+}));
+
+// ---- E159 T4: review gate and tier per step (DEC-008), and a hand-edited step ----
+test('E159 T4: report shows the review gate, the tier and the reviewer tier of each step', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 1: { tier: 'sonnet', reviewTier: 'opus', gate: true }, 2: { tier: 'haiku', reviewTier: null, gate: false } });
+  const out = report(sb);
+  const gated = stepLine(out, 1).split(' | ');
+  for (const part of ['nível sonnet', 'revisor opus', 'portão sim']) assert.ok(gated.includes(part), part + ' in ' + gated.join(' | '));
+  const free = stepLine(out, 2).split(' | ');
+  for (const part of ['nível haiku', 'portão não']) assert.ok(free.includes(part), part + ' in ' + free.join(' | '));
+  assert.ok(!stepLine(out, 2).includes('revisor'), stepLine(out, 2));
+}));
+
+test('E159 T4: report survives a step without brief, title or attempts', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 2: { status: 'skip-manual' } });
+  assert.equal(answerCli(sb, 2, 'value', 'texto do passo dois').code, 0);
+  const st = readJson(sb.state);
+  const step = st.steps.find((x) => x.n === 1);
+  delete step.brief;
+  delete step.title;
+  delete step.attempts;
+  writeJson(sb.state, st);
+  const out = report(sb);
+  const parts = stepLine(out, 1).split(' | ');
+  assert.equal(parts[1], '-', stepLine(out, 1));
+  assert.ok(parts.includes('tentativas -'), stepLine(out, 1));
+  assert.doesNotMatch(section(out, 'Passos'), /undefined/);
+  assert.ok(section(out, 'Briefs que receberam texto ou aceite').includes('texto do passo dois'), out);
+  assert.ok(section(out, 'Respostas gravadas').includes('- answer, T2'), out);
+}));
+
+// ---- E159 T2: briefs with appended text or accept, and recorded answers ----
+const briefsSection = (sb) => section(report(sb), 'Briefs que receberam texto ou aceite');
+const answersSection = (sb) => section(report(sb), 'Respostas gravadas');
+const occurrences = (text, part) => text.split(part).length - 1;
+const headingLine = (text, n, value) => {
+  const m = text.match(heading(n, value));
+  assert.ok(m, 'heading T' + n + ' ' + value + ' in ' + text);
+  return m[0];
+};
+const answerAt = (sb, n, value) => readJson(sb.state).history.filter((h) => h.event === 'answer' && h.step === n && h.value === value).at(-1).at;
+
+test('E159 briefs: report lists the text appended by an answer and each recorded answer', () => withSandbox((sb) => {
+  initSandbox(sb);
+  assert.match(briefsSection(sb), /nenhum texto recebido/);
+  assert.match(answersSection(sb), /^\s*nenhuma\s*$/);
+
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  const first = 'primeira resposta\n\n## um título dentro do texto\n' + 'y'.repeat(700);
+  assert.equal(answerCli(sb, 1, 'value', first).code, 0);
+  let briefs = briefsSection(sb);
+  assert.ok(briefs.includes('briefs/T1.md'), briefs);
+  assert.ok(briefs.includes(headingLine(briefText(sb, 'T1.md'), 1, 'value') + '\n' + first + '\n'), briefs);
+  assert.ok(answersSection(sb).includes('- answer, T1, valor value, ' + answerAt(sb, 1, 'value')));
+
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  assert.equal(answerCli(sb, 1, 'value', 'segunda resposta').code, 0);
+  patchSteps(sb, { 5: { status: 'stopped', ...reviewedAndAuthorized } });
+  assert.equal(answerCli(sb, 5, 'rerun', ANSWER).code, 0);
+  // Windows line endings in a brief do not hide its headings.
+  fs.writeFileSync(briefFile(sb, 'T1.md'), briefText(sb, 'T1.md').replace(/\n/g, '\r\n'));
+
+  briefs = briefsSection(sb);
+  assert.equal(occurrences(briefs, 'briefs/T1.md'), 1, briefs);
+  assert.equal(occurrences(briefs, 'briefs/T5.md'), 1, briefs);
+  const lf = briefText(sb, 'T1.md').replace(/\r\n/g, '\n');
+  const [one, two] = lf.match(new RegExp(heading(1, 'value').source, 'gm'));
+  assert.ok(briefs.includes(one + '\n' + first + '\n'), briefs);
+  assert.ok(briefs.includes(two + '\nsegunda resposta\n'), briefs);
+  assert.ok(briefs.indexOf('primeira resposta') < briefs.indexOf(two));
+  assert.ok(briefs.includes(headingLine(briefText(sb, 'T5.md'), 5, 'rerun') + '\n' + ANSWER + '\n'), briefs);
+
+  const answers = answersSection(sb).trim().split('\n');
+  assert.equal(answers.length, 3, answers.join('\n'));
+  assert.equal(answers[2], '- answer, T5, valor rerun, ' + answerAt(sb, 5, 'rerun'));
+}));
+
+test('E159 briefs: report lists a brief accepted with brief --accept and its date', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 5: reviewedAndAuthorized });
+  editBrief(sb, 'T5.md');
+  assert.equal(accept(sb, 5).code, 0);
+  const [entry] = readJson(digestsFile(sb)).accepted;
+  assert.match(entry.at, /^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$/);
+  assert.deepEqual(entry, { brief: 'briefs/T5.md', step: 5, at: entry.at, voided: [5] });
+  assert.ok(briefsSection(sb).includes('- briefs/T5.md, T5, ' + entry.at + ', passos anulados: T5'), briefsSection(sb));
+
+  editBrief(sb, 'T1.md');
+  assert.equal(accept(sb, 1).code, 0);
+  const both = readJson(digestsFile(sb)).accepted;
+  assert.equal(both.length, 2);
+  assert.deepEqual(both[0], entry);
+  assert.ok(briefsSection(sb).includes('- briefs/T1.md, T1, ' + both[1].at + ', passos anulados: nenhum'), briefsSection(sb));
+
+  // A refused accept records nothing.
+  patchSteps(sb, { 5: { status: 'waiting-manual', ...reviewedAndAuthorized } });
+  assert.equal(accept(sb, 5).code, 1);
+  assert.deepEqual(readJson(digestsFile(sb)).accepted, both);
+
+  // An answer with text rewrites the digests and keeps the list.
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  assert.equal(answerCli(sb, 1, 'value', ANSWER).code, 0);
+  assert.equal(readJson(digestsFile(sb)).briefs['T1.md'], shaLF(briefText(sb, 'T1.md')));
+  assert.deepEqual(readJson(digestsFile(sb)).accepted, both);
+
+  assert.equal(cli(['init', sb.plan, '--restart']).code, 0);
+  assert.equal(Object.hasOwn(readJson(digestsFile(sb)), 'accepted'), false);
+  assert.match(briefsSection(sb), /nenhum aceite registrado/);
+}));
+
+test('E159 briefs: a state without accepted in digests.json reports no accepts', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  assert.equal(answerCli(sb, 1, 'value', 'texto anexado').code, 0);
+  const digests = readJson(digestsFile(sb));
+  const check = (label) => {
+    const briefs = briefsSection(sb);
+    assert.match(briefs, /nenhum aceite registrado/, label);
+    assert.match(briefs, /texto anexado/, label);
+  };
+  check('without accepted');
+  for (const broken of ['não é json', 'null', JSON.stringify({ ...digests, accepted: 'x' }), JSON.stringify({ ...digests, accepted: [null, { brief: 'briefs/T1.md', step: 1 }] })]) {
+    fs.writeFileSync(digestsFile(sb), broken);
+    check(broken);
+    // The writer does not throw on that content either.
+    const r = accept(sb, 2);
+    assert.equal(r.code, 0, broken + r.err);
+    assert.equal(readJson(digestsFile(sb)).accepted.length, 1, broken);
+  }
+  fs.rmSync(digestsFile(sb));
+  check('without the file');
+}));
+
+test('E159 briefs: report writes nothing and labels no text as from the owner', () => withSandbox((sb) => {
+  initSandbox(sb);
+  patchSteps(sb, { 1: { status: 'skip-manual' } });
+  assert.equal(answerCli(sb, 1, 'value', 'texto neutro').code, 0);
+  editBrief(sb, 'T2.md');
+  assert.equal(accept(sb, 2).code, 0);
+  const files = [sb.state, digestsFile(sb), ...briefNames.map((n) => briefFile(sb, n))];
+  const before = bytesOf(...files);
+  const out = report(sb);
+  assert.ok(section(out, 'Respostas gravadas').includes('- answer, T1, valor value, ' + answerAt(sb, 1, 'value')), out);
+  const [entry] = readJson(digestsFile(sb)).accepted;
+  assert.ok(section(out, 'Briefs que receberam texto ou aceite').includes('- briefs/T2.md, T2, ' + entry.at), out);
+  assert.deepEqual(bytesOf(...files), before);
+  assert.doesNotMatch(out, /dono|owner|person/i);
+}));
