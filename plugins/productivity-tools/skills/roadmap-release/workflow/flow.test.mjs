@@ -5565,6 +5565,13 @@ test('the plan fixer keeps its text and adds the block sentence', async () => {
   assert.equal(modelOf(calls, 'E1:plan-fix1').schema, undefined);
 });
 
+test('E145: the plan fix prompt forbids editing the spec', async () => {
+  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: noHeader });
+  const p = calls.find((c) => c.label === 'E1:plan-fix1').prompt;
+  assert.ok(p.includes('Never edit the spec docs/plans/x-E1/spec.md'));
+  assert.ok(p.includes('never stage or commit it (commit only the plan file)'));
+});
+
 test('the plan review no longer asks for evidence rows and the plan stage no longer reads the transcribed header', async () => {
   const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'] });
   const rv = calls.find((c) => c.label === 'E1:plan-review1');

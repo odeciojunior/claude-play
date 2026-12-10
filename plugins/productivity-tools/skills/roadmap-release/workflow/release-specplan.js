@@ -1100,6 +1100,7 @@ Fix the plan ${plan.planPath} according to the review below and commit. Stop aft
 ${fmt(iss)}${base ? '\n' + frozenRule.trim() : ''}
 Every ac of the evidence list is ONLY the criterion id (e.g. AC1), nothing else; if the review reports an ac mismatch, use exactly the expected id.
 Return planPath, planBlob (output of git rev-parse HEAD:<planPath>, measured after the commit), roadmapHeader, ac (full list, each command copied verbatim from the file with a table-escaped \\| written as |, with external and externalDedupe) and tasks (full list, with files copied from the plan, noCommit (same rule as the plan stage), tier, reviewTier, needsLock, external and externalDedupe).
+Never edit the spec ${spec.specPath}, and never stage or commit it (commit only the plan file): if a finding needs a spec change, leave the spec as it is and say so in your answer; the workflow stops the run when the committed spec changes.
 The plan ends with a json data block in the plan/1 schema, which must stay valid: run node "${planTool}" check "${planAbs}" --spec "${specAbs}" before the commit, one simple command per call. Tasks and evidence rows are read from that block, never from your answer.
 ${NO_ASK}`,
         { agentType: STEP, label: `${E}:plan-fix${k}`, phase: 'Plan', model: tier, effort: effortFor(tier) })
