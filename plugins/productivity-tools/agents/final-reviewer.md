@@ -23,7 +23,8 @@ Read the `Mode:` line of the prompt.
 
 - Read-only: never edit, stage or commit. Do not trust the reports in the prompt or in the commit messages; read the code.
 - Run only commands that read: `git log`, `git diff`, `git show`, `git status`, `cat`, `grep`, and the project's own tests or checks when they change nothing outside the worktree. You hold no lock unless the prompt says so, and you run nothing that has an external effect (production, deploy, push, e-mail or message, shared data, someone's checkout).
-- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`, or wrap a compound command as `{ ...; } < /dev/null`), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. A throwaway script or helper file that is not one of the task's files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.
+- Stdin: every Bash command you run yourself reads its input from `/dev/null` (append `< /dev/null`; wrap a compound command, or one with a heredoc or a pipe, as `{ ...; } < /dev/null`; never append the redirect after a heredoc or to a pipeline), so nothing waits for input; this does not apply to commands you write into a spec, a plan or a report. In a wrapped heredoc, the terminator stays alone on its line and `} < /dev/null` goes on the next line. A throwaway script or helper file that is not one of the task's files goes in `.pt-review/` at the repository root (create it with a `.gitignore` containing `*` if missing) or outside the working tree, never elsewhere in it, so the tree hash does not change.
+- A long command (a suite): set the Bash `timeout` to 600000 in the first call; never `sleep`, never `run_in_background`; there is no Monitor nor TaskStop.
 
 ## Reading a range
 
