@@ -10,7 +10,7 @@ Estratégia v1.1 -- 2026-12-10
 | E144 | na-branch | `c78f1a91` | release/pos-2.15.2 entra na main na publicação |
 | E145 | nao-iniciado | - | - |
 | E146 | nao-iniciado | - | - |
-| E147 | nao-iniciado | - | - |
+| E147 | na-branch | `2b20bcc1` | release/pos-2.15.2 entra na main na publicação |
 | E148 | nao-iniciado | - | - |
 | E149 | nao-iniciado | - | - |
 | E150 | na-branch | `25fe23d9` | release/pos-2.15.2 entra na main na publicação |
@@ -19,7 +19,7 @@ Estratégia v1.1 -- 2026-12-10
 | E153 | nao-iniciado | - | - |
 | E154 | nao-iniciado | - | - |
 | E155 | nao-iniciado | - | - |
-| E156 | nao-iniciado | - | - |
+| E156 | na-branch | `b107cbfe` | release/pos-2.15.2 entra na main na publicação |
 | E157 | nao-iniciado | - | - |
 | E158 | nao-iniciado | - | - |
 <!-- /roadmap:panel -->
@@ -32,6 +32,7 @@ Estratégia v1.1 -- 2026-12-10
 - (executor) Errata na nota da próxima versão: a nota 2.15.0 cita lote-gate.mjs:36 em vez de :37.
 - (executor) Na primeira execução real depois da publicação, conferir que os reviews.md novos não têm caminho pessoal e que nenhum comando anexa o redirecionamento depois de heredoc.
 - (executor) Antes de publicar, avaliador independente roda os critérios de cada entrega (a 2.15.2 instalada aceita exit relatado).
+- (owner) ratify DEC-011: release-specplan.js acima de 78.000 LF depois do E145 (AC5 do E144 passa a sair 1)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
