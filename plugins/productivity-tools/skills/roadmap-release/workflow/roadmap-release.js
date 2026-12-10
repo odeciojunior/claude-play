@@ -788,8 +788,8 @@ function missingFrom(list, items, key) {
   const seen = new Set((list || []).map(key))
   return (items || []).filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true })
 }
-function missingHuman(list, items) {
-  const real = new Set(list.map(h => h.id).filter(isHumanId))
+// real: ids of the spec needsPerson items only; an id set by any other source never joins two items.
+function missingHuman(list, items, real) {
   return missingFrom(list, missingFrom(list, items, humanText), h => humanKey(h, real))
 }
 function pendingOverlaps(results, rm) {
@@ -800,10 +800,13 @@ function pendingOverlaps(results, rm) {
     if (key && !what.includes('[' + RAN_MARK + ':')) by.set(key, [...(by.get(key) || []), { id: r.id, text: collapseWs(what) }])
   }
   const match = x => x.text.slice(0, 80).trim()
-  return [...by.values()].filter(g => g.length > 1).map(([keep, ...rest]) => ({
-    keep, drop: rest.map(x => ({ ...x, command: cliCmd('<trackerCli>', 'drop-pending', rm, ['--match ' + shq(match(x)), '--deliverable ' + shq(x.id)]) })),
-    ...(rest.some(x => keep.text.includes(match(x))) ? { ambiguous: true } : {}),
-  }))
+  return [...by.values()].filter(g => g.length > 1).map(g => {
+    const [keep, ...rest] = g
+    return {
+      keep, drop: rest.map(x => ({ ...x, command: cliCmd('<trackerCli>', 'drop-pending', rm, ['--match ' + shq(match(x)), '--deliverable ' + shq(x.id)]) })),
+      ...(rest.some(x => g.some(y => y !== x && y.text.includes(match(x)))) ? { ambiguous: true } : {}),
+    }
+  })
 }
 function dropConsumedNotes(args, consumed) {
   if (!args || !args.notes) return args
@@ -2032,6 +2035,7 @@ async function runDeliverable(E, idx) {
   const br = `${PREFIX}${E}`
   const port = 5200 + idx * 10
   const human = []
+  const specIds = new Set()  // filled only from the items of the spec and plan child
   let lost
   const out = { id: E, merged: false, ok: false, human, concerns: [], acceptedRisks: [], reviews: [], externalRun: [], recordCuts: [] }
   const annotateHuman = () => { const kept = annotateAuthorizedHuman(human, out.externalRun); human.length = 0; human.push(...kept) }
@@ -2081,7 +2085,7 @@ Commit only that file ("${E}: review log${tag ? ' (' + tag + ')' : ''}").${from 
     { agentType: STEP, label: `${E}:resume-review-log`, phase: ph, schema: S_RESUMELOG, model: 'sonnet', effort: 'medium' })
   const restoreFromLog = (rl, unsettled = []) => {
     const strip = h => unsettled.reduce((x, item) => ({ ...x, what: String(x.what || '').replace(` [${RAN_MARK}: ${item}]`, '') }), h)
-    human.push(...missingHuman(human, (rl.humanInputs || []).map(strip)))
+    human.push(...missingHuman(human, (rl.humanInputs || []).map(strip), specIds))
     out.acceptedRisks.push(...missingFrom(out.acceptedRisks, rl.acceptedRisks, x => `${x.stage}|${x.description}`))
     out.externalRun.push(...missingFrom(out.externalRun, (rl.externalRun || []).filter(e => !unsettled.includes(e.item)), x => `${x.item}|${x.command || ''}`))
     annotateHuman()  // what an earlier run already did must not come back as a request
@@ -2394,6 +2398,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
   if (!sp) return fail('infra', 'spec and plan: null child workflow')
   for (const a of sp.ops) op(...a)
   out.reviews.push(...sp.reviews); out.concerns.push(...sp.concerns); out.acceptedRisks.push(...sp.acceptedRisks); human.push(...missingHuman(human, sp.human))
+  for (const h of human) if (isHumanId(h.id)) specIds.add(h.id)
   ;({ spec, plan } = sp)
   if (sp.specRef) out.spec = specRef = sp.specRef
   if (sp.doNow) out.doNow = sp.doNow
@@ -2494,7 +2499,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
     return fail('externo', `committed task ${lateExternal[0].x.n} is now declared external and awaits authorization (${lateExternal[0].item})`)
   }
   const stopForPerson = async (t, res, fromFix = false) => {
-    human.push(...missingHuman(human, res.humanInputs))
+    human.push(...missingHuman(human, res.humanInputs, specIds))
     const needed = (res.humanInputs || []).map(h => `${h.blq ? h.blq + ': ' : ''}${h.what}`).join('; ') || res.summary
     const subject = fromFix ? `${mayHaveRunMark(t.n)}: a fix round needs a person` : `${E} T${t.n} awaiting person (effect unknown): the implementer needs a person`
     const mark = await safe(() => agent(`Only in the worktree ${wt} (branch ${br}): git -C "${wt}" reset -q; git -C "${wt}" commit --allow-empty -m "${subject}". Change nothing else. Return ok = true only if that commit is now HEAD.`,
@@ -2566,7 +2571,7 @@ Return ok (true only if baseCommit and head are not empty), worktree, branch, ba
         impl = await runImpl(`${E}:t${t.n}:impl-lock`)
       }
       if (!impl) return fail('infra', `task ${t.n}: null implementer`)
-      human.push(...missingHuman(human, impl.humanInputs))
+      human.push(...missingHuman(human, impl.humanInputs, specIds))
       if (impl.concerns) out.concerns.push(`T${t.n}: ${impl.concerns}`)
       if (authorizedExt && impl.status === 'BLOCKED') recordRun(t, 'BLOCKED')
       if (impl.status === 'BLOCKED') return fail('conteudo', `${[...out.concerns.filter(c => /: name:/.test(c)), ''].join('; ')}task ${t.n} BLOCKED: ${impl.summary}${authorizedExt ? `; its launch mark stays open: before running again add \`${confirmedNotRun(t.n)}\` if the effect did not start` : ''}`)
@@ -3018,7 +3023,7 @@ Resume args: ${JSON.stringify(withoutConfig(resumeFinal))}
 Owner review: ${JSON.stringify(ownerReview)}
 Authorizations given for this run: ${JSON.stringify(AUTH.items)}
 External effects authorized and run: ${JSON.stringify(ranList)}${ranList.some(e => e.reviewed === false) ?'\nAn entry with reviewed=false ran, or its implementer reported it done, but its task has not passed review in this run (it may not have been reviewed yet): say so, and still never ask for that effect again.' : ''}
-Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs, pendingOverlaps commands verbatim (from the repository root; ambiguous ones cannot be dropped through the CLI);the merge of ${TARGET} into ${INTEG} and the push ${disc.mergePush ? `follow ${disc.mergePush} (this run did neither)` : 'are only for the owner to decide'}; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated && !CFG.locks?.length ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
+Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs, pendingOverlaps commands verbatim (from the repository root; ambiguous ones cannot be dropped through the CLI); the merge of ${TARGET} into ${INTEG} and the push ${disc.mergePush ? `follow ${disc.mergePush} (this run did neither)` : 'are only for the owner to decide'}; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated && !CFG.locks?.length ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
 Be factual. List an action to take only from Operator actions and the open human items of the results (human, criteria left open): never invent an action or resume args. An effect listed as authorized and run already happened: never ask for it again. A human item marked "[${RAN_MARK}: ...]" names such an effect: report it as already done and never offer that authorization as an action; any other need the item states stays open. Never state where an external effect came from (this run, an earlier run, a given task) unless the data above or a file you read proves it; otherwise say the origin of an external effect is unknown. Return the report text.`,
   { agentType: STEP, label: 'report', phase: 'Report', schema: { type: 'object', properties: { report: STR, truthStdout: STR }, required: checkCmd ? ['report', 'truthStdout'] : ['report'] }, model: 'sonnet', effort: 'medium' })))
 const report = rep && typeof rep === 'object' ? rep.report : rep
