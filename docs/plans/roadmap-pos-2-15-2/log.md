@@ -3,6 +3,7 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | E145 | DEC-011 recorded (pending ratification) | `decisions.md` |
 | 2026-12-10 | E147 | E147 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = 9173410b83c3575065e26d5178c8bd44bb219e18 | `2b20bcc1` |
 | 2026-12-10 | E156 | E156 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = f33853b37cf7db96700152f4e36eb70736ce4ba0 | `b107cbfe` |
 | 2026-12-10 | E150 | E150 entrou em release/pos-2.15.2 (nível pesado). pre-merge reuse: true, mergeTree = validatedTree = f6dfd3f85497bf85581485b6a9b97bd3e15f8a4d | `25fe23d9` |

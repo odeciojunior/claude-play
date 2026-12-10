@@ -32,6 +32,7 @@ Estratégia v1.1 -- 2026-12-10
 - (executor) Errata na nota da próxima versão: a nota 2.15.0 cita lote-gate.mjs:36 em vez de :37.
 - (executor) Na primeira execução real depois da publicação, conferir que os reviews.md novos não têm caminho pessoal e que nenhum comando anexa o redirecionamento depois de heredoc.
 - (executor) Antes de publicar, avaliador independente roda os critérios de cada entrega (a 2.15.2 instalada aceita exit relatado).
+- (owner) ratify DEC-011: release-specplan.js acima de 78.000 LF depois do E145 (AC5 do E144 passa a sair 1)
 <!-- /roadmap:pending -->
 <!-- roadmap:inflight -->
 | Branch | Tipo | Nota |
