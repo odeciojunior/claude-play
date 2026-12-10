@@ -862,6 +862,11 @@ ${ONE_CMD} ${NO_ASK}`,
     return { ok: false, why }
   }
   const loadSpec = () => load3(specLoadOnce, t => ({ ...checkSpecLoad(t, E, card), head: t && t.head, blob: t && /^[0-9a-f]{40,64}$/.test(t.blob) ? t.blob : '' }))
+  // The committed spec (its blob in HEAD) and that HEAD, with no check against the card: a changed spec must still be measured.
+  const specMeasure = () => load3(specLoadOnce, t => {
+    const blob = t && /^[0-9a-f]{40,64}$/.test(t.blob) ? t.blob : '', head = String((t && t.head) || '').trim()
+    return blob && head ? { ok: true, blob, head } : { ok: false, why: 'the blob or the head of the spec was not measured' }
+  })
   const planOnlyNote = /^\s*(plan-only|task:\d+):/i.test(noteE || '')
   const reusedAsIs = setup.nativeSpec === true && (!noteE || execNote || planOnlyNote)
   if (!reusedAsIs) {
@@ -1050,6 +1055,8 @@ ${Cn()}`,
   if (!plan.tasks.length) return fail('infra', 'plan: no tasks')
   let planLoadErr = ''
   let fixDiffs
+  // The plan fix must leave the spec alone: its last measure, the change found, or why it was not measured.
+  let specSeen, specMoved, specUnread = ''
   const base = hasPlanFile && committedTasks.length ? planLoad.plan : null
   const planGaps = () => {
     const gap = description => ({ severity: 'critical', category: 'defeito', description })
@@ -1082,6 +1089,11 @@ Measure: headSha, clean, ${R_COUNT}, measuredPlanBlob = the output of git -C "${
 ${NO_ASK}`,
       { agentType: REVIEWER, label: `${E}:plan-review${round}`, phase: 'Plan', schema: S_PLANREVIEW, model: 'opus', effort: 'medium' }),
     async (iss, k, tier) => {
+      if (!specSeen) {
+        const first = await specMeasure()
+        if (!first.ok) { specUnread = first.why; return null }
+        specSeen = first
+      }
       const fx = await agent(`${C()}
 
 Fix the plan ${plan.planPath} according to the review below and commit. Stop after the commit.
@@ -1093,6 +1105,11 @@ ${NO_ASK}`,
         { agentType: STEP, label: `${E}:plan-fix${k}`, phase: 'Plan', model: tier, effort: effortFor(tier) })
       if (!fx) return null
       const again = await loadPlan()
+      // Before the plan load is judged: a changed spec can be what makes it fail.
+      const now = await specMeasure()
+      if (!now.ok) { specUnread = now.why; return null }
+      if (now.blob !== specSeen.blob) { specMoved = { from: specSeen.blob, to: now.blob, head: specSeen.head }; return null }
+      specSeen = now
       if (!again.ok) { planLoadErr = again; return null }
       const diffs = base ? frozenTaskDiffs(base, again.plan, committedTasks) : []
       if (diffs.length) { fixDiffs = diffs; return null }
@@ -1102,6 +1119,13 @@ ${NO_ASK}`,
     },
     r => [...reviewTruth(r, plan.reused ? 0 : spec.reused ? 1 : 2, `${TARGET}..HEAD (spec + plan)`), ...planBlobGaps(r), ...planGaps()],
     { tier: 'sonnet', reviewModel: 'opus' })
+  if (specMoved) {
+    out.rulings = out.decisions = null  // taken from the spec before the change: none is recorded
+    const what = `the plan fix changed the spec ${AP.spec} (blob ${specMoved.from} -> ${specMoved.to})`
+    out.doNow = `In ${E}, ${what}; no task ran. To restore it, run: git -C "${wt}" checkout ${specMoved.head} -- ${AP.spec} and then: git -C "${wt}" commit -m "${E}: spec restore"${TRAILER ? ` -m "${TRAILER}"` : ''} -- ${AP.spec}`
+    return fail('decisao', `${what}. ${out.doNow}`)
+  }
+  if (specUnread) return fail('infra', `spec load: ${specUnread}`)
   if (fixDiffs) return stopFrozen(fixDiffs, 'the plan fix', '',
     hd(planLoad.head) && `Run: git -C "${wt}" checkout ${hd(planLoad.head)} -- ${AP.plan} and then: git -C "${wt}" commit -m "${E}: plan restore"${TRAILER ? ` -m "${TRAILER}"` : ''} -- ${AP.plan}`,
     'Answer the plan review in notes')
