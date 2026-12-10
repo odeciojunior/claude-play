@@ -15,7 +15,7 @@ Estratégia v1.1 -- 2026-12-10
 | E165 | na-branch | `9edb8c8f` | release/pos-2.16.0 entra na main na publicação |
 | E166 | na-branch | `b5d7326d` | release/pos-2.16.0 entra na main na publicação |
 | E167 | na-branch | `90f353cc` | release/pos-2.16.0 entra na main na publicação |
-| E168 | nao-iniciado | - | escrever a spec |
+| E168 | na-branch | `145633fc` | release/pos-2.16.0 entra na main na publicação |
 <!-- /roadmap:panel -->
 <!-- roadmap:blockers -->
 | ID | Bloqueio | Afeta | Desde | Desbloqueia quando |
