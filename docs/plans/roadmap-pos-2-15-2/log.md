@@ -3,6 +3,10 @@
 <!-- roadmap:log -->
 | Data | Entregável | O que aconteceu | Evidência |
 |---|---|---|---|
+| 2026-12-10 | - | Plugin instalado conferido: idêntico à tag productivity-tools--v2.16.0; roadmap encerrado | `b9e479ed` |
+| 2026-12-10 | E143, E144, E145, E146, E147, E148, E149, E150, E151, E152, E153, E154, E155, E156, E157, E158 | E143, E144, E145, E146, E147, E148, E149, E150, E151, E152, E153, E154, E155, E156, E157, E158 integrada(s) em main via release/pos-2.15.2 | `b9e479ed` |
+| 2026-12-10 | E143, E144, E145, E146, E147, E148, E149, E150, E151, E152, E153, E154, E155, E156, E157, E158 | pacote productivity-tools-2.16.0 publicado em marketplace claude-play (GitHub) | `docs/releases/2026-12-10-productivity-tools-2.16.0.md` |
+| 2026-12-10 | - | G7 e G8 passaram na candidata b9e479ed e na volta c47006b4 (0 falhas nas quatro rodadas) | `b9e479ed` |
 | 2026-12-10 | - | Dono ratificou DEC-011 e DEC-012 e autorizou a publicação da 2.16.0 condicionada a G7 e G8 | `decisions.md` |
 | 2026-12-10 | E151 | DEC-012 ratificada pelo dono | `decisions.md` |
 | 2026-12-10 | E145 | DEC-011 ratificada pelo dono | `decisions.md` |
