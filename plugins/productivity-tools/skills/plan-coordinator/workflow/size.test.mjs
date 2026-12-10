@@ -152,6 +152,15 @@ test('E161: without the attribute the embed is byte for byte the source', () => 
   assert.throws(() => embedded(source, ' comments="keep"'), /fake\.mjs: comments deve ser "strip"/);
 });
 
+test('E161: only the three coordinator markers carry comments="strip"', () => {
+  const markers = readFileSync(FILE, 'utf8').replace(/\r\n/g, '\n').split('\n')
+    .filter((l) => /^\s*\/\/ <embed [^>]*\bcomments="strip"[^>]*>\s*$/.test(l));
+  assert.deepEqual(
+    markers.map((l) => /src="[^"]*\/([^"/]+)"/.exec(l)[1]),
+    ['progress-state.mjs', 'plan-digest.mjs', 'external-auth.mjs'],
+  );
+});
+
 test('the coordinator source has no forbidden APIs', () => {
   const src = readFileSync(FILE, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(src, /\b(?:crypto|process|Buffer|subagent_type)\b|^\s*import\b|\brequire\s*\(|\breadFile/m);
