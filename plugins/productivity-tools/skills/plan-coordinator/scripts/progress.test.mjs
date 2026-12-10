@@ -165,8 +165,7 @@ test('nextAction order', () => {
 
   const t1 = step(s0, 1);
   assert.equal(t1.tier, 'sonnet');
-  assert.deepEqual(nextAction(approved(s0)), { action: 'prelaunch-review', steps: [5] });
-  assert.deepEqual(nextAction(withSteps(approved(s0), { 5: { preLaunchReview: 'pass' } })), {
+  assert.deepEqual(nextAction(approved(s0)), {
     action: 'launch',
     wave: 1,
     steps: [{ n: 1, tier: t1.tier, effort: t1.effort, agent: 'general-purpose', brief: 'briefs/T1.md', mode: 'delegated' }],
@@ -195,7 +194,7 @@ test('nextAction order', () => {
 
 test('nextAction advances to the next wave and never mutates', () => {
   const s0 = approved(stateFor());
-  const adv = withSteps(s0, { 1: { status: 'pass' }, 5: { preLaunchReview: 'pass' } });
+  const adv = withSteps(s0, { 1: { status: 'pass' } });
   const frozen = structuredClone(adv);
   // wave 1 complete but run.wave still 1 -> advance
   assert.deepEqual(nextAction(adv), { action: 'advance', wave: 2 });
@@ -374,7 +373,7 @@ test('hold marks transitive dependents waiting', () => {
 });
 
 test('skip with outputs lets dependents proceed', () => {
-  const s = ok(withSteps(mapReady(), { 5: { preLaunchReview: 'pass' } }), { type: 'skip', step: 1, value: 'outputs' });
+  const s = ok(mapReady(), { type: 'skip', step: 1, value: 'outputs' });
   assert.equal(step(s, 1).status, 'skip');
   assert.equal(step(s, 1).outputs, true);
   assert.equal(nextAction(ok(s, { type: 'approve-map' })).action, 'advance');
@@ -418,73 +417,6 @@ test('final-gate pass completes the run', () => {
   assert.equal(defects.finalGate.rounds, 1);
   assert.equal(step(defects, 2).status, 'pending');
   assert.equal(defects.run.wave, 2);
-});
-
-test('E162: final-gate defects with steps reopens each step and counts one round', () => {
-  const all = approved(stateFor());
-  all.steps.forEach((x) => (x.status = 'pass'));
-  all.run.wave = 4;
-  const defects = (s, steps) => ok(s, { type: 'final-gate', value: 'defects', steps });
-
-  const two = defects(all, [2, 4]);
-  assert.deepEqual(two.steps.map((x) => [x.n, x.status]), [[1, 'pass'], [2, 'pending'], [3, 'pass'], [4, 'pending'], [5, 'pass'], [6, 'pass']]);
-  assert.equal(two.finalGate.status, 'pending');
-  assert.equal(two.finalGate.rounds, 1);
-  assert.equal(two.finalGate.lastVerdict, 'defects');
-  assert.equal(two.run.wave, 2);
-  assert.deepEqual(two.history.at(-1).steps, [2, 4]);
-
-  assert.equal(defects(all, [2, 2, 4]).finalGate.rounds, 1);
-
-  // A held step listed with a step that depends on it: the list order does not matter.
-  const tired = withSteps(all, { 2: { attempts: 3 } });
-  assert.ok(step(tired, 6).deps.includes(2));
-  const a = defects(tired, [2, 6]);
-  const b = defects(tired, [6, 2]);
-  assert.deepEqual(b.steps, a.steps);
-  assert.deepEqual(b.manual, a.manual);
-  assert.equal(b.run.wave, a.run.wave);
-
-  const ev = (extra) => ({ type: 'final-gate', value: 'defects', ...extra });
-  refused(all, ev({ steps: [2, 5] }), 'wrong-status');
-  refused(withSteps(all, { 3: { status: 'skip' } }), ev({ steps: [2, 3] }), 'wrong-status');
-  refused(all, ev({ step: 2, steps: [4] }), 'unknown-step');
-  refused(all, ev({ steps: [] }), 'unknown-step');
-  refused(all, ev({ steps: [2, 99] }), 'unknown-step');
-
-  // C5: a step out of attempts is held; the others reopen.
-  const held = defects(tired, [2, 4]);
-  assert.equal(step(held, 2).status, 'skip-manual');
-  assert.deepEqual(held.manual.filter((m) => m.open).map((m) => m.step), [2]);
-  assert.equal(step(held, 4).status, 'pending');
-  assert.equal(held.run.wave, step(held, 4).wave);
-});
-
-test('E162: the single-step event and a 2.15.2 state keep working', () => {
-  // Only the fields 2.15.2 writes.
-  const oldStep = (n, wave, deps) => ({
-    n, title: 't' + n, wave, deps, tier: 'sonnet', effort: 'medium', reviewTier: 'sonnet', gate: false, external: false,
-    files: ['src/' + n + '.mjs'], noCommit: false, mode: 'delegated', agent: 'general-purpose', status: 'pass', attempts: 1,
-    rounds: 0, agentId: null, preLaunchReview: null, authorized: null, handoff: null, sha: null, replacedBy: null, note: null,
-    outputs: null, brief: 'briefs/T' + n + '.md',
-  });
-  const old = {
-    schema: 'progress/1',
-    plan: { path: 'plan.md', id: 'E1', digest: 'd', maxWidth: 4, roadmap: null, spec: null },
-    piece: null,
-    run: { status: 'in-progress', wave: 2, worktree: null, branch: null, base: null, test: null, waveTest: null, baseline: null, commits: 'none', waveGateOwed: null, question: null, updated: NOW },
-    waves: [{ n: 1, tasks: [1], tests: [] }, { n: 2, tasks: [2], tests: [] }],
-    steps: [oldStep(1, 1, []), oldStep(2, 2, [1])],
-    finalGate: { status: 'pending', rounds: 0, lastVerdict: null },
-    manual: [],
-    history: [{ event: 'init', at: NOW }, { event: 'report', step: 2, value: 'pass', at: NOW }],
-  };
-  for (const target of [{ step: 1 }, { steps: [1, 2] }]) {
-    const next = nextAction(ok(old, { type: 'final-gate', value: 'defects', ...target }));
-    assert.equal(next.action, 'launch');
-    assert.equal(next.wave, 1);
-    assert.deepEqual(next.steps.map((x) => x.n), [1]);
-  }
 });
 
 test('commit needs a passed step and a sha', () => {
@@ -631,168 +563,16 @@ test('card-changed clears review and authorization', () => {
   refused(wave2(), { type: 'card-changed', step: 2 }, 'wrong-status');
 });
 
-test('E164: the first pre-launch review with defects holds the step', () => {
+test('prelaunch defects twice holds the step as prelaunch-failed', () => {
   const one = ok(wave2(), { type: 'prelaunch-review', step: 5, value: 'defects' });
-  assert.equal(step(one, 5).status, 'skip-manual');
+  assert.equal(step(one, 5).status, 'pending');
   assert.equal(step(one, 5).rounds, 1);
   assert.equal(step(one, 5).preLaunchReview, null);
-  assert.deepEqual(one.manual.map((m) => [m.kind, m.step, m.open]), [['prelaunch-failed', 5, true]]);
-  assert.equal(step(one, 6).status, 'waiting-manual');
-  assert.notEqual(nextAction(one).action, 'prelaunch-review');
-  refused(one, { type: 'prelaunch-review', step: 5, value: 'pass' }, 'wrong-status');
-});
-
-const refusal = (s, ev, tail) => {
-  const r = applyEvent(s, ev, T1);
-  assert.equal(r.code, 'wrong-status', JSON.stringify(r));
-  assert.ok(r.message.endsWith(tail), r.message);
-};
-
-test('E164: a state left with one defect round by 2.15.2 holds at the next one', () => {
-  // Only the fields 2.15.2 writes.
-  const old = {
-    schema: 'progress/1',
-    plan: { path: 'plan.md', id: 'E1', digest: 'd', maxWidth: 4, roadmap: null, spec: null },
-    piece: null,
-    run: { status: 'in-progress', wave: 1, worktree: null, branch: null, base: null, test: null, waveTest: null, baseline: null, commits: 'none', waveGateOwed: null, question: null, updated: NOW },
-    waves: [{ n: 1, tasks: [1], tests: [] }],
-    steps: [{
-      n: 1, title: 't1', wave: 1, deps: [], tier: 'sonnet', effort: 'medium', reviewTier: 'opus', gate: true, external: true,
-      files: [], noCommit: true, mode: 'delegated', agent: 'general-purpose', status: 'pending', attempts: 0,
-      rounds: 1, agentId: null, preLaunchReview: null, authorized: null, handoff: null, sha: null, replacedBy: null, note: null,
-      outputs: null, brief: 'briefs/T1.md',
-    }],
-    finalGate: { status: 'pending', rounds: 0, lastVerdict: null },
-    manual: [],
-    history: [{ event: 'init', at: NOW }, { event: 'prelaunch-review', step: 1, value: 'defects', at: NOW }],
-  };
-  assert.deepEqual(nextAction(old), { action: 'prelaunch-review', steps: [1] });
-  assert.deepEqual(nextAction(ok(old, { type: 'prelaunch-review', step: 1, value: 'pass' })), { action: 'authorize', steps: [1] });
-  const held = ok(old, { type: 'prelaunch-review', step: 1, value: 'defects' });
-  assert.equal(step(held, 1).status, 'skip-manual');
-  assert.equal(step(held, 1).rounds, 2);
-  assert.deepEqual(held.manual.map((m) => [m.kind, m.step, m.open]), [['prelaunch-failed', 1, true]]);
-  assert.ok(!held.manual[0].text.includes('após duas rodadas'), held.manual[0].text);
-  refusal(held, { type: 'answer', step: 1, value: 'rerun' }, 'aceitos: done, no, value');
-  const oldHeld = structuredClone(old);
-  Object.assign(oldHeld.steps[0], { status: 'skip-manual', rounds: 2 });
-  oldHeld.manual.push({ kind: 'prelaunch-failed', step: 1, text: 'revisão prévia do passo 1 com defeitos após duas rodadas', open: true });
-  const back = ok(oldHeld, { type: 'answer', step: 1, value: 'value', text: 'novo brief' });
-  assert.equal(step(back, 1).status, 'pending');
-  assert.equal(back.manual[0].open, false);
-});
-
-test('E164: a refused answer names the accepted values', () => {
-  const answer = (n, value) => ({ type: 'answer', step: n, value });
-  refusal(stopped5(), answer(5, 'value'), 'aceitos: done, no, rerun');
-  refusal(withSteps(wave2(), { 2: { status: 'stopped' } }), answer(2, 'rerun'), 'aceitos: done, no');
-  const held = ok(reviewed5(), { type: 'refuse', step: 5, value: 'refused' });
-  refusal(held, answer(5, 'rerun'), 'aceitos: done, no, value');
-  refusal(wave2(), answer(5, 'done'), 'aceitos: nenhum');
-  refusal(wave2(), answer(1, 'done'), 'aceitos: nenhum');
-  refusal(reviewed5(), { type: 'refuse', step: 5, value: 'no' }, 'aceitos: refused, not-named');
-});
-
-// ---- E165: external steps of every wave are pre-reviewed before the first launch ----
-
-// Follows nextAction, passing every step, until the run stops to ask. authorize and prelaunch-review fail the test.
-function driveToAsk(state) {
-  let s = state;
-  const launched = [];
-  for (let i = 0; i < 40; i += 1) {
-    const a = nextAction(s);
-    if (a.action === 'ask') return { ask: a, launched };
-    if (a.action === 'launch') {
-      for (const x of a.steps) {
-        launched.push(x.n);
-        s = x.mode === 'inline'
-          ? run(s, { type: 'inline-start', step: x.n }, { type: 'inline-result', step: x.n, value: 'pass' })
-          : run(s, { type: 'launch', steps: [x.n] }, { type: 'report', step: x.n, value: 'pass' });
-      }
-    } else if (a.action === 'review') {
-      s = ok(s, { type: 'review-result', step: a.step, value: 'pass' });
-    } else if (a.action === 'wave-gate') {
-      s = ok(s, { type: 'wave-gate', value: 'pass' });
-    } else if (a.action === 'advance') {
-      s = ok(s, { type: 'advance' });
-    } else {
-      assert.fail('unexpected action ' + JSON.stringify(a));
-    }
-  }
-  assert.fail('the run never stopped to ask');
-}
-
-test('E165: external steps of later waves are pre-reviewed before the first launch', () => {
-  const s = started();
-  assert.equal(s.run.wave, 1);
-  assert.equal(step(s, 1).status, 'pending');
-  assert.equal(step(s, 5).wave, 2);
-  assert.deepEqual(nextAction(s), { action: 'prelaunch-review', steps: [5] });
-  const reviewed = ok(s, { type: 'prelaunch-review', step: 5, value: 'pass' });
-  const next = nextAction(reviewed);
-  assert.equal(next.action, 'launch');
-  assert.equal(next.wave, 1);
-  assert.deepEqual(next.steps.map((x) => x.n), [1]);
-
-  // Only the fields 2.15.2 writes.
-  const oldStep = (n, wave, deps, external) => ({
-    n, title: 't' + n, wave, deps, tier: 'sonnet', effort: 'medium', reviewTier: external ? 'opus' : 'sonnet', gate: external, external,
-    files: [], noCommit: true, mode: 'delegated', agent: 'general-purpose', status: 'pending', attempts: 0,
-    rounds: 0, agentId: null, preLaunchReview: null, authorized: null, handoff: null, sha: null, replacedBy: null, note: null,
-    outputs: null, brief: 'briefs/T' + n + '.md',
-  });
-  const old = {
-    schema: 'progress/1',
-    plan: { path: 'plan.md', id: 'E1', digest: 'd', maxWidth: 4, roadmap: null, spec: null },
-    piece: null,
-    run: { status: 'in-progress', wave: 1, worktree: null, branch: null, base: null, test: null, waveTest: null, baseline: null, commits: 'none', waveGateOwed: null, question: null, updated: NOW },
-    waves: [{ n: 1, tasks: [1], tests: [] }, { n: 2, tasks: [2], tests: [] }],
-    steps: [oldStep(1, 1, [], false), oldStep(2, 2, [1], true)],
-    finalGate: { status: 'pending', rounds: 0, lastVerdict: null },
-    manual: [],
-    history: [{ event: 'init', at: NOW }],
-  };
-  assert.deepEqual(nextAction(old), { action: 'prelaunch-review', steps: [2] });
-  const oldNext = nextAction(ok(old, { type: 'prelaunch-review', step: 2, value: 'pass' }));
-  assert.equal(oldNext.action, 'launch');
-  assert.equal(oldNext.wave, 1);
-  assert.deepEqual(oldNext.steps.map((x) => x.n), [1]);
-
-  // C4: a voided review of a later-wave step comes back before any launch.
-  const changed = ok(reviewed, { type: 'card-changed', step: 5 });
-  assert.equal(changed.run.wave, 1);
-  assert.deepEqual(nextAction(changed), { action: 'prelaunch-review', steps: [5] });
-
-  // R9: a step whose dependency is already held is not reviewed.
-  const skipped = withSteps(started(), { 1: { status: 'skip', outputs: false } });
-  assert.equal(step(skipped, 5).preLaunchReview, null);
-  assert.notEqual(nextAction(skipped).action, 'prelaunch-review');
-});
-
-test('E165: a later-wave step held by the early review does not stop the earlier waves', () => {
-  const s = started();
-  assert.deepEqual(nextAction(s), { action: 'prelaunch-review', steps: [5] });
-  const held = ok(s, { type: 'prelaunch-review', step: 5, value: 'defects' });
-  assert.equal(step(held, 5).status, 'skip-manual');
-  assert.equal(step(held, 6).status, 'waiting-manual');
-  const first = nextAction(held);
-  assert.equal(first.action, 'launch');
-  assert.deepEqual(first.steps.map((x) => x.n), [1]);
-  const end = driveToAsk(held);
-  assert.deepEqual(end.launched.sort((a, b) => a - b), [1, 2, 3, 4]);
-  assert.deepEqual(end.ask.manual.map((m) => [m.kind, m.step, m.open]), [['prelaunch-failed', 5, true]]);
-});
-
-test('E165: an early-reviewed step moved to waiting-manual does not deadlock the run', () => {
-  const s = started();
-  assert.deepEqual(nextAction(s), { action: 'prelaunch-review', steps: [5] });
-  const reviewed = ok(s, { type: 'prelaunch-review', step: 5, value: 'pass' });
-  const held = ok(reviewed, { type: 'hold', step: 1 });
-  assert.equal(step(held, 5).status, 'waiting-manual');
-  refused(held, { type: 'card-changed', step: 5 }, 'wrong-status');
-  const end = driveToAsk(held);
-  assert.deepEqual(end.launched, []);
-  assert.deepEqual(end.ask.manual.map((m) => [m.step, m.open]), [[1, true]]);
+  const two = ok(one, { type: 'prelaunch-review', step: 5, value: 'defects' });
+  assert.equal(step(two, 5).status, 'skip-manual');
+  assert.deepEqual(two.manual.map((m) => [m.kind, m.step, m.open]), [['prelaunch-failed', 5, true]]);
+  assert.equal(step(two, 6).status, 'waiting-manual');
+  refused(two, { type: 'prelaunch-review', step: 5, value: 'pass' }, 'wrong-status');
 });
 
 test('refuse not-named then authorize returns to pending', () => {
@@ -934,11 +714,6 @@ function cli(args) {
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
-function cliEnv(args, env) {
-  const r = spawnSync(process.execPath, [PROGRESS, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
-  return { code: r.status, out: r.stdout, err: r.stderr };
-}
-
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const writeJson = (f, o) => fs.writeFileSync(f, JSON.stringify(o, null, 2) + '\n');
 
@@ -1007,48 +782,6 @@ test('init refuses plan-invalid and state-exists; --restart recreates', () => wi
   assert.equal(readJson(sb.state).run.status, 'in-progress');
   assert.equal(cli(['init', sb.plan, '--restart']).code, 0);
   assert.equal(readJson(sb.state).run.status, 'map-ready');
-}));
-
-test('E160: init --restart refuses to replace the state of another plan', () => withSandbox((sb) => {
-  assert.equal(cli(['init', sb.plan]).code, 0);
-  const folder = path.dirname(sb.plan);
-  const other = path.join(folder, 'other-plan.md');
-  fs.copyFileSync(sb.plan, other);
-  const ownerPath = readJson(sb.state).plan.path;
-  const otherPath = ownerPath.replace(/plan\.md$/, 'other-plan.md');
-  const files = [sb.state, path.join(folder, 'briefs', 'T1.md'), path.join(folder, 'briefs', 'digests.json')];
-  const before = files.map((f) => fs.readFileSync(f));
-
-  for (const extra of [['--restart'], []]) {
-    const r = cli(['init', other, ...extra, '--json']);
-    assert.equal(r.code, 1);
-    const j = JSON.parse(r.out);
-    assert.equal(j.code, 'state-other-plan');
-    assert.ok(j.errors[0].message.includes(ownerPath), j.errors[0].message);
-    assert.ok(j.errors[0].message.includes(otherPath), j.errors[0].message);
-  }
-  files.forEach((f, i) => assert.ok(fs.readFileSync(f).equals(before[i]), f));
-}));
-
-test('E160: init --restart of the same plan still rebuilds the state', () => withSandbox((sb) => {
-  assert.equal(cli(['init', sb.plan]).code, 0);
-  const ownerPath = readJson(sb.state).plan.path;
-  assert.equal(cli(['apply', sb.state, 'approve-map']).code, 0);
-  const again = cli(['init', sb.plan, '--json']);
-  assert.equal(again.code, 1);
-  const j = JSON.parse(again.out);
-  assert.equal(j.code, 'state-exists');
-  assert.ok(j.errors[0].message.includes(ownerPath), j.errors[0].message);
-  assert.equal(cli(['init', sb.plan, '--restart']).code, 0);
-  assert.equal(readJson(sb.state).run.status, 'map-ready');
-
-  // An unreadable state or one of another schema has no known owner.
-  fs.writeFileSync(sb.state, 'not json\n');
-  assert.equal(cli(['init', sb.plan, '--restart']).code, 0);
-  assert.equal(readJson(sb.state).run.status, 'map-ready');
-  writeJson(sb.state, { schema: 'progress/0', plan: { path: 'elsewhere/plan.md' } });
-  assert.equal(cli(['init', sb.plan, '--restart']).code, 0);
-  assert.equal(readJson(sb.state).plan.path, ownerPath);
 }));
 
 test('init records the default base', () => withSandbox((sb) => {
@@ -2423,53 +2156,6 @@ test('E158: brief --accept refuses an external step that cannot be voided yet', 
   assert.equal(asks(sb).read.planAsk, undefined);
 }));
 
-test('E168 C4: external-not-voidable says how to put the step back to pending, and that way works', () => withSandbox((sb) => {
-  initSandbox(sb);
-  const apply = (...args) => {
-    const done = cli(['apply', sb.state, ...args, '--json']);
-    assert.equal(done.code, 0, done.out + done.err);
-  };
-  // External step 5 reviewed and authorized, then its dependency (step 1) is held.
-  apply('prelaunch-review', '--step', '5', '--value', 'pass');
-  apply('authorize', '--step', '5');
-  apply('hold', '--step', '1');
-  assert.equal(stepOf(sb, 5).status, 'waiting-manual');
-  editBrief(sb, 'T5.md');
-  const refusal = JSON.parse(accept(sb, 5).out);
-  assert.equal(refusal.code, 'external-not-voidable');
-  const { message } = refusal.errors[0];
-  assert.match(message, /responda ou libere o passo retido de que ele depende/);
-  assert.ok(message.includes('progress.mjs apply <progress.json> release --step <passo retido>'), message);
-  assert.ok(!message.includes('release --step 5'), message);
-  // Releasing the waiting step itself is not a way out.
-  const own = cli(['apply', sb.state, 'release', '--step', '5', '--json']);
-  assert.equal(own.code, 1, own.out + own.err);
-  assert.equal(JSON.parse(own.out).code, 'dependency-held');
-  apply('release', '--step', '1');
-  assert.equal(stepOf(sb, 5).status, 'pending');
-  const r = accept(sb, 5);
-  assert.equal(r.code, 0, r.out + r.err);
-  assert.deepEqual(JSON.parse(r.out).voided, [5]);
-}));
-
-test('E168 C5: apply --events answers a signed answer-not-appended when the text does not reach the brief', () => withSandbox((sb) => {
-  initSandbox(sb);
-  patchSteps(sb, { 1: { status: 'skip-manual' } });
-  fs.rmSync(briefFile(sb, 'T1.md'));
-  fs.mkdirSync(briefFile(sb, 'T1.md'));
-  const r = answerBatch(sb, [{ type: 'answer', step: 1, value: 'value', text: ANSWER }]);
-  assert.equal(r.code, 1, r.out + r.err);
-  const { digest, ...reply } = JSON.parse(r.out);
-  assert.equal(digest, signDigest(reply));
-  assert.equal(reply.ok, false);
-  assert.equal(reply.code, 'answer-not-appended');
-  assert.ok(reply.message.length <= 300, `message has ${reply.message.length} characters`);
-  assert.equal(reply.action, null);
-  assert.equal(reply.stateDigest, stateDigest(readJson(sb.state)));
-  assert.equal(stepOf(sb, 1).status, 'pending');
-  assert.equal(asks(sb).read.planAsk, driftQuestion('T1'));
-}));
-
 test('E158: a 2.15.2 state without digests.json reads as before', () => withSandbox((sb) => {
   initSandbox(sb);
   assertDigestsFile(sb);
@@ -2600,26 +2286,17 @@ test('E158: a brief edited by hand gets the appended text and keeps asking', () 
   assertAsks(sb, driftQuestion('T1'));
 }));
 
-// E168: the batch path now exits 1 with a signed refusal, so that the workflow stops; the single event still exits 2.
 for (const path_ of ['single event', 'batch']) {
   test('E158: a failed append after the state is saved exits 2 and the next read asks (' + path_ + ')', () => withSandbox((sb) => {
     initSandbox(sb);
     patchSteps(sb, { 1: { status: 'skip-manual' } });
     fs.rmSync(briefFile(sb, 'T1.md'));
     fs.mkdirSync(briefFile(sb, 'T1.md'));
-    const lost = /progress\.json foi gravado.*não foi anexado.*T1/;
-    if (path_ === 'batch') {
-      const r = answerBatch(sb, [{ type: 'answer', step: 1, value: 'value', text: ANSWER }]);
-      assert.equal(r.code, 1, r.out + r.err);
-      const reply = JSON.parse(r.out);
-      assert.equal(reply.ok, false);
-      assert.equal(reply.code, 'answer-not-appended');
-      assert.match(reply.message, lost);
-    } else {
-      const r = answerCli(sb, 1, 'value', ANSWER);
-      assert.equal(r.code, 2, r.out + r.err);
-      assert.match(r.err, lost);
-    }
+    const r = path_ === 'batch'
+      ? answerBatch(sb, [{ type: 'answer', step: 1, value: 'value', text: ANSWER }])
+      : answerCli(sb, 1, 'value', ANSWER);
+    assert.equal(r.code, 2, r.out + r.err);
+    assert.match(r.err, /progress\.json foi gravado.*não foi anexado.*T1/);
     assert.equal(stepOf(sb, 1).status, 'pending');
     const briefs = readJson(digestsFile(sb)).briefs;
     assert.equal(Object.hasOwn(briefs, 'T1.md'), false);
@@ -2758,325 +2435,3 @@ for (const [label, n] of [['without a step to void', 1], ['after voiding the rev
     assert.equal(fs.readFileSync(digestsFile(sb), 'utf8'), digests);
   }));
 }
-
-// ---------------------------------------------------------------------------
-// E159: the report command (read only)
-// ---------------------------------------------------------------------------
-const REPORT_SECTIONS = ['Passos', 'Ressalvas', 'Commits fora dos passos', 'Entradas manuais abertas', 'Briefs que receberam texto ou aceite', 'Respostas gravadas'];
-
-// Text of one section: from its title to the next section title (appended brief headings also start with ##).
-function section(out, title) {
-  const start = out.indexOf('\n## ' + title + '\n');
-  assert.ok(start >= 0, 'section ' + title + ' in ' + out);
-  const from = start + title.length + 5;
-  const ends = REPORT_SECTIONS.map((t) => out.indexOf('\n## ' + t + '\n', from)).filter((i) => i >= 0);
-  return out.slice(from, ends.length ? Math.min(...ends) : out.length);
-}
-
-function report(sb) {
-  const r = cli(['report', sb.state]);
-  assert.equal(r.code, 0, r.err);
-  return r.out;
-}
-
-const stepLine = (out, n) => section(out, 'Passos').split('\n').find((l) => l.startsWith('T' + n + ' | '));
-
-function commitIn(sb, subject) {
-  sh(sb.dir, 'git', ['config', 'user.name', 't']);
-  sh(sb.dir, 'git', ['config', 'user.email', 't@t']);
-  sh(sb.dir, 'git', ['config', 'commit.gpgsign', 'false']);
-  sh(sb.dir, 'git', ['commit', '-q', '--allow-empty', '--allow-empty-message', '-m', subject]);
-  return sh(sb.dir, 'git', ['rev-parse', 'HEAD']);
-}
-
-function patchRun(sb, patch) {
-  const st = readJson(sb.state);
-  Object.assign(st.run, patch);
-  writeJson(sb.state, st);
-}
-
-test('E159: report lists a commit in base..HEAD that belongs to no step', () => withSandbox((sb) => {
-  initSandbox(sb);
-  // The commit with an empty subject is the oldest in the range, so it is the last line of the log.
-  const empty = commitIn(sb, '');
-  const own = commitIn(sb, 'E1 T1: passo um');
-  const docs = commitIn(sb, 'docs: ajuste fora do plano');
-  const unknownStep = commitIn(sb, 'E1 T99: passo que não existe');
-  const out = report(sb);
-  assert.ok(out.split('\n')[0].includes('E1'), out);
-  assert.ok(out.includes(readJson(sb.state).run.status));
-  const alien = section(out, 'Commits fora dos passos');
-  assert.ok(alien.includes(docs + ' docs: ajuste fora do plano'), alien);
-  assert.ok(alien.includes(unknownStep + ' E1 T99: passo que não existe'), alien);
-  assert.ok(alien.includes(empty), alien);
-  assert.ok(!alien.includes(own), alien);
-
-  patchRun(sb, { base: unknownStep });
-  commitIn(sb, 'E1 T2: passo dois');
-  assert.match(section(report(sb), 'Commits fora dos passos'), /^\s*nenhum\s*$/);
-}));
-
-test('E159: report marks a step whose sha has another subject', () => withSandbox((sb) => {
-  initSandbox(sb);
-  const own = commitIn(sb, 'E1 T1: passo um');
-  const other = commitIn(sb, 'docs: outro assunto');
-  patchSteps(sb, { 1: { status: 'pass', attempts: 2, sha: own } });
-  const title = stepOf(sb, 1).title;
-  let line = stepLine(report(sb), 1);
-  for (const part of [title, 'pass', 'tentativas 2', own, 'assunto do passo']) assert.ok(line.includes(part), part + ' in ' + line);
-  assert.ok(stepLine(report(sb), 2).includes('sem commit'));
-  assert.ok(stepLine(report(sb), 2).includes('sha -'));
-
-  patchSteps(sb, { 1: { sha: other } });
-  line = stepLine(report(sb), 1);
-  assert.ok(line.includes('ASSUNTO DE OUTRO COMMIT: docs: outro assunto'), line);
-
-  patchSteps(sb, { 1: { sha: 'f'.repeat(40) } });
-  line = stepLine(report(sb), 1);
-  assert.ok(line.includes('sha desconhecido do git'), line);
-
-  patchSteps(sb, { 1: { sha: null } });
-  line = stepLine(report(sb), 1);
-  assert.ok(line.includes('sem commit'), line);
-
-  // Nothing from the state file reaches git as an option.
-  const target = path.join(sb.dir, 'written-by-git');
-  patchSteps(sb, { 1: { sha: '--output=' + target } });
-  patchRun(sb, { base: '--output=' + target });
-  const out = report(sb);
-  assert.equal(fs.existsSync(target), false);
-  assert.equal(fs.existsSync(target + '..HEAD'), false);
-  assert.ok(stepLine(out, 1).includes('sha inválido'), stepLine(out, 1));
-  assert.ok(section(out, 'Commits fora dos passos').includes('commits não conferidos: base inválida'));
-}));
-
-test('E159: report prints the open manual entries in full', () => withSandbox((sb) => {
-  initSandbox(sb);
-  assert.match(section(report(sb), 'Entradas manuais abertas'), /^\s*nenhuma\s*$/);
-  const long = 'início ' + 'x'.repeat(700) + '\n  segunda linha recuada\nfim da entrada';
-  const st = readJson(sb.state);
-  st.manual.push({ kind: 'external-stopped', step: 5, text: long, open: true });
-  st.manual.push({ kind: 'open-question', step: 1, text: 'entrada já fechada', open: false });
-  writeJson(sb.state, st);
-  const manual = section(report(sb), 'Entradas manuais abertas');
-  assert.ok(manual.includes('\n' + long + '\n'), manual);
-  assert.ok(manual.includes('external-stopped') && manual.includes('T5'));
-  assert.ok(!manual.includes('entrada já fechada'));
-}));
-
-test('E159: report says when git was not checked and still exits 0', () => withSandbox((sb) => {
-  initSandbox(sb);
-  const own = commitIn(sb, 'E1 T1: passo um');
-  const st = readJson(sb.state);
-  st.manual.push({ kind: 'open-question', step: 1, text: 'pergunta aberta', open: true });
-  writeJson(sb.state, st);
-  patchSteps(sb, { 1: { sha: own } });
-  const base = st.run.base;
-
-  patchRun(sb, { base: null });
-  let out = report(sb);
-  assert.ok(stepLine(out, 1).includes('git não conferido: run.base ausente'), stepLine(out, 1));
-  assert.ok(section(out, 'Commits fora dos passos').includes('commits não conferidos: run.base ausente'));
-  assert.ok(section(out, 'Entradas manuais abertas').includes('pergunta aberta'));
-
-  const target = path.join(sb.dir, 'written-by-git');
-  patchRun(sb, { base: '--output=' + target });
-  report(sb);
-  assert.equal(fs.existsSync(target), false);
-  assert.equal(fs.existsSync(target + '..HEAD'), false);
-
-  patchRun(sb, { base });
-  fs.rmSync(path.join(sb.dir, '.git'), { recursive: true, force: true });
-  // The ceiling keeps git from finding a repository above the sandbox.
-  const r = cliEnv(['report', sb.state], { GIT_CEILING_DIRECTORIES: fs.realpathSync(path.dirname(sb.dir)) });
-  assert.equal(r.code, 0, r.err);
-  assert.ok(stepLine(r.out, 1).includes('git não conferido: sem repositório git'), stepLine(r.out, 1));
-  assert.ok(section(r.out, 'Commits fora dos passos').includes('commits não conferidos: sem repositório git'));
-  assert.ok(section(r.out, 'Entradas manuais abertas').includes('pergunta aberta'));
-}));
-
-test('E159: report refuses an unreadable or foreign state and writes nothing', () => withSandbox((sb) => {
-  initSandbox(sb);
-  const good = fs.readFileSync(sb.state, 'utf8');
-
-  const extra = cli(['report', sb.state, 'sobra']);
-  assert.equal(extra.code, 2);
-  assert.match(extra.err, /argumento extra/);
-  const flag = cli(['report', sb.state, '--json']);
-  assert.equal(flag.code, 2);
-  assert.match(flag.err, /opção desconhecida: --json/);
-  assert.equal(fs.readFileSync(sb.state, 'utf8'), good);
-
-  fs.writeFileSync(sb.state, 'não é json');
-  const unreadable = cli(['report', sb.state]);
-  assert.equal(unreadable.code, 2);
-  assert.match(unreadable.err, /progress\.json ilegível/);
-  assert.equal(fs.readFileSync(sb.state, 'utf8'), 'não é json');
-
-  const foreign = JSON.stringify({ ...JSON.parse(good), schema: 'progress/0' });
-  fs.writeFileSync(sb.state, foreign);
-  const r = cli(['report', sb.state]);
-  assert.equal(r.code, 1);
-  assert.match(r.err, /state-schema/);
-  assert.equal(fs.readFileSync(sb.state, 'utf8'), foreign);
-}));
-
-// ---- E159 T4: review gate and tier per step (DEC-008), and a hand-edited step ----
-test('E159 T4: report shows the review gate, the tier and the reviewer tier of each step', () => withSandbox((sb) => {
-  initSandbox(sb);
-  patchSteps(sb, { 1: { tier: 'sonnet', reviewTier: 'opus', gate: true }, 2: { tier: 'haiku', reviewTier: null, gate: false } });
-  const out = report(sb);
-  const gated = stepLine(out, 1).split(' | ');
-  for (const part of ['nível sonnet', 'revisor opus', 'portão sim']) assert.ok(gated.includes(part), part + ' in ' + gated.join(' | '));
-  const free = stepLine(out, 2).split(' | ');
-  for (const part of ['nível haiku', 'portão não']) assert.ok(free.includes(part), part + ' in ' + free.join(' | '));
-  assert.ok(!stepLine(out, 2).includes('revisor'), stepLine(out, 2));
-}));
-
-test('E159 T4: report survives a step without brief, title or attempts', () => withSandbox((sb) => {
-  initSandbox(sb);
-  patchSteps(sb, { 2: { status: 'skip-manual' } });
-  assert.equal(answerCli(sb, 2, 'value', 'texto do passo dois').code, 0);
-  const st = readJson(sb.state);
-  const step = st.steps.find((x) => x.n === 1);
-  delete step.brief;
-  delete step.title;
-  delete step.attempts;
-  writeJson(sb.state, st);
-  const out = report(sb);
-  const parts = stepLine(out, 1).split(' | ');
-  assert.equal(parts[1], '-', stepLine(out, 1));
-  assert.ok(parts.includes('tentativas -'), stepLine(out, 1));
-  assert.doesNotMatch(section(out, 'Passos'), /undefined/);
-  assert.ok(section(out, 'Briefs que receberam texto ou aceite').includes('texto do passo dois'), out);
-  assert.ok(section(out, 'Respostas gravadas').includes('- answer, T2'), out);
-}));
-
-test('E163: report prints the notes that carry concerns', () => withSandbox((sb) => {
-  initSandbox(sb);
-  patchSteps(sb, { 2: { note: 'T2 done: nota comum' } });
-  assert.match(section(report(sb), 'Ressalvas'), /^\s*nenhuma\s*$/);
-  const note = 'CONCERNS: consultas nunca rodaram no sistema real | T1 pronto';
-  patchSteps(sb, { 1: { note } });
-  const text = section(report(sb), 'Ressalvas');
-  assert.ok(text.split('\n').includes('- T1: ' + note), text);
-  assert.ok(!text.includes('nota comum') && !text.includes('nenhuma'), text);
-}));
-
-// ---- E159 T2: briefs with appended text or accept, and recorded answers ----
-const briefsSection = (sb) => section(report(sb), 'Briefs que receberam texto ou aceite');
-const answersSection = (sb) => section(report(sb), 'Respostas gravadas');
-const occurrences = (text, part) => text.split(part).length - 1;
-const headingLine = (text, n, value) => {
-  const m = text.match(heading(n, value));
-  assert.ok(m, 'heading T' + n + ' ' + value + ' in ' + text);
-  return m[0];
-};
-const answerAt = (sb, n, value) => readJson(sb.state).history.filter((h) => h.event === 'answer' && h.step === n && h.value === value).at(-1).at;
-
-test('E159 briefs: report lists the text appended by an answer and each recorded answer', () => withSandbox((sb) => {
-  initSandbox(sb);
-  assert.match(briefsSection(sb), /nenhum texto recebido/);
-  assert.match(answersSection(sb), /^\s*nenhuma\s*$/);
-
-  patchSteps(sb, { 1: { status: 'skip-manual' } });
-  const first = 'primeira resposta\n\n## um título dentro do texto\n' + 'y'.repeat(700);
-  assert.equal(answerCli(sb, 1, 'value', first).code, 0);
-  let briefs = briefsSection(sb);
-  assert.ok(briefs.includes('briefs/T1.md'), briefs);
-  assert.ok(briefs.includes(headingLine(briefText(sb, 'T1.md'), 1, 'value') + '\n' + first + '\n'), briefs);
-  assert.ok(answersSection(sb).includes('- answer, T1, valor value, ' + answerAt(sb, 1, 'value')));
-
-  patchSteps(sb, { 1: { status: 'skip-manual' } });
-  assert.equal(answerCli(sb, 1, 'value', 'segunda resposta').code, 0);
-  patchSteps(sb, { 5: { status: 'stopped', ...reviewedAndAuthorized } });
-  assert.equal(answerCli(sb, 5, 'rerun', ANSWER).code, 0);
-  // Windows line endings in a brief do not hide its headings.
-  fs.writeFileSync(briefFile(sb, 'T1.md'), briefText(sb, 'T1.md').replace(/\n/g, '\r\n'));
-
-  briefs = briefsSection(sb);
-  assert.equal(occurrences(briefs, 'briefs/T1.md'), 1, briefs);
-  assert.equal(occurrences(briefs, 'briefs/T5.md'), 1, briefs);
-  const lf = briefText(sb, 'T1.md').replace(/\r\n/g, '\n');
-  const [one, two] = lf.match(new RegExp(heading(1, 'value').source, 'gm'));
-  assert.ok(briefs.includes(one + '\n' + first + '\n'), briefs);
-  assert.ok(briefs.includes(two + '\nsegunda resposta\n'), briefs);
-  assert.ok(briefs.indexOf('primeira resposta') < briefs.indexOf(two));
-  assert.ok(briefs.includes(headingLine(briefText(sb, 'T5.md'), 5, 'rerun') + '\n' + ANSWER + '\n'), briefs);
-
-  const answers = answersSection(sb).trim().split('\n');
-  assert.equal(answers.length, 3, answers.join('\n'));
-  assert.equal(answers[2], '- answer, T5, valor rerun, ' + answerAt(sb, 5, 'rerun'));
-}));
-
-test('E159 briefs: report lists a brief accepted with brief --accept and its date', () => withSandbox((sb) => {
-  initSandbox(sb);
-  patchSteps(sb, { 5: reviewedAndAuthorized });
-  editBrief(sb, 'T5.md');
-  assert.equal(accept(sb, 5).code, 0);
-  const [entry] = readJson(digestsFile(sb)).accepted;
-  assert.match(entry.at, /^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$/);
-  assert.deepEqual(entry, { brief: 'briefs/T5.md', step: 5, at: entry.at, voided: [5] });
-  assert.ok(briefsSection(sb).includes('- briefs/T5.md, T5, ' + entry.at + ', passos anulados: T5'), briefsSection(sb));
-
-  editBrief(sb, 'T1.md');
-  assert.equal(accept(sb, 1).code, 0);
-  const both = readJson(digestsFile(sb)).accepted;
-  assert.equal(both.length, 2);
-  assert.deepEqual(both[0], entry);
-  assert.ok(briefsSection(sb).includes('- briefs/T1.md, T1, ' + both[1].at + ', passos anulados: nenhum'), briefsSection(sb));
-
-  // A refused accept records nothing.
-  patchSteps(sb, { 5: { status: 'waiting-manual', ...reviewedAndAuthorized } });
-  assert.equal(accept(sb, 5).code, 1);
-  assert.deepEqual(readJson(digestsFile(sb)).accepted, both);
-
-  // An answer with text rewrites the digests and keeps the list.
-  patchSteps(sb, { 1: { status: 'skip-manual' } });
-  assert.equal(answerCli(sb, 1, 'value', ANSWER).code, 0);
-  assert.equal(readJson(digestsFile(sb)).briefs['T1.md'], shaLF(briefText(sb, 'T1.md')));
-  assert.deepEqual(readJson(digestsFile(sb)).accepted, both);
-
-  assert.equal(cli(['init', sb.plan, '--restart']).code, 0);
-  assert.equal(Object.hasOwn(readJson(digestsFile(sb)), 'accepted'), false);
-  assert.match(briefsSection(sb), /nenhum aceite registrado/);
-}));
-
-test('E159 briefs: a state without accepted in digests.json reports no accepts', () => withSandbox((sb) => {
-  initSandbox(sb);
-  patchSteps(sb, { 1: { status: 'skip-manual' } });
-  assert.equal(answerCli(sb, 1, 'value', 'texto anexado').code, 0);
-  const digests = readJson(digestsFile(sb));
-  const check = (label) => {
-    const briefs = briefsSection(sb);
-    assert.match(briefs, /nenhum aceite registrado/, label);
-    assert.match(briefs, /texto anexado/, label);
-  };
-  check('without accepted');
-  for (const broken of ['não é json', 'null', JSON.stringify({ ...digests, accepted: 'x' }), JSON.stringify({ ...digests, accepted: [null, { brief: 'briefs/T1.md', step: 1 }] })]) {
-    fs.writeFileSync(digestsFile(sb), broken);
-    check(broken);
-    // The writer does not throw on that content either.
-    const r = accept(sb, 2);
-    assert.equal(r.code, 0, broken + r.err);
-    assert.equal(readJson(digestsFile(sb)).accepted.length, 1, broken);
-  }
-  fs.rmSync(digestsFile(sb));
-  check('without the file');
-}));
-
-test('E159 briefs: report writes nothing and labels no text as from the owner', () => withSandbox((sb) => {
-  initSandbox(sb);
-  patchSteps(sb, { 1: { status: 'skip-manual' } });
-  assert.equal(answerCli(sb, 1, 'value', 'texto neutro').code, 0);
-  editBrief(sb, 'T2.md');
-  assert.equal(accept(sb, 2).code, 0);
-  const files = [sb.state, digestsFile(sb), ...briefNames.map((n) => briefFile(sb, n))];
-  const before = bytesOf(...files);
-  const out = report(sb);
-  assert.ok(section(out, 'Respostas gravadas').includes('- answer, T1, valor value, ' + answerAt(sb, 1, 'value')), out);
-  const [entry] = readJson(digestsFile(sb)).accepted;
-  assert.ok(section(out, 'Briefs que receberam texto ou aceite').includes('- briefs/T2.md, T2, ' + entry.at), out);
-  assert.deepEqual(bytesOf(...files), before);
-  assert.doesNotMatch(out, /dono|owner|person/i);
-}));

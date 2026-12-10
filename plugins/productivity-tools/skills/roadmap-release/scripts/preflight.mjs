@@ -123,8 +123,8 @@ const LOCAL_MARKS = ['local', 'every', 'each', 'before', 'merge', 'task', 'cada'
 
 const SYSTEM_NAMES = ['windows', 'macos', 'linux'];
 
-// The first whole shell word of a command that names a system, as written but without the punctuation around it, or null. Quotes and
-// backslash follow findClose; the word keeps them, so a quoted or escaped name never matches, and neither does a name inside a path.
+// The first whole shell word of a command that names a system, as written, or null. Quotes and backslash follow findClose; the word
+// keeps them, so a quoted or escaped name never matches, and neither does a name inside a path.
 export function proseEnvironment(cmd) {
   const s = `${cmd} `;
   let word = '';
@@ -133,8 +133,7 @@ export function proseEnvironment(cmd) {
     const c = s[i];
     if (c === '\\' && q !== "'") { word += c + (s[i + 1] ?? ''); i += 1; continue; }
     if (!q && /\s/.test(c)) {
-      const bare = word.replace(/^\(+/, '').replace(/[),.:;!?]+$/, '');
-      if (SYSTEM_NAMES.includes(bare.toLowerCase())) return bare;
+      if (SYSTEM_NAMES.includes(word.toLowerCase())) return word;
       word = '';
       continue;
     }
@@ -830,11 +829,7 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compa
     else if (integrated.includes(word) && integrationBranch && isAncestor(root, integrationBranch, gitRef)) { onTarget = true; why = `code segment ${word} and ${integrationBranch} is an ancestor of ${gitRef}`; }
     else if ((integrated.includes(word) || word === (vocab.deliverableStatuses || [])[4]) && mergeCommit && refExists(root, mergeCommit) && isAncestor(root, mergeCommit, gitRef)) { onTarget = true; why = `code segment ${word} and ${mergeCommit} is an ancestor of ${gitRef}`; }
     else why = `no merge commit and no finished code segment with an ancestor on ${gitRef}`;
-    if (!onTarget && merge.ignored) {
-      const note = `merge commit ${merge.ignored} is older than the roadmap folder and does not count`;
-      why += `; ${note}`;
-      warnings.push(`${c.id} is not on the target: ${note}`);
-    }
+    if (!onTarget && merge.ignored) why += `; merge commit ${merge.ignored} is older than the roadmap folder and does not count`;
     const omitted = word !== null && (integrated.includes(word) || word === discarded);
     const title = (c.body.match(/^###\s+(.*)$/m) || ['', ''])[1].replace(/^\S+\s+--\s+/, '').trim();
     return {
@@ -925,7 +920,6 @@ export function discoverRoadmap({ repo, roadmap, ref, base, today, prefix, compa
     decisionIds: decisionIdsOf(parsed),
     mergePush: mergePushOf(texts, warnings),
   };
-  if (warnings.length) data.warnings = warnings;
   if (compact) data.cards = data.cards.map((c) => compactCard(c, data));
   return data;
 }

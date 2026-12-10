@@ -22,7 +22,6 @@ const USAGE = [
   '     node progress.mjs brief <progress.json> --step <n> --accept [--json]',
   '     node progress.mjs token',
   '     node progress.mjs show <progress.json> [--current [--json]]',
-  '     node progress.mjs report <progress.json>',
   '     node progress.mjs select [--query <texto>] [--root <pasta>] [--json]',
 ].join('\n');
 
@@ -90,21 +89,8 @@ function readDigests(stateFile) {
   return map && typeof map === 'object' && !Array.isArray(map) ? map : {};
 }
 
-// The accepts of brief --accept, kept beside the digests. Never throws: anything unreadable is no accept.
-function readAccepted(stateFile) {
-  try {
-    const list = JSON.parse(fs.readFileSync(digestsPath(stateFile), 'utf8'))?.accepted;
-    if (!Array.isArray(list)) return [];
-    return list.filter((a) => typeof a?.brief === 'string' && a.step !== undefined && typeof a.at === 'string' && Array.isArray(a.voided));
-  } catch {
-    return [];
-  }
-}
-
-// accepted defaults to the list already in the file; init passes an empty one.
-function writeDigests(stateFile, map, accepted = readAccepted(stateFile)) {
-  const data = { algorithm: DIGEST_ALGORITHM, briefs: map, ...(accepted.length ? { accepted } : {}) };
-  writeFileAtomic(digestsPath(stateFile), JSON.stringify(data, null, 2) + '\n');
+function writeDigests(stateFile, map) {
+  writeFileAtomic(digestsPath(stateFile), JSON.stringify({ algorithm: DIGEST_ALGORITHM, briefs: map }, null, 2) + '\n');
 }
 
 function readBrief(stateFile, step) {
@@ -179,129 +165,6 @@ function git(cwd, args) {
     // sem git
   }
   return null;
-}
-
-// Git reads of the report: bounded in time, raw output (trim would drop the tab of a commit with an empty subject).
-function gitRead(cwd, args) {
-  try {
-    const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout: 10000, maxBuffer: 64 * 1024 * 1024 });
-    if (r.status === 0) return r.stdout;
-  } catch {
-    // sem git
-  }
-  return null;
-}
-
-// Nothing read from the state may reach git as an option: the sha is checked by format, a base starting
-// with a hyphen is refused, and --end-of-options comes before every revision.
-const SHA_FORMAT = /^[0-9a-f]{40,64}$/;
-
-function stepMark(root, planId, step, unchecked) {
-  if (!step.sha) return 'sem commit';
-  if (unchecked) return 'git não conferido: ' + unchecked;
-  if (typeof step.sha !== 'string' || !SHA_FORMAT.test(step.sha)) return 'sha inválido';
-  const subject = gitRead(root, ['log', '-1', '--no-show-signature', '--format=%s', '--end-of-options', step.sha, '--']);
-  if (subject === null) return 'sha desconhecido do git';
-  const line = subject.replace(/\r?\n$/, '');
-  return line.startsWith(planId + ' T' + step.n + ':') ? 'assunto do passo' : 'ASSUNTO DE OUTRO COMMIT: ' + line;
-}
-
-function foreignCommits(root, state, unchecked) {
-  const skipped = (why) => ['commits não conferidos: ' + why];
-  if (unchecked) return skipped(unchecked);
-  const base = state.run.base;
-  if (typeof base !== 'string' || base.startsWith('-')) return skipped('base inválida');
-  const log = gitRead(root, ['log', '--no-show-signature', '--format=%H%x09%s', '--end-of-options', base + '..HEAD', '--']);
-  if (log === null) return skipped('o git log falhou');
-  const prefix = new RegExp('^' + String(state.plan.id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' T(\\d+):');
-  const numbers = new Set(state.steps.map((s) => s.n));
-  const lines = [];
-  for (const row of log.split('\n')) {
-    const tab = row.indexOf('\t');
-    if (tab < 0) continue;
-    const subject = row.slice(tab + 1);
-    const m = subject.match(prefix);
-    if (!m || !numbers.has(Number(m[1]))) lines.push(row.slice(0, tab) + ' ' + subject);
-  }
-  return lines.length ? lines : ['nenhum'];
-}
-
-// The headings appendAnswers writes; the text of one runs to the next heading or the end of the brief.
-const ANSWER_HEADING = /^## Texto recebido em answers \(T\d+, valor (?:value|rerun), [^)\n]*\): origem não conferida$/gm;
-
-function receivedTexts(state, stateFile) {
-  const lines = [];
-  const seen = new Set();
-  for (const step of state.steps) {
-    // A hand-edited step may lack the brief: it has no text to show, and must not cost the other sections.
-    if (typeof step.brief !== 'string') continue;
-    const key = briefKey(step);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const raw = readBrief(stateFile, step);
-    if (raw === null) continue;
-    const text = toLF(raw);
-    const found = [...text.matchAll(ANSWER_HEADING)];
-    if (!found.length) continue;
-    lines.push(step.brief);
-    found.forEach((m, i) => {
-      const next = found[i + 1];
-      // Drops only what appendAnswers adds around the text: the blank line after the heading and the closing newlines.
-      const body = text.slice(m.index + m[0].length, next ? next.index : text.length).replace(/^\n\n/, '').replace(next ? /\n\n$/ : /\n$/, '');
-      lines.push(m[0], body, '');
-    });
-  }
-  return lines.length ? lines : ['nenhum texto recebido', ''];
-}
-
-const ANSWER_EVENTS = ['answer', 'unblock', 'release', 'hold', 'refuse', 'authorize'];
-const stepList = (steps) => steps.map((n) => 'T' + n).join(', ');
-
-function answerLine(h) {
-  const parts = [h.event];
-  if (h.steps !== undefined) parts.push(Array.isArray(h.steps) ? stepList(h.steps) : String(h.steps));
-  else if (h.step !== undefined) parts.push('T' + h.step);
-  if (h.value !== undefined) parts.push('valor ' + h.value);
-  parts.push(h.at);
-  return '- ' + parts.join(', ');
-}
-
-// Final report of a run, from the state, the briefs and git. Reads only.
-export function reportText(state, stateFile) {
-  const dir = path.dirname(path.resolve(stateFile));
-  const top = gitRead(dir, ['rev-parse', '--show-toplevel']);
-  const root = top ? path.resolve(top.replace(/\r?\n$/, '')) : null;
-  const unchecked = root === null ? 'sem repositório git' : !state.run.base ? 'run.base ausente' : null;
-  const out = ['# Relatório da execução ' + state.plan.id, 'Execução: ' + state.run.status];
-
-  out.push('', '## Passos', '');
-  for (const s of state.steps) {
-    // The gate says whether the step had a per-step review (DEC-008).
-    const route = ['nível ' + (s.tier ?? '-'), ...(s.reviewTier ? ['revisor ' + s.reviewTier] : []), 'portão ' + (s.gate ? 'sim' : 'não')];
-    out.push(['T' + s.n, s.title ?? '-', s.status, ...route, 'tentativas ' + (s.attempts ?? '-'), 'sha ' + (s.sha ?? '-'), stepMark(root, state.plan.id, s, unchecked)].join(' | '));
-  }
-
-  out.push('', '## Ressalvas', '');
-  const concerned = state.steps.filter((s) => s.note?.startsWith('CONCERNS: '));
-  out.push(...(concerned.length ? concerned.map((s) => '- T' + s.n + ': ' + s.note) : ['nenhuma']));
-
-  out.push('', '## Commits fora dos passos','', ...foreignCommits(root, state, unchecked));
-
-  out.push('', '## Entradas manuais abertas', '');
-  const open = (state.manual ?? []).filter((m) => m.open);
-  for (const m of open) out.push('- ' + m.kind + ' (T' + m.step + ')', m.text);
-  if (!open.length) out.push('nenhuma');
-
-  out.push('', '## Briefs que receberam texto ou aceite', '', 'Textos:', ...receivedTexts(state, stateFile), 'Aceites:');
-  const accepted = readAccepted(stateFile);
-  for (const a of accepted) out.push('- ' + a.brief + ', T' + a.step + ', ' + a.at + ', passos anulados: ' + (a.voided.length ? stepList(a.voided) : 'nenhum'));
-  if (!accepted.length) out.push('nenhum aceite registrado');
-
-  out.push('', '## Respostas gravadas', '');
-  const answers = (state.history ?? []).filter((h) => ANSWER_EVENTS.includes(h.event));
-  out.push(...(answers.length ? answers.map(answerLine) : ['nenhuma']));
-
-  return out.join('\n');
 }
 
 function defaultBranch(cwd) {
@@ -499,7 +362,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
   };
   const [cmd, ...rest] = argv;
   if (!cmd) return bad(USAGE);
-  if (!['init', 'next', 'apply', 'show', 'select', 'read', 'token', 'brief', 'report'].includes(cmd)) return bad('comando desconhecido: ' + cmd + '\n' + USAGE);
+  if (!['init', 'next', 'apply', 'show', 'select', 'read', 'token', 'brief'].includes(cmd)) return bad('comando desconhecido: ' + cmd + '\n' + USAGE);
   if (cmd === 'select') return runSelect(rest, io);
   if (cmd === 'token') {
     if (rest.length) return bad('argumento extra: ' + rest[0] + '\n' + USAGE);
@@ -514,7 +377,6 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     else if (cmd === 'read') parsed = parseArgs(rest, ['--nonce', '--page', '--slice'], ['--json']);
     else if (cmd === 'next') parsed = parseArgs(rest, [], ['--json']);
     else if (cmd === 'brief') parsed = parseArgs(rest, ['--step'], ['--accept', '--json']);
-    else if (cmd === 'report') parsed = parseArgs(rest, [], []);
     else parsed = parseArgs(rest, [], ['--current', '--json']);
   } catch (e) {
     return bad(e.message + '\n' + USAGE);
@@ -573,18 +435,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
       return 1;
     }
     const stateFile = path.join(dir, 'progress.json');
-    if (fs.existsSync(stateFile)) {
-      // Unreadable or other-schema state: owner unknown, so --restart may rebuild it.
-      let owner = null;
-      try {
-        const found = readState(stateFile).state.plan?.path;
-        if (typeof found === 'string') owner = found;
-      } catch {}
-      if (owner !== null && owner !== rel(planAbs)) {
-        return refuse('state-other-plan', stateFile + ' é do plano ' + owner + ', não de ' + rel(planAbs) + '; cada plano precisa de pasta própria');
-      }
-      if (!opts.restart) return refuse('state-exists', 'já existe ' + stateFile + (owner === null ? '' : ' do plano ' + owner) + '; use --restart para recriar');
-    }
+    if (fs.existsSync(stateFile) && !opts.restart) return refuse('state-exists', 'já existe ' + stateFile + '; use --restart para recriar');
 
     const now = new Date().toISOString();
     const defaults = [];
@@ -608,7 +459,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     const briefs = buildBriefs(e.out.plan, { spec: c.spec ?? null, prose: block.prose, waves });
     fs.mkdirSync(path.join(dir, 'briefs'), { recursive: true });
     for (const b of briefs) fs.writeFileSync(path.join(dir, 'briefs', b.name), toLF(b.text));
-    writeDigests(stateFile, Object.fromEntries(briefs.map((b) => [b.name, briefDigest(b.text)])), []);
+    writeDigests(stateFile, Object.fromEntries(briefs.map((b) => [b.name, briefDigest(b.text)])));
     writeState(stateFile, fs.existsSync(stateFile) ? fs.readFileSync(stateFile) : null, state);
 
     if (json) result(0, { stateFile, waves: state.waves, warnings: e.warnings });
@@ -627,11 +478,6 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     return bad(e.code === 'state-unreadable' ? e.message : 'não foi possível ler ' + file + ': ' + e.message);
   }
   const { state, bytes } = st;
-
-  if (cmd === 'report') {
-    out(reportText(state, file));
-    return 0;
-  }
 
   if (cmd === 'show') {
     // --current: the steps of the current wave, and those in progress or held in another one.
@@ -705,8 +551,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     const sharing = state.steps.filter((s) => s.external && briefKey(s) === key);
     const held = sharing.filter((s) => !VOIDABLE.includes(s.status) && !NEVER_RELAUNCH.includes(s.status) && (s.preLaunchReview || s.authorized));
     if (held.length) {
-      return refuse('external-not-voidable', 'revisão prévia ou autorização não podem ser anuladas agora em ' + held.map((s) => 'T' + s.n + ' (' + s.status + ')').join(', ') + '; restaure o texto do brief; ou, para ficar com o texto novo, responda ou libere o passo retido de que ele depende '
-        + '(progress.mjs apply <progress.json> release --step <passo retido> se ele estiver skip-manual, ou answer --step <passo retido> --value <resposta>): o passo que espera volta a pending sozinho, e então aceite o brief de novo; nada foi gravado');
+      return refuse('external-not-voidable', 'revisão prévia ou autorização não podem ser anuladas agora em ' + held.map((s) => 'T' + s.n + ' (' + s.status + ')').join(', ') + '; restaure o texto do brief ou aceite-o quando o passo estiver pending; nada foi gravado');
     }
     const voided = sharing.filter((s) => VOIDABLE.includes(s.status)).map((s) => s.n);
     let expected = bytes;
@@ -734,7 +579,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
     // O aceite vale para o estado conferido acima: um passo revisado nesse meio tempo não pode ficar com o resumo novo.
     if (!unchanged(file, expected)) return refuse('concurrent-change', 'progress.json mudou desde a leitura; o resumo do brief não foi gravado');
     try {
-      writeDigests(file, map, [...readAccepted(file), { brief: target.brief, step: n, at: new Date().toISOString(), voided }]);
+      writeDigests(file, map);
     } catch (e) {
       return bad('não foi possível gravar ' + digestsPath(file) + ': ' + e.message);
     }
@@ -772,8 +617,7 @@ export function main(argv, io = { stdout: process.stdout, stderr: process.stderr
       return bad('não foi possível gravar ' + file + ': ' + e.message);
     }
     const lost = appendAnswers(file, r.state, rest.events);
-    // Resposta assinada, para a execução em curso parar: o estado já foi gravado e o próximo read pergunta.
-    if (lost) return reply(false, 'answer-not-appended', { message: lost.slice(0, 300), finalState: r.state });
+    if (lost) return bad(lost);
     return reply(true, null, { finalState: r.state });
   }
 

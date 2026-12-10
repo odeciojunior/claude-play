@@ -1043,32 +1043,6 @@ test('E151: the expected path is judged by its real path, so a linked roadmap fo
   assert.equal(r.reason, wrongFile('E131'));
 });
 
-// Windows without the privilege cannot create a link to a file (a junction links folders only).
-const noFileLink = (() => {
-  const dir = mkdtempSync(join(tmpdir(), 'lote-gate-link-'));
-  try {
-    writeFileSync(join(dir, 'a'), '');
-    symlinkSync(join(dir, 'a'), join(dir, 'b'), 'file');
-    return false;
-  } catch {
-    return true;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-})();
-
-test('E168 T2: a decisions.md at the expected path that is a link to a file elsewhere is refused', { skip: noFileLink && 'this system does not allow a link to a file' }, (t) => {
-  // regression guard: only the root is resolved on the expected side
-  const root = tmp(t);
-  const opts = authorized(t, 'E131', tmp(t), FOLDERS.E131);
-  const expected = join(root, 'docs', 'plans', FOLDERS.E131, 'decisions.md');
-  mkdirSync(dirname(expected), { recursive: true });
-  symlinkSync(opts.decisions, expected, 'file');
-  const r = lotGate.gate({ ...opts, decisions: expected }, { root });
-  assert.equal(r.verdict, 'parar');
-  assert.equal(r.reason, wrongFile('E131'));
-});
-
 test('E151: without an injected root the gate takes only the roadmap folders of its own repository', (t) => {
   const repo = join(here, '..', '..');
   const fake = tmp(t);

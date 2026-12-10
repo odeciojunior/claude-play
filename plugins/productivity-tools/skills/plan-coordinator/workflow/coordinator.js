@@ -15,8 +15,11 @@ export const meta = {
 //   commitBody: body of every step commit (at most 1000 characters, 3000 once URI-encoded as JSON)
 
 // <pure>
-// <embed src="../../../lib/progress-state.mjs" exports="strip" comments="strip">
+// <embed src="../../../lib/progress-state.mjs" exports="strip">
 // Gerado de ../../../lib/progress-state.mjs por plugins/productivity-tools/scripts/embed.mjs; não editar aqui.
+// Esquema progress/1 e leitura do estado do plan-coordinator. Fonte pura (DEC-058): sem
+// efeitos, sem relógio (o instante chega como argumento) e sem dependências; as funções
+// internas levam o prefixo ps porque outras cópias juntam fontes num só escopo.
 
 const STATE_SCHEMA = 'progress/1';
 
@@ -53,6 +56,7 @@ const psClone = (v) => JSON.parse(JSON.stringify(v));
 
 const psStep = (state, n) => state.steps.find((s) => s.n === n);
 
+// Passo concluído de modo que dependentes podem seguir: pass, ou skip com saídas.
 const psDepOk = (dep) => dep.status === 'pass' || (dep.status === 'skip' && dep.outputs === true);
 
 const psDepsOk = (state, step) => step.deps.every((d) => {
@@ -60,6 +64,7 @@ const psDepsOk = (state, step) => step.deps.every((d) => {
   return dep !== undefined && psDepOk(dep);
 });
 
+// Dependência que nunca vai liberar sozinha: skip sem saídas ou passo parado para a pessoa.
 const psDepHeld = (state, step) => step.deps.some((d) => {
   const dep = psStep(state, d);
   return dep !== undefined && (
@@ -70,6 +75,7 @@ const psDepHeld = (state, step) => step.deps.some((d) => {
   );
 });
 
+// Candidato a execução inline: barato, não externo, sem portão.
 const psInline = (step) => step.tier === 'haiku' && !step.external && !step.gate;
 
 const psByN = (a, b) => a.n - b.n;
@@ -154,6 +160,7 @@ function initState(emitted, opts = {}) {
   };
 }
 
+// Próxima ação, lida só do estado. Não muta nada.
 function nextAction(state) {
   const { run, steps } = state;
   if (run.status === 'completed') return { action: 'done' };
@@ -179,11 +186,11 @@ function nextAction(state) {
   const held = pending.filter((s) => psDepHeld(state, s));
   if (held.length) return { action: 'hold', steps: held.map((s) => s.n) };
 
-  const unreviewed = pendingAll.filter((s) => s.external && s.preLaunchReview !== 'pass' && !psDepHeld(state, s)).sort(psByN);
-  if (unreviewed.length) return { action: 'prelaunch-review', steps: unreviewed.map((s) => s.n) };
-
   const ready = pending.filter((s) => psDepsOk(state, s));
-  const unauthorized = ready.filter((s) => s.external && !s.authorized);
+  const externals = ready.filter((s) => s.external);
+  const unreviewed = externals.filter((s) => s.preLaunchReview !== 'pass');
+  if (unreviewed.length) return { action: 'prelaunch-review', steps: unreviewed.map((s) => s.n) };
+  const unauthorized = externals.filter((s) => !s.authorized);
   if (unauthorized.length) return { action: 'authorize', steps: unauthorized.map((s) => s.n) };
 
   if (ready.length) {
@@ -211,13 +218,15 @@ function nextAction(state) {
   return { action: 'ask', question: 'nenhum passo pendente pode começar; confira o estado com show' };
 }
 
+// ---------------------------------------------------------------------------
+// applyEvent: transições do ciclo de vida (delegation-protocol, Step lifecycle).
+// Cada psOn<Evento> recebe um clone profundo e devolve uma recusa antes de qualquer
+// escrita, ou null depois de mutar o clone. Comentários "// linha <n>" citam a tabela.
+// ---------------------------------------------------------------------------
 
 const PS_TIER_RANK = { haiku: 0, sonnet: 1, opus: 2 };
 
 const psRefuse = (code, message) => ({ ok: false, code, message });
-
-const psAccepts = (s) => (s.status === 'stopped' ? ['done', 'no', ...(s.external ? ['rerun'] : [])]
-  : s.status === 'skip-manual' ? ['done', 'no', 'value'] : []);
 
 const psOpenSteps = (state, wave) => state.steps.filter((s) => s.wave === wave && ['pending', 'launched', 'review-owed'].includes(s.status));
 
@@ -225,6 +234,7 @@ const psAnyOf = (state, statuses) => state.steps.some((s) => statuses.includes(s
 
 const psGateOwed = (state) => state.run.waveGateOwed !== null && state.run.waveGateOwed !== undefined;
 
+// Resolve a lista de passos do evento; devolve { list } ou uma recusa.
 function psResolve(state, ev, plural) {
   const ns = plural ? ev.steps : [ev.step];
   if (!Array.isArray(ns) || ns.length === 0 || ns.some((n) => !Number.isInteger(n))) {
@@ -239,6 +249,7 @@ function psResolve(state, ev, plural) {
   return { list };
 }
 
+// Passos dependentes, direta ou transitivamente, de n.
 function psDependents(state, n) {
   const seen = new Set([n]);
   let grew = true;
@@ -261,16 +272,20 @@ function psMarkDependentsWaiting(state, n) {
   }
 }
 
+// Retém o passo com uma entrada manual aberta e marca os dependentes. // linha 3, 4
 function psHoldStep(state, step, kind, text) {
   step.status = 'skip-manual';
   state.manual.push({ kind, step: step.n, text, open: true });
   psMarkDependentsWaiting(state, step.n);
 }
 
+// Passo que volta a pending numa onda anterior à corrente: a onda recua para ele, senão
+// launch recusa wave-order e nada mais move run.wave.
 function psReopen(state, step) {
   if (step.wave < state.run.wave) state.run.wave = step.wave;
 }
 
+// Falha de um passo não externo: repete até 3 tentativas, depois retém. // linha 10
 function psFailStep(state, step, text) {
   if (step.attempts < 3) {
     step.status = 'pending';
@@ -279,11 +294,13 @@ function psFailStep(state, step, text) {
   }
 }
 
+// Passo externo cujo resultado não foi conferido: para na pessoa, nunca volta a pending. // linha 12, 14, 25
 function psStopStep(state, step, text) {
   step.status = 'stopped';
   state.manual.push({ kind: 'open-question', step: step.n, text, open: true });
 }
 
+// Fecha as entradas manuais abertas do passo; com kind, também as reclassifica.
 function psCloseManual(state, n, kind) {
   for (const m of state.manual) {
     if (m.step === n && m.open) {
@@ -293,6 +310,7 @@ function psCloseManual(state, n, kind) {
   }
 }
 
+// Pré-condições comuns de launch e inline-start.
 function psLaunchChecks(state, list, tier) {
   if (state.run.status === 'blocked') return psRefuse('blocked', 'execução bloqueada; responda a pergunta primeiro');
   if (state.run.status !== 'in-progress') return psRefuse('wrong-status', 'execução não está em andamento');
@@ -537,15 +555,7 @@ const psHandlers = {
     }
     if (!['pass', 'defects', 'skip'].includes(ev.value)) return psRefuse('wrong-status', 'valor inválido: ' + ev.value);
     let s = null;
-    let list = null;
-    if (ev.value === 'defects' && ev.steps !== undefined) {
-      if (ev.step !== undefined) return psRefuse('unknown-step', 'informe step ou steps, não os dois');
-      const r = psResolve(state, ev, true);
-      if (r.ok === false) return r;
-      list = [...new Set(r.list)].sort(psByN);
-      const bad = list.find((x) => x.status !== 'pass' || x.external);
-      if (bad) return psRefuse('wrong-status', 'passo ' + bad.n + ' não está pass ou é externo');
-    } else if (ev.value === 'defects' && ev.step !== undefined) {
+    if (ev.value === 'defects' && ev.step !== undefined) {
       const r = psResolve(state, ev, false);
       if (r.ok === false) return r;
       s = r.list[0];
@@ -556,10 +566,6 @@ const psHandlers = {
     if (ev.value === 'pass' || ev.value === 'skip') {
       state.finalGate.status = ev.value;
       state.run.status = 'completed';
-    } else if (list) {
-      for (const x of list) psFailStep(state, x, ev.text ?? 'portão final reprovou o passo ' + x.n);
-      const waves = list.filter((x) => x.status === 'pending').map((x) => x.wave);
-      if (waves.length) state.run.wave = Math.min(...waves);
     } else if (s && s.external) { // linha 25
       psStopStep(state, s, ev.text ?? 'portão final reprovou o passo externo ' + s.n);
     } else if (s) {
@@ -579,7 +585,7 @@ const psHandlers = {
     } else if (ev.value === 'defects') {
       s.rounds += 1;
       s.preLaunchReview = null;
-      psHoldStep(state, s, 'prelaunch-failed', ev.text ?? 'revisão prévia do passo ' + s.n + ' com defeitos');
+      if (s.rounds >= 2) psHoldStep(state, s, 'prelaunch-failed', ev.text ?? 'revisão prévia do passo ' + s.n + ' com defeitos após duas rodadas');
     } else {
       return psRefuse('wrong-status', 'valor inválido: ' + ev.value);
     }
@@ -611,7 +617,7 @@ const psHandlers = {
     if (!s.external || s.status !== 'pending' || s.preLaunchReview !== 'pass') {
       return psRefuse('wrong-status', 'passo ' + s.n + ' não é externo pending revisado');
     }
-    if (ev.value !== 'refused' && ev.value !== 'not-named') return psRefuse('wrong-status', 'valor inválido: ' + ev.value + '; aceitos: refused, not-named');
+    if (ev.value !== 'refused' && ev.value !== 'not-named') return psRefuse('wrong-status', 'valor inválido: ' + ev.value);
     psHoldStep(state, s, ev.value, ev.text ?? 'autorização do passo externo ' + s.n + ' não concedida');
     return null;
   },
@@ -647,17 +653,14 @@ const psHandlers = {
     if (r.ok === false) return r;
     const s = r.list[0];
     const v = ev.value;
-    const accepts = psAccepts(s);
-    if (!accepts.includes(v)) {
-      return psRefuse('wrong-status', 'valor inválido para passo ' + s.status + ': ' + v + '; aceitos: ' + (accepts.join(', ') || 'nenhum'));
-    }
     if (s.status === 'stopped') {
       if (v === 'done') {
         s.status = 'pass';
         psCloseManual(state, s.n);
       } else if (v === 'no') {
         psCloseManual(state, s.n, 'refused');
-      } else {
+      } else if (v === 'rerun') {
+        if (!s.external) return psRefuse('wrong-status', 'passo ' + s.n + ' não é externo');
         const n2 = Math.max(...state.steps.map((x) => x.n)) + 1;
         psCloseManual(state, s.n, 'refused');
         s.replacedBy = n2;
@@ -682,14 +685,16 @@ const psHandlers = {
         }
         for (const w of state.waves) w.tasks = w.tasks.map((t) => (t === s.n ? n2 : t)).sort((a, b) => a - b);
         if (s.wave < state.run.wave) state.run.wave = s.wave; // portão final: o passo novo nasce numa onda anterior
+      } else {
+        return psRefuse('wrong-status', 'valor inválido para passo stopped: ' + v);
       }
-    } else {
+    } else if (s.status === 'skip-manual') {
       if (v === 'done') {
         s.status = 'pass';
         psCloseManual(state, s.n);
       } else if (v === 'no') {
         psCloseManual(state, s.n, 'refused');
-      } else {
+      } else if (v === 'value') {
         s.note = ev.text ?? null;
         s.status = 'pending';
         psCloseManual(state, s.n);
@@ -698,7 +703,11 @@ const psHandlers = {
           s.preLaunchReview = null;
           s.authorized = null;
         }
+      } else {
+        return psRefuse('wrong-status', 'valor inválido para passo skip-manual: ' + v);
       }
+    } else {
+      return psRefuse('wrong-status', 'passo ' + s.n + ' não está stopped nem skip-manual');
     }
     return null;
   },
@@ -715,8 +724,11 @@ function applyEvent(state, event, now) {
   const refused = handler(next, event, now);
   if (refused) return refused;
 
+  // Passo que chegou a pass perde a marca de portão: o passo precisa de portão de novo.
   for (const s of next.steps) if (s.status === 'pass' && before.get(s.n) !== 'pass') delete s.gated;
 
+  // Dependente esperando cujo upstream não está mais retido volta a pending (linha 24),
+  // senão o passo nunca roda e a execução fecha sem ele. Repete até estabilizar.
   for (let moved = true; moved;) {
     moved = false;
     for (const s of next.steps) {
@@ -728,6 +740,8 @@ function applyEvent(state, event, now) {
     }
   }
 
+  // Portão de onda devido: a onda corrente se assentou (nada pending, launched ou
+  // review-owed) com algum pass ainda sem portão, qualquer que seja o evento que a assentou.
   if (!psGateOwed(next) && next.run.status !== 'completed') {
     const w = next.run.wave;
     if (psOpenSteps(next, w).length === 0 && next.steps.some((s) => s.wave === w && s.status === 'pass' && s.gated !== true)) {
@@ -745,6 +759,8 @@ function applyEvent(state, event, now) {
   return { ok: true, state: next };
 }
 
+// Aplica o lote sobre uma cópia, com o `at` de cada evento (ou now); atômico: uma recusa
+// devolve o código e o índice do evento e nenhum estado.
 function applyEvents(state, events, now) {
   if (!Array.isArray(events)) return { ...psRefuse('unknown-event', 'lote de eventos não é lista'), index: 0 };
   let cur = psClone(state);
@@ -758,9 +774,12 @@ function applyEvents(state, events, now) {
   return { ok: true, state: cur, code: null, index: null };
 }
 // </embed>
-// <embed src="../../../lib/plan-digest.mjs" exports="strip" comments="strip">
+// <embed src="../../../lib/plan-digest.mjs" exports="strip">
 // Gerado de ../../../lib/plan-digest.mjs por plugins/productivity-tools/scripts/embed.mjs; não editar aqui.
+// Resumo de integridade do plano: fonte pura (DEC-058), sem imports nem acesso a ambiente.
+// O algoritmo é o de planFingerprint (FNV-1a de 32 bits) de roadmap-release.js.
 
+// Cópia com chaves de objeto ordenadas (por `<` de string), recursiva em objetos e listas.
 function canon(value) {
   if (Array.isArray(value)) return value.map(canon);
   if (value !== null && typeof value === 'object') {
@@ -771,6 +790,7 @@ function canon(value) {
   return value;
 }
 
+// FNV-1a de 32 bits: 8 dígitos hexadecimais minúsculos.
 function fnv1a(str) {
   let pdH = 0x811c9dc5;
   for (let i = 0; i < str.length; i++) {
@@ -784,14 +804,17 @@ function planDigest({ plan, source }) {
   return fnv1a(JSON.stringify(canon({ plan, source })));
 }
 
+// Maior saída que um agente copia literal e maior envelope serializado de uma fatia, em bytes UTF-8.
 const MAX_COPY_BYTES = 3500;
 const SLICE_BYTES = 3072;
 
+// Bytes UTF-8 de um ponto de código (substituto solto vale U+FFFD, 3 bytes).
 function cpBytes(cp) {
   if (cp >= 0xd800 && cp <= 0xdfff) return 3;
   return cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
 }
 
+// Tamanho em bytes da codificação UTF-8 de str.
 function utf8Length(str) {
   let n = 0;
   for (let i = 0; i < str.length; i++) {
@@ -802,6 +825,7 @@ function utf8Length(str) {
   return n;
 }
 
+// Bytes UTF-8 de str, feitos à mão.
 function utf8Bytes(str) {
   const out = [];
   for (let i = 0; i < str.length; i++) {
@@ -827,6 +851,7 @@ const SHA_K = [
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
+// SHA-256 em JS puro sobre uma lista de bytes: devolve os 32 bytes do digest (núcleo único do algoritmo).
 function sha256Bytes(input) {
   const b = Array.from(input);
   const bits = b.length * 8;
@@ -859,10 +884,14 @@ function sha256Bytes(input) {
   return out;
 }
 
+// SHA-256 em JS puro sobre a codificação UTF-8 de str: 64 dígitos hexadecimais minúsculos.
 function sha256Hex(str) {
   return sha256Bytes(utf8Bytes(str)).map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
+// XOR dos bytes com o keystream da fatia: concatenação de sha256(`${nonce}:${slice}:${c}`), c = 0, 1, 2...
+// (bytes brutos do digest). O índice da fatia entra no keystream para não repetir entre fatias.
+// Ofuscação, não sigilo: o nonce vai no próprio envelope; serve só para o texto não ser legível a quem copia.
 function xorStream(bytes, nonce, slice) {
   const out = new Array(bytes.length);
   let ks = [];
@@ -875,6 +904,7 @@ function xorStream(bytes, nonce, slice) {
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
+// Base64 padrão (com "=") de uma lista de bytes.
 function b64Encode(bytes) {
   let out = '';
   for (let i = 0; i < bytes.length; i += 3) {
@@ -886,6 +916,7 @@ function b64Encode(bytes) {
   return out;
 }
 
+// Bytes de um base64 padrão estrito; null se inválido (alfabeto, tamanho, padding).
 function b64Decode(str) {
   if (typeof str !== 'string' || str.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(str)) return null;
   const out = [];
@@ -901,6 +932,7 @@ function b64Decode(str) {
   return out;
 }
 
+// Texto de uma lista de bytes UTF-8; sequência inválida vira U+FFFD.
 function utf8Decode(b) {
   let out = '';
   for (let i = 0; i < b.length;) {
@@ -920,11 +952,15 @@ function utf8Decode(b) {
   return out;
 }
 
+// Envelope assinado: o cabeçalho, enc, slice, slices, total, text (xor-base64) e o digest FNV do resto.
 function signEnv(head, slice, slices, total, text) {
   const rest = { ...head, enc: 'xor-base64', slice, slices, total, text };
   return { ...rest, digest: fnv1a(JSON.stringify(canon(rest))) };
 }
 
+// Corta os bytes UTF-8 de text em envelopes de até SLICE_BYTES serializados; text vai em xor-base64
+// (bytes XOR keystream de head.nonce e do índice da fatia, depois base64; ofuscação, não sigilo).
+// Partes de múltiplos de 3 bytes (sem "=" no meio); uma parte pode cortar um caractere multibyte.
 function sliceEnvelopes(head, text) {
   const total = { sha256: sha256Hex(text), bytes: utf8Length(text) };
   const bytes = utf8Bytes(text);
@@ -943,6 +979,7 @@ function sliceEnvelopes(head, text) {
   }
 }
 
+// Confere um envelope: tool, comando (command ou mode), nonce, índice, codificação e digest.
 function checkSlice(env, { tool, command, nonce, slice } = {}) {
   if (!env || typeof env !== 'object' || Array.isArray(env)) return { ok: false, why: 'the slice is not an object' };
   if (env.tool !== tool) return { ok: false, why: 'the slice is from another tool' };
@@ -956,6 +993,8 @@ function checkSlice(env, { tool, command, nonce, slice } = {}) {
   return { ok: true, why: null };
 }
 
+// Remonta o texto de uma leitura completa; recusa mistura, falta, ordem trocada, enc diferente de xor-base64, base64 inválido e SHA divergente.
+// Junta os bytes de todas as fatias antes de converter para texto (uma fatia pode cortar um caractere).
 function joinSlices(envs) {
   if (!Array.isArray(envs) || envs.length === 0) return { ok: false, why: 'there are no slices' };
   const first = envs[0];
@@ -981,10 +1020,12 @@ function joinSlices(envs) {
   return { ok: true, text };
 }
 
+// Digest FNV do comando ({argv} ou {bash}) que o capture executa.
 function commandDigest(cmd) {
   return fnv1a(JSON.stringify(canon(cmd)));
 }
 
+// Confere a linha única do capture copiada por um agente; devolve data.
 function checkCapture(stdout, { nonce, noncePrefix, cmdDigest } = {}) {
   const raw = String(stdout == null ? '' : stdout).replace(/\s+$/, '');
   if (utf8Length(raw) > MAX_COPY_BYTES) return { ok: false, why: 'the output is larger than the copy limit' };
@@ -1000,6 +1041,7 @@ function checkCapture(stdout, { nonce, noncePrefix, cmdDigest } = {}) {
   return { ok: true, data: o.data };
 }
 
+// Checks the output of a signed progress.mjs call: tool, command, nonce and digest of the rest.
 function checkSigned(out, nonce, command) {
   if (!out || typeof out !== 'object' || Array.isArray(out)) return { ok: false, error: 'signed output is not an object' }
   if (out.tool !== 'progress') return { ok: false, error: 'signed output has the wrong tool' }
@@ -1010,6 +1052,7 @@ function checkSigned(out, nonce, command) {
   return { ok: true, error: null }
 }
 
+// Output of a plugin script copied by an agent: tool, nonce and digest must match. release-discovery signs { nonce, data }; verify-run signs the whole output without its digest.
 function checkRun(stdout, tool, nonce) {
   let o
   try { o = JSON.parse(String(stdout == null ? '' : stdout)) } catch { return { ok: false, why: 'the output is not JSON' } }
@@ -1022,8 +1065,9 @@ function checkRun(stdout, tool, nonce) {
   return { ok: true, data: disco ? o.data : o }
 }
 // </embed>
-// <embed src="../../../lib/external-auth.mjs" exports="strip" comments="strip">
+// <embed src="../../../lib/external-auth.mjs" exports="strip">
 // Gerado de ../../../lib/external-auth.mjs por plugins/productivity-tools/scripts/embed.mjs; não editar aqui.
+// External-effect authorization. Items: "gate:<name>", "<E>:T<n>" and "<E>:AC<k>" (bare, bind on first use), "<E>:T<n>@<fp>", "<E>:AC<k>@<fp>", "checkout:<target>", { item, mark }.
 function parseAuthorizeExternal(v) {
   if (v == null || v === '') return { items: [], error: null }
   if (!Array.isArray(v)) return { items: [], error: 'authorizeExternal must be a list of items such as "gate:G3", "E18:T4", "E18:AC1" or "checkout:<target>"' }
@@ -1037,6 +1081,7 @@ function parseAuthorizeExternal(v) {
   return { items: [...new Set(w)], error: null }
 }
 function isAuthorized(items, item) { return (items || []).includes(item) }
+// The item to ask for when an external task is not authorized yet (null when it may run). A missing flag counts as external.
 function externalHold(task, E, items, fp, mark) {
   if (task.external === false) return null
   const bare = `${E}:T${task.n}`, run = mark ? `#${mark}` : ''
@@ -1203,13 +1248,11 @@ function stepsToCommit(state, again) {
   return state.steps.filter((s) => s.status === 'pass' && s.noCommit !== true && (!s.sha || again.has(s.n))).sort((a, b) => a.n - b.n)
 }
 
-function reportEvent(n, out, at, old) {
+function reportEvent(n, out, at) {
   if (!out || typeof out !== 'object' || typeof out.status !== 'string') return { type: 'no-report', step: n, at }
   const summary = String(out.summary || '').trim()
   if (out.status === 'DONE' || out.status === 'DONE_WITH_CONCERNS') {
-    const own = out.status === 'DONE' ? '' : String(out.concerns || '').replace(/\s+/g, ' ').trim().replaceAll('|', '/')
-    const c = own ? `CONCERNS: ${own} | ` : old?.startsWith('CONCERNS: ') ? `${old.split(' | ')[0]} | ` : ''
-    return { type: 'report', step: n, value: 'pass', text: (c + summary).slice(0, 400), handoff: summary.split(/\r?\n/).filter(Boolean).slice(0, 5).join(' ').slice(0, 500), at }
+    return { type: 'report', step: n, value: 'pass', text: summary.slice(0, 400), handoff: summary.split(/\r?\n/).filter(Boolean).slice(0, 5).join(' ').slice(0, 500), at }
   }
   const asks = (Array.isArray(out.humanInputs) ? out.humanInputs : []).map((h) => h && h.what).filter(Boolean)
   return { type: 'report', step: n, value: 'blocked', text: [`${out.status}: ${summary}`, String(out.concerns || ''), ...asks].filter(Boolean).join(' | ').slice(0, 600), at }
@@ -1235,15 +1278,14 @@ function reviewVerdict(out) {
   return { verdict: 'defects', text: blocking.length ? issuesText(blocking) : 'the review marked spec or quality as fail without a finding' }
 }
 
-// Findings by owner, the highest passed step that lists the file; n null: no owner.
-function findingGroups(state, issues) {
-  const by = new Map()
+function owningStep(state, issues) {
+  const hits = []
   for (const i of issues) {
-    const f = i.file && slash(i.file)
-    const s = state.steps.filter((s) => f && s.status === 'pass' && (s.files || []).some((x) => f === x || f.endsWith('/' + x))).sort((a, b) => b.n - a.n)[0]
-    by.set(s, [...(by.get(s) || []), i])
+    if (!i.file) continue
+    const f = slash(i.file)
+    for (const s of state.steps) if ((s.files || []).some((x) => f === x || f.endsWith('/' + x))) hits.push(s.n)
   }
-  return [...by].map(([s, list]) => ({ n: s ? s.n : null, external: !!(s && s.external), text: issuesText(list) })).sort((a, b) => a.n - b.n)
+  return hits.length ? Math.min(...hits) : null
 }
 // </pure>
 
@@ -1313,11 +1355,9 @@ const again = new Set() // steps that passed again after a fix and were committe
 const carry = new Map() // findings of the final review to hand to the next run of a step
 const reports = new Map() // last return of each step's implementer
 const lost = new Map() // reviews that returned nothing, by step
-let minor = ''
 let MAP = null
 
 const stepOf = (n) => S.steps.find((x) => x.n === n)
-const concernsOf = (ns) => ns.map(stepOf).filter((s) => s.note?.startsWith('CONCERNS: ')).map((s) => `T${s.n} ${s.note}`).join('\n')
 const stateRefused = (ev, r) => Object.assign(new Error(`the progress state refused ${ev.type}: ${r.code}${r.message ? ` (${r.message})` : ''}`), { refused: true })
 // Applies one event to the local state and keeps it for the next write.
 const queue = (ev) => {
@@ -1485,7 +1525,7 @@ const reviewPrompt = (s, rep) => {
 const preLaunchPrompt = (s) => [
   'Mode: review',
   `Pre-launch review of external step T${s.n} of plan ${S.plan.id}: ${s.title}, in ${ROOT}. Read-only: never edit, stage, commit or run the step.`,
-  `Brief of the step: ${briefOf(s)}. Read it and check that it names the exact external effect and its target, says how a repeat is avoided (externalDedupe), lists the checks that prove the result and needs nothing that is not written there. Files that earlier steps create may not exist yet. Never read the plan file.`,
+  `Brief of the step: ${briefOf(s)}. Read it and check that it names the exact external effect and its target, says how a repeat is avoided (externalDedupe), lists the checks that prove the result and needs nothing that is not written there. Never read the plan file.`,
   `Files of the step: ${filesOf(s).length ? filesOf(s).join(', ') : 'none'}.`,
   `Measure: headSha = ${gitC()} rev-parse HEAD; clean = ${gitC()} status --porcelain empty; commitsInRange = 0. Set spec to fail when the brief cannot be executed once, as written, without asking anyone.`,
 ].join('\n')
@@ -1518,7 +1558,7 @@ const implStep = async (s, defects) => {
 const takeCarry = (n) => { const t = carry.get(n); carry.delete(n); return t || null }
 const recordReports = (results) => {
   for (const r of results.slice().sort((a, b) => a.n - b.n)) {
-    const ev = reportEvent(r.n, r.out, NOW, stepOf(r.n).note)
+    const ev = reportEvent(r.n, r.out, NOW)
     queue(ev)
     const s = stepOf(r.n)
     if (ev.type === 'report' && ev.value === 'pass' && s.sha) again.add(r.n)
@@ -1760,32 +1800,28 @@ try {
           return await finish(stopWith('ask', { question }))
         }
         const blocking = blockingIssues(out)
-        minor = issuesText([].concat(out.issues || []).filter((i) => i && !blocking.includes(i)))
         if (blocking.length === 0) {
           queue({ type: 'final-gate', value: 'pass' })
           break
         }
-        const groups = findingGroups(S, blocking)
-        const findings = groups.map((g) => `${g.n === null ? 'no owner' : `T${g.n}${g.external ? ' (external)' : ''}`}: ${g.text}`).join('\n')
-        const why = groups.some((g) => g.n === null) ? 'that no passed step owns' : groups.some((g) => g.external) ? 'in files of an external step' : S.finalGate.rounds >= 3 ? 'that survived 3 rounds' : ''
-        if (why) {
-          const question = `the final review found problems ${why}; no fix was dispatched; the person decides`
-          queue({ type: 'block', text: question })
-          return await finish(stopWith('ask', { question, findings }))
+        const owner = owningStep(S, blocking)
+        if (owner !== null && S.finalGate.rounds < 3) { // the step that owns the finding goes back to be fixed, then the gate runs again
+          carry.set(owner, issuesText(blocking))
+          queue({ type: 'final-gate', value: 'defects', step: owner, text: issuesText(blocking).slice(0, 600) })
+          break
         }
-        for (const g of groups) carry.set(g.n, g.text) // each owner is fixed with its own findings, then the gate runs again
-        queue({ type: 'final-gate', value: 'defects', steps: groups.map((g) => g.n), text: findings.slice(0, 600) })
-        break
+        const question = 'the final review found problems that no step owns or that survived 3 rounds; the person decides'
+        queue({ type: 'block', text: question })
+        return await finish(stopWith('ask', { question, findings: issuesText(blocking) }))
       }
       case 'hold': // pending steps that wait on a held dependency
         for (const n of act.steps) queue({ type: 'hold', step: n, text: `step T${n} waits on a step held for the person` })
         break
       case 'ask':
-        return await finish(stopWith('ask', { question: act.question || S.run.question || (act.manual || []).map((m) => `T${m.step}: ${m.text}`).join(' | '), manual: (act.manual || []).map((m) => ({ ...m, accepts: psAccepts(stepOf(m.step) || {}) })) }))
+        return await finish(stopWith('ask', { question: act.question || S.run.question || (act.manual || []).map((m) => `T${m.step}: ${m.text}`).join(' | '), manual: act.manual || [] }))
       case 'done':
         await runCmd(`node "${CAPTURE}" prune --task-prefix ${shq(taskId() + '-')} --cwd ${shq(ROOT)}`, 'capture-prune', { phase: 'Gate', writes: true, json: true }).catch(() => null) // R12: a failed cleanup never changes done
-        const notes = `${minor}\n${concernsOf(S.steps.map((s) => s.n))}`.trim().slice(0, 1200)
-        return await finish({ status: 'done', ...summaryOf(), ...(notes && { notes }) })
+        return await finish({ status: 'done', ...summaryOf() })
       case 'prelaunch-review': { // external steps are reviewed before the person is asked, read-only on the brief
         phase('Review')
         const outs = await parallel(act.steps.map((n) => async () => {
@@ -1815,9 +1851,8 @@ try {
         for (const n of act.steps) {
           const s = stepOf(n)
           const item = externalHold({ n, external: s.external }, 'plan', checkedArgs.authorizeExternal, S.plan.digest)
-          const concerns = concernsOf(s.deps)
           if (item === null) queue({ type: 'authorize', step: n })
-          else asks.push({ item, step: n, title: s.title, ...(concerns && { concerns }) })
+          else asks.push({ item, step: n, title: s.title })
         }
         if (asks.length) return await finish(stopWith('authorize', { items: asks }))
         break

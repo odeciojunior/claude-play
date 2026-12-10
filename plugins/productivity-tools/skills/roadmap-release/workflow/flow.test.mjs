@@ -4308,7 +4308,7 @@ test('E25 AC3: plugin.json registers the release workflow file', () => {
   assert.ok(Array.isArray(p.workflows));
   assert.ok(p.workflows.includes('./skills/roadmap-release/workflow/roadmap-release.js'));
   assert.ok(existsSync(join(PLUGIN_ROOT3, 'skills/roadmap-release/workflow/roadmap-release.js')));
-  assert.equal(p.version, '2.17.0');
+  assert.equal(p.version, '2.17.1');
 });
 
 test('E119 T4: plugin.json registers the child of spec and plan, which says it is never called directly', () => {
@@ -4834,7 +4834,7 @@ test('AC7: a costly irreversible ruling stops after the spec commit without writ
 // E78: a decisão do dono em approve-ruling e human-input é registrada pelo roadmap-tracker antes da retomada.
 const assertOwnerStep = (doNow) => {
   assert.match(doNow, /docs\/plans\/roadmap-x\/decisions\.md on integracao\/x and commit it/);
-  assert.match(doNow, /a DEC whose --origin says the owner decided it in person, with the date and the owner's words/);
+  assert.match(doNow, /a DEC of origin user/);
   assert.match(doNow, /Contradicts field naming any DEC it goes against/);
   assert.match(doNow, /citing that DEC in notes/);
 };
@@ -4845,7 +4845,7 @@ const e78NoDecision = async (over) => {
   assert.ok(cmds.every((c) => !/ add-decision /.test(c)), cmds.join('\n'));
 };
 
-test('E168 A12 (E78 AC1): approve-ruling tells to record the refusal with the owner as origin', async () => {
+test('E78 AC1: approve-ruling tells to record the refusal through the roadmap-tracker', async () => {
   const costly = ruling({ id: 'R2', decision: 'Drop the table.', costIfWrong: 'high', reversible: false });
   const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: specWith({ rulings: [costly] }) });
   const act = r.operatorActions.find((o) => o.kind === 'approve-ruling' && o.deliverable === 'E1');
@@ -4859,7 +4859,7 @@ test('E78 AC1: a resume citing the recorded DEC after approve-ruling adds no dec
   await e78NoDecision(() => undefined);
 });
 
-test('E168 A12 (E78 AC2): human-input tells to record a decision with the owner as origin', async () => {
+test('E78 AC2: human-input tells to record a decision through the roadmap-tracker', async () => {
   const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: specWith({ needsPerson: [np({ id: 'H1', what: 'key', blocking: true })] }) });
   const act = r.operatorActions.find((o) => o.kind === 'human-input' && o.deliverable === 'E1');
   assert.ok(act, JSON.stringify(r.operatorActions));
@@ -4881,7 +4881,7 @@ test('E78: operator.md says the same for human-input and approve-ruling', () => 
   for (const kind of ['human-input', 'approve-ruling']) {
     const row = doc.find((l) => l.startsWith(`| \`${kind}\``));
     assert.ok(row, kind);
-    for (const re of [/roadmap-tracker/, /a DEC whose `--origin` says the owner decided it in person, with the date and the owner's words/, /commit/, /citing that DEC in `notes`/]) assert.match(row, re, kind);
+    for (const re of [/roadmap-tracker/, /origin `user`/, /commit/, /citing that DEC in `notes`/]) assert.match(row, re, kind);
   }
 });
 
@@ -4918,14 +4918,6 @@ test('a trackerCli outside the plugin layout fails as infra before the author', 
   assert.equal(r.results[0].failKind, 'infra');
   assert.match(r.results[0].error, /trackerCli/);
   for (const l of ['E1:spec', 'E1:spec-load1', 'E1:spec-commit']) assert.ok(!labels.includes(l), l);
-});
-
-test('E168 A6: the refusal of a trackerCli outside the plugin layout does not repeat the path', async () => {
-  const trackerCli = '/srv/made-up/elsewhere/tool.mjs';
-  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: { trackerCli } });
-  assert.ok(!r.results[0].error.includes(trackerCli), r.results[0].error);
-  assert.ok(!r.results[0].error.includes('made-up'), r.results[0].error);
-  assert.ok(r.results[0].error.includes('skills/roadmap-tracker/scripts/roadmap.mjs'), r.results[0].error);
 });
 
 test('a spec load that keeps diverging from the card fails as infra after five tries', async () => {
@@ -5446,22 +5438,6 @@ test('E145: a spec not measured before the first plan fix stops with infra and t
   assert.equal(x.r.results[0].failKind, 'infra');
   assert.match(x.r.results[0].error, /spec load/);
   assert.ok(!x.labels.includes('E1:plan-fix1'));
-  e145NoDecision(x);
-});
-
-const e168NullFix = (l) => (l === 'E1:plan-fix1' ? null : undefined);
-
-test('E168 A3: a plan fix with a null answer that changed the spec stops with the restore command', async () => {
-  const x = await e145Run({ after: e145Changed, more: e168NullFix });
-  assert.equal(x.r.results[0].failKind, 'decisao', x.r.results[0].error);
-  assert.ok(x.r.results[0].error.includes(`checkout a1 -- ${E145_SPEC}`), x.r.results[0].error);
-  e145NoDecision(x);
-});
-
-test('E168 A3: a spec not measured after a plan fix with a null answer stops with infra', async () => {
-  const x = await e145Run({ after: (fixes) => (fixes ? { blob: '' } : {}), more: e168NullFix });
-  assert.equal(x.r.results[0].failKind, 'infra', x.r.results[0].error);
-  assert.match(x.r.results[0].error, /spec load/);
   e145NoDecision(x);
 });
 
@@ -9710,7 +9686,7 @@ test('E146: recordSafe swaps the known roots only at path boundaries and leaves 
   assert.equal(s('./a /x . src', [['', '<repo>'], ['.', '<wt>'], ['src', '<wt>'], ['/', '<repo>'], [undefined, '<wt>']]), './a /x . src');
   const home = [['C:\\Users\\Ana Conceição\\proj', '<repo>']];
   assert.equal(s('log C:\\Users\\Ana Conceição\\proj\\.git\\worktrees\\E1\\pt-evidence\\E1-gates\\0001.txt', home), 'log pt-evidence/E1-gates/0001.txt');
-  assert.equal(s('log /srv/p/.git/worktrees/my tree/pt-evidence/T/1.txt'), 'log <repo>/.git/worktrees/my tree/pt-evidence/T/1.txt');
+  assert.equal(s('log /srv/p/.git/worktrees/my tree/pt-evidence/T/1.txt'), 'log pt-evidence/T/1.txt');
   assert.equal(s('log /elsewhere/.git/pt-evidence/T/1.txt)'), 'log pt-evidence/T/1.txt)');
   assert.equal(s('/srv/p/a.js failed, log /srv/p-wt/E1/pt-evidence/T/1.txt'), '<repo>/a.js failed, log pt-evidence/T/1.txt');
   assert.equal(s('src/pt-evidence/x and pt-evidence/y'), 'src/pt-evidence/x and pt-evidence/y');
@@ -9718,34 +9694,6 @@ test('E146: recordSafe swaps the known roots only at path boundaries and leaves 
   const copy = structuredClone(input);
   assert.deepEqual(s(input), { a: ['<repo>/x', { b: '<wt>/y', n: 3, z: null, t: true }], u: undefined });
   assert.deepEqual(input, copy);
-});
-
-test('E168 A5: recordSafe keeps the prose between a marked path and a relative pt-evidence path', () => {
-  const { recordSafe } = loadReleasePure();
-  const text = '<repo>/docs/a.md e o log em logs/pt-evidence/g.log';  // spec C3
-  assert.equal(recordSafe(text, []), text);
-  assert.equal(recordSafe('/srv/p/docs/a.md e o log em logs/pt-evidence/g.log', [['/srv/p', '<repo>']]), text);
-});
-
-test('E168 A4: a resume does not duplicate a live item that the log holds with <repo> or <wt>', async () => {
-  const what = `copy ${E146_REPO}/key.json by hand`;
-  const description = `leftover in ${E146_WT}/E1/a.js`;
-  const logged = { found: true, ac: [],
-    humanInputs: [{ what: 'copy <repo>/key.json by hand' }],
-    acceptedRisks: [{ stage: 'spec', severity: 'important', category: 'fora-do-escopo', description: 'leftover in <wt>/E1/a.js' }],
-    externalRun: [{ item: 'E1:AC9', command: `deploy ${E146_REPO}/x`, exit: 0 }, { item: 'E1:AC9', command: 'deploy <repo>/x', exit: 0 }] };
-  const { r, calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], args: E146_ARGS, over: both(specWith({ needsPerson: [np({ id: 'H1', what })] }), e146Over((l) => {
-    if (l === 'E1:progress') return { head: 'c1', clean: true, done: doneT1 };
-    if (l === 'E1:spec-review1') return { issues: [{ severity: 'important', category: 'fora-do-escopo', description }], headSha: 'a1', clean: true, commitsInRange: 2 };
-    return l === 'E1:resume-review-log' ? logged : undefined;
-  })) });
-  const human = r.results[0].human.filter((h) => h.includes('key.json'));
-  assert.equal(human.length, 1, human.join('\n'));
-  assert.ok(human[0].includes(what), 'the live text does not change');
-  const risks = r.ownerReview.acceptedRisks.filter((x) => x.description.startsWith('leftover in '));
-  assert.deepEqual(risks.map((x) => x.description), [description]);
-  const report = callOf(calls, 'report').prompt;
-  assert.equal((report.match(/External effects authorized and run: (.*)/)[1].match(/"item":"E1:AC9"/g) || []).length, 1, report);
 });
 
 test('E146 sha256: the review log cites each gate log by sha256 and a path relative to the git dir', async () => {
@@ -9894,26 +9842,4 @@ test('E153 report: different items form no group', async () => {
   assert.equal(three[0].ambiguous, true, 'a --match contained in another dropped text');
   const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: e153Impl([{ what: 'Rotate the API key.' }]) });
   assert.ok(!('pendingOverlaps' in r.ownerReview));
-});
-
-test('E168 A9: the prompt that reads the log again asks for the id of a human input', async () => {
-  const { calls } = await resumedRun();
-  const read = callOf(calls, 'E1:resume-review-log');
-  assert.match(read.prompt, /humanInputs = [^;]*\(id when the item has an id H<n>, what,/);
-  assert.equal(read.opts.schema.properties.humanInputs.items.properties.id.type, 'string');
-});
-
-test('E168 A10: a blocking item never joins a group and is never the one kept', () => {
-  const { pendingOverlaps } = PURE_X;
-  const of = (...human) => pendingOverlaps(human.map((h, i) => ({ id: `E${i + 1}`, human: [{ what: 'rotate the key', ...h }] })), 'docs/plans/roadmap-x/');
-  assert.deepEqual(of({ blocking: true }, {}), []);
-  const [group] = of({ blocking: true }, { blocking: false }, {});
-  assert.equal(group.keep.id, 'E2');
-  assert.deepEqual(group.drop.map((x) => x.id), ['E3']);
-});
-
-test('E168 A13: the report prompt says what <trackerCli> stands for', async () => {
-  const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'] });
-  // "tracker CLI", not the file name: every roadmap.mjs in a prompt has to be a quoted node call
-  assert.match(callOf(calls, 'report').prompt, /<trackerCli> = the path of the installed plugin's tracker CLI, the one passed in trackerCli; from the repository root; ambiguous ones/);
 });

@@ -14,7 +14,7 @@ What the session does around the `productivity-tools:coordinator-workflow` run. 
 
 A stopped return is `{ status: 'stopped', stop: { kind, ... }, resumeArgs }`. Show the person what the stop says, in their language, and nothing the workflow did not return.
 
-- **`authorize`**: `stop.items` lists the external steps and the exact items to authorize, each `plan:T<n>@<8 hex>` (the digest is part of the item). Show the items exactly as listed, with what each step does. When an item carries `concerns` (what the steps it depends on warned about), show the person that whole text with the item. Never authorize for the person and never edit an item.
+- **`authorize`**: `stop.items` lists the external steps and the exact items to authorize, each `plan:T<n>@<8 hex>` (the digest is part of the item). Show the items exactly as listed, with what each step does. Never authorize for the person and never edit an item.
 - **`ask`**: a question, or the open `manual` entries in one question. Ask it as returned. If it reports an `id-invalid` plan, the person renames the id in `plan.md` and `spec.md`, you run `init --restart` and relaunch without `answers` (the state is `map-ready` again, so `unblock` would be `wrong-status`).
 - **`plan-changed`**: the plan no longer matches the state. Keep the state as it is and ask whether to recreate it; see Restart.
 - **`state-divergence`**: the state or the repository does not match what the workflow expects. Pass the message on; do not repair the state by hand.
@@ -35,8 +35,6 @@ What the person gave goes in:
     | `stopped` | `done`, `no`, `rerun` (external step only) |
     | `skip-manual` | `done`, `no`, `value` (with `text`) |
 
-    Each `manual` entry of an `ask` stop carries these values in `accepts`, and a refused `answer` names them.
-
     `rerun` creates a new step that reuses the brief of the step it replaces. The code appends the `text` of a `value` or `rerun` answer to that brief under a fixed heading, so pass what the person said in `text`.
   - Never edit a file in `briefs/` by hand. A brief changed outside the CLI stops the run with `ask`, and only `progress.mjs brief <progress.json> --step <n> --accept` releases it, after the person checked the text; on an external step this voids the pre-launch review and the authorization, which are done again. The command refuses when the brief file does not exist, and when an external step that is `waiting-manual` already has a review or an authorization (restore the text of the brief, or accept it when the step is `pending`). Then relaunch without `answers`.
   - A stop of the run itself (a failed wave gate, a baseline whose tests fail or run 0 tests, a lost reviewer, the final gate asking) has no step: answer it with `{ "event": "unblock" }` after the person decided (for a baseline, fix the command and recreate the state with `progress.mjs init <plan> --restart`, since nothing has launched yet, or answer `unblock` to accept that baseline); the run goes back to `in-progress` and the workflow continues.
@@ -54,4 +52,4 @@ When `plan.roadmap` names a folder, invoke the `roadmap-tracker` skill once, aft
 
 ## Final report
 
-After the run returns `done`, or when you stop for good, run `node <skill folder>/scripts/progress.mjs report <progress.json>` and pass its whole output on to the person, without summarizing or cutting it. If the output was long enough that the tool saved it to a file, read the whole file before passing it on. When the `done` return carries `notes` (concerns of the steps and non-blocking findings of the final review), pass them on whole after that output. Then add only what the command does not know: what happened to each external step, and the tracker's pending items (see Roadmap tracker). Do not push unless asked, except an authorized external step.
+Tell the person: each step's final status, attempts and commit SHA (from `steps`, plus `progress.mjs show` if tiers are needed), each external step and what happened to it, steps refused or not run, any open manual items (`open`), and the tracker's pending items. Do not push unless asked, except an authorized external step.

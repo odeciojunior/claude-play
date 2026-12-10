@@ -167,11 +167,11 @@ export function nextAction(state) {
   const held = pending.filter((s) => psDepHeld(state, s));
   if (held.length) return { action: 'hold', steps: held.map((s) => s.n) };
 
-  const unreviewed = pendingAll.filter((s) => s.external && s.preLaunchReview !== 'pass' && !psDepHeld(state, s)).sort(psByN);
-  if (unreviewed.length) return { action: 'prelaunch-review', steps: unreviewed.map((s) => s.n) };
-
   const ready = pending.filter((s) => psDepsOk(state, s));
-  const unauthorized = ready.filter((s) => s.external && !s.authorized);
+  const externals = ready.filter((s) => s.external);
+  const unreviewed = externals.filter((s) => s.preLaunchReview !== 'pass');
+  if (unreviewed.length) return { action: 'prelaunch-review', steps: unreviewed.map((s) => s.n) };
+  const unauthorized = externals.filter((s) => !s.authorized);
   if (unauthorized.length) return { action: 'authorize', steps: unauthorized.map((s) => s.n) };
 
   if (ready.length) {
@@ -208,10 +208,6 @@ export function nextAction(state) {
 const PS_TIER_RANK = { haiku: 0, sonnet: 1, opus: 2 };
 
 const psRefuse = (code, message) => ({ ok: false, code, message });
-
-// Valores que o answer aceita para o passo.
-const psAccepts = (s) => (s.status === 'stopped' ? ['done', 'no', ...(s.external ? ['rerun'] : [])]
-  : s.status === 'skip-manual' ? ['done', 'no', 'value'] : []);
 
 const psOpenSteps = (state, wave) => state.steps.filter((s) => s.wave === wave && ['pending', 'launched', 'review-owed'].includes(s.status));
 
@@ -540,16 +536,7 @@ const psHandlers = {
     }
     if (!['pass', 'defects', 'skip'].includes(ev.value)) return psRefuse('wrong-status', 'valor inválido: ' + ev.value);
     let s = null;
-    let list = null;
-    if (ev.value === 'defects' && ev.steps !== undefined) {
-      if (ev.step !== undefined) return psRefuse('unknown-step', 'informe step ou steps, não os dois');
-      const r = psResolve(state, ev, true);
-      if (r.ok === false) return r;
-      // Sem repetidos e em ordem de n: o resultado não depende da ordem recebida.
-      list = [...new Set(r.list)].sort(psByN);
-      const bad = list.find((x) => x.status !== 'pass' || x.external);
-      if (bad) return psRefuse('wrong-status', 'passo ' + bad.n + ' não está pass ou é externo');
-    } else if (ev.value === 'defects' && ev.step !== undefined) {
+    if (ev.value === 'defects' && ev.step !== undefined) {
       const r = psResolve(state, ev, false);
       if (r.ok === false) return r;
       s = r.list[0];
@@ -560,10 +547,6 @@ const psHandlers = {
     if (ev.value === 'pass' || ev.value === 'skip') {
       state.finalGate.status = ev.value;
       state.run.status = 'completed';
-    } else if (list) {
-      for (const x of list) psFailStep(state, x, ev.text ?? 'portão final reprovou o passo ' + x.n);
-      const waves = list.filter((x) => x.status === 'pending').map((x) => x.wave);
-      if (waves.length) state.run.wave = Math.min(...waves);
     } else if (s && s.external) { // linha 25
       psStopStep(state, s, ev.text ?? 'portão final reprovou o passo externo ' + s.n);
     } else if (s) {
@@ -583,7 +566,7 @@ const psHandlers = {
     } else if (ev.value === 'defects') {
       s.rounds += 1;
       s.preLaunchReview = null;
-      psHoldStep(state, s, 'prelaunch-failed', ev.text ?? 'revisão prévia do passo ' + s.n + ' com defeitos');
+      if (s.rounds >= 2) psHoldStep(state, s, 'prelaunch-failed', ev.text ?? 'revisão prévia do passo ' + s.n + ' com defeitos após duas rodadas');
     } else {
       return psRefuse('wrong-status', 'valor inválido: ' + ev.value);
     }
@@ -615,7 +598,7 @@ const psHandlers = {
     if (!s.external || s.status !== 'pending' || s.preLaunchReview !== 'pass') {
       return psRefuse('wrong-status', 'passo ' + s.n + ' não é externo pending revisado');
     }
-    if (ev.value !== 'refused' && ev.value !== 'not-named') return psRefuse('wrong-status', 'valor inválido: ' + ev.value + '; aceitos: refused, not-named');
+    if (ev.value !== 'refused' && ev.value !== 'not-named') return psRefuse('wrong-status', 'valor inválido: ' + ev.value);
     psHoldStep(state, s, ev.value, ev.text ?? 'autorização do passo externo ' + s.n + ' não concedida');
     return null;
   },
@@ -651,17 +634,14 @@ const psHandlers = {
     if (r.ok === false) return r;
     const s = r.list[0];
     const v = ev.value;
-    const accepts = psAccepts(s);
-    if (!accepts.includes(v)) {
-      return psRefuse('wrong-status', 'valor inválido para passo ' + s.status + ': ' + v + '; aceitos: ' + (accepts.join(', ') || 'nenhum'));
-    }
     if (s.status === 'stopped') {
       if (v === 'done') {
         s.status = 'pass';
         psCloseManual(state, s.n);
       } else if (v === 'no') {
         psCloseManual(state, s.n, 'refused');
-      } else {
+      } else if (v === 'rerun') {
+        if (!s.external) return psRefuse('wrong-status', 'passo ' + s.n + ' não é externo');
         const n2 = Math.max(...state.steps.map((x) => x.n)) + 1;
         psCloseManual(state, s.n, 'refused');
         s.replacedBy = n2;
@@ -686,14 +666,16 @@ const psHandlers = {
         }
         for (const w of state.waves) w.tasks = w.tasks.map((t) => (t === s.n ? n2 : t)).sort((a, b) => a - b);
         if (s.wave < state.run.wave) state.run.wave = s.wave; // portão final: o passo novo nasce numa onda anterior
+      } else {
+        return psRefuse('wrong-status', 'valor inválido para passo stopped: ' + v);
       }
-    } else {
+    } else if (s.status === 'skip-manual') {
       if (v === 'done') {
         s.status = 'pass';
         psCloseManual(state, s.n);
       } else if (v === 'no') {
         psCloseManual(state, s.n, 'refused');
-      } else {
+      } else if (v === 'value') {
         s.note = ev.text ?? null;
         s.status = 'pending';
         psCloseManual(state, s.n);
@@ -702,7 +684,11 @@ const psHandlers = {
           s.preLaunchReview = null;
           s.authorized = null;
         }
+      } else {
+        return psRefuse('wrong-status', 'valor inválido para passo skip-manual: ' + v);
       }
+    } else {
+      return psRefuse('wrong-status', 'passo ' + s.n + ' não está stopped nem skip-manual');
     }
     return null;
   },

@@ -1104,13 +1104,13 @@ Never edit the spec ${spec.specPath}, and never stage or commit it (commit only 
 The plan ends with a json data block in the plan/1 schema, which must stay valid: run node "${planTool}" check "${planAbs}" --spec "${specAbs}" before the commit, one simple command per call. Tasks and evidence rows are read from that block, never from your answer.
 ${NO_ASK}`,
         { agentType: STEP, label: `${E}:plan-fix${k}`, phase: 'Plan', model: tier, effort: effortFor(tier) })
-      const again = fx && await loadPlan()
-      // Before the plan load is judged: a changed spec can be what makes it fail. A null answer may have changed it too.
+      if (!fx) return null
+      const again = await loadPlan()
+      // Before the plan load is judged: a changed spec can be what makes it fail.
       const now = await specMeasure()
       if (!now.ok) { specUnread = now.why; return null }
       if (now.blob !== specSeen.blob) { specMoved = { from: specSeen.blob, to: now.blob, head: specSeen.head }; return null }
       specSeen = now
-      if (!fx) return null
       if (!again.ok) { planLoadErr = again; return null }
       const diffs = base ? frozenTaskDiffs(base, again.plan, committedTasks) : []
       if (diffs.length) { fixDiffs = diffs; return null }

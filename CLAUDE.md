@@ -19,13 +19,13 @@ Claude Code plugin marketplace (`claude-play`). Install plugins with `claude plu
 - **Bump versions in two places at release/publication, never on feature branches** (`.claude/rules/roadmap-checker.md`, `.claude/rules/release.md`): `plugins/<name>/.claude-plugin/plugin.json` (authoritative) and the root `README.md` table (no `version` in `.claude-plugin/marketplace.json`); `productivity-tools` also pins it in `plugins/productivity-tools/skills/roadmap-release/workflow/flow.test.mjs`. Cache: `~/.claude/plugins/cache/claude-play/<plugin>/<version>/`.
 - **Frontmatter (`lint-plugin.mjs` is authoritative)**: plugin agents allow 15 repo-policy keys (`hooks`, `mcpServers`, `permissionMode`, `initialPrompt`, unlisted keys fail); `SKILL.md` uses 8 portable keys except DEC-049/DEC-275 (`plugins/productivity-tools/skills/roadmap-release/SKILL.md`: `allowed-tools: Workflow(productivity-tools:release-workflow)` + `disable-model-invocation: true`); workflow-referencing skills require semver `compatibility`.
 - **Never edit `plugins/_template/`** (`protect-template` hook); copy it for new plugins.
-- **Verify locally** (CI in `.github/workflows/tests.yml` runs only after the owner pushes; the commands below are still the local check):
+- **No CI — verify directly:**
   - `claude plugin validate .` and `claude plugin validate plugins/<name>` — manifests, MCP entries, frontmatter parsing (not key allowlists/policy).
   - `node plugins/marketplace-tools/skills/validate-plugin/scripts/lint-plugin.mjs plugins/<name>` — CLI behind `/marketplace-tools:validate-plugin`.
   - `node --test "plugins/**/*.test.mjs" ".claude/hooks/*.test.mjs" "tools/**/*.test.mjs"` — unit tests (quoted recursive globs need Node >= 20.11; `check-roadmap.mjs` stays Node >= 18).
   - `node plugins/sql-server-tools/scripts/check-queries.mjs` — mandatory after `plugins/sql-server-tools/references/*.md` edits (`node --test` skips live packs).
   - `node plugins/productivity-tools/scripts/embed.mjs --check <targets...>` — after `plugins/productivity-tools/lib/` edits (`.claude/rules/workflows-and-lib.md`).
-  - Gate G8 is that whole CI (Linux and Windows, Node 24 and 26), read with `node tools/gate/ci-status.mjs <sha>`. Running the suite on a local Windows is optional; only that run must never overlap a suite in WSL (mirrored networking shares the sandbox test port 48731: `.claude/rules/measure.md`, `tools/test-support/sandbox-port-lock.mjs`). The isolated G7 runner has its own network namespace, so port 48731 no longer collides between it and other runs.
+  - The full suite is also gate G8 on Windows (about 5 to 7 minutes). Never run it in WSL and Windows at once: mirrored networking shares the sandbox test port 48731 (`.claude/rules/measure.md`, `tools/test-support/sandbox-port-lock.mjs`).
   - `node plugins/productivity-tools/skills/excalidraw-designer/scripts/validate-excalidraw.mjs docs/diagrams/repo-architecture.excalidraw` — after Excalidraw diagram edits.
 - **Path-scoped rules** in `.claude/rules/` load automatically via `paths:` frontmatter on matching reads/edits.
 
@@ -33,9 +33,9 @@ Claude Code plugin marketplace (`claude-play`). Install plugins with `claude plu
 
 Explicit owner authorization, given in person, is required before pushing or tagging; delegated agents never push, tag or publish (DEC-015 of `docs/plans/roadmap-pos-2-10-4/decisions.md`). Full procedure, gates and order: `.claude/rules/release.md`.
 
-1. On the current release branch (now `release/pos-2.16.0`; 2.16.0 is published), prepare the candidate: both version places, `check-roadmap.mjs` line 1 only if the checker changed, and the note `docs/releases/<date>-<plugin>-<version>.md`. Prepare a verified rollback branch `volta/<plugin>-<n>`: content of the previously published version, next free patch above the candidate.
-2. Local gates G2 to G7 on the candidate and on the rollback branch (G7 = `node tools/gate/isolated-run.mjs`, native, no Docker) and an opus review of the whole candidate. Then the privacy scan, the owner pushes only the release and rollback branches, and `node tools/gate/ci-status.mjs <sha>` must exit 0 on both SHAs.
-3. With the owner's authorization: `git merge --ff-only` the candidate into `main`, annotated tag `<plugin>--v<version>`, `git push --atomic origin main refs/tags/<plugin>--v<version>`.
+1. On the current release branch (now `release/pos-2.15.2`; 2.15.2 is published), prepare the candidate: both version places, `check-roadmap.mjs` line 1 only if the checker changed, and the note `docs/releases/<date>-<plugin>-<version>.md`. Prepare a verified rollback branch `volta/<plugin>-<n>`: content of the previously published version, next free patch above the candidate.
+2. Gates on the candidate and on the rollback branch (Linux G2 to G7, Windows G8) and an opus review of the whole candidate.
+3. With the owner's authorization: `git merge --ff-only` the candidate into `main`, annotated tag `<plugin>--v<version>`, `git push --atomic origin main <tag> volta/<plugin>-<n>`, then push the release branch.
 4. Update locally: `claude plugin marketplace update claude-play`, `claude plugin update <plugin>@claude-play`, `/reload-plugins` (or restart).
 5. Verify `~/.claude/plugins/cache/claude-play/<plugin>/<new version>/` equals the tag (only `.in_use` may differ; old folders linger 14 days, don't debug against them).
 
@@ -49,8 +49,8 @@ Commits: `type(scope): description` (`feat`, `fix`, `docs`, `chore`).
 - `.claude/agents/plugin-reviewer.md`: repo-local reviewer ("review plugin X"); hooks in `.claude/rules/hooks.md`.
 - `.claude/agents/decision-delegate.md`: opus, read-only; delegated decisions go to it (never `general-purpose`) with the decision package its body defines.
 - `docs/claude-code-extensibility-reference.md`: spec digest of plugin, skill, hook and agent formats.
-- `tools/measure/`: paid-measurement harness, not shipped; rules in `.claude/rules/measure.md`. `tools/gate/isolated-run.mjs` is gate G7 (native Linux isolation, no Docker) and `tools/gate/ci-status.mjs` reads G8; `tools/gate/Dockerfile` stays only as a fallback until the first green publication with this procedure; `tools/test-support/` holds test helpers (not shipped).
-- `docs/plans/roadmap-*/`: tracking folders written by `plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs`; never hand-edit the marked blocks of `state.md`, `log.md` or `decisions.md` (exit 1 means refused, not "edit by hand"). The one ratified exception: the owner, in person, records a spend authorization by editing `decisions.md` by hand (DEC-013 of `docs/plans/roadmap-pos-2-15-2/decisions.md`); an agent never writes or relays that spend row. DEC, E and REQ ids restart in each roadmap, so a DEC id cited in a rule belongs to the roadmap folder that defines it.
+- `tools/measure/`: paid-measurement harness, not shipped; rules in `.claude/rules/measure.md`. `tools/gate/linux-run.mjs` is gate G7 (Docker); `tools/test-support/` holds test helpers (not shipped).
+- `docs/plans/roadmap-*/`: tracking folders written by `plugins/productivity-tools/skills/roadmap-tracker/scripts/roadmap.mjs`; never hand-edit the marked blocks of `state.md`, `log.md` or `decisions.md` (exit 1 means refused, not "edit by hand"). DEC, E and REQ ids restart in each roadmap, so a DEC id cited in a rule belongs to the roadmap folder that defines it.
 
 ## Per-folder instructions
 

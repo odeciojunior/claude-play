@@ -1749,9 +1749,6 @@ const COMMANDS = {
     }
     const environment = opts.environment === undefined ? '' : collapse(opts.environment);
     const state = opts['package-state'] === undefined ? '' : collapse(opts['package-state']);
-    // whole, because the log text that carries them may be cut before the phrase
-    refuseBanned(ctx, '--environment', environment);
-    refuseBanned(ctx, '--package-state', state);
     const row = [pkg, ids.join(' '), state || '-', `\`${sha}\``, ctx.today, environment || '-'];
     row.forEach((c, i) => checkCell(ctx, `releases cell ${i + 1}`, c));
     const text = serializeRow(row);
