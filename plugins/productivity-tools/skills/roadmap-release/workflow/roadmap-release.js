@@ -778,7 +778,7 @@ function humanText(h) {
 const isHumanId = v => /^H\d+$/.test(v || '')
 function humanKey(h, real) {
   const id = isHumanId(h.id) ? h.id : (/^\s*(H\d+):/.exec(h.what || '') || [])[1]
-  return real.has(id) ? 'id:' + id : humanText(h)
+  return real?.has(id) ? 'id:' + id : humanText(h)
 }
 function rebindCommitted(items, E, fp, committed, oldFp) {
   const re = RegExp(`^(${E}:T(${committed.join('|')}))@${oldFp}$`)
@@ -791,6 +791,19 @@ function missingFrom(list, items, key) {
 function missingHuman(list, items) {
   const real = new Set(list.map(h => h.id).filter(isHumanId))
   return missingFrom(list, missingFrom(list, items, humanText), h => humanKey(h, real))
+}
+function pendingOverlaps(results, rm) {
+  const by = new Map()
+  for (const r of results) for (const h of r.human || []) {
+    const what = String(h.what || '')
+    const key = what.replace(/^\s*H\d+:/, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    if (key && !what.includes('[' + RAN_MARK + ':')) by.set(key, [...(by.get(key) || []), { id: r.id, text: collapseWs(what) }])
+  }
+  const match = x => x.text.slice(0, 80).trim()
+  return [...by.values()].filter(g => g.length > 1).map(([keep, ...rest]) => ({
+    keep, drop: rest.map(x => ({ ...x, command: cliCmd('<trackerCli>', 'drop-pending', rm, ['--match ' + shq(match(x)), '--deliverable ' + shq(x.id)]) })),
+    ...(rest.some(x => keep.text.includes(match(x))) ? { ambiguous: true } : {}),
+  }))
 }
 function dropConsumedNotes(args, consumed) {
   if (!args || !args.notes) return args
@@ -2957,6 +2970,8 @@ const ownerReview = {
   decisionsPending: RESULTS.flatMap(r => (r.decisions || []).map(decision => ({ id: r.id, decision }))),
   criteriaOpen: RESULTS.flatMap(r => (r.acOpen || []).map(x => ({ id: r.id, ...x }))),
 }
+const dups = pendingOverlaps(recSafe(RESULTS.map(r => ({ id: r.id, human: r.human }))), RM)
+if (dups.length) ownerReview.pendingOverlaps = dups
 for (const r of RESULTS) {
   const acts = (r.acOpen || []).filter(x => x.kind === 'human')
   if (acts.length && (r.merged || r.planOnly)) op('human-act', r.id, `criteria that need a human act: ${acts.map(x => x.ac).join(', ')}`, 'Perform the act (acceptance, go/no-go, credentials, session with users) and record it yourself; the workflow never records it', null)
@@ -3003,7 +3018,7 @@ Resume args: ${JSON.stringify(withoutConfig(resumeFinal))}
 Owner review: ${JSON.stringify(ownerReview)}
 Authorizations given for this run: ${JSON.stringify(AUTH.items)}
 External effects authorized and run: ${JSON.stringify(ranList)}${ranList.some(e => e.reviewed === false) ?'\nAn entry with reviewed=false ran, or its implementer reported it done, but its task has not passed review in this run (it may not have been reviewed yet): say so, and still never ask for that effect again.' : ''}
-Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs; the merge of ${TARGET} into ${INTEG} and the push ${disc.mergePush ? `follow ${disc.mergePush} (this run did neither)` : 'are only for the owner to decide'}; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated && !CFG.locks?.length ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
+Content: (1) a table per deliverable (merged/failed/skipped/plan, merge, gates, spec, plan, review log), with divergences from the git truth highlighted; (2) "Operator actions (strictly necessary)", deduplicated and ordered by deadline, with what to do and the resume args; (3) accepted risks, autonomous decisions to ratify in ${RM}decisions.md, and criteria left open (criteriaOpen) with the human act each needs, pendingOverlaps commands verbatim (from the repository root; ambiguous ones cannot be dropped through the CLI);the merge of ${TARGET} into ${INTEG} and the push ${disc.mergePush ? `follow ${disc.mergePush} (this run did neither)` : 'are only for the owner to decide'}; (4) the roadmap checker result per deliverable, as measured by the docs stage from brief --json (result.checker: errors, warnings, folder, stale): ${JSON.stringify(CHECKERS)}; do not run the checker file yourself; (5) leftovers (strays, worktrees).${CFG.generated && !CFG.locks?.length ? `\n(6) This run used a GENERATED release.config.json (generated: true)${A.parallelOk === true ? `: the run argument parallelOk released maxParallel ${MAXPAR} in this run. Record this release, and say that the argument does not come back in the resume args: it must be typed again.` : `, so maxParallel was forced to 1 because an undetected shared resource would corrupt parallel runs. Explain how to release parallelism: review "locks" and each gate "needsLock" in release.config.json, commit the file, then remove "generated": true (maxParallel then applies, default 3). Or, with no commit, pass parallelOk: true with maxParallel in the run args, never in the config.`}` : ''}
 Be factual. List an action to take only from Operator actions and the open human items of the results (human, criteria left open): never invent an action or resume args. An effect listed as authorized and run already happened: never ask for it again. A human item marked "[${RAN_MARK}: ...]" names such an effect: report it as already done and never offer that authorization as an action; any other need the item states stays open. Never state where an external effect came from (this run, an earlier run, a given task) unless the data above or a file you read proves it; otherwise say the origin of an external effect is unknown. Return the report text.`,
   { agentType: STEP, label: 'report', phase: 'Report', schema: { type: 'object', properties: { report: STR, truthStdout: STR }, required: checkCmd ? ['report', 'truthStdout'] : ['report'] }, model: 'sonnet', effort: 'medium' })))
 const report = rep && typeof rep === 'object' ? rep.report : rep

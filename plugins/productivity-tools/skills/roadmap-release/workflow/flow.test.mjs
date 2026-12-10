@@ -9777,3 +9777,38 @@ test('E153: an exact copy of a spec item without the prefix is still dropped', a
   const { calls } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: both(e153Spec(), e153Impl([{ what: 'precisa de credencial' }])) });
   assert.equal(e153Pending(calls, /precisa de credencial/).length, 1);
 });
+
+test('E153 report: overlapping pending items are listed with a ready drop-pending command', async () => {
+  const { r, calls } = await exec({ cards: [card('E1'), card('E2')], deliverables: ['E1', 'E2'],
+    over: both(e153Impl([{ what: 'Rotate the API key.' }]), e153Impl([{ what: 'H2: rotate the api key' }], 'E2')) });
+  const prompt = calls.find((c) => c.label === 'report').prompt;
+  const { pendingOverlaps } = JSON.parse(/^Owner review: (.*)$/m.exec(prompt)[1]);
+  assert.equal(pendingOverlaps.length, 1);
+  const [group] = pendingOverlaps;
+  assert.equal(group.keep.id, 'E1');
+  assert.equal(group.drop[0].id, 'E2');
+  const { command } = group.drop[0];
+  assert.ok(command.startsWith('node "<trackerCli>" drop-pending '), command);
+  for (const part of ["--match 'H2: rotate the api key'", '--deliverable E2', '--json']) assert.ok(command.includes(part), command);
+  assert.ok(!('ambiguous' in group));
+  const json = JSON.stringify(pendingOverlaps);
+  assert.ok(!json.includes(TOOL_PATH));
+  assert.doesNotMatch(json, /(^|[\s'"=])\//);
+  assert.ok(prompt.includes('from the repository root'));
+  assert.ok(prompt.includes('cannot be dropped through the CLI'));
+  assert.deepEqual(r.ownerReview.pendingOverlaps, pendingOverlaps);
+});
+
+test('E153 report: different items form no group', async () => {
+  const { pendingOverlaps } = PURE_X;
+  const of = (a, b) => pendingOverlaps([{ id: 'E1', human: [{ what: a }] }, { id: 'E2', human: [{ what: b }] }], 'docs/plans/roadmap-x/');
+  assert.deepEqual(of('rotate the key', 'create the DNS record'), []);
+  const ran = 'authorize the push [already authorized and run in this run: git push]';
+  assert.deepEqual(of(ran, ran), []);  // C5
+  const long = of('K'.repeat(100), 'k'.repeat(100))[0];
+  assert.ok(long.drop[0].command.includes(`--match ${'k'.repeat(80)} --deliverable E2`), long.drop[0].command);
+  assert.equal(of('rotate the key', 'rotate the key')[0].ambiguous, true);  // C4
+  assert.equal(of('Rotate the key.', 'Rotate the key')[0].ambiguous, true);
+  const { r } = await exec({ cards: [card('E1')], deliverables: ['E1'], over: e153Impl([{ what: 'Rotate the API key.' }]) });
+  assert.ok(!('pendingOverlaps' in r.ownerReview));
+});
