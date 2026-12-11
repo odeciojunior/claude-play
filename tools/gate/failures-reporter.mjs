@@ -1,6 +1,6 @@
-// Relator do node --test usado pelo linux-run.mjs: so as falhas reais e as linhas de totais.
-// O linux-run.mjs copia este arquivo para o diretorio da execucao no container, entao ele nao pode
-// importar nada do repositorio.
+// Relator do node --test usado pelo isolated-run.mjs: so as falhas reais e as linhas de totais.
+// O isolated-run.mjs copia este arquivo para o diretorio da execucao, entao ele nao pode importar
+// nada do repositorio.
 import path from 'node:path';
 
 const TOTALS = /^(tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) [\d.]+$/;

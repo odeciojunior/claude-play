@@ -1,5 +1,6 @@
-// Testes do portao Linux isolado (E167) e do relator dos testes pulados. So rodam em Linux: o portao
-// usa unshare, setpriv e montagens.
+// Testes do portao Linux isolado (E167) e dos relatores. Os do portao so rodam em Linux, porque ele
+// usa unshare, setpriv e montagens; os da foto da worktree (E100), dos identificadores de execucao,
+// dos globs padrao e do relator das falhas rodam em qualquer sistema, dentro ou fora do portao.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -8,11 +9,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { PROBES, assertIsolated, run } from './isolated-run.mjs';
+import { DEFAULT_GLOBS, PROBES, assertIsolated, newRunId, run, snapshotWorktree } from './isolated-run.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
 const SCRIPT = path.join(HERE, 'isolated-run.mjs');
+const REPORTER = path.join(HERE, 'failures-reporter.mjs');
 const SKIPS_REPORTER = path.join(HERE, 'skips-reporter.mjs');
 const SKIP = process.platform === 'linux' ? false : 'o portão isolado só roda em Linux';
 // Dentro do portao, um namespace aninhado e sem capacidades nao e o caso a provar: o portao de fora
@@ -70,6 +72,147 @@ function fakeBinary(t, text) {
   fs.chmodSync(file, 0o755);
   return file;
 }
+
+function git(cwd, ...args) {
+  return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim();
+}
+
+/** Repositorio com um commit, mudanca staged, mudanca nao staged, arquivo novo e arquivo ignorado. */
+function dirtyRepo(t) {
+  const repo = path.join(tempDir(t), 'repo');
+  fs.mkdirSync(repo);
+  git(repo, 'init', '-q');
+  git(repo, 'config', 'user.name', 'gate');
+  git(repo, 'config', 'user.email', 'gate@example.invalid');
+  git(repo, 'config', 'core.autocrlf', 'false');
+  const write = (name, text) => fs.writeFileSync(path.join(repo, name), text);
+  write('.gitignore', 'ignored.txt\n');
+  write('tracked.txt', 'one\n');
+  write('staged.txt', 'one\n');
+  write('gone.txt', 'one\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'base');
+  write('staged.txt', 'staged\n');
+  git(repo, 'add', 'staged.txt');
+  write('tracked.txt', 'two\n');
+  write('untracked.txt', 'new\n');
+  write('ignored.txt', 'secret\n');
+  fs.rmSync(path.join(repo, 'gone.txt'));
+  return repo;
+}
+
+function hostState(repo) {
+  return {
+    head: git(repo, 'rev-parse', 'HEAD'),
+    branch: git(repo, 'symbolic-ref', 'HEAD'),
+    refs: git(repo, 'for-each-ref'),
+    status: git(repo, '--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=all'),
+    index: fs.readFileSync(path.join(repo, '.git', 'index')).toString('base64'),
+    tracked: fs.readFileSync(path.join(repo, 'tracked.txt'), 'utf8'),
+  };
+}
+
+test('E100 criterio 1: a foto inclui mudancas nao commitadas e arquivos novos nao ignorados', (t) => {
+  const repo = dirtyRepo(t);
+  const shot = snapshotWorktree(repo);
+  const files = git(repo, 'ls-tree', '-r', '--name-only', shot.commit).split('\n').sort();
+  assert.deepEqual(files, ['.gitignore', 'staged.txt', 'tracked.txt', 'untracked.txt']);
+  assert.equal(git(repo, 'show', `${shot.commit}:tracked.txt`), 'two');
+  assert.equal(git(repo, 'show', `${shot.commit}:staged.txt`), 'staged');
+  assert.equal(git(repo, 'show', `${shot.commit}:untracked.txt`), 'new');
+  assert.equal(git(repo, 'rev-parse', `${shot.commit}^`), git(repo, 'rev-parse', 'HEAD'));
+});
+
+test('E100 criterio 1: a foto nao mexe no branch, nas refs, no indice real nem na working tree', (t) => {
+  const repo = dirtyRepo(t);
+  const before = hostState(repo);
+  snapshotWorktree(repo);
+  assert.deepEqual(hostState(repo), before);
+});
+
+test('E100 criterio 1: a foto de uma worktree ligada aponta o repositorio principal', (t) => {
+  const repo = dirtyRepo(t);
+  const linked = path.join(path.dirname(repo), 'linked');
+  git(repo, 'worktree', 'add', '-q', '--detach', linked);
+  fs.writeFileSync(path.join(linked, 'only-here.txt'), 'x\n');
+  const shot = snapshotWorktree(linked);
+  assert.equal(fs.realpathSync.native(shot.mainRepo), fs.realpathSync.native(repo));
+  assert.equal(git(repo, 'show', `${shot.commit}:only-here.txt`), 'x');
+});
+
+test('E100 criterio 1: o commit sem ref da foto chega a um clone proprio por fetch do SHA', (t) => {
+  const repo = dirtyRepo(t);
+  const shot = snapshotWorktree(repo);
+  const clone = path.join(path.dirname(repo), 'clone');
+  execFileSync('git', ['clone', '-q', '--no-local', '--no-checkout', repo, clone]);
+  git(clone, 'fetch', '-q', '--no-tags', 'origin', shot.commit);
+  git(clone, 'checkout', '-q', '--detach', shot.commit);
+  assert.equal(fs.readFileSync(path.join(clone, 'untracked.txt'), 'utf8').trim(), 'new');
+});
+
+test('E100 criterio 1: os globs padrao cobrem os plugins, os ganchos e as ferramentas', () => {
+  assert.deepEqual(DEFAULT_GLOBS, ['plugins/**/*.test.mjs', '.claude/hooks/*.test.mjs', 'tools/**/*.test.mjs']);
+});
+
+test('E100 criterio 5: identificadores de execucao nao se repetem', () => {
+  const ids = new Set(Array.from({ length: 500 }, () => newRunId()));
+  assert.equal(ids.size, 500);
+  for (const id of ids) assert.match(id, /^[a-z0-9-]+$/);
+});
+
+test('o relator imprime as falhas reais, sem as suites que so as contem, e os totais', (t) => {
+  const dir = tempDir(t);
+  fs.writeFileSync(path.join(dir, 'sample.test.mjs'), `
+import test, { describe, it } from 'node:test';
+import assert from 'node:assert';
+test('passa', (t) => { t.diagnostic('tests 999'); });
+describe('suite', () => { it('quebra', () => assert.equal(1, 2, 'um nao e dois')); });
+test('pendente', { todo: true }, () => assert.fail('todo'));
+`);
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync(process.execPath, [
+    '--test', `--test-reporter=${pathToFileURL(REPORTER).href}`, '--test-reporter-destination=stdout', 'sample.test.mjs',
+  ], { cwd: dir, encoding: 'utf8', env });
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /^FAIL sample\.test\.mjs:\d+ quebra$/m);
+  assert.match(result.stdout, /um nao e dois/);
+  assert.equal(result.stdout.match(/^FAIL /gm).length, 1);
+  assert.match(result.stdout, /^# tests 3$/m);
+  assert.match(result.stdout, /^# fail 1$/m);
+  assert.doesNotMatch(result.stdout, /tests 999/);
+});
+
+/**
+ * Roda o portao com um unshare falso, que devolve o plano pelo stderr e falha: mostra o que seria
+ * executado sem montar nada, entao vale tambem dentro do portao.
+ */
+async function plannedRun(t, options = {}) {
+  const unshare = fakeBinary(t, 'for last; do :; done\ncat "$last" >&2\nexit 1');
+  const tmpRoot = tempDir(t);
+  const lines = [];
+  const code = await run({
+    worktree: dirtyRepo(t), unshare, ip: '/bin/true', tmpRoot, log: (line) => lines.push(line), ...options,
+  });
+  const output = lines.join('\n');
+  assert.equal(code, 2, output);
+  const plan = JSON.parse(/^\{.*\}$/m.exec(output)[0]);
+  return { plan, tmpRoot };
+}
+
+test('E100 criterio 1: sem globs o portao usa o padrao, e um escopo de globs o substitui', { skip: SKIP }, async (t) => {
+  assert.deepEqual((await plannedRun(t)).plan.globs, DEFAULT_GLOBS);
+  assert.deepEqual((await plannedRun(t, { globs: ['tools/x.test.mjs'] })).plan.globs, ['tools/x.test.mjs']);
+});
+
+test('E100 criterio 5: duas execucoes ao mesmo tempo usam pastas distintas e cada uma apaga a sua', { skip: SKIP }, async (t) => {
+  const runs = await Promise.all([plannedRun(t), plannedRun(t)]);
+  assert.notEqual(runs[0].plan.runDir, runs[1].plan.runDir);
+  for (const { plan, tmpRoot } of runs) {
+    assert.ok(!fs.existsSync(plan.runDir), plan.runDir);
+    assert.deepEqual(leftovers(tmpRoot), []);
+  }
+});
 
 test('o relator imprime cada teste pulado com o motivo, e nada para o que passa', { skip: SKIP }, (t) => {
   const dir = tempDir(t);

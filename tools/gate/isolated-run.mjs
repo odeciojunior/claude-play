@@ -2,6 +2,9 @@
 // Roda o node --test num Linux isolado, sem Docker, sobre uma foto da worktree (E167).
 // Uso: node tools/gate/isolated-run.mjs [--worktree <dir>] [globs do node --test...]
 //
+// A foto e um commit sem ref, montado num indice temporario: branch, indice e working tree do host
+// ficam como estavam.
+//
 // Tres etapas: no host, a foto e um clone numa pasta temporaria; dentro de um namespace proprio de
 // usuario, rede e montagem (unshare), o modo --inside esconde o HOME real, monta o repositorio e o
 // Node so para leitura e cobre os canais para o host (socket do Docker, interop e discos do Windows,
@@ -12,17 +15,18 @@
 // Saida: o exit do node --test; 2 quando o portao nao chegou a rodar; 1 quando nenhum teste rodou;
 // 130 quando interrompido. GATE_UNSHARE, GATE_SETPRIV e GATE_IP trocam os binarios.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { DEFAULT_GLOBS, newRunId, snapshotWorktree } from './linux-run.mjs';
+export const DEFAULT_GLOBS = ['plugins/**/*.test.mjs', '.claude/hooks/*.test.mjs', 'tools/**/*.test.mjs'];
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Copiados para a pasta da execucao: a worktree pode morar no HOME, que o tmpfs esconde.
-const GATE_FILES = ['isolated-run.mjs', 'linux-run.mjs', 'failures-reporter.mjs', 'skips-reporter.mjs'];
+const GATE_FILES = ['isolated-run.mjs', 'failures-reporter.mjs', 'skips-reporter.mjs'];
 const TEST_TIMEOUT_S = 30 * 60;
 const CONNECT_TIMEOUT_MS = 3000;
 const ENV_KEYS = ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'HOME', 'LANG', 'PATH', 'TMPDIR'];
@@ -39,6 +43,53 @@ const userRuntime = () => `/run/user/${process.getuid()}`;
 const coveredDirs = () => [WINDOWS_DRIVES, WSL_INTEROP, userRuntime()];
 
 const mountedPath = (runDir) => `${runDir}/node/bin:/usr/local/bin:/usr/bin:/bin`;
+
+export const newRunId = () => `run-${Date.now().toString(36)}-${process.pid}-${randomBytes(6).toString('hex')}`;
+
+function hostGit(cwd, args, extraEnv = {}) {
+  const env = { ...process.env };
+  // Herdadas de um hook do git, apontariam para outro repositorio ou para o indice real.
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) delete env[key];
+  try {
+    return execFileSync('git', ['-C', cwd, ...args], {
+      encoding: 'utf8', env: { ...env, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 32 * 1024 * 1024,
+    }).trim();
+  } catch (error) {
+    throw new Error(`git ${args[0]} falhou em ${cwd}: ${String(error.stderr || error.message).trim()}`);
+  }
+}
+
+/** Commit sem ref com o estado atual da worktree, incluindo o que nao foi commitado nem ignorado. */
+export function snapshotWorktree(dir) {
+  const worktree = path.resolve(hostGit(dir, ['rev-parse', '--show-toplevel']));
+  const revParse = (...args) => hostGit(worktree, ['rev-parse', '--path-format=absolute', ...args]);
+  const common = path.resolve(revParse('--git-common-dir'));
+  const mainRepo = path.basename(common) === '.git' ? path.dirname(common) : common;
+  const head = hostGit(worktree, ['rev-parse', '--verify', 'HEAD']);
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-index-'));
+  try {
+    const index = path.join(scratch, 'index');
+    const real = path.resolve(revParse('--git-path', 'index'));
+    if (fs.existsSync(real)) {
+      // A copia reaproveita o cache de stat. A data recuada impede que o git tome por limpo um
+      // arquivo alterado no mesmo instante em que o indice real foi gravado.
+      fs.copyFileSync(real, index);
+      const seconds = Math.floor(fs.statSync(real).mtimeMs / 1000) - 1;
+      fs.utimesSync(index, seconds, seconds);
+    }
+    const env = {
+      GIT_INDEX_FILE: index,
+      GIT_AUTHOR_NAME: 'gate', GIT_AUTHOR_EMAIL: 'gate@example.invalid',
+      GIT_COMMITTER_NAME: 'gate', GIT_COMMITTER_EMAIL: 'gate@example.invalid',
+    };
+    hostGit(worktree, ['add', '-A'], env);
+    const tree = hostGit(worktree, ['write-tree'], env);
+    const commit = hostGit(worktree, ['commit-tree', tree, '-p', head, '-m', 'gate: foto da worktree'], env);
+    return { worktree, mainRepo, head, tree, commit };
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
 
 /** `child` e `parent` absolutos: verdadeiro se child e o proprio parent ou fica dentro dele. */
 function isInside(child, parent) {
